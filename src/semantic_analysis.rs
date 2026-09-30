@@ -552,6 +552,7 @@ fn statement_loc(stmt: &Statement) -> Option<(u32, u32)> {
         Statement::VarDecl { loc, .. }
         | Statement::MemoryDecl { loc, .. }
         | Statement::Assignment { loc, .. }
+        | Statement::IndexAssignment { loc, .. }
         | Statement::IncDec { loc, .. }
         | Statement::FieldAssignment { loc, .. }
         | Statement::FunctionDef { loc, .. }
@@ -1537,6 +1538,12 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                 Statement::ListPopOnError { on_error, .. } => {
                     visit_statements(&on_error.statements, user_types, out);
                 }
+                Statement::IndexAssignment {
+                    index, value, loc, ..
+                } => {
+                    visit_expression_style(index, loc.line, loc.column, out);
+                    visit_expression_style(value, loc.line, loc.column, out);
+                }
                 Statement::Assignment { value, loc, .. }
                 | Statement::FieldAssignment { value, loc, .. }
                 | Statement::ListPush { value, loc, .. } => {
@@ -2089,6 +2096,10 @@ fn collect_task_context_functions(statements: &[Statement]) -> HashSet<String> {
                     if let Some(on_error) = on_error {
                         visit_block(on_error, out);
                     }
+                }
+                Statement::IndexAssignment { index, value, .. } => {
+                    visit_expr(index, out);
+                    visit_expr(value, out);
                 }
                 Statement::Assignment { value, .. }
                 | Statement::FieldAssignment { value, .. }
@@ -3762,6 +3773,101 @@ fn analyze_statement(
             )?;
             record_task_effects_in_expr(stmt, value, scope, memory_state)?;
             assign_memory_provenance(memory_state, target, &target_ty, source_memory, structs);
+            Ok(())
+        }
+        Statement::IndexAssignment {
+            target,
+            index,
+            value,
+            ..
+        } => {
+            let list_ty = infer_expression_type(
+                &Expression::VariableReference(target.clone()),
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
+            if let Some(kind) = read_only_binding_kind(memory_state, target) {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_INVALID_CONTEXT,
+                    format!("{} '{}' cannot be modified.", kind, target),
+                ));
+            }
+            let ValueType::List(elem_ty) = list_ty else {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "indexed assignment requires List receiver '{}', got {:?}.",
+                        target, list_ty
+                    ),
+                ));
+            };
+            let index_ty = infer_expression_type(
+                index,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
+            if !is_integer_type(&index_ty) {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "indexed assignment to '{}' requires integer index, got {:?}.",
+                        target, index_ty
+                    ),
+                ));
+            }
+            let value_ty = infer_expression_type(
+                value,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
+            validate_expression_for_target(
+                &elem_ty,
+                value,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
+            if !can_assign_expression(&elem_ty, &value_ty, value) {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "type mismatch in indexed assignment to '{}': cannot assign {:?} to {:?}.",
+                        target, value_ty, elem_ty
+                    ),
+                ));
+            }
+            let source_memory = infer_expression_memory_provenance(
+                value,
+                &elem_ty,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
+            ensure_memory_sink_compatible(
+                stmt,
+                memory_state,
+                memory_state.variable_memory.get(target).map(String::as_str),
+                source_memory.as_deref(),
+            )?;
+            record_task_effects_in_expr(stmt, index, scope, memory_state)?;
+            record_task_effects_in_expr(stmt, value, scope, memory_state)?;
             Ok(())
         }
         Statement::IncDec { target, .. } => {
@@ -6111,6 +6217,9 @@ fn statements_use_task_handle(statements: &[Statement], names: &HashSet<String>)
                     .as_deref()
                     .is_some_and(|block| statements_use_task_handle(&block.statements, names))
         }
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_uses_task_handle(index, names) || expression_uses_task_handle(value, names)
+        }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. }
@@ -6285,6 +6394,15 @@ fn process_task_flow_statement(
             let mut outputs = Vec::new();
             for mut state in states {
                 apply_task_flow_expression(stmt, expr, &mut state)?;
+                outputs.push(state);
+            }
+            Ok(outputs)
+        }
+        Statement::IndexAssignment { index, value, .. } => {
+            let mut outputs = Vec::new();
+            for mut state in states {
+                apply_task_flow_expression(stmt, index, &mut state)?;
+                apply_task_flow_expression(stmt, value, &mut state)?;
                 outputs.push(state);
             }
             Ok(outputs)

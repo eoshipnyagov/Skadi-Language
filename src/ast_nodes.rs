@@ -116,6 +116,12 @@ pub enum Statement {
         value: Box<Expression>,
         loc: Location,
     },
+    IndexAssignment {
+        target: String,
+        index: Box<Expression>,
+        value: Box<Expression>,
+        loc: Location,
+    },
     IncDec {
         target: String,
         is_increment: bool,
@@ -270,6 +276,7 @@ impl Statement {
             Self::VarDecl { loc, .. }
             | Self::MemoryDecl { loc, .. }
             | Self::Assignment { loc, .. }
+            | Self::IndexAssignment { loc, .. }
             | Self::IncDec { loc, .. }
             | Self::FieldAssignment { loc, .. }
             | Self::FunctionDef { loc, .. }

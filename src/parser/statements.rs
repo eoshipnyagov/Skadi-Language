@@ -1542,6 +1542,46 @@ pub fn parse_identifier_led_statement(
         ));
     }
 
+    if start_index + 1 < line_end && tokens[start_index + 1].lexeme == "[" {
+        let mut depth = 1usize;
+        let mut end = start_index + 2;
+        while end < line_end {
+            match tokens[end].lexeme.as_str() {
+                "[" => depth += 1,
+                "]" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            end += 1;
+        }
+        if end >= line_end {
+            return Err(parse_err(
+                "SC-PARSE-131",
+                "expected ']' in indexed assignment.",
+            ));
+        }
+        if end + 1 >= line_end || tokens[end + 1].lexeme != "=" {
+            return Err(parse_err(
+                "SC-PARSE-131",
+                "expected '=' in indexed assignment.",
+            ));
+        }
+        let index = parse_expression_range(tokens, start_index + 2, end)?;
+        let value = parse_expression_range(tokens, end + 2, line_end)?;
+        return Ok((
+            Statement::IndexAssignment {
+                target: tokens[start_index].lexeme.clone(),
+                index: Box::new(index),
+                value: Box::new(value),
+                loc,
+            },
+            line_end - start_index,
+        ));
+    }
     parse_assignment_statement(tokens, start_index)
 }
 

@@ -186,6 +186,181 @@ new Int y = x + 3
 }
 
 #[test]
+fn e2e_list_index_assignment_sorts_and_writes_typed_elements() {
+    let Some(compiler) = find_c_compiler() else {
+        eprintln!("Skipping indexed assignment e2e: no C compiler in PATH.");
+        return;
+    };
+    let source = r#"
+fn sort(edit Int List values) {
+    new Int i = 1
+    while i < len(values) {
+        new Int j = i
+        while j > 0 and values[j - 1] > values[j] {
+            new Int previous = values[j - 1]
+            values[j - 1] = values[j]
+            values[j] = previous
+            j = j - 1
+        }
+        i = i + 1
+    }
+}
+fn first(view Int List values) returns Int {
+    return values[0]
+}
+struct Item {
+    Int value
+}
+new Int List values = [9, 1, 4, 1]
+sort(edit values)
+output(first(view values))
+iterate values as value {
+    output(value)
+}
+new Text List names = ["old"]
+names[0] = "new"
+output(names[0])
+new Item List items = [{value = 1}]
+items[0] = {value = 42}
+new Item item = items[0]
+output(item.value)
+new u8 List bytes = [0]
+bytes[0] = 255
+output(bytes[0])
+new Float List numbers = [0.0]
+numbers[0] = 1.5
+output(numbers[0] == 1.5)
+"#;
+    let c = compile_showcase_to_c(source);
+    let run = compile_c_and_execute(
+        compiler,
+        &c,
+        "skadi_index_assignment_sort",
+        &["-lm"],
+        &[],
+        None,
+    );
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+        "1\n1\n1\n4\n9\nnew\n42\n255\ntrue\n"
+    );
+}
+
+#[test]
+fn e2e_list_index_assignment_evaluates_index_then_value_once() {
+    let Some(compiler) = find_c_compiler() else {
+        eprintln!("Skipping indexed assignment e2e: no C compiler in PATH.");
+        return;
+    };
+    let source = r#"
+fn choose_index() returns Int {
+    output("index")
+    return 0
+}
+fn value() returns Int {
+    output("value")
+    return 42
+}
+new Int List values = [1]
+values[choose_index()] = value()
+output(values[0])
+new Int __sk_index = 0
+new Int __sk_value = 43
+new Int __sk_index_0 = 7
+values[__sk_index] = __sk_value
+output(values[0])
+"#;
+    let run = compile_c_and_execute(
+        compiler,
+        &compile_showcase_to_c(source),
+        "skadi_index_assignment_order",
+        &["-lm"],
+        &[],
+        None,
+    );
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+        "index\nvalue\n42\n43\n"
+    );
+}
+
+#[test]
+fn e2e_list_index_assignment_rejects_out_of_bounds() {
+    let Some(compiler) = find_c_compiler() else {
+        eprintln!("Skipping indexed assignment e2e: no C compiler in PATH.");
+        return;
+    };
+    for (name, source) in [
+        ("negative", "new Int List xs = [1]\nxs[-1] = 2\n"),
+        ("length", "new Int List xs = [1]\nxs[len(xs)] = 2\n"),
+        ("empty", "new Int List xs = []\nxs[0] = 2\n"),
+        (
+            "large",
+            "new Int List xs = [1]\nnew i64 index = 4294967296\nxs[index] = 2\n",
+        ),
+    ] {
+        let run = compile_c_and_execute(
+            compiler,
+            &compile_showcase_to_c(source),
+            &format!("skadi_index_assignment_bounds_{name}"),
+            &["-lm"],
+            &[],
+            None,
+        );
+        assert!(!run.status.success(), "{name}");
+        let error = String::from_utf8_lossy(&run.stderr);
+        assert!(error.contains("[SC-RT-351]"), "{name}: {error}");
+        assert!(error.contains("outside list length"), "{name}: {error}");
+    }
+}
+
+#[test]
+fn e2e_list_index_assignment_waits_for_task_results() {
+    let Some(compiler) = find_c_compiler() else {
+        eprintln!("Skipping indexed assignment e2e: no C compiler in PATH.");
+        return;
+    };
+    let source = r#"
+fn choose_index() returns Int { return 0 }
+fn value() returns Int { return 42 }
+Task(Int) index_task = run choose_index()
+Task(Int) value_task = run value()
+new Int List values = [1]
+values[wait index_task] = wait value_task
+output(values[0])
+"#;
+    let flags: &[&str] = if cfg!(windows) {
+        &["-lm"]
+    } else {
+        &["-lm", "-pthread"]
+    };
+    let run = compile_c_and_execute(
+        compiler,
+        &compile_showcase_to_c(source),
+        "skadi_index_assignment_wait",
+        flags,
+        &[],
+        None,
+    );
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "42");
+}
+
+#[test]
 fn e2e_skadi_text_builtins_build_and_run() {
     let Some(compiler) = find_c_compiler() else {
         eprintln!("Skipping e2e C build test: no clang/gcc/cc in PATH.");

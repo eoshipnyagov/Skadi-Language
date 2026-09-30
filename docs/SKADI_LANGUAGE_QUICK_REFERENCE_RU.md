@@ -25,6 +25,7 @@
 | Явный тип | `new Int count = 10` | Stable | Обязателен для composite values |
 | Список | `new Int List ids = [1, 2]` | Stable | Тип элемента записывается перед `List` |
 | Присваивание | `count = count + 1` | Stable | Изменение существующего значения |
+| Запись в список | `items[index] = value` | Stable | Целый индекс; вне границ — `SC-RT-351`; список не растёт |
 | Compound assignment | `count += 1` | Compatibility | Formatter раскрывает в обычное присваивание |
 | Инкремент/декремент | `count++`, `count--` | Stable | Только statement |
 | Константа | `constant Int n = 1` | Stable | Binding нельзя переназначить |

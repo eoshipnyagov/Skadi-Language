@@ -18,6 +18,7 @@ This is the compact inventory of the current public language surface.
 | List declaration | `new Int List ids = [1, 2]` | Stable |
 | Assignment | `count = count + 1` | Stable |
 | Compound assignment | `count += 1` | Compatibility; formatter expands it |
+| List element assignment | `items[index] = value` | Stable; integer index; out of bounds: `SC-RT-351`; no growth |
 | Increment/decrement | `count++`, `count--` | Stable statements |
 | Constant binding | `constant Int n = 1` | Stable |
 | `;` and `:` | Punctuation tokens | Reserved outside legacy C-style `for` |

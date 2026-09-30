@@ -663,6 +663,40 @@ output("task joined")
 }
 
 #[test]
+fn list_index_assignment_formats_and_quick_runs_through_cli() {
+    let temp = unique_temp_dir("index_assignment");
+    fs::write(
+        temp.join("values.skd"),
+        "new Int List values = [1, 2]\nvalues[0] = values[1] + 40\noutput(values[0])\n",
+    )
+    .expect("write indexed assignment source");
+    let format = run_cli(&temp, &["format", "values.skd"]);
+    assert!(
+        format.status.success(),
+        "format failed: {}",
+        stderr_text(&format)
+    );
+    let check = run_cli(&temp, &["format", "--check", "values.skd"]);
+    assert!(
+        check.status.success(),
+        "format check failed: {}",
+        stderr_text(&check)
+    );
+    if host_compiler_ready() {
+        let run = run_cli(&temp, &["quick-run", "values.skd"]);
+        assert!(
+            run.status.success(),
+            "quick-run failed: {}",
+            stderr_text(&run)
+        );
+        assert_eq!(stdout_text(&run).trim(), "42");
+    } else {
+        eprintln!("Skipping indexed assignment native CLI smoke: no host C compiler.");
+    }
+    let _ = fs::remove_dir_all(temp);
+}
+
+#[test]
 fn init_and_check_smoke() {
     let temp = unique_temp_dir("init_flow");
 

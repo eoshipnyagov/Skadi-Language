@@ -47,6 +47,7 @@ Text runtime is byte-oriented.
 
 ```skadi
 new Int List values = [1, 2, 3]
+values[1] = 10
 values.push(5)
 
 new Int last = 0
@@ -56,3 +57,14 @@ last = values.pop() on error {
 ```
 
 List type syntax is `ElementType List`, never `List(ElementType)`.
+
+`values[index] = value` replaces an existing element without changing list
+length. The index must be an integer and the value must match the element
+type. The index and right-hand side are evaluated once, index first.
+A `view` borrow cannot modify elements; use `edit` for a function that
+changes a list.
+
+Out-of-bounds reads retain their fail-soft default. Out-of-bounds writes,
+including negative indexes and writes to an empty list, terminate execution
+with `SC-RT-351`; they do not use `on error`. To append, use `push`
+rather than an index equal to the length.

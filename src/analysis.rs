@@ -116,6 +116,10 @@ fn collect_task_entries(statements: &[Statement], entries: &mut HashSet<String>)
                     collect_task_entries(&on_error.statements, entries);
                 }
             }
+            Statement::IndexAssignment { index, value, .. } => {
+                collect_task_entries_from_expr(index, entries);
+                collect_task_entries_from_expr(value, entries);
+            }
             Statement::Assignment { value, .. }
             | Statement::FieldAssignment { value, .. }
             | Statement::ListPush { value, .. } => collect_task_entries_from_expr(value, entries),
@@ -327,6 +331,12 @@ fn collect_statement_facts(
                         "ensure every reachable path eventually waits this handle",
                     );
                 }
+            }
+            Statement::IndexAssignment {
+                index, value, loc, ..
+            } => {
+                collect_expression_facts(index, loc, false, function, task_entries, facts);
+                collect_expression_facts(value, loc, false, function, task_entries, facts);
             }
             Statement::Assignment { value, loc, .. }
             | Statement::FieldAssignment { value, loc, .. }

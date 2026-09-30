@@ -93,6 +93,7 @@ Legend:
 | Comparison `== != > < >= <=` | Y | Y | Y | Y | Y | includes text compare lowering |
 | Arithmetic `+ - * / % ^` | Y | Y | Y | Y | Y | broad coverage |
 | Indexing `xs[i]`, `t[i]` | Y | Y | Y | Y | Y | fail-soft contract tested |
+| List element assignment `xs[i] = value` | Y | Y | Y | Y | Y | checked write; `SC-RT-351`; edit/view, region lifetime, evaluation order and sorting tested |
 | Function call `f(...)` | Y | Y | Y | Y | Y | includes builtin and user fn |
 | List literal `[ ... ]` | Y | Y | Y | Y | Y | multiple scalar families + struct list |
 | Struct literal `{field = ...}` | Y | Y | Y | P | P | stable subset covered |

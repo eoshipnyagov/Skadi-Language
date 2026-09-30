@@ -122,6 +122,19 @@ impl Formatter {
                 self.out.push_str(" = ");
                 self.out.push_str(&self.render_expression(value, 0));
             }
+            Statement::IndexAssignment {
+                target,
+                index,
+                value,
+                ..
+            } => {
+                self.write_indent(indent);
+                self.out.push_str(target);
+                self.out.push('[');
+                self.out.push_str(&self.render_expression(index, 0));
+                self.out.push_str("] = ");
+                self.out.push_str(&self.render_expression(value, 0));
+            }
             Statement::IncDec {
                 target,
                 is_increment,

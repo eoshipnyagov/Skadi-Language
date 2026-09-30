@@ -152,7 +152,10 @@ const LIST_TYPE_MAP: [(&str, &str, &str); 21] = [
 ];
 
 fn list_elem_from_decl(t: &str) -> Option<&str> {
-    t.strip_suffix(" List").map(str::trim)
+    t.strip_suffix("@borrow")
+        .unwrap_or(t)
+        .strip_suffix(" List")
+        .map(str::trim)
 }
 
 fn list_meta(elem: &str) -> Option<(&'static str, &'static str)> {
@@ -279,6 +282,9 @@ fn statements_use_vector(statements: &[Statement]) -> bool {
         Statement::MemoryDecl { size, on_error, .. } => {
             expression_uses_vector(size)
                 || on_error.as_deref().map(&block_uses_vector).unwrap_or(false)
+        }
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_uses_vector(index) || expression_uses_vector(value)
         }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
@@ -738,6 +744,14 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     ));
     out.push_str("    return xs->data[(size_t)idx];\n");
     out.push_str("}\n\n");
+    out.push_str(&format!(
+        "static void sk_list_{}_set(SkadiList_{} *xs, int64_t idx, {} value) {{\n",
+        suffix, suffix, c_ty
+    ));
+    out.push_str("    if (!xs || idx < 0 || (uint64_t)idx >= (uint64_t)xs->len) {\n");
+    out.push_str("        fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long)idx, (unsigned long long)(xs ? xs->len : 0));\n");
+    out.push_str("        exit(1);\n    }\n");
+    out.push_str("    xs->data[(size_t)idx] = value;\n}\n\n");
 }
 
 fn emit_list_runtime(out: &mut String, struct_names: &[String], include_vectors: bool) {
@@ -1442,6 +1456,9 @@ fn statement_uses_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_task_surface(value),
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_uses_task_surface(index) || expression_uses_task_surface(value)
+        }
         Statement::ReturnStatement { value, .. } => value
             .as_deref()
             .map(expression_uses_task_surface)
@@ -1615,6 +1632,10 @@ fn statement_uses_deferred_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_deferred_task_surface(value),
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_uses_deferred_task_surface(index)
+                || expression_uses_deferred_task_surface(value)
+        }
         Statement::ReturnStatement { value, .. } => value
             .as_deref()
             .map(expression_uses_deferred_task_surface)
@@ -1907,13 +1928,16 @@ pub fn ensure_codegen_supported_with_options(
                     let is_int = declared_type
                         .as_deref()
                         .map(normalize_type_token)
-                        .is_none_or(|ty| ty == "Int");
+                        .is_none_or(|ty| ty == "Int" || ty == "Int List");
                     if is_int {
                         validate_int_expression(value, width)?;
                         int_names.insert(name.clone());
                     }
                 }
                 Statement::Assignment { target, value, .. } if int_names.contains(target) => {
+                    validate_int_expression(value, width)?;
+                }
+                Statement::IndexAssignment { target, value, .. } if int_names.contains(target) => {
                     validate_int_expression(value, width)?;
                 }
                 Statement::FunctionDef {
@@ -1928,7 +1952,7 @@ pub fn ensure_codegen_supported_with_options(
                             .param_type
                             .as_deref()
                             .map(normalize_type_token)
-                            .is_none_or(|ty| ty == "Int")
+                            .is_none_or(|ty| ty == "Int" || ty == "Int List")
                         {
                             function_ints.insert(param.name.clone());
                         }
@@ -2032,6 +2056,10 @@ fn collect_task_entries_from_statements(statements: &[Statement], entries: &mut 
                 if let Some(on_error) = on_error {
                     collect_task_entries_from_statements(&on_error.statements, entries);
                 }
+            }
+            Statement::IndexAssignment { index, value, .. } => {
+                collect_task_entries_from_expression(index, entries);
+                collect_task_entries_from_expression(value, entries);
             }
             Statement::Assignment { value, .. }
             | Statement::FieldAssignment { value, .. }
@@ -3201,6 +3229,18 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
         }
         out.push_str(");\n");
         out.push_str("}\n\n");
+        if let Some(result_type) = returns.as_deref() {
+            let c_type = map_skadi_type_to_c(Some(result_type));
+            out.push_str(&format!(
+                "static {c_type} sk_task_await_result_{name}(SkTask *task) {{\n"
+            ));
+            out.push_str("    sk_task_join(task);\n");
+            out.push_str(&format!(
+                "    {c_type} result = ((SkTaskContext_{name}*)task->context)->result;\n"
+            ));
+            out.push_str("    sk_task_release_context(task);\n");
+            out.push_str("    return result;\n}\n\n");
+        }
     }
 }
 
@@ -3941,7 +3981,9 @@ fn program_uses_list_runtime(program: &Program) -> bool {
                     .unwrap_or(false)
                     || on_error.as_deref().map(block_has_for).unwrap_or(false)
             }
-            Statement::ListPush { .. } | Statement::ListPopOnError { .. } => true,
+            Statement::ListPush { .. }
+            | Statement::ListPopOnError { .. }
+            | Statement::IndexAssignment { .. } => true,
             Statement::FunctionDef { body, .. } => block_has_for(body),
             Statement::IfStatement {
                 then_block,
@@ -4072,6 +4114,11 @@ fn program_uses_fs_runtime(program: &Program) -> (bool, bool, bool) {
                 (list, is_dir, join)
             }
             Statement::Assignment { value, .. } => expression_uses_fs_call(value),
+            Statement::IndexAssignment { index, value, .. } => {
+                let (l1, d1, j1) = expression_uses_fs_call(index);
+                let (l2, d2, j2) = expression_uses_fs_call(value);
+                (l1 || l2, d1 || d2, j1 || j2)
+            }
             Statement::FunctionDef { body, .. } => block_uses_fs(body),
             Statement::IfStatement {
                 condition,
@@ -4255,6 +4302,9 @@ fn program_uses_io_runtime(program: &Program) -> bool {
                         .is_some_and(|block| block.statements.iter().any(stmt_uses_io))
             }
             Statement::Assignment { value, .. } => expression_uses_io_call(value),
+            Statement::IndexAssignment { index, value, .. } => {
+                expression_uses_io_call(index) || expression_uses_io_call(value)
+            }
             Statement::FunctionDef { body, .. } => body.statements.iter().any(stmt_uses_io),
             Statement::ExpressionStatement { expr, .. } => expression_uses_io_call(expr),
             Statement::IfStatement {
@@ -4342,6 +4392,9 @@ fn program_uses_args_runtime(program: &Program) -> bool {
                         .is_some_and(|block| block.statements.iter().any(stmt_uses_args))
             }
             Statement::Assignment { value, .. } => expression_uses_args_call(value),
+            Statement::IndexAssignment { index, value, .. } => {
+                expression_uses_args_call(index) || expression_uses_args_call(value)
+            }
             Statement::FunctionDef { body, .. } => body.statements.iter().any(stmt_uses_args),
             Statement::ExpressionStatement { expr, .. } => expression_uses_args_call(expr),
             Statement::IfStatement {
@@ -6150,6 +6203,7 @@ fn statement_kind(statement: &Statement) -> &'static str {
         Statement::VarDecl { .. } => "variable_declaration",
         Statement::MemoryDecl { .. } => "memory_declaration",
         Statement::Assignment { .. } => "assignment",
+        Statement::IndexAssignment { .. } => "index_assignment",
         Statement::IncDec { .. } => "increment_decrement",
         Statement::FieldAssignment { .. } => "field_assignment",
         Statement::FunctionDef { .. } => "function_declaration",
@@ -6324,6 +6378,47 @@ fn emit_statement_body(
             out.push_str(" = ");
             out.push_str(&expr);
             out.push_str(";\n");
+        }
+        Statement::IndexAssignment {
+            target,
+            index,
+            value,
+            ..
+        } => {
+            let elem = declared
+                .get(target)
+                .and_then(|ty| list_elem_from_decl(ty))
+                .expect("validated indexed assignment requires List");
+            let (c_ty, suffix) = list_meta_dynamic(elem);
+            let receiver = if declared
+                .get(target)
+                .is_some_and(|ty| ty.ends_with("@borrow"))
+            {
+                target.clone()
+            } else {
+                format!("&{target}")
+            };
+            let value = if let Expression::StructConstruction { fields } = value.as_ref() {
+                emit_struct_literal(fields, Some(elem), declared)
+            } else {
+                emit_expr(value, declared)
+            };
+            let mut index_temp = "__sk_index".to_string();
+            let mut value_temp = "__sk_value".to_string();
+            while declared.contains_key(&index_temp) || declared.contains_key(&value_temp) {
+                let id = state.next_id();
+                index_temp = format!("__sk_index_{id}");
+                value_temp = format!("__sk_value_{id}");
+            }
+            // Separate statements guarantee index-before-value evaluation exactly once.
+            out.push_str(&format!(
+                "{pad}{{\n{pad}    int64_t {index_temp} = {};\n",
+                emit_expr(index, declared)
+            ));
+            out.push_str(&format!("{pad}    {c_ty} {value_temp} = {value};\n"));
+            out.push_str(&format!(
+                "{pad}    sk_list_{suffix}_set({receiver}, {index_temp}, {value_temp});\n{pad}}}\n"
+            ));
         }
         Statement::IncDec {
             target,
@@ -9176,6 +9271,14 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
         }
         Expression::Stopping => "sk_task_is_stopping()".to_string(),
         Expression::TimedOut => "sk_operation_timed_out()".to_string(),
+        Expression::WaitTask {
+            task_name,
+            timeout: None,
+        } => declared
+            .get(task_name)
+            .and_then(|task_type| task_type.split_once('@'))
+            .map(|(_, call_name)| format!("sk_task_await_result_{call_name}(&{task_name})"))
+            .unwrap_or_else(|| "0".to_string()),
         Expression::RunTask { .. } | Expression::WaitTask { .. } => "0".to_string(),
         Expression::BinaryOp { op, left, right } => {
             if op == "neg" {
@@ -9503,6 +9606,9 @@ fn stmt_uses_expression(stmt: &Statement, expression_matches: fn(&Expression) ->
                         .any(|stmt| stmt_uses_expression(stmt, expression_matches))
                 })
         }
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_matches(index) || expression_matches(value)
+        }
         Statement::Assignment { value, .. }
         | Statement::ExpressionStatement { expr: value, .. } => expression_matches(value),
         Statement::ReturnStatement { value, .. } => value
@@ -9752,6 +9858,9 @@ fn stmt_uses_time(stmt: &Statement) -> bool {
         | Statement::ExpressionStatement { expr: value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_time_call(value),
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_uses_time_call(index) || expression_uses_time_call(value)
+        }
         Statement::ReturnStatement { value, .. } => value
             .as_ref()
             .map(|expression| expression_uses_time_call(expression))

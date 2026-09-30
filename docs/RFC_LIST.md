@@ -30,13 +30,22 @@ Owner: Skadi core
 - Literal elements must be assignable to declared element type.
 - `xs[i]` requires integer index type.
 - Assigned value for `xs[i] = v` must be assignable to element type.
+- Indexed assignment accepts `=`, an integer index expression, and a named
+  List receiver. It cannot modify Text or a List borrowed through `view`.
+- The index and value expressions are evaluated once, in that order. Assignment
+  replaces an existing element and never grows the list.
 - `push(v)` requires `v` assignable to element type.
 
 ## 4. Error behavior (v1)
 
 - Empty `pop()` is a recoverable runtime error (danger flow).
-- Out-of-bounds indexing follows the frozen fail-soft `v1` contract and returns
+- Out-of-bounds reads follow the frozen fail-soft `v1` contract and return
   the element type's default value; it does not enter `on error`.
+- Out-of-bounds writes (including negative indexes and writes to an empty list)
+  terminate execution with `SC-RT-351`. They do not silently discard data
+  or enter `on error`.
+- Indexed stores follow the same region lifetime checks as `push`: a
+  region-owned element cannot escape into a longer-lived list.
 - Runtime allocation/growth failure is a runtime failure, not a recoverable
   `danger` result in the current API.
 
