@@ -1,0 +1,7 @@
+new Int age = 13
+
+output("Before: ", age)
+
+age = 14
+
+output("After: ", age)

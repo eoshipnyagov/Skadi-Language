@@ -1,0 +1,15 @@
+new Int age = 13
+
+new Float height = 1.65
+
+new Bool likes_games = true
+
+new Text name = "Petya"
+
+output("Name: ", name)
+
+output("Age: ", age)
+
+output("Height: ", height)
+
+output("Likes games: ", likes_games)

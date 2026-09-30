@@ -1,0 +1,3 @@
+new Text name = input("Your name: ")
+
+output("Hello, ", name, "!")
