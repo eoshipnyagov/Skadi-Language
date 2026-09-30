@@ -35,6 +35,14 @@ Owner: Skadi core
 - The index and value expressions are evaluated once, in that order. Assignment
   replaces an existing element and never grows the list.
 - `push(v)` requires `v` assignable to element type.
+- `Text List` stores list-owned text snapshots on `push` and indexed assignment;
+  it does not borrow the source variable's allocation. A source created with
+  `input` or `concat` may leave scope without invalidating the stored text.
+- Text snapshots already held by the same list are reused during swaps. Replaced
+  snapshots remain valid until list storage is released (or its region is cleared),
+  so a saved `Text` value is not invalidated by replacing a slot. This retains
+  historical text storage; repeated writes of fresh strings can increase memory
+  use even when list length stays constant.
 
 ## 4. Error behavior (v1)
 

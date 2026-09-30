@@ -68,3 +68,10 @@ Out-of-bounds reads retain their fail-soft default. Out-of-bounds writes,
 including negative indexes and writes to an empty list, terminate execution
 with `SC-RT-351`; they do not use `on error`. To append, use `push`
 rather than an index equal to the length.
+
+`Text List` stores its own text snapshot on `push` and indexed writes. Text
+created by `input` or `concat` may leave scope without invalidating the element.
+Swapping snapshots already held by the same list does not copy them again.
+Saved text remains valid after replacing a slot, until list storage is released
+or its region is cleared. Old snapshots are retained until then: repeated writes
+of fresh strings can increase memory use even when list length stays constant.

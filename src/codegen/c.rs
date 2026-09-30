@@ -644,9 +644,12 @@ static void sk_free_text(void *ptr) {
 }
 
 fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
+    if suffix == "text" {
+        out.push_str("typedef struct SkListTextStorage {\n    struct SkListTextStorage *next;\n    char data[];\n} SkListTextStorage;\n\n");
+    }
     out.push_str(&format!(
-        "typedef struct {{\n    {} *data;\n    size_t len;\n    size_t cap;\n    SkMemoryRegion *owner_region;\n}} SkadiList_{};\n\n",
-        c_ty, suffix
+        "typedef struct {{\n    {} *data;\n    size_t len;\n    size_t cap;\n    SkMemoryRegion *owner_region;\n{}}} SkadiList_{};\n\n",
+        c_ty, if suffix == "text" { "    SkListTextStorage *text_storage;\n" } else { "" }, suffix
     ));
     out.push_str(&format!(
         "static SkadiList_{} sk_list_{}_new(void) {{\n",
@@ -657,8 +660,19 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("    xs.len = 0;\n");
     out.push_str("    xs.cap = 0;\n");
     out.push_str("    xs.owner_region = sk_mem_current();\n");
+    if suffix == "text" {
+        out.push_str("    xs.text_storage = NULL;\n");
+    }
     out.push_str("    return xs;\n");
     out.push_str("}\n\n");
+    if suffix == "text" {
+        // Keep snapshots alive until list destruction, including values saved during a swap.
+        out.push_str("static char* sk_list_text_store(SkadiList_text *xs, const char *value) {\n");
+        out.push_str("    for (SkListTextStorage *node = xs->text_storage; node; node = node->next) {\n        if (node->data == value) return node->data;\n    }\n");
+        out.push_str("    const char *src = value ? value : \"\";\n    size_t n = strlen(src);\n");
+        out.push_str("    SkListTextStorage *node = (SkListTextStorage*)sk_alloc_bytes_in(xs->owner_region, sizeof(*node) + n + 1);\n    if (!node) return NULL;\n");
+        out.push_str("    memcpy(node->data, src, n + 1);\n    node->next = xs->text_storage;\n    xs->text_storage = node;\n    return node->data;\n}\n\n");
+    }
     out.push_str(&format!(
         "static int sk_list_{}_push(SkadiList_{} *xs, {} v) {{\n",
         suffix, suffix, c_ty
@@ -690,7 +704,11 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("        }\n");
     out.push_str("        xs->cap = next;\n");
     out.push_str("    }\n");
-    out.push_str("    xs->data[xs->len++] = v;\n");
+    if suffix == "text" {
+        out.push_str("    char *stored = sk_list_text_store(xs, v);\n    if (!stored) return 1;\n    xs->data[xs->len++] = stored;\n");
+    } else {
+        out.push_str("    xs->data[xs->len++] = v;\n");
+    }
     out.push_str("    return 0;\n");
     out.push_str("}\n\n");
     out.push_str(&format!(
@@ -707,6 +725,9 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
         suffix, suffix
     ));
     out.push_str("    if (!xs) return;\n");
+    if suffix == "text" {
+        out.push_str("    SkListTextStorage *node = xs->text_storage;\n    while (node) {\n        SkListTextStorage *next = node->next;\n        sk_free_text(node);\n        node = next;\n    }\n    xs->text_storage = NULL;\n");
+    }
     out.push_str("    if (!xs->owner_region) {\n");
     out.push_str("        SkAllocHeader *header = sk_header_from_ptr(xs->data);\n");
     out.push_str("        if (header) free(header);\n");
@@ -719,9 +740,6 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     if suffix == "text" {
         out.push_str("static void sk_list_text_free_owned(SkadiList_text *xs) {\n");
         out.push_str("    if (!xs) return;\n");
-        out.push_str(
-            "    for (size_t i = 0; i < xs->len; ++i) sk_free_text((void*)xs->data[i]);\n",
-        );
         out.push_str("    sk_list_text_free(xs);\n");
         out.push_str("}\n\n");
     }
@@ -751,7 +769,11 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("    if (!xs || idx < 0 || (uint64_t)idx >= (uint64_t)xs->len) {\n");
     out.push_str("        fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long)idx, (unsigned long long)(xs ? xs->len : 0));\n");
     out.push_str("        exit(1);\n    }\n");
-    out.push_str("    xs->data[(size_t)idx] = value;\n}\n\n");
+    if suffix == "text" {
+        out.push_str("    char *stored = sk_list_text_store(xs, value);\n    if (!stored) sk_mem_panic(\"list text assignment allocation failed\");\n    xs->data[(size_t)idx] = stored;\n}\n\n");
+    } else {
+        out.push_str("    xs->data[(size_t)idx] = value;\n}\n\n");
+    }
 }
 
 fn emit_list_runtime(out: &mut String, struct_names: &[String], include_vectors: bool) {
@@ -835,6 +857,7 @@ fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_jo
         out.push_str("        char *name = sk_text_dup(ent->d_name);\n");
         out.push_str("        if (!name) continue;\n");
         out.push_str("        (void)sk_list_text_push(&out, name);\n");
+        out.push_str("        sk_free_text(name);\n");
         out.push_str("    }\n");
         out.push_str("    closedir(dir);\n");
         out.push_str("    return out;\n");
@@ -956,6 +979,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
         out.push_str("        char *v = sk_text_dup(argv[i] ? argv[i] : \"\");\n");
         out.push_str("        if (!v) continue;\n");
         out.push_str("        (void)sk_list_text_push(&out, v);\n");
+        out.push_str("        sk_free_text(v);\n");
         out.push_str("    }\n");
         out.push_str("    return out;\n");
         out.push_str("}\n\n");

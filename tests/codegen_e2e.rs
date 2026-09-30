@@ -66,6 +66,18 @@ fn compile_c_and_execute(
     run_args: &[&str],
     cwd: Option<&Path>,
 ) -> std::process::Output {
+    compile_c_and_execute_with_input(compiler, c_src, stem, extra_flags, run_args, cwd, None)
+}
+
+fn compile_c_and_execute_with_input(
+    compiler: &str,
+    c_src: &str,
+    stem: &str,
+    extra_flags: &[&str],
+    run_args: &[&str],
+    cwd: Option<&Path>,
+    input: Option<&str>,
+) -> std::process::Output {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("time")
@@ -97,7 +109,25 @@ fn compile_c_and_execute(
     if let Some(cwd) = cwd {
         run_cmd.current_dir(cwd);
     }
-    let run = run_cmd.output().expect("run compiled binary");
+    let run = if let Some(input) = input {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = run_cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("run compiled binary");
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().expect("wait for compiled binary")
+    } else {
+        run_cmd.output().expect("run compiled binary")
+    };
 
     let _ = fs::remove_file(c_path);
     let _ = fs::remove_file(exe_path);
@@ -248,6 +278,123 @@ output(numbers[0] == 1.5)
     assert_eq!(
         String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
         "1\n1\n1\n4\n9\nnew\n42\n255\ntrue\n"
+    );
+}
+
+#[test]
+fn e2e_list_index_assignment_sorts_input_text() {
+    let Some(compiler) = find_c_compiler() else {
+        eprintln!("Skipping text sorting e2e: no C compiler in PATH.");
+        return;
+    };
+    let source = r#"
+new Text List words = []
+new Int entered = 0
+while entered < 4 {
+    new Text word = input("Word: ")
+    words.push(word)
+    entered = entered + 1
+}
+new Int sweep = 0
+while sweep < len(words) {
+    new Int index = 0
+    while index + 1 < len(words) {
+        if len(words[index + 1]) < len(words[index]) {
+            new Text saved = words[index]
+            words[index] = words[index + 1]
+            words[index + 1] = saved
+        }
+        index = index + 1
+    }
+    sweep = sweep + 1
+}
+iterate words as word {
+    output(word)
+}
+"#;
+    for (count, input, expected) in [
+        (4, "cat\ndog\na\nox\n", "a\nox\ncat\ndog\n"),
+        (4, "a\nox\ncat\ndog\n", "a\nox\ncat\ndog\n"),
+        (4, "house\ncat\nox\na\n", "a\nox\ncat\nhouse\n"),
+        (4, "cat\ndog\npig\nbat\n", "cat\ndog\npig\nbat\n"),
+        (4, "cat\n\na\nox\n", "\na\nox\ncat\n"),
+        (0, "", ""),
+    ] {
+        let source = source.replace("entered < 4", &format!("entered < {count}"));
+        let c = compile_showcase_to_c(&source);
+        for flags in [vec!["-lm"], vec!["-O2", "-lm"]] {
+            // Poison released text so a dangling list entry cannot pass by allocator luck.
+            assert!(c.contains("if (header->owner_region) return;\n    free(header);"));
+            let c = c.replace(
+                "if (header->owner_region) return;\n    free(header);",
+                "if (header->owner_region) return;\n    memset(ptr, 'X', header->size);\n    free(header);",
+            );
+            let run = compile_c_and_execute_with_input(
+                compiler,
+                &c,
+                "skadi_sort_input_text",
+                &flags,
+                &[],
+                None,
+                Some(input),
+            );
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+                format!("{}{expected}", "Word: ".repeat(count)),
+                "input={input:?}, flags={flags:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn e2e_text_list_store_preserves_snapshots_after_source_cleanup() {
+    let Some(compiler) = find_c_compiler() else {
+        return;
+    };
+    let source = r#"
+fn replace(edit Text List words) {
+    new Text temporary = concat("re", "placed")
+    words[0] = temporary
+}
+new Text List words = ["original", "other"]
+new Text saved = words[0]
+replace(edit words)
+output(words[0])
+output(saved)
+words[1] = words[0]
+words[0] = saved
+output(words[0])
+output(words[1])
+new Text List copies = []
+copies.push(words[1])
+output(copies[0])
+"#;
+    let c = compile_showcase_to_c(source).replace(
+        "if (header->owner_region) return;\n    free(header);",
+        "if (header->owner_region) return;\n    memset(ptr, 'X', header->size);\n    free(header);",
+    );
+    let run = compile_c_and_execute(
+        compiler,
+        &c,
+        "skadi_text_list_snapshots",
+        &["-O2", "-lm"],
+        &[],
+        None,
+    );
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+        "replaced\noriginal\noriginal\nreplaced\nreplaced\n",
     );
 }
 
