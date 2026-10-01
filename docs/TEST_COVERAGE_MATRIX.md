@@ -1,6 +1,6 @@
 # Матрица тестового покрытия (stable `v1.1` + experimental `v1.2`)
 
-Дата: 2026-10-01
+Дата: 2026-10-02
 Ответственный слой: Skadi core
 
 Этот файл фиксирует покрытие тестами для элементов языка в текущем Rust-прототипе.
@@ -8,7 +8,7 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 34 открытых класса дефектов KR-001..KR-034: зелёная матрица их не закрывает.
+зафиксированы 38 открытых классов дефектов KR-001..KR-038: зелёная матрица их не закрывает.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`
@@ -28,6 +28,12 @@ nested region recovery, cleanup File после move/return/return error,
 одновременные producers/consumers, close/stop и отдельную C translation unit.
 CLI проверяет восстановление после cyclic/missing imports, link failure и
 отсутствующего компилятора. Наблюдатели тестовые; санитайзеры ими не заменяются.
+
+`arithmetic_audit` добавляет 1728 независимых fixed-width boundary cases с
+правильным результатом либо coded runtime failure. `startup_fault_audit`
+проверяет пять construction failures до запуска worker; `scalar_composition_audit`
+проверяет specialized integer extrema и single-evaluation math arguments.
+Новый ordinary-if вариант KR-012 сохраняется отдельно от арифметического driver.
 
 ## 1. Что уже покрыто
 

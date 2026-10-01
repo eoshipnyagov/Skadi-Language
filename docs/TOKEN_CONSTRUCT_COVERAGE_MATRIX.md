@@ -1,6 +1,6 @@
 # Token/Construct Coverage Matrix (current `develop`)
 
-Date: 2026-10-01
+Date: 2026-10-02
 Purpose: traceability across stable `v1.1` and experimental `v1.2` systems surface.
 
 Legend:
@@ -13,13 +13,16 @@ coverage. See [behavior audit and open defects](behavior-audit.md)
 for ordinary/boundary/lifetime/composition evidence and the explicitly failing
 KR reproducer suite. A green stage row does not close those known defects.
 
-The expanded audit records 34 defect classes, including nominal List/Channel
+The expanded audit records 38 defect classes, including nominal List/Channel
 lowering and ownership/control-flow combinations. Isolated builtin, configured
 Int, formatter-preservation, deterministic numeric/Canvas oracle and concurrent
 stress tests supplement the stage matrix; none imply exhaustive coverage.
 Fault-injection and workflow tests additionally exercise allocation failures,
 partial I/O, resource cleanup, mixed producers/consumers, separate C translation
 units and CLI recovery. These are bounded probes, not universal OOM/race proofs.
+1728 fixed-width arithmetic cases use independent Rust i128 expectations;
+startup faults exercise Task/Channel construction before any worker runs.
+Known when/unsigned output/abs defects remain explicit failing reproducers.
 
 ## 1. Keyword / Lexeme Matrix
 

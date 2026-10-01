@@ -1,9 +1,10 @@
 # Аудит поведения и известных дефектов
 
-Дата: 2026-10-01. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
-проход отказов и workflow: `366144b`. Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 34 открытых класса дефектов,
-а не 34 различные сломанные программы: дополнительные варианты объединяются
+Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
+проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
+Это базовые коммиты перед проходами.
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 38 открытых классов дефектов,
+а не 38 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. В этом проходе меняются тесты и их
@@ -46,6 +47,9 @@
 | `tests/configured_numeric_audit.rs` | Исполняемые проверки `Int = i8/i16/i32/i64` вместе с fixed-width math и Duration |
 | `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 11 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`; два неисправленных сценария отдельно в KR-032/033 |
 | `tests/workflow_audit.rs` | File move/early return/return error и nested struct borrows с cleanup observer; mixed MPMC, close/stop; отдельно компилируемая C translation unit и partial external failure |
+| `tests/arithmetic_audit.rs` + `tests/support/arithmetic_cases.rs` | 1728 независимых i128-ожиданий для всех восьми fixed-width типов; native result либо coded range/domain failure; исходный ordinary и formatted `-O2` |
+| `tests/startup_fault_audit.rs` | Task context/launch/native creation и Channel owner/buffer failures: coded exit, отсутствие запуска worker, баланс выделений в отказавшем construction |
+| `tests/scalar_composition_audit.rs` | Duration/ByteSize signed extrema, truncating division и overflow; single-evaluation math arguments; неисправленные when/u64/abs сочетания в KR-035..038 |
 | `tools/skadi-cli/tests/behavior_audit.rs` | Официальный CLI: single-file с пробелами, точная передача аргументов, diamond aliases, TOML entry с `#`, Unicode project directory; восстановление после cyclic/missing imports, missing compiler, link failure и frontend failure без запуска старого бинарника; Windows Unicode runtime filename отдельно в KR-028 |
 
 В расширенном проходе каждая из 86 builtin-записей проверена отдельной
@@ -116,6 +120,42 @@ KR-032 проверен ordinary/`-O2`, до и после format. KR-033 доп
 обходит handler. Остаток allocation при аварийном exit не объявляется
 самостоятельным новым leak-дефектом.
 
+## Арифметические границы и startup
+
+Матрица использует семь signed boundary values и пять unsigned values:
+весь их Cartesian product для `+`, `-`, `*`, `div`, `mod`, а также степени
+с показателями -1/0/1/2/3 (для unsigned без -1) и signed negation. Итог:
+1728 случаев, каждый исполняется в ordinary и formatted `-O2` сборках.
+Правильный результат проверяется сравнением с независимым Rust i128 oracle;
+непредставимый результат, нулевой делитель и отрицательная целая степень
+должны завершиться с exit 1 и `SC-RT-350`. Signed MIN mod -1 даёт 0.
+
+Операнды и ожидаемое значение подаются через небольшие C ABI getters,
+читающие десятичные аргументы запуска. Они не выполняют тестируемую арифметику.
+Это позволяет проверить i64 MIN/u64 MAX независимо от уже известных
+literal-проблем KR-005/006. Матрица не является проверкой всех literals,
+смешанных типов, `%`/`/` aliases, `++/--`, float или случайных значений.
+
+Каждая C-программа содержит один небольшой `when` с типизированными
+constant i32 selectors. Длинный dispatch через обычные `if` проявил KR-012:
+отдельный минимальный reproducer из 32 if также завершается по таймауту после
+успешного parse. Этот провал не скрыт переходом test driver на `when`.
+Когда frontend нагрузка выросла, остановлены только собственные тестовые
+процессы; production код не менялся.
+
+Для startup hooks вводятся до native runtime, а не только до Memory runtime:
+Task/Channel definitions генерируются раньше Memory. Проверяются пять отказов:
+Task context malloc, launch malloc, CreateThread/pthread_create return failure,
+Channel owner calloc и buffer calloc. Worker не запускается ни в одном случае;
+наблюдатель проверяет один refusal и нулевой остаток видимых heap allocations.
+До запуска worker счётчики остаются однопоточными. Native failure подменяет
+конкретный вызов в тестовом C, не системную библиотеку машины. Internal malloc
+libc, mutex/condition handles и реальные системные лимиты этим не проверяются.
+
+Duration/ByteSize проверены около signed i64 границ, с отрицательными
+промежуточными значениями, division к нулю и runtime overflow. Для min/max/
+clamp/sign аргумент-функция с `edit`-счётчиком вызывается ровно один раз.
+
 Проверка полноты каталога сравнивается с самим `src/builtins.rs`, не с
 поиском упоминаний имён в тестах. Новая включённая builtin-запись без
 сценария делает этот тест красным. Это нижний порог, не доказательство
@@ -146,7 +186,7 @@ KR-032 проверен ordinary/`-O2`, до и после format. KR-033 доп
 | KR-009 | Средний | `new i8 List values = [-128, 127]` | Contextual typing отрицательного элемента отвергается как List(Int) |
 | KR-010 | Высокий | `values.push(...)` через `edit Int List` | Генерируется `SkadiList**` вместо `SkadiList*`; C compilation failure |
 | KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
-| KR-012 | Высокий | 32 последовательных `pop() on error`, handlers продолжают выполнение | Parser заканчивает работу; frontend не завершается за 15 s; отдельный тестовый процесс принудительно остановлен |
+| KR-012 | Высокий | 32 последовательных `pop() on error` либо 32 обычных `if` | Parser заканчивает работу; frontend не завершается за 15 s; отдельный тестовый процесс принудительно остановлен |
 | KR-013 | Средний | Верхнеуровневый bare `return` | Семантика принимает, C выдаёт `return;` в `int main`; GCC 15.2 отвергает |
 | KR-014 | Высокий | Pop из Text/Path List в Text/Path binding | `const char**` передаётся в `char**`; GCC 15.2 отвергает |
 | KR-015 | Средний | `new ByteSize size = 0b` | Конфликт с binary prefix; `SC-PARSE-225`; `0kb` работает |
@@ -169,6 +209,10 @@ KR-032 проверен ordinary/`-O2`, до и после format. KR-033 доп
 | KR-032 | Высокий | `write(path, text)` возвращает ненулевой статус при ошибке закрытия/сброса файла | Управляемый `fclose` failure после успешного fwrite игнорируется; `write` возвращает 0 |
 | KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
 | KR-034 | Высокий | Одноимённые локальные переменные в независимых `place in` не конфликтуют | Frontend принимает; C redefinition из-за объединённой области видимости; подтверждено без instrumentation |
+| KR-035 | Высокий | `when` сопоставляет Float 1.5 и f64 1.0000000001 с точно совпадающим case | Subject понижается в int64_t; дробная часть теряется, выбирается else |
+| KR-036 | Высокий | `output` показывает u64 MAX и 2^63 как положительные значения, в том числе multipart output | Используется signed int64_t output helper: -1 и -9223372036854775808 вместо исходных значений |
+| KR-037 | Высокий | Два независимых `when` на одной глубине собираются | Compiler-generated `__when_tmp_1` повторно объявляется; C redefinition, даже для обычного Int |
+| KR-038 | Высокий | `abs(i64 MIN)` даёт модуль либо сообщает непредставимый результат | Успешный exit 0 и отрицательный -9223372036854775808; llabs lowering без range guard |
 
 KR-023 не задаёт решение, должны ли списки копироваться глубоко, разделять
 хранилище или требовать явной передачи. Дефект здесь — crash для принятой
@@ -189,6 +233,17 @@ KR-023 не задаёт решение, должны ли списки копи
 struct сценарий использует промежуточный Item и запись `bundle.item = changed`.
 Это отмечено как вопрос полноты API, не как дополнительный KR: документация
 обещает `obj.field`, но явно не задаёт произвольные цепочки nested lvalues.
+
+Literal cases у `when i32` сейчас имеют тип Int и отвергаются; named constant
+i32 cases работают. Это отмечено как пробел contextual typing, а не новый KR:
+fixed-width контракт запрещает неявное смешивание типов, конкретное удобство
+литералов в when ещё следует согласовать.
+
+KR-038 не выбирает новую сигнатуру abs: минимум требуется не возвращать
+неверный отрицательный модуль. Reproducer допускает точный расширенный
+integer результат или существующий `SC-RT-350` range failure. Он проверяет
+выведенное число снаружи процесса: проверка `abs(x) >= 0` внутри C оказалась
+недостаточным оракулом, поскольку compiler может свернуть саму проверку.
 
 KR-028 подтверждён только на текущем Windows host. POSIX или Windows с UTF-8
 ACP может не воспроизводить его; причина связывается с narrow-path native
@@ -214,6 +269,8 @@ cargo test --test runtime_sanitizer_contracts -- --nocapture
 cargo test --test known_regressions -- --ignored --nocapture
 cargo test --test audit_contracts --test configured_numeric_audit
 cargo test --test fault_contracts --test workflow_audit
+cargo test --test arithmetic_audit --test startup_fault_audit --test scalar_composition_audit
+cargo test --test scalar_composition_audit -- --ignored --nocapture
 cargo test -p skadi-cli --test behavior_audit
 cargo test -p skadi-cli --test behavior_audit kr028 -- --ignored --nocapture
 cargo test --test configured_numeric_audit kr030 -- --ignored --nocapture
@@ -235,8 +292,9 @@ ASan/UBSan. CI запускает активные контракты на Windo
 
 Повторный полный `cargo test --workspace --quiet`, `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings` и strict HTML build
-прошли. Явный KR-запуск воспроизводит 40 падений в core-наборе и по одному
-в CLI и configured-Int наборах: 42 теста, 34 уникальных ID. Эти тесты
+прошли. Явный KR-запуск воспроизводит 41 падение в known_regressions, четыре
+в scalar_composition_audit и по одному в CLI и configured-Int наборах:
+47 тестов, 38 уникальных ID. Эти тесты
 намеренно отделены от положительных gates; ошибки не исправлены.
 Изменений в `src` или `tools/skadi-cli/src` нет.
 Docs consistency всё ещё сообщает про отсутствие site route у
@@ -255,8 +313,8 @@ Docs consistency всё ещё сообщает про отсутствие site
   новая полная интерактивная приёмка окон и реального пользовательского ввода.
 - Interrupt/RTOS, external resources/C ABI, modules и CLI имеют существующие
   специализированные наборы. Все их сочетания с новым каталогом не перебраны.
-- Полные signed/unsigned границы каждого оператора, полный перебор allocation
-  failure points (включая частичный запуск Task/Channel), постоянные OS I/O errors,
+- Все сочетания operators/AST contexts, полный перебор allocation failure
+  points после успешного запуска Task/Channel, постоянные OS I/O errors,
   concurrent stress schedules, task ownership combinations,
   embedded hardware и MSVC-only исполняемая проверка остаются отдельной работой.
 - Положительные проверки возвращённого Text из элемента function-local List

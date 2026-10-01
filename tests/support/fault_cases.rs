@@ -110,6 +110,15 @@ pub fn instrument(c: &str) -> String {
     c.replace(main, &format!("{main}\natexit(audit_verify_cleanup);"))
 }
 
+pub fn instrument_before_native_runtime(c: &str) -> String {
+    let c = instrument(c);
+    let native = "#define SK_INTERRUPT_ATTR\n\n";
+    assert_eq!(c.matches(native).count(), 1, "desktop runtime seam changed");
+    assert_eq!(c.matches(HOOKS).count(), 1);
+    c.replace(HOOKS, "")
+        .replacen(native, &format!("{native}{HOOKS}\n"), 1)
+}
+
 pub fn run(case: &Case) {
     let Some(cc) = support::compiler() else {
         return;

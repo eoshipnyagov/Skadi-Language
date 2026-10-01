@@ -425,3 +425,23 @@ fn kr034_independent_region_blocks_keep_separate_scopes() {
         false,
     );
 }
+
+#[test]
+#[ignore = "KR-012: sequential ordinary if paths also exceed frontend time budget"]
+fn kr012_frontend_sequential_if_statements_complete_in_bounded_time() {
+    let workspace = support::Workspace::new();
+    let mut source = String::from("new Int selected = 0\n");
+    for index in 0..32 {
+        source.push_str(&format!("if selected == {index} {{ output({index}) }}\n"));
+    }
+    let path = workspace.0.join("case.skd");
+    std::fs::write(&path, source).unwrap();
+    let compiler = std::path::Path::new(env!("CARGO_BIN_EXE_skadi-compiler"));
+    let output = support::execute(
+        compiler,
+        &workspace.0,
+        &["--input", path.to_str().unwrap()],
+        "",
+    );
+    assert!(output.status.success(), "{output:?}");
+}

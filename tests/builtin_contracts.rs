@@ -20,7 +20,9 @@ fn known_defect_inventory_matches_documented_audit_ids() {
         "\n",
         include_str!("../tools/skadi-cli/tests/behavior_audit.rs"),
         "\n",
-        include_str!("configured_numeric_audit.rs")
+        include_str!("configured_numeric_audit.rs"),
+        "\n",
+        include_str!("scalar_composition_audit.rs")
     );
     let tests: BTreeSet<_> = source
         .split("#[ignore = \"")
