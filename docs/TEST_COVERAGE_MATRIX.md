@@ -8,7 +8,7 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксирован 31 открытый класс дефектов KR-001..KR-031: зелёная матрица их не закрывает.
+зафиксированы 34 открытых класса дефектов KR-001..KR-034: зелёная матрица их не закрывает.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`
@@ -21,6 +21,13 @@
 formatter preservation, independent bit/Canvas oracles, bounded concurrency
 stress, module diamond и пользовательские пути. Проверка codegen support
 в тестовом helper совпадает с обязательным этапом официальной сборки.
+
+Следующий проход добавляет `fault_contracts` и `workflow_audit`: управляемые
+allocation/partial-I/O failures, сохранение List при неудачном realloc,
+nested region recovery, cleanup File после move/return/return error,
+одновременные producers/consumers, close/stop и отдельную C translation unit.
+CLI проверяет восстановление после cyclic/missing imports, link failure и
+отсутствующего компилятора. Наблюдатели тестовые; санитайзеры ими не заменяются.
 
 ## 1. Что уже покрыто
 

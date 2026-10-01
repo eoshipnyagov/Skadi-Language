@@ -123,3 +123,134 @@ fn e2e_failed_rebuild_does_not_execute_old_binary() {
     assert!(!String::from_utf8_lossy(&run.stdout).contains("old executable"));
     assert!(String::from_utf8_lossy(&run.stderr).contains("SC-SEM-"));
 }
+
+#[test]
+fn e2e_module_graph_failures_are_coded_and_recoverable() {
+    let workspace = support::Workspace::new();
+    manifest(&workspace.0, "main.skd");
+    fs::write(
+        workspace.0.join("main.skd"),
+        "import \"./a.skd\"\noutput(42)\n",
+    )
+    .unwrap();
+    fs::write(workspace.0.join("a.skd"), "import \"./b.skd\"\n").unwrap();
+    fs::write(workspace.0.join("b.skd"), "import \"./a.skd\"\n").unwrap();
+    let cycle = cli(&workspace.0, &["check"]);
+    assert!(!cycle.status.success());
+    let error = String::from_utf8_lossy(&cycle.stderr);
+    assert!(
+        error.contains("SC-MOD-001") && error.contains("cyclic import"),
+        "{error}"
+    );
+    fs::write(workspace.0.join("b.skd"), "import \"./missing.skd\"\n").unwrap();
+    let missing = cli(&workspace.0, &["check"]);
+    assert!(!missing.status.success());
+    let error = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        error.contains("SC-MOD-001") && error.contains("missing.skd"),
+        "{error}"
+    );
+    fs::write(
+        workspace.0.join("missing.skd"),
+        "fn answer() returns Int { return 42 }\n",
+    )
+    .unwrap();
+    success(&cli(&workspace.0, &["check"]));
+    quick(&workspace.0, "main.skd", &[], &["42"]);
+}
+
+#[test]
+fn e2e_package_import_native_source_and_failed_link_recovery() {
+    let workspace = support::Workspace::new();
+    let app = workspace.0.join("app");
+    let package = workspace.0.join("package");
+    fs::create_dir(&app).unwrap();
+    fs::create_dir(&package).unwrap();
+    fs::write(
+        package.join("Skadi.toml"),
+        "[package]\nname = \"numbers\"\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("values.skd"),
+        "fn answer() returns i32 { return 41 }\n",
+    )
+    .unwrap();
+    fs::write(app.join("main.skd"), "import \"numbers/values.skd\" as calc\nexternal fn audit_add(i32 value) returns i32\noutput(audit_add(calc.answer()))\n").unwrap();
+    fs::write(app.join("Skadi.toml"), "[package]\nname = \"audit\"\n[build]\nentry = \"main.skd\"\n[dependencies]\nnumbers = \"../package\"\n[native]\nsources = [\"native #1.c\"]\n").unwrap();
+    let native = app.join("native #1.c");
+    fs::write(
+        &native,
+        "#include <stdint.h>\nint32_t audit_add(int32_t value) { return value + 1; }\n",
+    )
+    .unwrap();
+    success(&cli(&app, &["check"]));
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    run_lines(&cli(&app, &["run", "--cc", &cc]), &["42"]);
+    fs::write(
+        &native,
+        "#include <stdint.h>\nint32_t audit_other(int32_t value) { return value; }\n",
+    )
+    .unwrap();
+    let failure = cli(&app, &["run", "--cc", &cc]);
+    assert!(!failure.status.success());
+    let error = String::from_utf8_lossy(&failure.stderr);
+    assert!(error.contains("audit_add"), "{error}");
+    assert!(
+        !String::from_utf8_lossy(&failure.stdout)
+            .lines()
+            .any(|line| line == "42")
+    );
+    fs::write(
+        &native,
+        "#include <stdint.h>\nint32_t audit_add(int32_t value) { return value + 2; }\n",
+    )
+    .unwrap();
+    run_lines(&cli(&app, &["run", "--cc", &cc]), &["43"]);
+}
+
+#[test]
+fn e2e_missing_compiler_does_not_run_previous_executable() {
+    let workspace = support::Workspace::new();
+    manifest(&workspace.0, "main.skd");
+    fs::write(
+        workspace.0.join("main.skd"),
+        "output(\"previous binary\")\n",
+    )
+    .unwrap();
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    run_lines(
+        &cli(&workspace.0, &["run", "--cc", &cc]),
+        &["previous binary"],
+    );
+    let missing = workspace.0.join("no such compiler");
+    let failure = cli(&workspace.0, &["run", "--cc", missing.to_str().unwrap()]);
+    assert!(!failure.status.success());
+    assert!(!String::from_utf8_lossy(&failure.stdout).contains("previous binary"));
+    let error = String::from_utf8_lossy(&failure.stderr);
+    assert!(error.to_lowercase().contains("compiler"), "{error}");
+    run_lines(
+        &cli(&workspace.0, &["run", "--cc", &cc]),
+        &["previous binary"],
+    );
+}
+
+#[test]
+fn e2e_unicode_project_directory_build_and_run() {
+    let workspace = support::Workspace::new();
+    let root = workspace
+        .0
+        .join("\u{043f}\u{0440}\u{043e}\u{0435}\u{043a}\u{0442}");
+    fs::create_dir(&root).unwrap();
+    manifest(&root, "main.skd");
+    fs::write(root.join("main.skd"), "output(42)\n").unwrap();
+    success(&cli(&root, &["check"]));
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    run_lines(&cli(&root, &["run", "--cc", &cc]), &["42"]);
+}

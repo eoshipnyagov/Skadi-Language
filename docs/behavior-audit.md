@@ -1,8 +1,9 @@
 # Аудит поведения и известных дефектов
 
-Дата: 2026-10-01. Первый проход: `70d3d03`; расширенный проход: `79735d2`.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 31 открытый класс дефектов,
-а не 31 различную сломанную программу: дополнительные варианты объединяются
+Дата: 2026-10-01. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
+проход отказов и workflow: `366144b`. Это базовые коммиты перед проходами.
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 34 открытых класса дефектов,
+а не 34 различные сломанные программы: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. В этом проходе меняются тесты и их
@@ -43,7 +44,9 @@
 | `tests/runtime_sanitizer_contracts.rs` | Input → Text List → scope exit → обмен → вывод под ASan/UBSan; поддержка флагов проверяется отдельно |
 | `tests/audit_contracts.rs` + `tests/support/extended_cases.rs` | Владение/return/borrow/move и cleanup; typed/nominal containers; C Buffer и mixed-layout struct; исходная и отформатированная программы, ordinary и `-O2`; изолированные builtins на верхнем уровне и внутри функции |
 | `tests/configured_numeric_audit.rs` | Исполняемые проверки `Int = i8/i16/i32/i64` вместе с fixed-width math и Duration |
-| `tools/skadi-cli/tests/behavior_audit.rs` | Официальный CLI: single-file с пробелами, точная передача аргументов, diamond imports с локальными aliases, TOML entry с `#`, отказ rebuild без запуска старого бинарника; Windows Unicode filename отдельно в KR-028 |
+| `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 11 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`; два неисправленных сценария отдельно в KR-032/033 |
+| `tests/workflow_audit.rs` | File move/early return/return error и nested struct borrows с cleanup observer; mixed MPMC, close/stop; отдельно компилируемая C translation unit и partial external failure |
+| `tools/skadi-cli/tests/behavior_audit.rs` | Официальный CLI: single-file с пробелами, точная передача аргументов, diamond aliases, TOML entry с `#`, Unicode project directory; восстановление после cyclic/missing imports, missing compiler, link failure и frontend failure без запуска старого бинарника; Windows Unicode runtime filename отдельно в KR-028 |
 
 В расширенном проходе каждая из 86 builtin-записей проверена отдельной
 программой в двух контекстах. Семь сочетаний отнесены к KR-002/020; остальные
@@ -62,6 +65,56 @@ Concurrency-набор проверяет пять producers при capacity 1/3
 send с проверкой пригодности канала после отмены, completed-before-stop.
 Порядок планирования потоков и fairness не закрепляются. Это ограниченный
 stress, не доказательство отсутствия races и не замена TSan.
+
+Дополнительный MPMC-набор запускает три producers и три consumers одновременно
+при capacity 1/3/16. Проверяются все 180 уникальных сообщений, а не только сумма.
+Close/stop-набор повторяет 30 циклов: допустимы closed либо stopping; timeout
+и зависание недопустимы. Handshake подтверждает вход worker в функцию, но
+не точный момент блокировки: фиксированный порядок гонки не предполагается.
+
+## Управляемые отказы
+
+Fault injection изменяет только копию сгенерированного C в временной
+директории теста. Runtime исходники не меняются. Одноразовый отказ задаётся
+перед конкретной операцией через тестовую external function. Ожидаемый
+`audit_hits() == 1` не позволяет считать тест успешным, если отказ не случился.
+
+- Отказ calloc для growth chunk и malloc для его buffer после успешной
+  первой аллокации; clear и повторное использование региона.
+- Восстановление активного parent после отказа во вложенном growing region;
+  ранее созданный parent Text остаётся читаемым.
+- Неудачный realloc heap List внутри `place in`: прежние len/data сохраняются,
+  следующий push после handler работает.
+- Неудачный growth при snapshot Text List: trailing handler, clear, новый список.
+- File.read_all: отказ Text allocation и частичный fread с error indication;
+  terminating handler во вспомогательной функции и повторное чтение владельцем.
+- File.write: короткий fwrite и ошибка fflush; handler и следующая операция.
+- File.close: ошибка fclose видна handler.
+- Короткий fwrite простого `write`: ненулевой статус и частично записанный файл.
+
+Partial I/O не считается атомарным: handler не обязан отменять уже записанные
+байты. External danger с `edit Buffer(u16)` проверяется тем же принципом:
+изменённый до ошибки первый элемент остаётся изменённым, остальные сохранены.
+
+Наблюдатель считает malloc/calloc/realloc/free и fopen/fclose, видимые из
+инструментированной translation unit, и проверяет баланс при штатном выходе.
+Положительные проверки File move и return/return error используют тот же
+наблюдатель без включения отказа (`hits == 0`). Это не адресный leak detector:
+внутренние выделения libc, allocator другой библиотеки, native thread handles
+и memory safety санитайзеров он не охватывает. Наблюдатель однопоточный и не
+используется в concurrency-наборах.
+
+Read error моделируется парой fread/ferror; следующий read снимает тестовый
+одноразовый error flag. Не проверены реальные errno, clearerr и постоянный
+отказ устройства. Fclose hook действительно закрывает дескриптор, но
+возвращает EOF: это модель delayed close error, не симуляция заполненного диска.
+Тесты не заполняют диск, не меняют права пользователя или глобальный allocator.
+
+KR-032 проверен ordinary/`-O2`, до и после format. KR-033 дополнительно
+воспроизводится без cleanup observer (runtime exit 1) и вообще без injection:
+обычный `memory.static(256b)` с длинным индексным Text assignment также
+обходит handler. Остаток allocation при аварийном exit не объявляется
+самостоятельным новым leak-дефектом.
 
 Проверка полноты каталога сравнивается с самим `src/builtins.rs`, не с
 поиском упоминаний имён в тестах. Новая включённая builtin-запись без
@@ -113,6 +166,9 @@ stress, не доказательство отсутствия races и не з�
 | KR-029 | Высокий | Heap Text освобождается при `break`/`continue` из цикла | Break оставляет одну аллокацию, пять continue оставляют пять; обычное завершение тех же Text scopes проходит положительный контроль |
 | KR-030 | Высокий | Настроенный `Int = i8/i16/i32` принимает свой минимальный отрицательный literal | Frontend принимает, но codegen support выдаёт `SC-CG-302` для положительной magnitude 128/32768/2147483648, не учитывая unary minus |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
+| KR-032 | Высокий | `write(path, text)` возвращает ненулевой статус при ошибке закрытия/сброса файла | Управляемый `fclose` failure после успешного fwrite игнорируется; `write` возвращает 0 |
+| KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
+| KR-034 | Высокий | Одноимённые локальные переменные в независимых `place in` не конфликтуют | Frontend принимает; C redefinition из-за объединённой области видимости; подтверждено без instrumentation |
 
 KR-023 не задаёт решение, должны ли списки копироваться глубоко, разделять
 хранилище или требовать явной передачи. Дефект здесь — crash для принятой
@@ -127,6 +183,12 @@ KR-023 не задаёт решение, должны ли списки копи
 не выбирается новая политика и не переписываются существующие правила.
 Перед исправлениями нужно уточнить, является ли File намеренным исключением
 или общее описание обещает больше текущей реализации.
+
+Ещё одно ограничение поверхности: прямой chained member access/assignment
+`bundle.item.score` не поддерживается текущей грамматикой. Исполняемый nested
+struct сценарий использует промежуточный Item и запись `bundle.item = changed`.
+Это отмечено как вопрос полноты API, не как дополнительный KR: документация
+обещает `obj.field`, но явно не задаёт произвольные цепочки nested lvalues.
 
 KR-028 подтверждён только на текущем Windows host. POSIX или Windows с UTF-8
 ACP может не воспроизводить его; причина связывается с narrow-path native
@@ -151,6 +213,7 @@ cargo test --test builtin_contracts --test composition_contracts --test method_c
 cargo test --test runtime_sanitizer_contracts -- --nocapture
 cargo test --test known_regressions -- --ignored --nocapture
 cargo test --test audit_contracts --test configured_numeric_audit
+cargo test --test fault_contracts --test workflow_audit
 cargo test -p skadi-cli --test behavior_audit
 cargo test -p skadi-cli --test behavior_audit kr028 -- --ignored --nocapture
 cargo test --test configured_numeric_audit kr030 -- --ignored --nocapture
@@ -172,8 +235,8 @@ ASan/UBSan. CI запускает активные контракты на Windo
 
 Повторный полный `cargo test --workspace --quiet`, `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings` и strict HTML build
-прошли. Явный KR-запуск воспроизводит 36 падений в core-наборе и по одному
-в CLI и configured-Int наборах: 38 тестов, 31 уникальный ID. Эти тесты
+прошли. Явный KR-запуск воспроизводит 40 падений в core-наборе и по одному
+в CLI и configured-Int наборах: 42 теста, 34 уникальных ID. Эти тесты
 намеренно отделены от положительных gates; ошибки не исправлены.
 Изменений в `src` или `tools/skadi-cli/src` нет.
 Docs consistency всё ещё сообщает про отсутствие site route у
@@ -192,14 +255,17 @@ Docs consistency всё ещё сообщает про отсутствие site
   новая полная интерактивная приёмка окон и реального пользовательского ввода.
 - Interrupt/RTOS, external resources/C ABI, modules и CLI имеют существующие
   специализированные наборы. Все их сочетания с новым каталогом не перебраны.
-- Полные signed/unsigned границы каждого оператора, allocator failure
-  injection, concurrent stress schedules, task ownership combinations,
+- Полные signed/unsigned границы каждого оператора, полный перебор allocation
+  failure points (включая частичный запуск Task/Channel), постоянные OS I/O errors,
+  concurrent stress schedules, task ownership combinations,
   embedded hardware и MSVC-only исполняемая проверка остаются отдельной работой.
 - Положительные проверки возвращённого Text из элемента function-local List
   не доказывают его cleanup: KR-019 может маскировать lifetime-проблему утечкой.
 - Scalar math, normalized Angle и mixed f64 проверяются с точностью своего
   типа. `Angle` хранит f32: слишком строгий epsilon и ошибочно ожидаемый
   диапазон `0..TAU` не были записаны как дефекты.
+- Новые concurrency-сценарии ещё не исполнялись под TSan. CI native matrix
+  включает fault/workflow наборы; прежние обязательные sanitizer jobs сохранены.
 
 Закрывать KR следует после исправления: снять `ignore`, сохранить корректное
 ожидание, провести обычный/оптимизированный/sanitizer проход, обновить этот

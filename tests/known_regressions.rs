@@ -8,6 +8,8 @@ mod extended_cases;
 #[path = "support/extended_runner.rs"]
 #[allow(dead_code)]
 mod extended_runner;
+#[path = "support/fault_cases.rs"]
+mod fault_cases;
 mod support;
 
 fn native(source: &str, expected: &[&str], poison: bool) {
@@ -390,4 +392,36 @@ fn kr027_negative_zero_literal_preserves_sign() {
 #[ignore = "KR-029: break and continue bypass local Text cleanup"]
 fn kr029_loop_control_flow_cleans_up_allocated_text() {
     extended_runner::run_defect("KR-029");
+}
+
+#[test]
+#[ignore = "KR-032: builtin write ignores fclose failure and returns success"]
+fn kr032_builtin_write_reports_close_failure() {
+    fault_cases::run_defect("KR-032");
+}
+
+#[test]
+#[ignore = "KR-033: Text index allocation failure bypasses place-in handler"]
+fn kr033_indexed_text_oom_uses_region_error_boundary() {
+    fault_cases::run_defect("KR-033");
+}
+
+#[test]
+#[ignore = "KR-033: natural fixed-region Text assignment overflow also bypasses handler"]
+fn kr033_fixed_region_indexed_text_overflow_without_injection() {
+    native(
+        "Memory space = memory.static(256b)\nplace in space {\nnew Text List words = [\"cat\"]\nwords[0] = \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\"\n} on error { output(\"oom\") }\nspace.clear()\n",
+        &["oom"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-034: independent place-in scopes redeclare local names in C"]
+fn kr034_independent_region_blocks_keep_separate_scopes() {
+    native(
+        "Memory space = memory(1kb)\nplace in space {\nnew Int value = 1\noutput(value)\n}\nspace.clear()\nplace in space {\nnew Int value = 2\noutput(value)\n}\n",
+        &["1", "2"],
+        false,
+    );
 }
