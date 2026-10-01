@@ -13,6 +13,11 @@ coverage. See [behavior audit and open defects](behavior-audit.md)
 for ordinary/boundary/lifetime/composition evidence and the explicitly failing
 KR reproducer suite. A green stage row does not close those known defects.
 
+The expanded audit records 31 defect classes, including nominal List/Channel
+lowering and ownership/control-flow combinations. Isolated builtin, configured
+Int, formatter-preservation, deterministic numeric/Canvas oracle and concurrent
+stress tests supplement the stage matrix; none imply exhaustive coverage.
+
 ## 1. Keyword / Lexeme Matrix
 
 | Lexeme / Token intent | Lexer | Parser | Semantic | Codegen | E2E | Notes |

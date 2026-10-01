@@ -15,7 +15,13 @@ use builtin_cases::cases;
 
 #[test]
 fn known_defect_inventory_matches_documented_audit_ids() {
-    let source = include_str!("known_regressions.rs");
+    let source = concat!(
+        include_str!("known_regressions.rs"),
+        "\n",
+        include_str!("../tools/skadi-cli/tests/behavior_audit.rs"),
+        "\n",
+        include_str!("configured_numeric_audit.rs")
+    );
     let tests: BTreeSet<_> = source
         .split("#[ignore = \"")
         .skip(1)

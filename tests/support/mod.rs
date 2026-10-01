@@ -22,6 +22,8 @@ pub fn frontend(source: &str) -> Result<v01::ast_nodes::Program, String> {
 
 pub fn generate(source: &str) -> String {
     let program = frontend(source).unwrap_or_else(|error| panic!("{error}\nSource:\n{source}"));
+    v01::codegen::ensure_codegen_supported(&program)
+        .unwrap_or_else(|error| panic!("{error}\nSource:\n{source}"));
     transpile_program_to_c(&program)
 }
 

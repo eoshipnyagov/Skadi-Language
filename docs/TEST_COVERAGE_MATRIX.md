@@ -8,13 +8,19 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 22 открытых дефекта KR-001..KR-022: зелёная матрица их не закрывает.
+зафиксирован 31 открытый класс дефектов KR-001..KR-031: зелёная матрица их не закрывает.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`
 сборках; `runtime_sanitizer_contracts` добавляет отдельный ASan/UBSan сценарий.
 Каталог проверяется на полноту по 86 включённым builtins, а не по упоминанию
 имён в тестовых файлах. Это минимальный порог, а не 100% coverage claim.
+
+Расширенный проход добавляет `audit_contracts`, `configured_numeric_audit`
+и CLI `behavior_audit`: isolated builtins, ownership combinations,
+formatter preservation, independent bit/Canvas oracles, bounded concurrency
+stress, module diamond и пользовательские пути. Проверка codegen support
+в тестовом helper совпадает с обязательным этапом официальной сборки.
 
 ## 1. Что уже покрыто
 

@@ -320,7 +320,12 @@ jobs:
       - name: Run behavior and composition contracts
         env:
           SKADI_REQUIRE_NATIVE_TESTS: "1"
-        run: cargo test --test builtin_contracts --test composition_contracts --test method_contracts --test numeric_contracts
+        run: cargo test --test builtin_contracts --test composition_contracts --test method_contracts --test numeric_contracts --test audit_contracts --test configured_numeric_audit
+
+      - name: Run CLI workflow audit
+        env:
+          SKADI_REQUIRE_NATIVE_TESTS: "1"
+        run: cargo test -p skadi-cli --test behavior_audit
 
       - name: Run required sanitizer behavior contract
         if: matrix.os == 'ubuntu-latest'

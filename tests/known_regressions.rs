@@ -1,5 +1,13 @@
 //! Open defects, deliberately not fixes. Run with `-- --ignored --nocapture`.
 //! Assertions describe intended behavior; each ignore reason names the audit entry.
+#[path = "support/builtin_cases.rs"]
+#[allow(dead_code)]
+mod builtin_cases;
+#[path = "support/extended_cases.rs"]
+mod extended_cases;
+#[path = "support/extended_runner.rs"]
+#[allow(dead_code)]
+mod extended_runner;
 mod support;
 
 fn native(source: &str, expected: &[&str], poison: bool) {
@@ -273,4 +281,113 @@ fn kr021_large_integral_float_literal_preserves_value() {
 #[ignore = "KR-022: legal Skadi identifier collides with C reserved word"]
 fn kr022_c_reserved_name_is_valid_skadi_identifier() {
     native("new Int unsigned = 7\noutput(unsigned)\n", &["7"], false);
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "KR-022: legal send function name collides with Windows native headers"]
+fn kr022_native_library_function_name_collision() {
+    native(
+        "fn send(Channel(Int) messages) { messages.send(42) }\nChannel(Int) messages = channel(1)\nTask worker = run send(messages)\nnew Int value = messages.receive()\nwait worker\noutput(value)",
+        &["42"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-031: outer Text assignment retains freed inner-scope allocation"]
+fn kr031_outer_text_binding_assignment_lifetime() {
+    native(
+        "new Text saved = \"\"\nnew Int i = 0\nwhile i < 1 {\nnew Text text = concat(\"hel\", \"lo\")\nsaved = text\ni = i + 1\n}\noutput(saved)",
+        &["hello"],
+        true,
+    );
+}
+
+#[test]
+#[ignore = "KR-007: allocated Text also dangles in struct and Task return values"]
+fn kr007_struct_and_task_allocated_text_return_variants() {
+    extended_runner::run_defect("KR-007");
+}
+
+#[test]
+#[ignore = "KR-011: struct field assignment keeps inner-scope freed Text"]
+fn kr011_struct_field_assignment_lifetime_variant() {
+    extended_runner::run_defect("KR-011");
+}
+
+#[test]
+#[ignore = "KR-005: representable i32 MIN literal falsely raises negation overflow"]
+fn kr005_i32_minimum_literal_variant() {
+    extended_runner::run_defect("KR-005");
+}
+
+#[test]
+#[ignore = "KR-016: direct wait of a Bool Task prints an integer"]
+fn kr016_task_boolean_output_variant() {
+    extended_runner::run_defect("KR-016");
+}
+
+#[test]
+#[ignore = "KR-019: loop-local list backing storage leaks on ordinary and break exits"]
+fn kr019_loop_local_list_cleanup_variants() {
+    extended_runner::run_defect("KR-019");
+}
+
+#[test]
+#[ignore = "KR-020: isolated find and slice also miss text runtime helpers"]
+fn kr020_isolated_text_builtin_variants() {
+    let mut failures = Vec::new();
+    for case in builtin_cases::cases()
+        .into_iter()
+        .filter(|case| matches!(case.name, "find" | "slice" | "concat"))
+    {
+        for wrapped in [false, true] {
+            if std::panic::catch_unwind(|| extended_runner::isolated_builtin(&case, wrapped))
+                .is_err()
+            {
+                failures.push(format!("{} wrapped={wrapped}", case.name));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "missing runtime variants: {failures:?}"
+    );
+}
+
+#[test]
+#[ignore = "KR-023: copied List bindings share and double-free backing storage"]
+fn kr023_copied_list_bindings_have_safe_cleanup() {
+    extended_runner::run_defect("KR-023");
+}
+
+#[test]
+#[ignore = "KR-024: struct sent through Channel retains freed Text field"]
+fn kr024_channel_struct_text_lifetime() {
+    extended_runner::run_defect("KR-024");
+}
+
+#[test]
+#[ignore = "KR-025: label/tag List runtime types and methods are not emitted"]
+fn kr025_nominal_lists_compile_and_run() {
+    extended_runner::run_defect("KR-025");
+}
+
+#[test]
+#[ignore = "KR-026: label/tag Channel helper specializations are not emitted"]
+fn kr026_nominal_channels_compile_and_run() {
+    extended_runner::run_defect("KR-026");
+}
+
+#[test]
+#[ignore = "KR-027: negative zero literal loses its IEEE sign"]
+fn kr027_negative_zero_literal_preserves_sign() {
+    extended_runner::run_defect("KR-027");
+}
+
+#[test]
+#[ignore = "KR-029: break and continue bypass local Text cleanup"]
+fn kr029_loop_control_flow_cleans_up_allocated_text() {
+    extended_runner::run_defect("KR-029");
 }
