@@ -1,0 +1,131 @@
+# Санитайзерный аудит runtime
+
+Дата: 2026-10-02. База: `7ffcde7`, версия `1.2.0-rc.4`.
+Это внутренний отчёт, а не утверждение о готовности релиза.
+Реализация компилятора и runtime не менялась.
+
+## Окружение и достоверность
+
+Прогон выполнен в Ubuntu 22.04 под WSL2, x86_64. GCC 12.3 и пакеты
+`libasan8`, `libubsan1`, `libtsan2` уже были установлены. После перезагрузки
+WSL запускается: прежний блокер виртуализации больше не воспроизводится.
+Legacy-тест `codegen_e2e` самостоятельно выбирает установленный GCC 11.4,
+а наборы общего helper используют явно заданный `CC=gcc-12`.
+
+Текущий Windows/GCC не заменялся. Загрузка отдельного Windows LLVM-MinGW
+была отменена: Linux-среда уже обеспечивает все три нужных инструмента,
+а загрузка дополнительного toolchain шла слишком медленно. Частичные
+архивы удалены. Native Windows sanitizer run не заявляется.
+
+ASan проверяет доступ к памяти; LeakSanitizer дополнительно включён через
+`detect_leaks=1`; UBSan останавливается на первой найденной ошибке, без
+recover. TSan запускается отдельно от ASan. Только запускаемый TSan-процесс
+получает `setarch x86_64 -R`, как в существующей CI gate. Глобальные настройки
+ASLR и виртуализации не менялись.
+
+Тест `sanitizer_audit` проверяет не только сборку: заведомый use-after-free,
+signed overflow и отдельная data race должны завершиться с ошибкой и
+соответствующим отчётом. Все три положительных контроля обнаружения прошли.
+Эти ошибки принадлежат контрольным C-программам, а не Skadi.
+
+## Результаты
+
+| Набор | ASan/UBSan с проверкой утечек |
+|---|---|
+| `runtime_sanitizer_contracts` | Пройден обмен индексных Text List значений после ввода и выхода из scope |
+| `codegen_e2e`: sanitized runtime stress | Пройден List/Text/Path/fs сценарий |
+| `arithmetic_audit` | 2 теста прошли; 1728 boundary cases, каждый в ordinary и formatted `-O2` |
+| `audit_contracts` | 6 прошли, 2 упали: function-local List и isolated builtins leaks |
+| `builtin_contracts` | 4 прошли, 1 упал: утечки в общем builtin executable |
+| `composition_contracts` | 6 прошли, 1 упал: временный Text из slice |
+| `configured_numeric_audit` | 1 прошёл; known KR-030 не запускался в активном наборе |
+| `fault_contracts` | 2 прошли |
+| `method_contracts` | 6 прошли |
+| `numeric_contracts` | 3 прошли |
+| `scalar_composition_audit` | 3 активных прошли; 4 известных KR запускаются отдельно |
+| `startup_fault_audit` | 1 тест с пятью construction failures прошёл |
+| `workflow_audit` | 6 прошли |
+
+Расширенный активный набор: **40 passed, 4 failed, 5 ignored**.
+Это четыре Rust-теста, а не четыре новых независимых дефекта.
+Known KR не объявляются исправленными из-за того, что обязательный небольшой
+sanitizer contract зелёный.
+
+TSan: обязательный Task/Channel сценарий на 10 000 сообщений прошёл.
+Все шесть `workflow_audit` тестов прошли, включая 3 producers/3 consumers,
+capacity 1/3/16 и close/stop. Расширенный `e2e_concurrency_stress_schedules`
+также прошёл: 5 producers/consumers, waiters, stop/wait и повторное
+использование канала. Это не доказательство отсутствия всех возможных races.
+
+## Подтверждённые дефекты
+
+Четыре провала активного ASan/UBSan набора соответствуют уже открытым
+KR-018/019: временные Text allocations и function-local List storage.
+В частности, `fs.list` внутри функции оставляет backing storage; `read`
+и `write` в isolated сценариях оставляют временный Text; return элемента
+локального Text List не освобождает List и его snapshot.
+
+Отдельно исполнены известные reproducer-наборы:
+`known_regressions` на Linux дал 38 failed / 2 passed; четыре scalar KR
+упали. KR-013/014 на GCC 12 выполняются, тогда как Windows/GCC 15 отвергает
+соответствующий C: это разница строгости toolchain, не исправление lowering.
+Один Windows-only root test не включается на Linux; CLI Unicode filename
+и configured Int minimum reproducer здесь не запускались.
+
+ASan уточнил последствия известных сценариев:
+
+- KR-007/011/024/031: чтение освобождённого Text, в том числе после Task/Channel.
+- KR-008: кроме потерянной прежней аллокации, cleanup литерала читает память
+  перед его началом в `sk_header_from_ptr`: global-buffer-overflow.
+  Дополнительный reproducer проверяет исходный C без cleanup observer,
+  затем инструментированный C, в ordinary/`-O2`: проблема не привнесена
+  тестовым счётчиком аллокаций.
+- KR-010: ошибочная глубина указателя List может не остановиться при сборке
+  старым GCC, а привести к stack-buffer-overflow при push.
+- KR-023: повторная очистка скопированного List обращается к уже освобождённому
+  allocation header.
+- KR-038: UBSan подтверждает непредставимое отрицание `i64 MIN` в abs lowering.
+
+Новые ID не добавлены; реестр по-прежнему содержит 38 классов дефектов.
+Ошибки не исправлялись, ожидания тестов не ослаблялись, sanitizer checks
+и leak detection не отключались.
+
+## Повторение
+
+В Linux или терминале WSL, из корня репозитория:
+
+```sh
+CC=gcc-12 bash scripts/run_sanitizer_audit.sh both
+CC=gcc-12 bash scripts/run_sanitizer_audit.sh asan
+CC=gcc-12 bash scripts/run_sanitizer_audit.sh tsan
+```
+
+Если используется другой совместимый compiler, задать его через `CC`.
+Скрипт не устанавливает пакеты и не меняет системный PATH. При необходимости
+в Ubuntu установить `gcc-12 libasan8 libubsan1 libtsan2` обычным apt workflow.
+Rust/Cargo нужны внутри Linux-среды. Cargo build directory по умолчанию
+размещается в Linux user cache, а не используется совместно с Windows target.
+
+Логи сохраняются в `target/sanitizer-audit/`, вне Git. Скрипт возвращает 1,
+если какой-либо набор упал; известные утечки означают, что `asan` и `both`
+сейчас должны завершаться с ошибкой. `tsan` на проверенном окружении зелёный.
+Провал control probe прекращает соответствующий режим: отсутствие runtime
+или права на setarch не объявляются ошибкой языка.
+
+Для отдельного теста общего helper доступна настройка
+`SKADI_AUDIT_SANITIZERS=address,undefined` либо `thread`.
+Она не влияет на Rust frontend и не инструментирует стороннюю библиотеку,
+собранную отдельно без sanitizer flags. Legacy helpers со своей сборкой
+C требуют собственных flags, как существующие sanitizer gates.
+
+Наличие `--ignored` требуется явно для известных дефектов. Обычный
+`cargo test` не включает полный sanitizer audit автоматически.
+
+После добавления harness повторный `cargo test --workspace --quiet`, Clippy
+с `-D warnings`, format check и strict HTML build прошли. Docs consistency
+сохраняет прежний отдельный blocker: отсутствующий route у tutorial draft
+`SKADI_TUTORIAL_RU.md`. Этот соседний незавершённый документ не изменялся.
+
+Официальные справки: [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html),
+[UndefinedBehaviorSanitizer](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html),
+[ThreadSanitizer](https://clang.llvm.org/docs/ThreadSanitizer.html).

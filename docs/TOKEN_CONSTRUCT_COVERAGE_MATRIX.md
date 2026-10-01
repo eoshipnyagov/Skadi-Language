@@ -123,6 +123,7 @@ Known when/unsigned output/abs defects remain explicit failing reproducers.
 - Method boundaries and coded failures: `tests/method_contracts.rs`
 - Numeric recovery and IEEE domains: `tests/numeric_contracts.rs`
 - Required-on-Ubuntu ASan/UBSan contract: `tests/runtime_sanitizer_contracts.rs`
+- Extended opt-in ASan/UBSan/TSan audit and detector controls: `scripts/run_sanitizer_audit.sh`, `tests/sanitizer_audit.rs`; results and known failures: [sanitizer audit](sanitizer-audit.md)
 - Open defects, not release-green claims: `tests/known_regressions.rs` (run explicitly with `--ignored`)
 
 - Lexer: `tests/lexer_smoke.rs`

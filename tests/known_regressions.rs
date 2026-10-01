@@ -111,13 +111,30 @@ fn kr008_owned_text_reassignment_releases_original_allocation() {
     let Some(cc) = support::compiler() else {
         return;
     };
-    let workspace = support::Workspace::new();
     let c = support::generate(
         "new Text value = concat(\"first\", \" text\")\nvalue = \"second\"\noutput(value)\n",
     );
-    let c = support::check_heap_allocations_at_exit(&c);
-    let exe = support::build(&cc, &c, &workspace.0, &[]).unwrap_or_else(|error| panic!("{error}"));
-    support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["second"]);
+    let mut failures = Vec::new();
+    for observer in [false, true] {
+        let c = if observer {
+            support::check_heap_allocations_at_exit(&c)
+        } else {
+            c.clone()
+        };
+        for flags in [vec![], vec!["-O2"]] {
+            if std::panic::catch_unwind(|| {
+                let workspace = support::Workspace::new();
+                let exe = support::build(&cc, &c, &workspace.0, &flags)
+                    .unwrap_or_else(|error| panic!("{error}"));
+                support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["second"]);
+            })
+            .is_err()
+            {
+                failures.push(format!("observer={observer} flags={flags:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]

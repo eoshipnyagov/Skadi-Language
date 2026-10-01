@@ -49,6 +49,7 @@ ROUTE_MAP = [
     ("internal/to-c-scope", "SKADI_TO_C_SCOPE.md"),
     ("internal/test-coverage", "TEST_COVERAGE_MATRIX.md"),
     ("internal/behavior-audit", "behavior-audit.md"),
+    ("internal/sanitizer-audit", "sanitizer-audit.md"),
     ("internal/diagnostics-style", "DIAGNOSTICS_STYLE.md"),
     ("internal/diagnostic-codes", "DIAGNOSTIC_CODES_REFERENCE.md"),
     ("internal/token-construct-coverage", "TOKEN_CONSTRUCT_COVERAGE_MATRIX.md"),

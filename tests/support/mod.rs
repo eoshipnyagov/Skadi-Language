@@ -84,6 +84,16 @@ pub fn build(cc: &str, source: &str, workspace: &Path, flags: &[&str]) -> Result
     fs::write(&c, source).expect("write generated C in owned workspace");
     let mut command = Command::new(cc);
     command.arg(&c).arg("-o").arg(&exe).args(flags).arg("-lm");
+    if let Some(mode) = audit_sanitizer_mode() {
+        command.arg(format!("-fsanitize={mode}")).args([
+            "-fno-omit-frame-pointer",
+            "-fno-sanitize-recover=all",
+            "-g",
+        ]);
+        if mode == "thread" {
+            command.args(["-fPIE", "-pie"]);
+        }
+    }
     if !cfg!(windows) {
         command.arg("-pthread");
     }
@@ -95,8 +105,29 @@ pub fn build(cc: &str, source: &str, workspace: &Path, flags: &[&str]) -> Result
     }
 }
 
+pub fn audit_sanitizer_mode() -> Option<String> {
+    let mode = std::env::var("SKADI_AUDIT_SANITIZERS").ok()?;
+    assert!(
+        matches!(mode.as_str(), "address,undefined" | "thread"),
+        "SKADI_AUDIT_SANITIZERS must be address,undefined or thread"
+    );
+    assert!(
+        mode != "thread" || cfg!(target_os = "linux"),
+        "audit TSan launcher requires Linux setarch"
+    );
+    Some(mode)
+}
+
 pub fn execute(exe: &Path, cwd: &Path, args: &[&str], input: &str) -> Output {
-    let mut child = Command::new(exe)
+    // Match the dedicated Linux TSan gate's per-process ASLR setup.
+    let mut command = if audit_sanitizer_mode().as_deref() == Some("thread") {
+        let mut command = Command::new("setarch");
+        command.args(["x86_64", "-R"]).arg(exe);
+        command
+    } else {
+        Command::new(exe)
+    };
+    let mut child = command
         .current_dir(cwd)
         .args(args)
         .stdin(Stdio::piped())

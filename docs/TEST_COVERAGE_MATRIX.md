@@ -16,6 +16,13 @@
 Каталог проверяется на полноту по 86 включённым builtins, а не по упоминанию
 имён в тестовых файлах. Это минимальный порог, а не 100% coverage claim.
 
+[Расширенный sanitizer audit](sanitizer-audit.md) выполнен в Ubuntu/WSL2:
+ASan/UBSan active набор дал 40 passed / 4 failed из-за известных KR-018/019;
+Task/Channel и расширенные concurrency/workflow проверки прошли под TSan.
+`scripts/run_sanitizer_audit.sh` повторяет прогон, а `sanitizer_audit` проверяет
+работоспособность detector на заведомых ошибках. Это opt-in аудит, не заявление
+о полной sanitizer-clean поверхности языка.
+
 Расширенный проход добавляет `audit_contracts`, `configured_numeric_audit`
 и CLI `behavior_audit`: isolated builtins, ownership combinations,
 formatter preservation, independent bit/Canvas oracles, bounded concurrency
