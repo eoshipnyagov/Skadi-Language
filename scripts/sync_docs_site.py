@@ -48,6 +48,7 @@ ROUTE_MAP = [
     ("internal/internal-docs-audit", "SKADI_INTERNAL_DOCS_AUDIT_RU.md"),
     ("internal/to-c-scope", "SKADI_TO_C_SCOPE.md"),
     ("internal/test-coverage", "TEST_COVERAGE_MATRIX.md"),
+    ("internal/behavior-audit", "behavior-audit.md"),
     ("internal/diagnostics-style", "DIAGNOSTICS_STYLE.md"),
     ("internal/diagnostic-codes", "DIAGNOSTIC_CODES_REFERENCE.md"),
     ("internal/token-construct-coverage", "TOKEN_CONSTRUCT_COVERAGE_MATRIX.md"),
@@ -221,6 +222,7 @@ def make_internal_index_ru() -> str:
 ## Основные группы
 
 - [Аудит актуальности и расхождений](internal-docs-audit.md);
+- [Аудит поведения и открытые дефекты](behavior-audit.md);
 - текущее состояние компилятора;
 - контракты `v1`;
 - планы и блокеры;
@@ -239,6 +241,7 @@ experimental tracks, and future-track development work.
 ## Main groups
 
 - [Current documentation audit](internal-docs-audit.en.md);
+- [Behavior audit and open defects (RU source)](behavior-audit.en.md);
 - current compiler state;
 - `v1` contracts;
 - plans and blockers;

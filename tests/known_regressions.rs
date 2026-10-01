@@ -1,0 +1,276 @@
+//! Open defects, deliberately not fixes. Run with `-- --ignored --nocapture`.
+//! Assertions describe intended behavior; each ignore reason names the audit entry.
+mod support;
+
+fn native(source: &str, expected: &[&str], poison: bool) {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    let c = support::generate(source);
+    let c = if poison {
+        support::poison_freed_text(&c)
+    } else {
+        c
+    };
+    let exe = support::build(&cc, &c, &workspace.0, &[]).unwrap_or_else(|error| panic!("{error}"));
+    support::assert_lines(
+        &support::execute(&exe, &workspace.0, &["alpha"], ""),
+        expected,
+    );
+}
+
+#[test]
+#[ignore = "KR-001: filesystem helpers missed in nested expressions"]
+fn kr001_nested_filesystem_calls_compile_and_run() {
+    native(
+        "output(fs.is_dir(\"missing\"))\noutput(fs.join(\"\", \"x\"))\n",
+        &["false", "x"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-002: args in functions lowers to out-of-scope argc/argv"]
+fn kr002_args_inside_user_function() {
+    native(
+        "fn count_args() returns Int {\nnew Text List values = args()\nreturn len(values)\n}\noutput(count_args())\n",
+        &["1"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-003: text list indexes compare pointers rather than text"]
+fn kr003_text_index_equality_uses_contents() {
+    native(
+        "new Text List words = [\"cat\", \"cat\"]\noutput(words[0] == words[1])\noutput(words[0] == \"cat\")\n",
+        &["true", "true"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-004: float classification literals emitted as integer C operands"]
+fn kr004_float_literal_classification() {
+    native(
+        "output(is_nan(0.0))\noutput(is_finite(1.0))\noutput(is_infinite(1.0))\n",
+        &["false", "true", "false"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-005: unary negative literal routed through platform Int"]
+fn kr005_negative_i64_literal_preserves_width() {
+    native(
+        "new i64 positive = 5000000000\nnew i64 correct = -positive\nnew i64 literal = -5000000000\noutput(literal == correct)\n",
+        &["true"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-006: parser rejects representable i64 MIN and u64 MAX literals"]
+fn kr006_full_width_integer_literals_are_representable() {
+    let mut failures = Vec::new();
+    for source in [
+        "new i64 minimum = -9223372036854775808\n",
+        "new u64 maximum = 18446744073709551615\n",
+    ] {
+        if let Err(error) = support::frontend(source) {
+            failures.push(format!("{error}\n{source}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore = "KR-007: returning locally allocated Text frees returned allocation"]
+fn kr007_returned_text_survives_function_exit() {
+    native(
+        "fn greeting() returns Text {\nnew Text text = concat(\"hel\", \"lo\")\nreturn text\n}\nnew Text value = greeting()\noutput(value)\n",
+        &["hello"],
+        true,
+    );
+}
+
+#[test]
+#[ignore = "KR-008: reassignment loses original owned Text allocation"]
+fn kr008_owned_text_reassignment_releases_original_allocation() {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    let c = support::generate(
+        "new Text value = concat(\"first\", \" text\")\nvalue = \"second\"\noutput(value)\n",
+    );
+    let c = support::check_heap_allocations_at_exit(&c);
+    let exe = support::build(&cc, &c, &workspace.0, &[]).unwrap_or_else(|error| panic!("{error}"));
+    support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["second"]);
+}
+
+#[test]
+#[ignore = "KR-009: negative literals fail contextual fixed-width list typing"]
+fn kr009_negative_fixed_width_list_literal() {
+    support::frontend("new i8 List values = [-128, 127]\n").unwrap();
+}
+
+#[test]
+#[ignore = "KR-010: list push/pop on edit parameter uses pointer-to-pointer"]
+fn kr010_list_methods_through_edit_borrow() {
+    native(
+        r#"
+fn append(edit Int List values) {
+    values.push(42)
+}
+new Int List values = []
+append(edit values)
+output(len(values))
+output(values[0])
+"#,
+        &["1", "42"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-011: struct list keeps freed Text field from inner scope"]
+fn kr011_struct_list_text_field_lifetime() {
+    native(
+        r#"
+struct Item {
+    Text name
+}
+
+new Item List items = []
+new Int index = 0
+while index < 1 {
+    new Text name = concat("hel", "lo")
+    new Item item = {name = name}
+    items.push(item)
+    index = index + 1
+}
+new Item saved = items[0]
+output(saved.name)
+"#,
+        &["hello"],
+        true,
+    );
+}
+
+#[test]
+#[ignore = "KR-012: sequential nonterminating on-error paths grow exponentially"]
+fn kr012_frontend_sequential_error_handlers_complete_in_bounded_time() {
+    let workspace = support::Workspace::new();
+    let mut source = String::from("new Int List values = [1]\nnew Int value = 0\n");
+    for _ in 0..32 {
+        source.push_str("value = values.pop() on error {\nvalue = 0\n}\n");
+    }
+    let path = workspace.0.join("case.skd");
+    std::fs::write(&path, source).unwrap();
+    let compiler = std::path::Path::new(env!("CARGO_BIN_EXE_skadi-compiler"));
+    let output = support::execute(
+        compiler,
+        &workspace.0,
+        &["--input", path.to_str().unwrap()],
+        "",
+    );
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+#[ignore = "KR-013: bare top-level return lowers to invalid non-void C return"]
+fn kr013_top_level_bare_return_compiles() {
+    native("output(\"done\")\nreturn\n", &["done"], false);
+}
+
+#[test]
+#[ignore = "KR-014: Text/Path pop passes const char** to char**"]
+fn kr014_text_list_pop_compiles_and_preserves_text() {
+    native(
+        "new Text List values = [\"hello\"]\nnew Text value = \"\"\nvalue = values.pop() on error { output(\"empty\") }\noutput(value)\n",
+        &["hello"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-015: zero-byte literal conflicts with binary prefix"]
+fn kr015_zero_byte_size_literal() {
+    native(
+        "new ByteSize size = 0b\noutput(as_bytes(size))\n",
+        &["0"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-016: boolean method results and timeout flags print as integers"]
+fn kr016_boolean_methods_and_timeout_flags_preserve_output_type() {
+    native(
+        "Channel(Int) values = channel(1)\noutput(values.try_send(1))\nnew Int value = 0\nvalue = values.receive_for(0ms) on error { return 1 }\nvalue = values.receive_for(0ms) on error { output(timed_out) }\n",
+        &["true", "true"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-017: Canvas checksum narrows through platform Int binding"]
+fn kr017_canvas_checksum_roundtrips_through_declared_int() {
+    native(
+        "new Canvas frame = canvas(1, 1)\nnew Int checksum = frame.checksum()\noutput(checksum == frame.checksum())\n",
+        &["true"],
+        false,
+    );
+}
+
+fn no_leaks(source: &str, expected: &[&str]) {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    let c = support::check_heap_allocations_at_exit(&support::generate(source));
+    let exe = support::build(&cc, &c, &workspace.0, &[]).unwrap_or_else(|error| panic!("{error}"));
+    support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
+}
+
+#[test]
+#[ignore = "KR-018: allocated Text temporaries in expressions are not freed"]
+fn kr018_temporary_text_expression_cleanup() {
+    no_leaks(
+        "new Text seed = concat(\"\", \"\")\noutput(concat(\"a\", \"b\"))\n",
+        &["ab"],
+    );
+}
+
+#[test]
+#[ignore = "KR-019: function-local list backing storage is not freed"]
+fn kr019_function_local_list_cleanup() {
+    no_leaks(
+        "fn process() returns Int {\nnew Int List values = [1, 2]\nreturn len(values)\n}\noutput(process())\n",
+        &["2"],
+    );
+}
+
+#[test]
+#[ignore = "KR-020: standalone nested concat misses text runtime helper"]
+fn kr020_standalone_nested_text_builtin_compiles() {
+    native("output(concat(\"a\", \"b\"))\n", &["ab"], false);
+}
+
+#[test]
+#[ignore = "KR-021: integral f64 literal emitted as oversized C integer literal"]
+fn kr021_large_integral_float_literal_preserves_value() {
+    native(
+        "new f64 literal = 100000000000000000000.0\nnew f64 base = 10.0\nnew f64 computed = base ^ 20.0\noutput(literal == computed)\n",
+        &["true"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-022: legal Skadi identifier collides with C reserved word"]
+fn kr022_c_reserved_name_is_valid_skadi_identifier() {
+    native("new Int unsigned = 7\noutput(unsigned)\n", &["7"], false);
+}

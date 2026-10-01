@@ -1,12 +1,17 @@
 # Token/Construct Coverage Matrix (current `develop`)
 
-Date: 2026-08-25
+Date: 2026-10-01
 Purpose: traceability across stable `v1.1` and experimental `v1.2` systems surface.
 
 Legend:
 - `Y` = covered by current tests
 - `P` = partial (implemented with constraints or indirect checks)
 - `N` = not covered / not implemented
+
+`Y` means at least one test exists at that stage, not complete behavioral
+coverage. See [behavior audit and open defects](behavior-audit.md)
+for ordinary/boundary/lifetime/composition evidence and the explicitly failing
+KR reproducer suite. A green stage row does not close those known defects.
 
 ## 1. Keyword / Lexeme Matrix
 
@@ -101,6 +106,13 @@ Legend:
 | `break` / `continue` / `pass` | Y | Y | Y | Y | Y | loop-scope semantics and lowering covered end-to-end |
 
 ## 3. Coverage Sources
+
+- Registry-complete builtin behavior/type/arity contracts: `tests/builtin_contracts.rs`, `tests/support/builtin_cases.rs` (86 enabled builtins)
+- Independent model and lifetime/composition observations: `tests/composition_contracts.rs`
+- Method boundaries and coded failures: `tests/method_contracts.rs`
+- Numeric recovery and IEEE domains: `tests/numeric_contracts.rs`
+- Required-on-Ubuntu ASan/UBSan contract: `tests/runtime_sanitizer_contracts.rs`
+- Open defects, not release-green claims: `tests/known_regressions.rs` (run explicitly with `--ignored`)
 
 - Lexer: `tests/lexer_smoke.rs`
 - Parser: `tests/parser_smoke.rs`, `tests/parser_negative.rs`

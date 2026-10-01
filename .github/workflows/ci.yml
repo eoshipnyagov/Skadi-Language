@@ -316,3 +316,16 @@ jobs:
 
       - name: Run dedicated codegen e2e suite
         run: cargo test -q --test codegen_e2e
+
+      - name: Run behavior and composition contracts
+        env:
+          SKADI_REQUIRE_NATIVE_TESTS: "1"
+        run: cargo test --test builtin_contracts --test composition_contracts --test method_contracts --test numeric_contracts
+
+      - name: Run required sanitizer behavior contract
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          SKADI_REQUIRE_NATIVE_TESTS: "1"
+          SKADI_REQUIRE_ASAN: "1"
+          CC: gcc
+        run: cargo test --test runtime_sanitizer_contracts -- --nocapture
