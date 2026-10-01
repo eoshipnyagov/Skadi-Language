@@ -62,7 +62,17 @@ when mode {
     let c = pipeline_ok(src);
     assert!(c.contains("typedef enum ErrorCode"));
     assert!(c.contains("return ErrorCode_Invalid;"));
-    assert!(c.contains("else if ((__when_tmp_1 == 2) || (__when_tmp_1 == 3)) {"));
+    let temporary = c
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("int64_t ")?
+                .strip_suffix(" = mode;")
+        })
+        .unwrap();
+    assert!(c.contains(&format!(
+        "else if (({temporary} == 2) || ({temporary} == 3)) {{"
+    )));
 }
 
 #[test]

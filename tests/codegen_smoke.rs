@@ -405,9 +405,15 @@ when x {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("int64_t __when_tmp_1 = x;"));
-    assert!(c.contains("if ((__when_tmp_1 == 1)) {"));
-    assert!(c.contains("else if ((__when_tmp_1 == 2) || (__when_tmp_1 == 3)) {"));
+    let temporary = c
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("int64_t ")?.strip_suffix(" = x;"))
+        .unwrap();
+    assert!(temporary.starts_with("__when_tmp_"));
+    assert!(c.contains(&format!("if (({temporary} == 1)) {{")));
+    assert!(c.contains(&format!(
+        "else if (({temporary} == 2) || ({temporary} == 3)) {{"
+    )));
     assert!(c.contains("else {"));
 }
 
@@ -846,10 +852,10 @@ new f64 power = precise ^ 2.0
         "{c}"
     );
     assert!(
-        c.contains("double midpoint = sk_math_lerp_f64(precise, 3, 0.5);"),
+        c.contains("double midpoint = sk_math_lerp_f64(precise, 3.0, 0.5);"),
         "{c}"
     );
-    assert!(c.contains("double power = pow(precise, 2);"), "{c}");
+    assert!(c.contains("double power = pow(precise, 2.0);"), "{c}");
 }
 
 #[test]

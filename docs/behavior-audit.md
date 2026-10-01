@@ -3,17 +3,19 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 38 открытых классов дефектов,
-а не 38 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 28 открытых классов дефектов
+из 38 найденных, а не 28 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
-Это внутренний документ разработки. В этом проходе меняются тесты и их
-учёт, а не реализация языка. Слово «дефект» не означает, что установлено,
+Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
+учёт, а не реализацию языка; последующий пакет исправлений описан отдельно ниже.
+Слово «дефект» не означает, что установлено,
 в каком коммите он появился: часть проблем могла существовать раньше.
 
 Последующий [санитайзерный прогон](sanitizer-audit.md) выполнен в работающем
 WSL: ASan/UBSan подтвердили проблемы памяти, TSan-наборы прошли. Это уточняет
-прежние локальные ограничения, но не закрывает известные дефекты.
+прежние локальные ограничения. Закрытые дефекты перечислены ниже;
+исходные результаты sanitizer audit сохранены как история проверки.
 
 ## Что означает покрытие
 
@@ -49,11 +51,12 @@ WSL: ASan/UBSan подтвердили проблемы памяти, TSan-на�
 | `tests/runtime_sanitizer_contracts.rs` | Input → Text List → scope exit → обмен → вывод под ASan/UBSan; поддержка флагов проверяется отдельно |
 | `tests/audit_contracts.rs` + `tests/support/extended_cases.rs` | Владение/return/borrow/move и cleanup; typed/nominal containers; C Buffer и mixed-layout struct; исходная и отформатированная программы, ordinary и `-O2`; изолированные builtins на верхнем уровне и внутри функции |
 | `tests/configured_numeric_audit.rs` | Исполняемые проверки `Int = i8/i16/i32/i64` вместе с fixed-width math и Duration |
-| `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 11 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`; два неисправленных сценария отдельно в KR-032/033 |
+| `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 12 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`; неисправленный indexed Text OOM отдельно в KR-033 |
 | `tests/workflow_audit.rs` | File move/early return/return error и nested struct borrows с cleanup observer; mixed MPMC, close/stop; отдельно компилируемая C translation unit и partial external failure |
 | `tests/arithmetic_audit.rs` + `tests/support/arithmetic_cases.rs` | 1728 независимых i128-ожиданий для всех восьми fixed-width типов; native result либо coded range/domain failure; исходный ordinary и formatted `-O2` |
 | `tests/startup_fault_audit.rs` | Task context/launch/native creation и Channel owner/buffer failures: coded exit, отсутствие запуска worker, баланс выделений в отказавшем construction |
-| `tests/scalar_composition_audit.rs` | Duration/ByteSize signed extrema, truncating division и overflow; single-evaluation math arguments; неисправленные when/u64/abs сочетания в KR-035..038 |
+| `tests/scalar_composition_audit.rs` | Duration/ByteSize signed extrema, truncating division и overflow; single-evaluation math arguments; исправленные KR-037/038; неисправленные Float when/u64 output в KR-035/036 |
+| `tests/release_fix_contracts.rs` | Float literal shape/precision/sign; bare return Desktop/ESP-IDF; Text/Path pop и empty recovery; независимые/nested place scopes; abs extrema всех signed/configured widths и unsigned identity; edit List push/pop/forwarding; исходный/formatted текст, ordinary/`-O2`, строгие pointer/return проверки C |
 | `tools/skadi-cli/tests/behavior_audit.rs` | Официальный CLI: single-file с пробелами, точная передача аргументов, diamond aliases, TOML entry с `#`, Unicode project directory; восстановление после cyclic/missing imports, missing compiler, link failure и frontend failure без запуска старого бинарника; Windows Unicode runtime filename отдельно в KR-028 |
 
 В расширенном проходе каждая из 86 builtin-записей проверена отдельной
@@ -167,7 +170,7 @@ clamp/sign аргумент-функция с `edit`-счётчиком вызы
 
 Известные сломанные сочетания не подменены ожиданием неправильного результата.
 Например, каталог запускает `args` на верхнем уровне, а запуск из функции
-сохранён как KR-002; Text/Path pop находится в KR-014. Успешный обход этих
+сохранён как KR-002; Text/Path pop (бывший KR-014) теперь включён в активный набор. Успешный обход этих
 проблем не означает, что проблема закрыта. У color проверены два наблюдения
 палитры, не все значения RGBA. У i64/u64 не закрыт полный literal range.
 
@@ -182,41 +185,61 @@ clamp/sign аргумент-функция с `edit`-счётчиком вызы
 | KR-001 | Высокий | Вложенные `output(fs.is_dir(...))`, `output(fs.join(...))` собираются | Не включаются `sk_fs_is_dir/sk_fs_join`; C compilation failure |
 | KR-002 | Высокий | `args()` внутри пользовательской функции | Генерируются недоступные в функции `argc/argv` |
 | KR-003 | Высокий | `words[0] == words[1]` для одинакового текста; `words[0] == "cat"` | Сравниваются указатели вместо текста; `false` вместо `true` |
-| KR-004 | Высокий | `is_nan(0.0)`, `is_finite(1.0)`, `is_infinite(1.0)` | Float literal становится C integer operand; MinGW завершается с `0xC000001D` |
 | KR-005 | Высокий | Отрицательные fixed-width литералы сохраняют ширину; `i32 = -2147483648` допустим | i64 literal теряет ширину через platform Int; i32 MIN вместо успешного создания выдаёт `SC-RT-350` negation overflow |
 | KR-006 | Средний | `i64` MIN и `u64` MAX как литералы | Parser отвергает представимые значения с `SC-PARSE-225` |
 | KR-007 | Критический | Вернуть allocated `Text`, напрямую, внутри struct или через `Task(Text)` | Возвращённая аллокация освобождена; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
 | KR-009 | Средний | `new i8 List values = [-128, 127]` | Contextual typing отрицательного элемента отвергается как List(Int) |
-| KR-010 | Высокий | `values.push(...)` через `edit Int List` | Генерируется `SkadiList**` вместо `SkadiList*`; строгий GCC отвергает C, старый GCC допускает stack-buffer-overflow, подтверждённый ASan |
 | KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
 | KR-012 | Высокий | 32 последовательных `pop() on error` либо 32 обычных `if` | Parser заканчивает работу; frontend не завершается за 15 s; отдельный тестовый процесс принудительно остановлен |
-| KR-013 | Средний | Верхнеуровневый bare `return` | Семантика принимает, C выдаёт `return;` в `int main`; GCC 15.2 отвергает |
-| KR-014 | Высокий | Pop из Text/Path List в Text/Path binding | `const char**` передаётся в `char**`; GCC 15.2 отвергает |
 | KR-015 | Средний | `new ByteSize size = 0b` | Конфликт с binary prefix; `SC-PARSE-225`; `0kb` работает |
 | KR-016 | Средний | Печать Bool-результата `try_send`, `timed_out` или `output(wait Task(Bool))` | `1` вместо `true`; Bool-тип теряется в output lowering |
 | KR-017 | Высокий | Checksum Canvas проходит через объявленную `Int`-переменную без изменения | 64-bit helper result сужается в host Int, сравнение даёт `false` |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-019 | Высокий | List внутри функции или цикла освобождает backing storage | Function return оставляет одну аллокацию; пять обычных итераций оставляют пять, выход через break также протекает |
 | KR-020 | Высокий | Изолированные вложенные `find`, `slice`, `concat`, в main и пользовательской функции | Text runtime helpers не включаются; C compilation failure, смешанная программа маскирует проблему |
-| KR-021 | Высокий | `f64 literal = 100000000000000000000.0` совпадает с `10.0 ^ 20.0` в f64 | Генерируется oversized C integer literal, значение отличается |
 | KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send` | Имена не отделяются от C namespace: C keyword, а на Windows функция Winsock; C compilation failure |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-025 | Высокий | `label/tag List`: создание, индексная запись и pop | Frontend и codegen support check принимают; не генерируются `SkadiList_Status/Direction` и методы; C compilation failure |
 | KR-026 | Высокий | `Channel(label/tag)` между task и main | Не генерируются nominal send/receive helper specializations; C compilation failure |
-| KR-027 | Средний | f64 `-0.0` сохраняет IEEE sign; `1.0 / negative_zero < 0.0` | Литерал становится C integer `-0`, знак исчезает; сравнение выдаёт `false` |
 | KR-028 | Высокий | `skadi-cli quick-run` читает существующий файл с кириллицей в имени | Windows/GCC на текущем host: `read` выдаёт пустой Text; ASCII имя работает. UTF-8 filename compatibility не обеспечена |
 | KR-029 | Высокий | Heap Text освобождается при `break`/`continue` из цикла | Break оставляет одну аллокацию, пять continue оставляют пять; обычное завершение тех же Text scopes проходит положительный контроль |
 | KR-030 | Высокий | Настроенный `Int = i8/i16/i32` принимает свой минимальный отрицательный literal | Frontend принимает, но codegen support выдаёт `SC-CG-302` для положительной magnitude 128/32768/2147483648, не учитывая unary minus |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
-| KR-032 | Высокий | `write(path, text)` возвращает ненулевой статус при ошибке закрытия/сброса файла | Управляемый `fclose` failure после успешного fwrite игнорируется; `write` возвращает 0 |
 | KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
-| KR-034 | Высокий | Одноимённые локальные переменные в независимых `place in` не конфликтуют | Frontend принимает; C redefinition из-за объединённой области видимости; подтверждено без instrumentation |
 | KR-035 | Высокий | `when` сопоставляет Float 1.5 и f64 1.0000000001 с точно совпадающим case | Subject понижается в int64_t; дробная часть теряется, выбирается else |
 | KR-036 | Высокий | `output` показывает u64 MAX и 2^63 как положительные значения, в том числе multipart output | Используется signed int64_t output helper: -1 и -9223372036854775808 вместо исходных значений |
-| KR-037 | Высокий | Два независимых `when` на одной глубине собираются | Compiler-generated `__when_tmp_1` повторно объявляется; C redefinition, даже для обычного Int |
-| KR-038 | Высокий | `abs(i64 MIN)` даёт модуль либо сообщает непредставимый результат | Успешный exit 0 и отрицательный -9223372036854775808; llabs lowering без range guard |
+
+## Закрытые дефекты: первый пакет исправлений
+
+Дата: 2026-10-02. Все девять дефектов сложности 1 закрыты, затем исправлен
+KR-010 из группы повреждений памяти. Прежние reproducers больше не ignored:
+они выполняются в обычном `cargo test`. ID не перенумеровываются.
+
+| Закрытый ID | Исправление |
+|---|---|
+| **KR-004** | Float literal остаётся C floating operand; numeric integer arguments классификаторов явно преобразуются в double, без повторного вычисления |
+| **KR-013** | Bare return в desktop main возвращает 0; ESP-IDF app_main сохраняет void return |
+| **KR-014** | Text/Path pop принимает `const char**` без несовместимого cast |
+| **KR-021** | Большой целый по значению f64 literal не становится oversized C integer |
+| **KR-027** | Floating zero сохраняет знак IEEE 754 |
+| **KR-032** | Builtin write проверяет fclose независимо от результата fwrite |
+| **KR-034** | Place body/handler и независимые placement blocks имеют реальные C scopes |
+| **KR-037** | Each when получает уникальный temporary ID, независимый от глубины блока |
+| **KR-038** | Integer abs сохраняет ширину; signed MIN завершает выполнение с SC-RT-350; unsigned abs сохраняет значение |
+| **KR-010** | Push/pop используют borrowed List pointer напрямую; borrowed pop target также не получает лишний уровень адресации |
+
+Следующий приоритет: единый ownership/lifetime проход для Text, содержащих
+Text структур и List: KR-007/008/011/018/019/023/024/029/031. В частности,
+KR-008 нельзя исправлять простым free старого указателя: сначала нужно
+учесть алиасы, RHS с самоссылкой, переназначение через edit и выходы из scope.
+KR-023 не требует выбора новой copy policy без отдельного решения.
+
+Повторный Windows workspace-прогон: 636 passed / 0 failed / 37 ignored
+(673 Rust-теста всего). Остальные ignored reproducers сохраняют правильные
+ожидания и остаются явно связаны с 28 открытыми ID. `fmt` и strict HTML build
+прошли; docs consistency сохраняет прежний незаведённый маршрут учебника.
 
 KR-023 не задаёт решение, должны ли списки копироваться глубоко, разделять
 хранилище или требовать явной передачи. Дефект здесь — crash для принятой
@@ -243,10 +266,9 @@ i32 cases работают. Это отмечено как пробел contextu
 fixed-width контракт запрещает неявное смешивание типов, конкретное удобство
 литералов в when ещё следует согласовать.
 
-KR-038 не выбирает новую сигнатуру abs: минимум требуется не возвращать
-неверный отрицательный модуль. Reproducer допускает точный расширенный
-integer результат или существующий `SC-RT-350` range failure. Он проверяет
-выведенное число снаружи процесса: проверка `abs(x) >= 0` внутри C оказалась
+KR-038 закрыт с сохранением integer return type: непредставимый модуль signed
+MIN вызывает существующий `SC-RT-350` range failure. Reproducer проверяет
+статус и текст ошибки снаружи процесса: проверка `abs(x) >= 0` внутри C оказалась
 недостаточным оракулом, поскольку compiler может свернуть саму проверку.
 
 KR-028 подтверждён только на текущем Windows host. POSIX или Windows с UTF-8
@@ -292,7 +314,7 @@ ASan/UBSan. CI запускает активные контракты на Windo
 санитайзерный контракт на Ubuntu. Обязательная native gate не запускает KR
 как будто они уже исправлены.
 
-## Локальный статус и оставшиеся пробелы
+## Исторический статус до исправлений и оставшиеся пробелы
 
 Повторный полный `cargo test --workspace --quiet`, `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets -- -D warnings` и strict HTML build

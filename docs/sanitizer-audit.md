@@ -86,7 +86,28 @@ ASan уточнил последствия известных сценариев
   allocation header.
 - KR-038: UBSan подтверждает непредставимое отрицание `i64 MIN` в abs lowering.
 
-Новые ID не добавлены; реестр по-прежнему содержит 38 классов дефектов.
+Новые ID не добавлены; первоначальный реестр содержал 38 классов дефектов.
+
+## Повторная проверка первого пакета исправлений
+
+2026-10-02: девять дефектов сложности 1 и KR-010 исправлены;
+открытыми остаются 28 классов. Исторические результаты выше не переписываются.
+В Ubuntu/WSL, GCC 12, ASan/UBSan с `detect_leaks=1`, без recovery, прошли:
+
+- `known_regressions`: 8 активных исторических reproducers, включая edit List;
+- `release_fix_contracts`: 7 дополнительных regression contracts;
+- `scalar_composition_audit`: 5 активных тестов, включая checked abs;
+- `fault_contracts`: 2 теста, включая обработку fclose failure.
+
+Проверки включают ordinary/`-O2`, форматирование исходника, borrowed pop target,
+Text/Path List и forwarding edit borrow. Исправление KR-010 устраняет лишний
+уровень указателя, а не скрывает предупреждение cast-ом. Эти наборы добавлены
+в постоянный ASan runner. Это целевой повторный прогон, не заявление о закрытии
+остальных memory defects или о полном зелёном sanitizer audit.
+
+Дополнительный `composition_contracts` дал 6 passed / 1 failed: прежняя
+утечка временного slice (KR-018, 49 bytes) остаётся. Семейства List, теперь
+включая Text/Path pop, прошли этот sanitizer-прогон.
 Ошибки не исправлялись, ожидания тестов не ослаблялись, sanitizer checks
 и leak detection не отключались.
 

@@ -56,7 +56,8 @@ run_asan() {
         --test audit_contracts --test configured_numeric_audit \
         --test fault_contracts --test workflow_audit \
         --test arithmetic_audit --test scalar_composition_audit \
-        --test startup_fault_audit -- --nocapture || true
+        --test startup_fault_audit --test release_fix_contracts \
+        --test known_regressions -- --nocapture || true
 }
 
 run_tsan() {

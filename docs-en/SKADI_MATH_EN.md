@@ -8,6 +8,10 @@ Scalar functions: `abs`, `min`, `max`, `clamp`, `floor`, `ceil`, `round`,
 `fract(-1.25) == 0.75`; `lerp` deliberately does not clamp its interpolation
 factor.
 
+Integer `abs` preserves the argument's type and width, including unsigned
+types. The magnitude of a signed type's minimum value is unrepresentable:
+execution fails with numeric runtime error `SC-RT-350`, rather than wrapping.
+
 ```skadi
 new Angle heading = 90deg
 new Float vertical = sin(heading)

@@ -42,15 +42,7 @@ fn e2e_list_methods_and_indexed_stores_cover_scalar_families() {
         let source = format!(
             "new {ty} first = {first}\nnew {ty} second = {second}\nnew {ty} List values = [first, second]\nvalues[0] = second\nnew {ty} saved = values[0]\noutput(saved == second)\nvalues.push(first)\nnew {ty} popped = {zero}\npopped = values.pop() on error {{ output(false) }}\noutput(popped == first)\noutput(len(values) == 2)\n"
         );
-        if matches!(ty, "Text" | "Path") {
-            // KR-014 keeps Text/Path pop in the explicitly failing reproducer suite.
-            let source = format!(
-                "new {ty} first = {first}\nnew {ty} second = {second}\nnew {ty} List values = [first, second]\nvalues[0] = second\nnew {ty} saved = values[0]\noutput(saved == second)\nvalues.push(first)\noutput(len(values) == 3)\n"
-            );
-            run(&source, &["true", "true"], "", true);
-        } else {
-            run(&source, &["true", "true", "true"], "", true);
-        }
+        run(&source, &["true", "true", "true"], "", true);
     }
 }
 

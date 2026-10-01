@@ -79,7 +79,17 @@ when mode {
     assert!(c.contains("typedef enum ErrorCode"));
     assert!(c.contains("int safe_div(SkInt a, SkInt b, SkInt *out)"));
     assert!(c.contains("return ErrorCode_ZeroDivision;"));
-    assert!(c.contains("else if ((__when_tmp_1 == 2) || (__when_tmp_1 == 3)) {"));
+    let temporary = c
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("int64_t ")?
+                .strip_suffix(" = mode;")
+        })
+        .unwrap();
+    assert!(c.contains(&format!(
+        "else if (({temporary} == 2) || ({temporary} == 3)) {{"
+    )));
 }
 
 #[test]
@@ -140,7 +150,7 @@ fn program_small_language_features_example_compiles() {
     assert!(c.contains("SkInt quotient = sk_num_div_int(17, 2);"));
     assert!(c.contains("bool odd = (!(remainder == 0));"));
     assert!(c.contains("#include <math.h>"));
-    assert!(c.contains("float squared = powf(3, 2);"));
+    assert!(c.contains("float squared = powf(3.0, 2.0);"));
     assert!(c.contains("Sample_doubled(&sample)"));
     assert!(c.contains("if (positive_half(doubled, &safe_value) != 0)"));
 }

@@ -258,9 +258,6 @@ pub fn numbers() -> Vec<Case> {
         if c.name == "i32_minimum_literal" {
             c.defect = Some("KR-005");
         }
-        if c.name == "negative_zero_ieee_sign" {
-            c.defect = Some("KR-027");
-        }
     }
     cases
 }

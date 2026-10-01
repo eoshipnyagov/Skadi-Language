@@ -1,5 +1,5 @@
-//! Open defects, deliberately not fixes. Run with `-- --ignored --nocapture`.
-//! Assertions describe intended behavior; each ignore reason names the audit entry.
+//! Historical defect reproducers. Fixed cases run by default; open cases stay ignored.
+//! Assertions describe intended behavior; each ignore reason names an open audit entry.
 #[path = "support/builtin_cases.rs"]
 #[allow(dead_code)]
 mod builtin_cases;
@@ -61,7 +61,6 @@ fn kr003_text_index_equality_uses_contents() {
 }
 
 #[test]
-#[ignore = "KR-004: float classification literals emitted as integer C operands"]
 fn kr004_float_literal_classification() {
     native(
         "output(is_nan(0.0))\noutput(is_finite(1.0))\noutput(is_infinite(1.0))\n",
@@ -144,7 +143,6 @@ fn kr009_negative_fixed_width_list_literal() {
 }
 
 #[test]
-#[ignore = "KR-010: list push/pop on edit parameter uses pointer-to-pointer"]
 fn kr010_list_methods_through_edit_borrow() {
     native(
         r#"
@@ -207,13 +205,11 @@ fn kr012_frontend_sequential_error_handlers_complete_in_bounded_time() {
 }
 
 #[test]
-#[ignore = "KR-013: bare top-level return lowers to invalid non-void C return"]
 fn kr013_top_level_bare_return_compiles() {
     native("output(\"done\")\nreturn\n", &["done"], false);
 }
 
 #[test]
-#[ignore = "KR-014: Text/Path pop passes const char** to char**"]
 fn kr014_text_list_pop_compiles_and_preserves_text() {
     native(
         "new Text List values = [\"hello\"]\nnew Text value = \"\"\nvalue = values.pop() on error { output(\"empty\") }\noutput(value)\n",
@@ -287,7 +283,6 @@ fn kr020_standalone_nested_text_builtin_compiles() {
 }
 
 #[test]
-#[ignore = "KR-021: integral f64 literal emitted as oversized C integer literal"]
 fn kr021_large_integral_float_literal_preserves_value() {
     native(
         "new f64 literal = 100000000000000000000.0\nnew f64 base = 10.0\nnew f64 computed = base ^ 20.0\noutput(literal == computed)\n",
@@ -400,9 +395,14 @@ fn kr026_nominal_channels_compile_and_run() {
 }
 
 #[test]
-#[ignore = "KR-027: negative zero literal loses its IEEE sign"]
 fn kr027_negative_zero_literal_preserves_sign() {
-    extended_runner::run_defect("KR-027");
+    let case = extended_cases::numbers()
+        .into_iter()
+        .find(|case| case.name == "negative_zero_ieee_sign")
+        .unwrap();
+    for formatted in [false, true] {
+        extended_runner::run_case(&case, formatted);
+    }
 }
 
 #[test]
@@ -412,9 +412,12 @@ fn kr029_loop_control_flow_cleans_up_allocated_text() {
 }
 
 #[test]
-#[ignore = "KR-032: builtin write ignores fclose failure and returns success"]
 fn kr032_builtin_write_reports_close_failure() {
-    fault_cases::run_defect("KR-032");
+    let case = fault_cases::cases()
+        .into_iter()
+        .find(|case| case.name == "builtin_write_close_error_status")
+        .unwrap();
+    fault_cases::run(&case);
 }
 
 #[test]
@@ -434,7 +437,6 @@ fn kr033_fixed_region_indexed_text_overflow_without_injection() {
 }
 
 #[test]
-#[ignore = "KR-034: independent place-in scopes redeclare local names in C"]
 fn kr034_independent_region_blocks_keep_separate_scopes() {
     native(
         "Memory space = memory(1kb)\nplace in space {\nnew Int value = 1\noutput(value)\n}\nspace.clear()\nplace in space {\nnew Int value = 2\noutput(value)\n}\n",

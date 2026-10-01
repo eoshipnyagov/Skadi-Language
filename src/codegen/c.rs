@@ -711,9 +711,14 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     }
     out.push_str("    return 0;\n");
     out.push_str("}\n\n");
+    let pop_type = if suffix == "text" {
+        "const char*"
+    } else {
+        c_ty
+    };
     out.push_str(&format!(
         "static int sk_list_{}_pop(SkadiList_{} *xs, {} *out) {{\n",
-        suffix, suffix, c_ty
+        suffix, suffix, pop_type
     ));
     out.push_str("    if (xs->len == 0) return 1;\n");
     out.push_str("    *out = xs->data[xs->len - 1];\n");
@@ -969,8 +974,8 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
     out.push_str("    if (!f) return 1;\n");
     out.push_str("    size_t n = data ? strlen(data) : 0;\n");
     out.push_str("    size_t w = fwrite(data ? data : \"\", 1, n, f);\n");
-    out.push_str("    fclose(f);\n");
-    out.push_str("    return w == n ? 0 : 1;\n");
+    out.push_str("    int close_status = fclose(f);\n");
+    out.push_str("    return w == n && close_status == 0 ? 0 : 1;\n");
     out.push_str("}\n\n");
     if needs_args_runtime {
         out.push_str("static SkadiList_text sk_args(int argc, char **argv) {\n");
@@ -1081,6 +1086,9 @@ fn emit_numeric_runtime(out: &mut String, int_width: IntWidth) {
             "static {c_type} sk_num_neg_{suffix}({c_type} value) {{ if (value == {min}) sk_numeric_panic(\"integer negation overflow\"); return ({c_type})(-value); }}\n"
         ));
         out.push_str(&format!(
+            "static {c_type} sk_num_abs_{suffix}({c_type} value) {{ if (value == {min}) sk_numeric_panic(\"integer absolute value overflow\"); return ({c_type})(value < 0 ? -value : value); }}\n"
+        ));
+        out.push_str(&format!(
             "static {c_type} sk_num_pow_{suffix}({c_type} base, {c_type} exponent) {{ if (exponent < 0) sk_numeric_panic(\"negative integer exponent\"); {c_type} result = 1; while (exponent > 0) {{ if (exponent & 1) result = sk_num_mul_{suffix}(result, base); exponent = ({c_type})(exponent / 2); if (exponent > 0) base = sk_num_mul_{suffix}(base, base); }} return result; }}\n"
         ));
     }
@@ -1091,6 +1099,9 @@ fn emit_numeric_runtime(out: &mut String, int_width: IntWidth) {
         ("u32", "uint32_t", "UINT32_MAX"),
         ("u64", "uint64_t", "UINT64_MAX"),
     ] {
+        out.push_str(&format!(
+            "static {c_type} sk_num_abs_{suffix}({c_type} value) {{ return value; }}\n"
+        ));
         out.push_str(&format!(
             "static {c_type} sk_num_add_{suffix}({c_type} a, {c_type} b) {{ if (a > {max} - b) sk_numeric_panic(\"integer addition overflow\"); return ({c_type})(a + b); }}\n"
         ));
@@ -6096,6 +6107,11 @@ fn infer_scalar_declaration_type(
         Expression::Call { name, .. } if matches!(name.as_str(), "as_nanoseconds" | "as_bytes") => {
             return Some("i64".to_string());
         }
+        Expression::Call { name, args } if name == "abs" && args.len() == 1 => {
+            if let Some(suffix) = fixed_integer_expr_suffix(&args[0], declared) {
+                return Some(suffix.to_string());
+            }
+        }
         Expression::Call { name, .. } => {
             if let Some(return_type) = state.function_returns.get(name) {
                 return Some(normalize_type_token(return_type));
@@ -6704,7 +6720,7 @@ fn emit_statement_body(
             {
                 out.push_str(&pad);
                 out.push_str("if (sk_file_read_all(");
-                out.push_str(&emit_file_receiver(file_name, declared));
+                out.push_str(&emit_binding_address(file_name, declared));
                 out.push_str(", &");
                 out.push_str(target);
                 out.push_str(") != 0) {\n");
@@ -6990,7 +7006,7 @@ fn emit_statement_body(
                     "sk_file_close"
                 });
                 out.push('(');
-                out.push_str(&emit_file_receiver(file_name, declared));
+                out.push_str(&emit_binding_address(file_name, declared));
                 for arg in args {
                     out.push_str(", ");
                     out.push_str(&emit_expr(arg, declared));
@@ -7221,8 +7237,8 @@ fn emit_statement_body(
             out.push_str(&pad);
             out.push_str("if (sk_list_");
             out.push_str(&suffix);
-            out.push_str("_push(&");
-            out.push_str(list_name);
+            out.push_str("_push(");
+            out.push_str(&emit_binding_address(list_name, declared));
             out.push_str(", ");
             if let (Some(elem), Expression::StructConstruction { fields }) =
                 (elem_type.as_deref(), value.as_ref())
@@ -7257,10 +7273,10 @@ fn emit_statement_body(
             out.push_str(&pad);
             out.push_str("if (sk_list_");
             out.push_str(&suffix);
-            out.push_str("_pop(&");
-            out.push_str(list_name);
-            out.push_str(", &");
-            out.push_str(target);
+            out.push_str("_pop(");
+            out.push_str(&emit_binding_address(list_name, declared));
+            out.push_str(", ");
+            out.push_str(&emit_binding_address(target, declared));
             out.push_str(") != 0) {\n");
             let mut inner = declared.clone();
             emit_block(
@@ -7285,6 +7301,8 @@ fn emit_statement_body(
             let previous_region = format!("__sk_prev_region_{id}");
             let fail_label = format!("__sk_place_fail_{id}");
             let end_label = format!("__sk_place_end_{id}");
+            out.push_str(&format!("{pad}{{\n"));
+            let pad = "    ".repeat(indent + 1);
             out.push_str(&pad);
             out.push_str("SkMemoryRegion *");
             out.push_str(&previous_region);
@@ -7301,15 +7319,17 @@ fn emit_statement_body(
                 fail_label: fail_label.clone(),
             };
             let mut inner = declared.clone();
+            out.push_str(&format!("{pad}{{\n"));
             emit_block(
                 body,
                 out,
-                indent,
+                indent + 2,
                 &mut inner,
                 fn_ctx,
                 Some(&inner_place),
                 state,
             );
+            out.push_str(&format!("{pad}}}\n"));
             out.push_str(&pad);
             out.push_str("sk_mem_set_active(");
             out.push_str(&previous_region);
@@ -7331,22 +7351,25 @@ fn emit_statement_body(
             out.push_str(");\n");
             if let Some(on_error) = on_error {
                 let mut on_error_declared = declared.clone();
+                out.push_str(&format!("{pad}{{\n"));
                 emit_block(
                     on_error,
                     out,
-                    indent,
+                    indent + 2,
                     &mut on_error_declared,
                     fn_ctx,
                     place_ctx,
                     state,
                 );
+                out.push_str(&format!("{pad}}}\n"));
             } else {
                 out.push_str(&pad);
                 out.push_str("sk_mem_panic(\"memory overflow in place in block\");\n");
             }
             out.push_str(&pad);
             out.push_str(&end_label);
-            out.push_str(":\n");
+            out.push_str(":;\n");
+            out.push_str(&format!("{}}}\n", "    ".repeat(indent)));
         }
         Statement::MemoryClear { memory_name, .. } => {
             out.push_str(&pad);
@@ -7483,6 +7506,8 @@ fn emit_statement_body(
                     fn_ctx.and_then(|ctx| ctx.return_type.as_deref()),
                     declared,
                 ));
+            } else if fn_ctx.is_some() || state.target == CTarget::Desktop {
+                out.push_str(" 0");
             }
             out.push_str(";\n");
         }
@@ -7539,7 +7564,7 @@ fn emit_statement_body(
             let when_expr = emit_expr(when_expression, declared);
             let when_nominal_type = infer_scalar_declaration_type(when_expression, declared, state)
                 .filter(|name| state.nominal_types.contains(name));
-            let when_tmp = format!("__when_tmp_{}", indent);
+            let when_tmp = format!("__when_tmp_{}", state.next_id());
             let when_is_text = is_text_expr(when_expression, declared)
                 || cases
                     .iter()
@@ -7666,7 +7691,7 @@ fn emit_statement_body(
                         .is_some_and(|ty| normalize_type_token(ty) == "File")
                 {
                     out.push_str("sk_file_read_all(");
-                    out.push_str(&emit_file_receiver(file_name, declared));
+                    out.push_str(&emit_binding_address(file_name, declared));
                     out.push_str(", &");
                     out.push_str(name);
                 } else {
@@ -7994,7 +8019,7 @@ fn emit_statement_body(
     }
 }
 
-fn emit_file_receiver(name: &str, declared: &HashMap<String, String>) -> String {
+fn emit_binding_address(name: &str, declared: &HashMap<String, String>) -> String {
     if declared.get(name).is_some_and(|ty| ty.ends_with("@borrow")) {
         name.to_string()
     } else {
@@ -8352,7 +8377,7 @@ fn fixed_integer_expr_suffix(
                 .get(&format!("\0skadi:field:{owner_type}.{field}"))
                 .and_then(|ty| from_type(ty))
         }
-        Expression::Call { name, args } if name.starts_with("bit_") => args
+        Expression::Call { name, args } if name.starts_with("bit_") || name == "abs" => args
             .first()
             .and_then(|arg| fixed_integer_expr_suffix(arg, declared)),
         Expression::Call { name, .. } => call_return_type(name, declared).and_then(from_type),
@@ -8540,7 +8565,13 @@ fn emit_output_arg(
 fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
     match expr {
         Expression::LiteralInt(v) => v.to_string(),
-        Expression::LiteralFloat(v) => v.to_string(),
+        Expression::LiteralFloat(v) => {
+            let mut literal = v.to_string();
+            if !literal.contains(['.', 'e', 'E']) {
+                literal.push_str(".0");
+            }
+            literal
+        }
         Expression::LiteralBool(v) => {
             if *v {
                 "true".to_string()
@@ -8973,7 +9004,10 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                     Builtin::Abs if args.len() == 1 => {
                         let a = emit_expr(&args[0], declared);
                         return match expr_kind(&args[0], declared) {
-                            ExprKind::Int => format!("llabs({})", a),
+                            ExprKind::Int => format!(
+                                "sk_num_abs_{}({a})",
+                                integer_arithmetic_suffix(&args[0], declared)
+                            ),
                             ExprKind::F64 => format!("fabs({})", a),
                             _ => format!("fabsf({})", a),
                         };
@@ -9196,14 +9230,19 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                             format!("powf({}, (1.0f / {}))", a, n)
                         };
                     }
-                    Builtin::IsNan if args.len() == 1 => {
-                        return format!("isnan({})", emit_expr(&args[0], declared));
-                    }
-                    Builtin::IsFinite if args.len() == 1 => {
-                        return format!("isfinite({})", emit_expr(&args[0], declared));
-                    }
-                    Builtin::IsInfinite if args.len() == 1 => {
-                        return format!("isinf({})", emit_expr(&args[0], declared));
+                    Builtin::IsNan | Builtin::IsFinite | Builtin::IsInfinite if args.len() == 1 => {
+                        let function = match builtin {
+                            Builtin::IsNan => "isnan",
+                            Builtin::IsFinite => "isfinite",
+                            Builtin::IsInfinite => "isinf",
+                            _ => unreachable!(),
+                        };
+                        let mut argument = emit_expr(&args[0], declared);
+                        // C classification macros require a floating operand even for numeric Int inputs.
+                        if expr_kind(&args[0], declared) == ExprKind::Int {
+                            argument = format!("(double)({argument})");
+                        }
+                        return format!("{function}({argument})");
                     }
                     Builtin::DegToRad if args.len() == 1 => {
                         let a = emit_expr(&args[0], declared);
@@ -9461,7 +9500,9 @@ fn expression_uses_numeric_runtime(expr: &Expression) -> bool {
                     .map(expression_uses_numeric_runtime)
                     .unwrap_or(false)
         }
-        Expression::Call { args, .. } => args.iter().any(expression_uses_numeric_runtime),
+        Expression::Call { name, args } => {
+            name == "abs" || args.iter().any(expression_uses_numeric_runtime)
+        }
         Expression::Index { base, index } => {
             expression_uses_numeric_runtime(base) || expression_uses_numeric_runtime(index)
         }

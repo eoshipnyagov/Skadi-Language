@@ -83,7 +83,6 @@ output("value: ", high, " bytes")
 }
 
 #[test]
-#[ignore = "KR-037: independent when statements reuse a generated temporary name"]
 fn e2e_independent_when_blocks_do_not_collide() {
     native(
         r#"
@@ -148,7 +147,6 @@ fn e2e_specialized_integer_overflow_uses_checked_runtime() {
 }
 
 #[test]
-#[ignore = "KR-038: abs of i64 MIN returns a negative magnitude instead of rejecting overflow"]
 fn e2e_absolute_minimum_never_silently_returns_a_negative_result() {
     let Some(cc) = support::compiler() else {
         return;
@@ -161,18 +159,17 @@ fn e2e_absolute_minimum_never_silently_returns_a_negative_result() {
         let workspace = support::Workspace::new();
         let exe = support::build(&cc, &c, &workspace.0, &flags).unwrap();
         let output = support::execute(&exe, &workspace.0, &[], "");
-        let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let correct = (output.status.success()
-            && stdout.trim().parse::<i128>() == Ok(9223372036854775808))
-            || (output.status.code() == Some(1) && stderr.contains("SC-RT-350"));
+        let correct = output.status.code() == Some(1)
+            && stderr.contains("SC-RT-350")
+            && stderr.contains("integer absolute value overflow");
         if !correct {
             failures.push(format!("flags={flags:?}: {output:?}"));
         }
     }
     assert!(
         failures.is_empty(),
-        "abs must return the magnitude or report its range error: {failures:?}"
+        "integer-preserving abs must report an unrepresentable magnitude: {failures:?}"
     );
 }
 

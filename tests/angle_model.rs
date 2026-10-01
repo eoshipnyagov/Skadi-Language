@@ -155,7 +155,7 @@ new Float degrees = rad_to_deg(measured)
     let c = transpile_program_to_c(&program);
     assert!(c.contains("float heading = 1.570796371f;"), "{c}");
     assert!(c.contains("float x = cosf(heading);"), "{c}");
-    assert!(c.contains("float measured = atan2f(1, x);"), "{c}");
+    assert!(c.contains("float measured = atan2f(1.0, x);"), "{c}");
     assert!(
         c.contains("float degrees = ((measured * 180.0f) / (float)M_PI);"),
         "{c}"

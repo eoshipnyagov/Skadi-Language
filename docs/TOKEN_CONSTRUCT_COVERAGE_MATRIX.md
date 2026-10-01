@@ -13,7 +13,7 @@ coverage. See [behavior audit and open defects](behavior-audit.md)
 for ordinary/boundary/lifetime/composition evidence and the explicitly failing
 KR reproducer suite. A green stage row does not close those known defects.
 
-The expanded audit records 38 defect classes, including nominal List/Channel
+The expanded audit records 38 defect classes (10 fixed, 28 still open), including nominal List/Channel
 lowering and ownership/control-flow combinations. Isolated builtin, configured
 Int, formatter-preservation, deterministic numeric/Canvas oracle and concurrent
 stress tests supplement the stage matrix; none imply exhaustive coverage.
@@ -22,7 +22,8 @@ partial I/O, resource cleanup, mixed producers/consumers, separate C translation
 units and CLI recovery. These are bounded probes, not universal OOM/race proofs.
 1728 fixed-width arithmetic cases use independent Rust i128 expectations;
 startup faults exercise Task/Channel construction before any worker runs.
-Known when/unsigned output/abs defects remain explicit failing reproducers.
+Known floating when/unsigned output defects remain explicit failing reproducers.
+Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regression tests.
 
 ## 1. Keyword / Lexeme Matrix
 

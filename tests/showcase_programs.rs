@@ -121,7 +121,7 @@ fn showcase_math_navigation_compiles() {
     assert!(c.contains("cosf("));
     assert!(c.contains("sinf("));
     assert!(c.contains("atan2f("));
-    assert!(c.contains("float bounded = sk_math_clamp_float(restored_deg, 0, 90);"));
+    assert!(c.contains("float bounded = sk_math_clamp_float(restored_deg, 0.0, 90.0);"));
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn showcase_v1_1_toolbox_compiles() {
     assert!(c.contains("int safe_speed(float distance, float seconds, float *out)"));
     assert!(c.contains("SkadiList_Waypoint"));
     assert!(c.contains("Waypoint_distance_from_origin(&point)"));
-    assert!(c.contains("if (safe_speed(total, 0, &fallback) != 0) {"));
+    assert!(c.contains("if (safe_speed(total, 0.0, &fallback) != 0) {"));
     assert!(c.contains("sk_list_Waypoint_free(&route);"));
     assert!(c.contains("sk_free_text((void*)summary);"));
 }

@@ -379,7 +379,7 @@ output(status != 0)
 output(audit_hits())
 "#,
             expected: &["true", "1"],
-            defect: Some("KR-032"),
+            defect: None,
         },
         Case {
             name: "region_indexed_text_oom_handler",

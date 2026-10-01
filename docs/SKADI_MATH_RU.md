@@ -26,7 +26,10 @@ new Float fade = smoothstep(0.2, 0.8, signal)
 ```
 
 `abs`, `min`, `max`, `clamp` сохраняют целый результат, если все аргументы
-целые. `floor`, `ceil`, `round`, `trunc`, `fract`, `sqrt` и `root` возвращают
+целые. `abs` сохраняет тип и ширину аргумента, включая unsigned типы.
+Для минимального значения signed-типа положительный модуль непредставим:
+программа завершается с numeric runtime error `SC-RT-350`, без wraparound.
+`floor`, `ceil`, `round`, `trunc`, `fract`, `sqrt` и `root` возвращают
 `Float`. `fract(x)` определён как `x - floor(x)`, поэтому `fract(-1.25) == 0.75`.
 
 `lerp(a, b, t)` не ограничивает `t`; `inverse_lerp(a, b, value)` возвращает

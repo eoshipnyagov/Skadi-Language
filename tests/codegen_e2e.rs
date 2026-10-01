@@ -1379,7 +1379,7 @@ output(squared)
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("#include <math.h>"));
-    assert!(c.contains("powf(3, 2)"));
+    assert!(c.contains("powf(3.0, 2.0)"));
 
     let run = compile_c_and_execute(
         compiler,
