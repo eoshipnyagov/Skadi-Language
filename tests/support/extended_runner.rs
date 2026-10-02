@@ -33,14 +33,6 @@ pub fn run_case(case: &extended_cases::Case, formatted: bool) {
     }
 }
 
-pub fn isolation_defect(name: &str, wrapped: bool) -> Option<&'static str> {
-    match (name, wrapped) {
-        ("find" | "slice" | "concat", _) => Some("KR-020"),
-        ("args", true) => Some("KR-002"),
-        _ => None,
-    }
-}
-
 pub fn isolated_builtin(case: &builtin_cases::Case, wrapped: bool) {
     let Some(cc) = support::compiler() else {
         return;

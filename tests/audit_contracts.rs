@@ -20,13 +20,7 @@ fn extended_catalog_exclusions_are_documented_and_have_reproducers() {
         include_str!("configured_numeric_audit.rs"),
         include_str!("../tools/skadi-cli/tests/behavior_audit.rs")
     );
-    for id in cases.iter().filter_map(|case| case.defect).chain(
-        builtin_cases::cases().into_iter().flat_map(|case| {
-            [false, true]
-                .into_iter()
-                .filter_map(move |wrapped| extended_runner::isolation_defect(case.name, wrapped))
-        }),
-    ) {
+    for id in cases.iter().filter_map(|case| case.defect) {
         assert!(
             audit.contains(&format!("| {id} |")),
             "undocumented exclusion {id}"
@@ -90,9 +84,6 @@ fn e2e_isolated_builtin_contracts() {
     let mut failures = Vec::new();
     for case in builtin_cases::cases() {
         for wrapped in [false, true] {
-            if extended_runner::isolation_defect(case.name, wrapped).is_some() {
-                continue;
-            }
             if std::panic::catch_unwind(|| extended_runner::isolated_builtin(&case, wrapped))
                 .is_err()
             {

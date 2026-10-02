@@ -586,7 +586,7 @@ new Text p = fs.join(".", "src")
     let c = transpile_program_to_c(&program);
     assert!(c.contains("int main(int argc, char **argv) {"));
     assert!(c.contains("SkadiList_text cli_args = sk_list_text_new();"));
-    assert!(c.contains("cli_args = sk_args(argc, argv);"));
+    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
     assert!(c.contains("const char* p = sk_fs_join(\".\", \"src\");"));
 }
 

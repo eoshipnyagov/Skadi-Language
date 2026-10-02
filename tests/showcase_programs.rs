@@ -19,7 +19,7 @@ fn showcase_tree_compiles() {
     assert!(src.contains("iterate "));
     let c = compile_pipeline(src);
     assert!(c.contains("int main(int argc, char **argv) {"));
-    assert!(c.contains("cli_args = sk_args(argc, argv);"));
+    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
     assert!(c.contains("sk_fs_list("));
     assert!(
         c.contains("(void)(walk(full, dirs_only, max_depth, sk_num_add_int(current_depth, 1)));")
@@ -33,7 +33,7 @@ fn showcase_read_stats_compiles() {
     assert!(!src.contains("for "));
     let c = compile_pipeline(src);
     assert!(c.contains("int main(int argc, char **argv) {"));
-    assert!(c.contains("cli_args = sk_args(argc, argv);"));
+    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
     assert!(c.contains("sk_read_file("));
     assert!(c.contains("sk_text_slice(data, start, n)"));
     assert!(c.contains("sk_text_find("));

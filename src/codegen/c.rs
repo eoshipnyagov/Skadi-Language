@@ -984,6 +984,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
     out.push_str("    return w == n && close_status == 0 ? 0 : 1;\n");
     out.push_str("}\n\n");
     if needs_args_runtime {
+        out.push_str("static int sk_process_argc = 0;\nstatic char **sk_process_argv = NULL;\n\n");
         out.push_str("static SkadiList_text sk_args(int argc, char **argv) {\n");
         out.push_str("    SkadiList_text out = sk_list_text_new();\n");
         out.push_str("    for (int i = 1; i < argc; ++i) {\n");
@@ -3644,6 +3645,9 @@ pub fn transpile_program_to_c_with_options(
     } else {
         out.push_str("int main(void) {\n");
     }
+    if needs_args_runtime && options.target == CTarget::Desktop {
+        out.push_str("    sk_process_argc = argc;\n    sk_process_argv = argv;\n");
+    }
     if options.debug_probes {
         out.push_str("    sk_debug_enter(\"<main>\");\n");
     }
@@ -4001,7 +4005,42 @@ fn program_uses_text_runtime(program: &Program) -> bool {
             _ => false,
         }
     }
-    program.statements.iter().any(statement_has_text)
+    program.statements.iter().any(|stmt| {
+        statement_has_text(stmt) || stmt_uses_expression(stmt, expression_uses_text_call)
+    })
+}
+
+fn expression_contains_call(expr: &Expression, predicate: fn(&str) -> bool) -> bool {
+    match expr {
+        Expression::Call { name, args } => {
+            predicate(name)
+                || args
+                    .iter()
+                    .any(|arg| expression_contains_call(arg, predicate))
+        }
+        Expression::RunTask { args, .. } | Expression::ListLiteral(args) => args
+            .iter()
+            .any(|arg| expression_contains_call(arg, predicate)),
+        Expression::BinaryOp { left, right, .. } => {
+            expression_contains_call(left, predicate)
+                || right
+                    .as_deref()
+                    .is_some_and(|arg| expression_contains_call(arg, predicate))
+        }
+        Expression::Index { base, index } => {
+            expression_contains_call(base, predicate) || expression_contains_call(index, predicate)
+        }
+        Expression::StructConstruction { fields } => fields
+            .values()
+            .any(|arg| expression_contains_call(arg, predicate)),
+        _ => false,
+    }
+}
+
+fn expression_uses_text_call(expr: &Expression) -> bool {
+    expression_contains_call(expr, |name| {
+        matches!(name, "contains" | "find" | "slice" | "concat")
+    })
 }
 
 fn program_uses_list_runtime(program: &Program) -> bool {
@@ -4068,213 +4107,25 @@ fn program_uses_list_runtime(program: &Program) -> bool {
 }
 
 fn expression_uses_fs_call(expr: &Expression) -> (bool, bool, bool) {
-    match expr {
-        Expression::Call { name, args } => {
-            let mut needs_list = name == "fs.list";
-            let mut needs_is_dir = name == "fs.is_dir";
-            let mut needs_join = name == "fs.join";
-            for a in args {
-                let (l, d, j) = expression_uses_fs_call(a);
-                needs_list |= l;
-                needs_is_dir |= d;
-                needs_join |= j;
-            }
-            (needs_list, needs_is_dir, needs_join)
-        }
-        Expression::BinaryOp { left, right, .. } => {
-            let (mut l1, mut d1, mut j1) = expression_uses_fs_call(left);
-            if let Some(r) = right {
-                let (l2, d2, j2) = expression_uses_fs_call(r);
-                l1 |= l2;
-                d1 |= d2;
-                j1 |= j2;
-            }
-            (l1, d1, j1)
-        }
-        Expression::Index { base, index } => {
-            let (l1, d1, j1) = expression_uses_fs_call(base);
-            let (l2, d2, j2) = expression_uses_fs_call(index);
-            (l1 || l2, d1 || d2, j1 || j2)
-        }
-        Expression::ListLiteral(items) => {
-            let mut nl = false;
-            let mut nd = false;
-            let mut nj = false;
-            for it in items {
-                let (l, d, j) = expression_uses_fs_call(it);
-                nl |= l;
-                nd |= d;
-                nj |= j;
-            }
-            (nl, nd, nj)
-        }
-        Expression::StructConstruction { fields } => {
-            let mut nl = false;
-            let mut nd = false;
-            let mut nj = false;
-            for v in fields.values() {
-                let (l, d, j) = expression_uses_fs_call(v);
-                nl |= l;
-                nd |= d;
-                nj |= j;
-            }
-            (nl, nd, nj)
-        }
-        _ => (false, false, false),
-    }
+    (
+        expression_contains_call(expr, |name| name == "fs.list"),
+        expression_contains_call(expr, |name| name == "fs.is_dir"),
+        expression_contains_call(expr, |name| name == "fs.join"),
+    )
 }
 
 fn program_uses_fs_runtime(program: &Program) -> (bool, bool, bool) {
-    fn statements_uses_fs(statements: &[Statement]) -> (bool, bool, bool) {
-        let mut nl = false;
-        let mut nd = false;
-        let mut nj = false;
-        for s in statements {
-            let (l, d, j) = stmt_uses_fs(s);
-            nl |= l;
-            nd |= d;
-            nj |= j;
-        }
-        (nl, nd, nj)
-    }
-    fn block_uses_fs(block: &BlockStatement) -> (bool, bool, bool) {
-        statements_uses_fs(&block.statements)
-    }
-    fn stmt_uses_fs(stmt: &Statement) -> (bool, bool, bool) {
-        match stmt {
-            Statement::VarDecl {
-                value, on_error, ..
-            } => {
-                let (mut list, mut is_dir, mut join) = expression_uses_fs_call(value);
-                if let Some(on_error) = on_error {
-                    let (handler_list, handler_is_dir, handler_join) = block_uses_fs(on_error);
-                    list |= handler_list;
-                    is_dir |= handler_is_dir;
-                    join |= handler_join;
-                }
-                (list, is_dir, join)
-            }
-            Statement::Assignment { value, .. } => expression_uses_fs_call(value),
-            Statement::IndexAssignment { index, value, .. } => {
-                let (l1, d1, j1) = expression_uses_fs_call(index);
-                let (l2, d2, j2) = expression_uses_fs_call(value);
-                (l1 || l2, d1 || d2, j1 || j2)
-            }
-            Statement::FunctionDef { body, .. } => block_uses_fs(body),
-            Statement::IfStatement {
-                condition,
-                then_block,
-                else_block,
-                ..
-            } => {
-                let (mut nl, mut nd, mut nj) = expression_uses_fs_call(condition);
-                let (l2, d2, j2) = block_uses_fs(then_block);
-                nl |= l2;
-                nd |= d2;
-                nj |= j2;
-                if let Some(b) = else_block {
-                    let (l3, d3, j3) = block_uses_fs(b);
-                    nl |= l3;
-                    nd |= d3;
-                    nj |= j3;
-                }
-                (nl, nd, nj)
-            }
-            Statement::ForLoop {
-                condition, body, ..
-            } => {
-                let (mut nl, mut nd, mut nj) = condition
-                    .as_ref()
-                    .map(|e| expression_uses_fs_call(e))
-                    .unwrap_or((false, false, false));
-                let (l2, d2, j2) = block_uses_fs(body);
-                nl |= l2;
-                nd |= d2;
-                nj |= j2;
-                (nl, nd, nj)
-            }
-            Statement::WhenBlock {
-                when_expression,
-                cases,
-                else_block,
-                ..
-            } => {
-                let (mut nl, mut nd, mut nj) = expression_uses_fs_call(when_expression);
-                for (_, b) in cases {
-                    let (l, d, j) = block_uses_fs(b);
-                    nl |= l;
-                    nd |= d;
-                    nj |= j;
-                }
-                if let Some(b) = else_block {
-                    let (l, d, j) = block_uses_fs(b);
-                    nl |= l;
-                    nd |= d;
-                    nj |= j;
-                }
-                (nl, nd, nj)
-            }
-            Statement::WhileLoop {
-                condition, body, ..
-            } => {
-                let (mut nl, mut nd, mut nj) = expression_uses_fs_call(condition);
-                let (l2, d2, j2) = block_uses_fs(body);
-                nl |= l2;
-                nd |= d2;
-                nj |= j2;
-                (nl, nd, nj)
-            }
-            Statement::LoopStatement { body, .. } => block_uses_fs(body),
-            Statement::DangerAssignOnError { args, on_error, .. }
-            | Statement::DangerCallOnError { args, on_error, .. } => {
-                let mut nl = false;
-                let mut nd = false;
-                let mut nj = false;
-                for a in args {
-                    let (l, d, j) = expression_uses_fs_call(a);
-                    nl |= l;
-                    nd |= d;
-                    nj |= j;
-                }
-                let (l2, d2, j2) = block_uses_fs(on_error);
-                (nl || l2, nd || d2, nj || j2)
-            }
-            Statement::ListPush { value, .. } => expression_uses_fs_call(value),
-            Statement::ListPopOnError { on_error, .. } => block_uses_fs(on_error),
-            Statement::PlaceIn { body, on_error, .. } => {
-                let (mut nl, mut nd, mut nj) = block_uses_fs(body);
-                if let Some(on_error) = on_error {
-                    let (l2, d2, j2) = block_uses_fs(on_error);
-                    nl |= l2;
-                    nd |= d2;
-                    nj |= j2;
-                }
-                (nl, nd, nj)
-            }
-            Statement::MemoryDecl { on_error, .. } => on_error
-                .as_ref()
-                .map(|b| block_uses_fs(b))
-                .unwrap_or((false, false, false)),
-            Statement::BlockStatement { statements, .. }
-            | Statement::OnErrorBlock { statements, .. } => statements_uses_fs(statements),
-            Statement::ReturnStatement { value, .. } => value
-                .as_ref()
-                .map(|v| expression_uses_fs_call(v))
-                .unwrap_or((false, false, false)),
-            _ => (false, false, false),
-        }
-    }
-
-    let mut nl = false;
-    let mut nd = false;
-    let mut nj = false;
-    for s in &program.statements {
-        let (l, d, j) = stmt_uses_fs(s);
-        nl |= l;
-        nd |= d;
-        nj |= j;
-    }
-    (nl, nd, nj)
+    let uses = |predicate: fn(&Expression) -> bool| {
+        program
+            .statements
+            .iter()
+            .any(|stmt| stmt_uses_expression(stmt, predicate))
+    };
+    (
+        uses(|expr| expression_uses_fs_call(expr).0),
+        uses(|expr| expression_uses_fs_call(expr).1),
+        uses(|expr| expression_uses_fs_call(expr).2),
+    )
 }
 
 fn expression_uses_io_call(expr: &Expression) -> bool {
@@ -4300,7 +4151,9 @@ fn expression_uses_io_call(expr: &Expression) -> bool {
         Expression::Index { base, index } => {
             expression_uses_io_call(base) || expression_uses_io_call(index)
         }
-        Expression::ListLiteral(items) => items.iter().any(expression_uses_io_call),
+        Expression::RunTask { args: items, .. } | Expression::ListLiteral(items) => {
+            items.iter().any(expression_uses_io_call)
+        }
         Expression::StructConstruction { fields } => {
             fields.values().any(|v| expression_uses_io_call(v))
         }
@@ -4309,206 +4162,21 @@ fn expression_uses_io_call(expr: &Expression) -> bool {
 }
 
 fn expression_uses_args_call(expr: &Expression) -> bool {
-    match expr {
-        Expression::Call { name, args } => {
-            name == "args" || args.iter().any(expression_uses_args_call)
-        }
-        Expression::BinaryOp { left, right, .. } => {
-            expression_uses_args_call(left)
-                || right
-                    .as_deref()
-                    .map(expression_uses_args_call)
-                    .unwrap_or(false)
-        }
-        Expression::Index { base, index } => {
-            expression_uses_args_call(base) || expression_uses_args_call(index)
-        }
-        Expression::ListLiteral(items) => items.iter().any(expression_uses_args_call),
-        Expression::StructConstruction { fields } => {
-            fields.values().any(|v| expression_uses_args_call(v))
-        }
-        _ => false,
-    }
+    expression_contains_call(expr, |name| name == "args")
 }
 
 fn program_uses_io_runtime(program: &Program) -> bool {
-    fn stmt_uses_io(stmt: &Statement) -> bool {
-        match stmt {
-            Statement::VarDecl {
-                value, on_error, ..
-            } => {
-                expression_uses_io_call(value)
-                    || on_error
-                        .as_deref()
-                        .is_some_and(|block| block.statements.iter().any(stmt_uses_io))
-            }
-            Statement::Assignment { value, .. } => expression_uses_io_call(value),
-            Statement::IndexAssignment { index, value, .. } => {
-                expression_uses_io_call(index) || expression_uses_io_call(value)
-            }
-            Statement::FunctionDef { body, .. } => body.statements.iter().any(stmt_uses_io),
-            Statement::ExpressionStatement { expr, .. } => expression_uses_io_call(expr),
-            Statement::IfStatement {
-                condition,
-                then_block,
-                else_block,
-                ..
-            } => {
-                expression_uses_io_call(condition)
-                    || then_block.statements.iter().any(stmt_uses_io)
-                    || else_block
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_io))
-                        .unwrap_or(false)
-            }
-            Statement::ForLoop {
-                condition, body, ..
-            } => {
-                condition
-                    .as_ref()
-                    .map(|e| expression_uses_io_call(e))
-                    .unwrap_or(false)
-                    || body.statements.iter().any(stmt_uses_io)
-            }
-            Statement::WhenBlock {
-                when_expression,
-                cases,
-                else_block,
-                ..
-            } => {
-                expression_uses_io_call(when_expression)
-                    || cases
-                        .iter()
-                        .any(|(_, b)| b.statements.iter().any(stmt_uses_io))
-                    || else_block
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_io))
-                        .unwrap_or(false)
-            }
-            Statement::WhileLoop {
-                condition, body, ..
-            } => expression_uses_io_call(condition) || body.statements.iter().any(stmt_uses_io),
-            Statement::LoopStatement { body, .. } => body.statements.iter().any(stmt_uses_io),
-            Statement::DangerAssignOnError { args, on_error, .. }
-            | Statement::DangerCallOnError { args, on_error, .. } => {
-                args.iter().any(expression_uses_io_call)
-                    || on_error.statements.iter().any(stmt_uses_io)
-            }
-            Statement::ListPush { value, .. } => expression_uses_io_call(value),
-            Statement::ListPopOnError { on_error, .. } => {
-                on_error.statements.iter().any(stmt_uses_io)
-            }
-            Statement::PlaceIn { body, on_error, .. } => {
-                body.statements.iter().any(stmt_uses_io)
-                    || on_error
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_io))
-                        .unwrap_or(false)
-            }
-            Statement::MemoryDecl { on_error, .. } => on_error
-                .as_ref()
-                .map(|b| b.statements.iter().any(stmt_uses_io))
-                .unwrap_or(false),
-            Statement::ReturnStatement { value, .. } => value
-                .as_ref()
-                .map(|v| expression_uses_io_call(v))
-                .unwrap_or(false),
-            Statement::BlockStatement { statements, .. }
-            | Statement::OnErrorBlock { statements, .. } => statements.iter().any(stmt_uses_io),
-            _ => false,
-        }
-    }
-    program.statements.iter().any(stmt_uses_io)
+    program
+        .statements
+        .iter()
+        .any(|stmt| stmt_uses_expression(stmt, expression_uses_io_call))
 }
 
 fn program_uses_args_runtime(program: &Program) -> bool {
-    fn stmt_uses_args(stmt: &Statement) -> bool {
-        match stmt {
-            Statement::VarDecl {
-                value, on_error, ..
-            } => {
-                expression_uses_args_call(value)
-                    || on_error
-                        .as_deref()
-                        .is_some_and(|block| block.statements.iter().any(stmt_uses_args))
-            }
-            Statement::Assignment { value, .. } => expression_uses_args_call(value),
-            Statement::IndexAssignment { index, value, .. } => {
-                expression_uses_args_call(index) || expression_uses_args_call(value)
-            }
-            Statement::FunctionDef { body, .. } => body.statements.iter().any(stmt_uses_args),
-            Statement::ExpressionStatement { expr, .. } => expression_uses_args_call(expr),
-            Statement::IfStatement {
-                condition,
-                then_block,
-                else_block,
-                ..
-            } => {
-                expression_uses_args_call(condition)
-                    || then_block.statements.iter().any(stmt_uses_args)
-                    || else_block
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_args))
-                        .unwrap_or(false)
-            }
-            Statement::ForLoop {
-                condition, body, ..
-            } => {
-                condition
-                    .as_ref()
-                    .map(|e| expression_uses_args_call(e))
-                    .unwrap_or(false)
-                    || body.statements.iter().any(stmt_uses_args)
-            }
-            Statement::WhenBlock {
-                when_expression,
-                cases,
-                else_block,
-                ..
-            } => {
-                expression_uses_args_call(when_expression)
-                    || cases
-                        .iter()
-                        .any(|(_, b)| b.statements.iter().any(stmt_uses_args))
-                    || else_block
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_args))
-                        .unwrap_or(false)
-            }
-            Statement::WhileLoop {
-                condition, body, ..
-            } => expression_uses_args_call(condition) || body.statements.iter().any(stmt_uses_args),
-            Statement::LoopStatement { body, .. } => body.statements.iter().any(stmt_uses_args),
-            Statement::DangerAssignOnError { args, on_error, .. }
-            | Statement::DangerCallOnError { args, on_error, .. } => {
-                args.iter().any(expression_uses_args_call)
-                    || on_error.statements.iter().any(stmt_uses_args)
-            }
-            Statement::ListPush { value, .. } => expression_uses_args_call(value),
-            Statement::ListPopOnError { on_error, .. } => {
-                on_error.statements.iter().any(stmt_uses_args)
-            }
-            Statement::PlaceIn { body, on_error, .. } => {
-                body.statements.iter().any(stmt_uses_args)
-                    || on_error
-                        .as_ref()
-                        .map(|b| b.statements.iter().any(stmt_uses_args))
-                        .unwrap_or(false)
-            }
-            Statement::MemoryDecl { on_error, .. } => on_error
-                .as_ref()
-                .map(|b| b.statements.iter().any(stmt_uses_args))
-                .unwrap_or(false),
-            Statement::ReturnStatement { value, .. } => value
-                .as_ref()
-                .map(|v| expression_uses_args_call(v))
-                .unwrap_or(false),
-            Statement::BlockStatement { statements, .. }
-            | Statement::OnErrorBlock { statements, .. } => statements.iter().any(stmt_uses_args),
-            _ => false,
-        }
-    }
-    program.statements.iter().any(stmt_uses_args)
+    program
+        .statements
+        .iter()
+        .any(|stmt| stmt_uses_expression(stmt, expression_uses_args_call))
 }
 
 fn emit_nominal_enums(program: &Program, out: &mut String) {
@@ -8900,7 +8568,7 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                         return format!("sk_fs_join({}, {})", a, b);
                     }
                     Builtin::Args if args.is_empty() => {
-                        return "sk_args(argc, argv)".to_string();
+                        return "sk_args(sk_process_argc, sk_process_argv)".to_string();
                     }
                     Builtin::Output if !args.is_empty() => {
                         if args.len() == 1 {

@@ -31,7 +31,6 @@ fn native(source: &str, expected: &[&str], poison: bool) {
 }
 
 #[test]
-#[ignore = "KR-001: filesystem helpers missed in nested expressions"]
 fn kr001_nested_filesystem_calls_compile_and_run() {
     native(
         "output(fs.is_dir(\"missing\"))\noutput(fs.join(\"\", \"x\"))\n",
@@ -41,7 +40,6 @@ fn kr001_nested_filesystem_calls_compile_and_run() {
 }
 
 #[test]
-#[ignore = "KR-002: args in functions lowers to out-of-scope argc/argv"]
 fn kr002_args_inside_user_function() {
     native(
         "fn count_args() returns Int {\nnew Text List values = args()\nreturn len(values)\n}\noutput(count_args())\n",
@@ -276,7 +274,6 @@ fn kr019_function_local_list_cleanup() {
 }
 
 #[test]
-#[ignore = "KR-020: standalone nested concat misses text runtime helper"]
 fn kr020_standalone_nested_text_builtin_compiles() {
     native("output(concat(\"a\", \"b\"))\n", &["ab"], false);
 }
@@ -348,7 +345,6 @@ fn kr019_loop_local_list_cleanup_variants() {
 }
 
 #[test]
-#[ignore = "KR-020: isolated find and slice also miss text runtime helpers"]
 fn kr020_isolated_text_builtin_variants() {
     let mut failures = Vec::new();
     for case in builtin_cases::cases()
