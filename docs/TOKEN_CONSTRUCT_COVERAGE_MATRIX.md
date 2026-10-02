@@ -13,7 +13,7 @@ coverage. See [behavior audit and open defects](behavior-audit.md)
 for ordinary/boundary/lifetime/composition evidence and the explicitly failing
 KR reproducer suite. A green stage row does not close those known defects.
 
-The expanded audit records 38 defect classes (10 fixed, 28 still open), including nominal List/Channel
+The expanded audit records 38 defect classes (11 fixed, 27 still open), including nominal List/Channel
 lowering and ownership/control-flow combinations. Isolated builtin, configured
 Int, formatter-preservation, deterministic numeric/Canvas oracle and concurrent
 stress tests supplement the stage matrix; none imply exhaustive coverage.

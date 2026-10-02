@@ -29,6 +29,21 @@ fn native(source: &str, expected: &[&str]) {
 }
 
 #[test]
+fn indexed_text_equality_uses_contents_and_evaluates_indices_once() {
+    for ty in ["Text", "Path"] {
+        native(
+            &format!(
+                "fn equal(view {ty} List values) returns Bool {{ return values[0] == values[1] }}\nfn next(edit Int count) returns Int {{ count = count + 1\nreturn 0 }}\nnew {ty} List values = [\"cat\", \"cat\", \"dog\", \"\"]\noutput(equal(view values))\noutput(values[0] == \"cat\")\noutput(\"cat\" == values[1])\noutput(values[0] != values[2])\noutput(values[0] != values[1])\noutput(values[3] == \"\")\nnew Int count = 0\noutput(values[next(edit count)] == \"cat\")\noutput(count)\noutput(values[99] == values[98])\noutput(values[99] != \"cat\")\nnew Text text = \"cat\"\noutput(text[0] == 'c')\nnew Int List numbers = [3, 3]\noutput(numbers[0] == numbers[1])\n"
+            ),
+            &[
+                "true", "true", "true", "true", "false", "true", "true", "1", "true", "true",
+                "true", "true",
+            ],
+        );
+    }
+}
+
+#[test]
 fn floating_literals_are_c_floating_operands_with_ieee_sign_and_precision() {
     let c = support::generate(
         "new f64 large = 100000000000000000000.0\nnew f64 zero = -0.0\noutput(is_finite(1.0))\n",

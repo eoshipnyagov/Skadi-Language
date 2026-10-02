@@ -51,7 +51,6 @@ fn kr002_args_inside_user_function() {
 }
 
 #[test]
-#[ignore = "KR-003: text list indexes compare pointers rather than text"]
 fn kr003_text_index_equality_uses_contents() {
     native(
         "new Text List words = [\"cat\", \"cat\"]\noutput(words[0] == words[1])\noutput(words[0] == \"cat\")\n",

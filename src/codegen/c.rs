@@ -639,6 +639,12 @@ static void sk_free_text(void *ptr) {
     free(header);
 }
 
+static bool sk_text_equal(const char *left, const char *right) {
+    if (left == right) return true;
+    if (!left || !right) return false;
+    return strcmp(left, right) == 0;
+}
+
 "#,
     );
 }
@@ -8145,6 +8151,7 @@ fn is_text_expr(expr: &Expression, declared: &HashMap<String, String>) -> bool {
             .map(|t| matches!(normalize_type_token(t).as_str(), "Text" | "Path"))
             .unwrap_or(false),
         Expression::MemberAccess { .. } => false,
+        Expression::Index { .. } => expr_kind(expr, declared) == ExprKind::Text,
         Expression::Call { name, .. } => {
             matches!(
                 name.as_str(),
@@ -9381,6 +9388,16 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                     && is_text_expr(left, declared)
                     && is_text_expr(r, declared)
                 {
+                    if matches!(left.as_ref(), Expression::Index { .. })
+                        || matches!(r.as_ref(), Expression::Index { .. })
+                    {
+                        let comparison = format!("sk_text_equal({l}, {rr})");
+                        return if op == "==" {
+                            comparison
+                        } else {
+                            format!("(!{comparison})")
+                        };
+                    }
                     if op == "==" {
                         return format!("(strcmp({}, {}) == 0)", l, rr);
                     }
