@@ -67,7 +67,6 @@ fn kr004_float_literal_classification() {
 }
 
 #[test]
-#[ignore = "KR-005: unary negative literal routed through platform Int"]
 fn kr005_negative_i64_literal_preserves_width() {
     native(
         "new i64 positive = 5000000000\nnew i64 correct = -positive\nnew i64 literal = -5000000000\noutput(literal == correct)\n",
@@ -134,7 +133,6 @@ fn kr008_owned_text_reassignment_releases_original_allocation() {
 }
 
 #[test]
-#[ignore = "KR-009: negative literals fail contextual fixed-width list typing"]
 fn kr009_negative_fixed_width_list_literal() {
     support::frontend("new i8 List values = [-128, 127]\n").unwrap();
 }
@@ -182,7 +180,6 @@ output(saved.name)
 }
 
 #[test]
-#[ignore = "KR-012: sequential nonterminating on-error paths grow exponentially"]
 fn kr012_frontend_sequential_error_handlers_complete_in_bounded_time() {
     let workspace = support::Workspace::new();
     let mut source = String::from("new Int List values = [1]\nnew Int value = 0\n");
@@ -216,7 +213,6 @@ fn kr014_text_list_pop_compiles_and_preserves_text() {
 }
 
 #[test]
-#[ignore = "KR-015: zero-byte literal conflicts with binary prefix"]
 fn kr015_zero_byte_size_literal() {
     native(
         "new ByteSize size = 0b\noutput(as_bytes(size))\n",
@@ -226,7 +222,6 @@ fn kr015_zero_byte_size_literal() {
 }
 
 #[test]
-#[ignore = "KR-016: boolean method results and timeout flags print as integers"]
 fn kr016_boolean_methods_and_timeout_flags_preserve_output_type() {
     native(
         "Channel(Int) values = channel(1)\noutput(values.try_send(1))\nnew Int value = 0\nvalue = values.receive_for(0ms) on error { return 1 }\nvalue = values.receive_for(0ms) on error { output(timed_out) }\n",
@@ -327,15 +322,21 @@ fn kr011_struct_field_assignment_lifetime_variant() {
 }
 
 #[test]
-#[ignore = "KR-005: representable i32 MIN literal falsely raises negation overflow"]
 fn kr005_i32_minimum_literal_variant() {
-    extended_runner::run_defect("KR-005");
+    native(
+        "new i32 minimum = -2147483648\nnew i32 maximum = 2147483647\noutput(minimum == -maximum - 1)",
+        &["true"],
+        false,
+    );
 }
 
 #[test]
-#[ignore = "KR-016: direct wait of a Bool Task prints an integer"]
 fn kr016_task_boolean_output_variant() {
-    extended_runner::run_defect("KR-016");
+    native(
+        "fn ready() returns Bool { return true }\nTask(Bool) task = run ready()\noutput(wait task)",
+        &["true"],
+        false,
+    );
 }
 
 #[test]
@@ -378,15 +379,23 @@ fn kr024_channel_struct_text_lifetime() {
 }
 
 #[test]
-#[ignore = "KR-025: label/tag List runtime types and methods are not emitted"]
 fn kr025_nominal_lists_compile_and_run() {
-    extended_runner::run_defect("KR-025");
+    for case in extended_cases::data()
+        .into_iter()
+        .filter(|case| matches!(case.name, "label_list_mutation" | "tag_list_mutation"))
+    {
+        extended_runner::run_case(&case, false);
+    }
 }
 
 #[test]
-#[ignore = "KR-026: label/tag Channel helper specializations are not emitted"]
 fn kr026_nominal_channels_compile_and_run() {
-    extended_runner::run_defect("KR-026");
+    for case in extended_cases::data()
+        .into_iter()
+        .filter(|case| matches!(case.name, "label_channel_task" | "tag_channel_task"))
+    {
+        extended_runner::run_case(&case, false);
+    }
 }
 
 #[test]
@@ -441,7 +450,6 @@ fn kr034_independent_region_blocks_keep_separate_scopes() {
 }
 
 #[test]
-#[ignore = "KR-012: sequential ordinary if paths also exceed frontend time budget"]
 fn kr012_frontend_sequential_if_statements_complete_in_bounded_time() {
     let workspace = support::Workspace::new();
     let mut source = String::from("new Int selected = 0\n");

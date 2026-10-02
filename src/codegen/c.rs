@@ -897,6 +897,35 @@ fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_jo
 }
 
 fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
+    out.push_str(
+        r#"#if defined(_WIN32)
+#include <windows.h>
+#include <wchar.h>
+#endif
+static FILE *sk_fopen_utf8(const char *path, const char *mode) {
+    if (!path || !mode) return NULL;
+#if defined(_WIN32)
+    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+    if (length <= 0 || strlen(mode) >= 8) return NULL;
+    wchar_t *wide_path = (wchar_t *)malloc((size_t)length * sizeof(wchar_t));
+    if (!wide_path) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide_path, length) != length) {
+        free(wide_path);
+        return NULL;
+    }
+    wchar_t wide_mode[8];
+    size_t i = 0;
+    do { wide_mode[i] = (wchar_t)(unsigned char)mode[i]; } while (mode[i++]);
+    FILE *file = _wfopen(wide_path, wide_mode);
+    free(wide_path);
+    return file;
+#else
+    return fopen(path, mode);
+#endif
+}
+
+"#,
+    );
     out.push_str("typedef enum { FileMode_Read, FileMode_Write, FileMode_Append, FileMode_ReadWrite } SkFileMode;\n");
     out.push_str("typedef struct { FILE *handle; SkFileMode mode; } SkFile;\n\n");
     out.push_str(
@@ -906,7 +935,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
     out.push_str("    out_file->handle = NULL;\n");
     out.push_str("    out_file->mode = mode;\n");
     out.push_str("    const char *native_mode = mode == FileMode_Read ? \"rb\" : mode == FileMode_Write ? \"wb\" : mode == FileMode_Append ? \"ab\" : \"r+b\";\n");
-    out.push_str("    out_file->handle = fopen(path, native_mode);\n");
+    out.push_str("    out_file->handle = sk_fopen_utf8(path, native_mode);\n");
     out.push_str("    return out_file->handle ? 0 : 1;\n");
     out.push_str("}\n\n");
     out.push_str("static int sk_file_read_all(SkFile *file, const char **out_text) {\n");
@@ -943,6 +972,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
         "static int sk_output_int(int64_t v) { printf(\"%lld\\n\", (long long)v); return 0; }\n",
     );
     out.push_str("static int sk_output_float(double v) { printf(\"%f\\n\", v); return 0; }\n");
+    out.push_str("static int sk_output_uint(uint64_t v) { printf(\"%llu\\n\", (unsigned long long)v); return 0; }\n");
     out.push_str("static int sk_output_bool(bool v) { printf(\"%s\\n\", v ? \"true\" : \"false\"); return 0; }\n");
     out.push_str("static int sk_output_char(char v) { printf(\"%c\\n\", v); return 0; }\n\n");
     out.push_str("static int sk_output_text_part(const char *s) { printf(\"%s\", s ? s : \"\"); return 0; }\n");
@@ -950,6 +980,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
         "static int sk_output_int_part(int64_t v) { printf(\"%lld\", (long long)v); return 0; }\n",
     );
     out.push_str("static int sk_output_float_part(double v) { printf(\"%f\", v); return 0; }\n");
+    out.push_str("static int sk_output_uint_part(uint64_t v) { printf(\"%llu\", (unsigned long long)v); return 0; }\n");
     out.push_str("static int sk_output_bool_part(bool v) { printf(\"%s\", v ? \"true\" : \"false\"); return 0; }\n");
     out.push_str("static int sk_output_char_part(char v) { printf(\"%c\", v); return 0; }\n");
     out.push_str("static int sk_output_end(void) { putchar('\\n'); return 0; }\n\n");
@@ -962,7 +993,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
     out.push_str("    return sk_text_dup(buf);\n");
     out.push_str("}\n\n");
     out.push_str("static char* sk_read_file(const char *path) {\n");
-    out.push_str("    FILE *f = fopen(path, \"rb\");\n");
+    out.push_str("    FILE *f = sk_fopen_utf8(path, \"rb\");\n");
     out.push_str("    if (!f) return sk_text_dup(\"\");\n");
     out.push_str("    fseek(f, 0, SEEK_END);\n");
     out.push_str("    long n = ftell(f);\n");
@@ -976,7 +1007,7 @@ fn emit_io_runtime(out: &mut String, needs_args_runtime: bool) {
     out.push_str("    return buf;\n");
     out.push_str("}\n\n");
     out.push_str("static int sk_write_file(const char *path, const char *data) {\n");
-    out.push_str("    FILE *f = fopen(path, \"wb\");\n");
+    out.push_str("    FILE *f = sk_fopen_utf8(path, \"wb\");\n");
     out.push_str("    if (!f) return 1;\n");
     out.push_str("    size_t n = data ? strlen(data) : 0;\n");
     out.push_str("    size_t w = fwrite(data ? data : \"\", 1, n, f);\n");
@@ -1921,6 +1952,16 @@ pub fn ensure_codegen_supported_with_options(
     }
 
     fn validate_int_expression(expr: &Expression, width: IntWidth) -> Result<(), String> {
+        if let Some(value) = signed_integer_literal(expr) {
+            return if literal_fits(value, width) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "[SC-CG-302] Int literal {} does not fit configured {:?}; use an explicit fixed-width type or widen [numeric] int.",
+                    value, width
+                ))
+            };
+        }
         match expr {
             Expression::LiteralInt(value) if !literal_fits(*value, width) => Err(format!(
                 "[SC-CG-302] Int literal {} does not fit configured {:?}; use an explicit fixed-width type or widen [numeric] int.",
@@ -3377,6 +3418,14 @@ pub fn transpile_program_to_c_with_options(
         ..CodegenState::default()
     };
     let struct_names = collect_struct_names(program);
+    let mut container_types = struct_names.clone();
+    let mut nominal_types = codegen_state
+        .nominal_types
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>();
+    nominal_types.sort();
+    container_types.extend(nominal_types);
     let (needs_fs_list, needs_fs_is_dir, needs_fs_join) = program_uses_fs_runtime(program);
     let needs_list_runtime = program_uses_list_runtime(program) || needs_fs_list;
     let needs_text_runtime = program_uses_text_runtime(program);
@@ -3578,9 +3627,10 @@ pub fn transpile_program_to_c_with_options(
     if needs_memory_runtime {
         emit_memory_runtime(&mut out);
     }
+    emit_nominal_enums(program, &mut out);
     emit_struct_declarations(program, &mut out);
     if needs_list_runtime {
-        emit_list_runtime(&mut out, &struct_names, needs_vector_runtime);
+        emit_list_runtime(&mut out, &container_types, needs_vector_runtime);
     }
     if needs_text_runtime {
         emit_text_runtime(&mut out);
@@ -3591,9 +3641,8 @@ pub fn transpile_program_to_c_with_options(
     if needs_io_runtime {
         emit_io_runtime(&mut out, needs_args_runtime);
     }
-    emit_nominal_enums(program, &mut out);
     if needs_channel_runtime {
-        emit_channel_typed_wrappers(&mut out, &struct_names, needs_vector_runtime);
+        emit_channel_typed_wrappers(&mut out, &container_types, needs_vector_runtime);
     }
     if needs_interrupt_runtime {
         emit_interrupt_handlers(program, &mut out, &mut codegen_state);
@@ -7246,6 +7295,13 @@ fn emit_statement_body(
             out.push_str(&pad);
             if when_is_text {
                 out.push_str("const char* ");
+            } else if expr_kind(when_expression, declared) == ExprKind::F64 {
+                out.push_str("double ");
+            } else if expr_kind(when_expression, declared) == ExprKind::Float {
+                out.push_str("float ");
+            } else if let Some(suffix) = fixed_integer_expr_suffix(when_expression, declared) {
+                out.push_str(&map_skadi_type_to_c(Some(suffix)));
+                out.push(' ');
             } else {
                 out.push_str("int64_t ");
             }
@@ -7846,8 +7902,32 @@ fn is_text_list_expr(expr: &Expression, declared: &HashMap<String, String>) -> b
     }
 }
 
+fn task_result_type<'a>(name: &str, declared: &'a HashMap<String, String>) -> Option<&'a str> {
+    declared
+        .get(name)?
+        .split('@')
+        .next()?
+        .strip_prefix("Task(")?
+        .strip_suffix(')')
+}
+
 fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind {
     match expr {
+        Expression::Stopping | Expression::TimedOut => ExprKind::Bool,
+        Expression::WaitTask { task_name, .. } => {
+            match task_result_type(task_name, declared)
+                .map(normalize_type_token)
+                .as_deref()
+            {
+                Some("Bool" | "bool") => ExprKind::Bool,
+                Some("Char" | "char") => ExprKind::Char,
+                Some("Text" | "Path") => ExprKind::Text,
+                Some("f64") => ExprKind::F64,
+                Some("Float" | "f32" | "Angle") => ExprKind::Float,
+                Some(_) => ExprKind::Int,
+                None => ExprKind::Unknown,
+            }
+        }
         Expression::LiteralInt(_) => ExprKind::Int,
         Expression::LiteralFloat(_) => ExprKind::Float,
         Expression::LiteralBool(_) => ExprKind::Bool,
@@ -7872,6 +7952,16 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
         }
         Expression::Call { name, .. } => {
             match name.as_str() {
+                _ if name.split_once('.').is_some_and(|(owner, method)| {
+                    method == "try_send"
+                        && declared
+                            .get(owner)
+                            .and_then(|ty| channel_elem_from_decl(ty))
+                            .is_some()
+                }) =>
+                {
+                    ExprKind::Bool
+                }
                 "contains" | "fs.is_dir" | "is_nan" | "is_finite" | "is_infinite"
                 | "bit_is_set" => ExprKind::Bool,
                 "find" | "len" | "write" | "output" | "now" | "elapsed" | "sleep" | "delay"
@@ -8029,6 +8119,16 @@ fn nominal_scalar_expr_type(
     }
 }
 
+fn signed_integer_literal(expr: &Expression) -> Option<i64> {
+    match expr {
+        Expression::LiteralInt(value) => Some(*value),
+        Expression::BinaryOp { op, left, right } if op == "neg" => {
+            signed_integer_literal(right.as_deref().unwrap_or(left)).and_then(i64::checked_neg)
+        }
+        _ => None,
+    }
+}
+
 fn fixed_integer_expr_suffix(
     expr: &Expression,
     declared: &HashMap<String, String>,
@@ -8045,6 +8145,9 @@ fn fixed_integer_expr_suffix(
         _ => None,
     };
     match expr {
+        Expression::WaitTask { task_name, .. } => {
+            task_result_type(task_name, declared).and_then(from_type)
+        }
         Expression::VariableReference(name) => declared.get(name).and_then(|ty| from_type(ty)),
         Expression::MemberAccess { base, field } => {
             let owner_type = declared.get(base).map(|ty| normalize_type_token(ty))?;
@@ -8055,6 +8158,19 @@ fn fixed_integer_expr_suffix(
         Expression::Call { name, args } if name.starts_with("bit_") || name == "abs" => args
             .first()
             .and_then(|arg| fixed_integer_expr_suffix(arg, declared)),
+        Expression::Call { name, args } if name.starts_with("wrapping_") => args
+            .first()
+            .and_then(|arg| fixed_integer_expr_suffix(arg, declared)),
+        Expression::Call { name, args }
+            if matches!(name.as_str(), "min" | "max" | "clamp" | "sign") =>
+        {
+            let suffix = args
+                .first()
+                .and_then(|arg| fixed_integer_expr_suffix(arg, declared))?;
+            args.iter()
+                .all(|arg| fixed_integer_expr_suffix(arg, declared) == Some(suffix))
+                .then_some(suffix)
+        }
         Expression::Call { name, .. } => call_return_type(name, declared).and_then(from_type),
         Expression::BinaryOp { left, right, .. } => fixed_integer_expr_suffix(left, declared)
             .or_else(|| {
@@ -8227,6 +8343,11 @@ fn emit_output_arg(
 ) -> String {
     let rendered = emit_expr(expr, declared);
     let suffix = if fragment { "_part" } else { "" };
+    if expr_kind(expr, declared) == ExprKind::Int
+        && fixed_integer_expr_suffix(expr, declared).is_some_and(|ty| ty.starts_with('u'))
+    {
+        return format!("sk_output_uint{suffix}({rendered})");
+    }
     match expr_kind(expr, declared) {
         ExprKind::Float | ExprKind::F64 => format!("sk_output_float{suffix}({rendered})"),
         ExprKind::Bool => format!("sk_output_bool{suffix}({rendered})"),
@@ -9020,6 +9141,9 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
         Expression::RunTask { .. } | Expression::WaitTask { .. } => "0".to_string(),
         Expression::BinaryOp { op, left, right } => {
             if op == "neg" {
+                if let Some(value) = signed_integer_literal(expr) {
+                    return value.to_string();
+                }
                 let operand = right.as_deref().unwrap_or(left);
                 if let Some(vector) = vector_expr_type(operand, declared) {
                     return format!("sk_{vector}_neg({})", emit_expr(operand, declared));

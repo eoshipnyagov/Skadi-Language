@@ -37,7 +37,6 @@ fn e2e_configured_int_preserves_fixed_width_math() {
 }
 
 #[test]
-#[ignore = "KR-030: codegen width validation rejects representable negative Int minimum"]
 fn kr030_configured_int_minimum_literal() {
     let mut failures = Vec::new();
     for (width, literal) in [
@@ -54,6 +53,20 @@ fn kr030_configured_int_minimum_literal() {
         if let Err(error) = ensure_codegen_supported_with_options(&program, options) {
             failures.push(format!("{width:?}: {error}"));
         }
+        if let Some(cc) = support::compiler() {
+            let c = transpile_program_to_c_with_options(&program, options).c_code;
+            for flags in [vec![], vec!["-O2"]] {
+                let workspace = support::Workspace::new();
+                let exe = support::build(&cc, &c, &workspace.0, &flags).unwrap();
+                support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &[literal]);
+            }
+        }
+        let positive = support::frontend(&format!("new Int value = {}\n", &literal[1..])).unwrap();
+        assert!(
+            ensure_codegen_supported_with_options(&positive, options)
+                .unwrap_err()
+                .contains("SC-CG-302")
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -28,7 +28,6 @@ fn native(source: &str, expected: &[&str]) {
 }
 
 #[test]
-#[ignore = "KR-035: floating when subjects are narrowed to int64_t"]
 fn e2e_when_float_subject_preserves_fractional_value() {
     let mut failures = Vec::new();
     for (source, expected) in [
@@ -63,7 +62,6 @@ when exact {
 }
 
 #[test]
-#[ignore = "KR-036: output casts high u64 values to signed int64_t"]
 fn e2e_unsigned_64_bit_output_preserves_value_and_sign() {
     native(
         r#"

@@ -57,7 +57,8 @@ run_asan() {
         --test fault_contracts --test workflow_audit \
         --test arithmetic_audit --test scalar_composition_audit \
         --test startup_fault_audit --test release_fix_contracts \
-        --test known_regressions --test runtime_dependency_contracts -- --nocapture || true
+        --test known_regressions --test runtime_dependency_contracts \
+        --test scalar_fix_contracts -- --nocapture || true
 }
 
 run_tsan() {
@@ -69,6 +70,7 @@ run_tsan() {
     run_suite tsan-runtime --test task_model_sanitizer --test workflow_audit -- --nocapture || true
     run_suite tsan-stress --test audit_contracts e2e_concurrency_stress_schedules -- --nocapture || true
     run_suite tsan-args --test runtime_dependency_contracts args_are_process_wide -- --nocapture || true
+    run_suite tsan-scalars --test scalar_fix_contracts -- --nocapture || true
 }
 
 if [[ "$mode" == asan || "$mode" == both ]]; then run_asan || failed=1; fi

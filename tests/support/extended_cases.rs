@@ -254,16 +254,11 @@ pub fn numbers() -> Vec<Case> {
         case("f64_struct_math_width", "struct Sample { f64 value }\nnew f64 value = 1.0000000001\nnew Sample sample = {value = value}\noutput(abs(sample.value) == value)\noutput(min(sample.value, value) == value)\noutput(max(sample.value, value) == value)", &["true"; 3]),
         case("f64_literal_precision", "new f64 value = 1.0000000001\nnew f64 unit = 1.0\noutput(value > unit)\noutput(value - unit > 0.00000000009)\noutput(value - unit < 0.00000000011)", &["true"; 3]),
     ]);
-    for c in &mut cases {
-        if c.name == "i32_minimum_literal" {
-            c.defect = Some("KR-005");
-        }
-    }
     cases
 }
 
 pub fn data() -> Vec<Case> {
-    let mut cases = vec![
+    let cases = vec![
         case(
             "struct_list_pop_and_default",
             "struct Point { Int x Int y }\nnew Point first = {x = 1, y = 2}\nnew Point List points = [first]\nnew Point last = {x = 0, y = 0}\nlast = points.pop() on error { return 1 }\noutput(last.x)\nnew Point missing = points[5]\noutput(missing.x)",
@@ -335,14 +330,6 @@ pub fn data() -> Vec<Case> {
             &["true"],
         ),
     ];
-    for c in &mut cases {
-        c.defect = match c.name {
-            "label_list_mutation" | "tag_list_mutation" => Some("KR-025"),
-            "label_channel_task" | "tag_channel_task" => Some("KR-026"),
-            "task_boolean_direct_output" => Some("KR-016"),
-            _ => None,
-        };
-    }
     cases
 }
 

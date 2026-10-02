@@ -122,6 +122,16 @@ Text/Path List и forwarding edit borrow. Исправление KR-010 устр
 LeakSanitizer. Heap-утечки KR-018/019 не исправлены; полный расширенный
 sanitizer audit по-прежнему не объявляется зелёным. Новые сценарии включены
 в постоянный sanitizer runner.
+
+## Немеморийный checkpoint
+
+2026-10-02: исправлены KR-005/009/012/015/016/025/026/028/030/035/036.
+В WSL/GCC 12 целевой ASan/UBSan-прогон с `detect_leaks=1` дал 17 passed:
+`scalar_fix_contracts` (8), `scalar_composition_audit` (7),
+`configured_numeric_audit` (2). Отдельный TSan-прогон всех восьми
+`scalar_fix_contracts` прошёл. Windows CLI reproducer KR-028 тоже прошёл.
+Полный workspace-прогон на момент checkpoint ещё выполнялся; его итог
+не объявляется подтверждённым. Ownership/cleanup дефекты остаются открытыми.
 Ошибки не исправлялись, ожидания тестов не ослаблялись, sanitizer checks
 и leak detection не отключались.
 

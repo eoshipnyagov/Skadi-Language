@@ -88,7 +88,6 @@ fn e2e_manifest_entry_with_hash_in_filename() {
 }
 
 #[test]
-#[ignore = "KR-028: Windows runtime does not resolve this existing UTF-8 Cyrillic filename"]
 fn kr028_file_read_unicode_filename() {
     let workspace = support::Workspace::new();
     let name = "\u{0434}\u{0430}\u{043d}\u{043d}\u{044b}\u{0435}.txt";

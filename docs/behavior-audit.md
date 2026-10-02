@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 24 открытых классов дефектов
-из 38 найденных, а не 24 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 13 открытых классов дефектов
+из 38 найденных, а не 13 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -182,30 +182,19 @@ Text/Path pop (бывший KR-014), включён в активный набо
 
 | ID | Приоритет | Воспроизведение / ожидается | Наблюдение |
 |---|---|---|---|
-| KR-005 | Высокий | Отрицательные fixed-width литералы сохраняют ширину; `i32 = -2147483648` допустим | i64 literal теряет ширину через platform Int; i32 MIN вместо успешного создания выдаёт `SC-RT-350` negation overflow |
 | KR-006 | Средний | `i64` MIN и `u64` MAX как литералы | Parser отвергает представимые значения с `SC-PARSE-225` |
 | KR-007 | Критический | Вернуть allocated `Text`, напрямую, внутри struct или через `Task(Text)` | Возвращённая аллокация освобождена; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
-| KR-009 | Средний | `new i8 List values = [-128, 127]` | Contextual typing отрицательного элемента отвергается как List(Int) |
 | KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
-| KR-012 | Высокий | 32 последовательных `pop() on error` либо 32 обычных `if` | Parser заканчивает работу; frontend не завершается за 15 s; отдельный тестовый процесс принудительно остановлен |
-| KR-015 | Средний | `new ByteSize size = 0b` | Конфликт с binary prefix; `SC-PARSE-225`; `0kb` работает |
-| KR-016 | Средний | Печать Bool-результата `try_send`, `timed_out` или `output(wait Task(Bool))` | `1` вместо `true`; Bool-тип теряется в output lowering |
 | KR-017 | Высокий | Checksum Canvas проходит через объявленную `Int`-переменную без изменения | 64-bit helper result сужается в host Int, сравнение даёт `false` |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-019 | Высокий | List внутри функции или цикла освобождает backing storage | Function return оставляет одну аллокацию; пять обычных итераций оставляют пять, выход через break также протекает |
 | KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send` | Имена не отделяются от C namespace: C keyword, а на Windows функция Winsock; C compilation failure |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
-| KR-025 | Высокий | `label/tag List`: создание, индексная запись и pop | Frontend и codegen support check принимают; не генерируются `SkadiList_Status/Direction` и методы; C compilation failure |
-| KR-026 | Высокий | `Channel(label/tag)` между task и main | Не генерируются nominal send/receive helper specializations; C compilation failure |
-| KR-028 | Высокий | `skadi-cli quick-run` читает существующий файл с кириллицей в имени | Windows/GCC на текущем host: `read` выдаёт пустой Text; ASCII имя работает. UTF-8 filename compatibility не обеспечена |
 | KR-029 | Высокий | Heap Text освобождается при `break`/`continue` из цикла | Break оставляет одну аллокацию, пять continue оставляют пять; обычное завершение тех же Text scopes проходит положительный контроль |
-| KR-030 | Высокий | Настроенный `Int = i8/i16/i32` принимает свой минимальный отрицательный literal | Frontend принимает, но codegen support выдаёт `SC-CG-302` для положительной magnitude 128/32768/2147483648, не учитывая unary minus |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
 | KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
-| KR-035 | Высокий | `when` сопоставляет Float 1.5 и f64 1.0000000001 с точно совпадающим case | Subject понижается в int64_t; дробная часть теряется, выбирается else |
-| KR-036 | Высокий | `output` показывает u64 MAX и 2^63 как положительные значения, в том числе multipart output | Используется signed int64_t output helper: -1 и -9223372036854775808 вместо исходных значений |
 
 ## Закрытые дефекты
 
@@ -229,6 +218,17 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-001** | Общий обход statement/expression обнаруживает вложенные fs.list/is_dir/join, включая методы и условия |
 | **KR-002** | Args читает аргументы процесса, сохранённые в main; функции, методы и workers больше не используют чужие локальные argc/argv |
 | **KR-020** | Contains/find/slice/concat включают text runtime по вызову, без необходимости объявлять дополнительную Text-переменную |
+| **KR-016** | Output сохраняет Bool для Channel.try_send, timed_out/stopping и результата Task(Bool), включая multipart output |
+| **KR-035** | When сохраняет Float/f64 и fixed-width тип subject; выражение вычисляется однократно |
+| **KR-036** | Unsigned output использует uint64_t helper, в том числе для fields/indexes/functions/workers, math и wrapping вызовов |
+| **KR-012** | Анализ lifecycle Task объединяет только полностью совпадающие состояния, не перечисляя одинаковые истории ветвления |
+| **KR-005** | Представимые отрицательные integer constants понижаются целиком, без промежуточного platform Int negation |
+| **KR-009** | Контекстное типизирование fixed-width List распознаёт отрицательные integer constants и проверяет диапазон |
+| **KR-015** | 0b распознаётся как нулевой ByteSize; 0b1010 остаётся двоичным integer literal |
+| **KR-030** | Проверка configured Int учитывает знак литерала; минимумы i8/i16/i32 собираются и выполняются |
+| **KR-025** | Label/tag List получают C-specializations; nominal type сохраняется при разборе объявления контейнера |
+| **KR-026** | Channel(label/tag) получает typed send/receive wrappers; общая модель хранения не меняется |
+| **KR-028** | Read/write/fs.open используют UTF-8 paths через Windows wide fopen; POSIX сохраняет обычный fopen |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -242,6 +242,13 @@ SC-CG-303 для ESP-IDF. Тесты используют исходный/forma
 дал **645 passed, 0 failed, 32 ignored**; `cargo fmt --all -- --check` и
 `cargo clippy --workspace --all-targets -- -D warnings` прошли.
 Ignored-тесты не считаются подтверждением правильного поведения.
+
+В последующем немеморийном проходе добавлен `scalar_fix_contracts`: восемь
+проверок typed output/when, Task flow, negative constants, ByteSize, nominal
+containers и Unicode file paths. Native сценарии запускаются в исходном/formatted
+виде и ordinary/`-O2`; отдельные отрицательные проверки закрепляют диапазоны,
+nominal mismatch и неверный lifecycle Task. Исходные KR reproducers возвращены
+в активный набор; runtime ownership/cleanup механизм в этом проходе не менялся.
 
 KR-003 дополнительно проверяется в `release_fix_contracts`: equality/inequality,
 literal с обеих сторон, empty Text, view List, Char/Int контроль и out-of-range

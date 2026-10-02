@@ -2561,6 +2561,9 @@ fn can_assign_expression(target: &ValueType, source: &ValueType, expr: &Expressi
 }
 
 fn infer_literal_type(expr: &Expression) -> Option<ValueType> {
+    if constant_integer_value(expr).is_some() {
+        return Some(ValueType::Int);
+    }
     match expr {
         Expression::LiteralInt(_) => Some(ValueType::Int),
         Expression::LiteralFloat(_) => Some(ValueType::Float),
@@ -3438,7 +3441,18 @@ fn analyze_statement(
                 } else if memory_state.tags.contains_key(tn) {
                     ValueType::Tag(tn.clone())
                 } else {
-                    parse_declared_type_name(tn, structs, &HashMap::new())
+                    let nominal_types = memory_state
+                        .labels
+                        .keys()
+                        .map(|name| (name.clone(), ValueType::Label(name.clone())))
+                        .chain(
+                            memory_state
+                                .tags
+                                .keys()
+                                .map(|name| (name.clone(), ValueType::Tag(name.clone()))),
+                        )
+                        .collect();
+                    parse_declared_type_name(tn, structs, &nominal_types)
                 };
                 if matches!(declared, ValueType::Buffer(_)) {
                     return Err(err_at_code(
@@ -6061,7 +6075,7 @@ fn record_task_effects_in_expr(
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct TaskFlowBinding {
     stopped: bool,
     line: u32,
@@ -6622,6 +6636,17 @@ fn process_task_flow_statements(
             break;
         }
         states = process_task_flow_statement(stmt, states)?;
+        // Equivalent task states need only one continuation, not one per branch history.
+        let mut seen = HashSet::new();
+        states.retain(|state| {
+            let mut key = state.iter().collect::<Vec<_>>();
+            key.sort_unstable_by_key(|(name, _)| *name);
+            seen.insert(
+                key.into_iter()
+                    .map(|(name, binding)| (name.clone(), binding.clone()))
+                    .collect::<Vec<_>>(),
+            )
+        });
     }
     Ok(states)
 }

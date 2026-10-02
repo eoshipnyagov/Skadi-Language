@@ -376,6 +376,11 @@ impl<'a> ExprParser<'a> {
 
         self.idx += 1;
         match tok.kind {
+            TokenKind::TypeInt if tok.lexeme == "0b" => Ok(Expression::LiteralByteSize {
+                bytes: 0,
+                magnitude: 0,
+                unit: "b".to_string(),
+            }),
             TokenKind::TypeInt => {
                 let parsed = parse_integer_literal(&tok.lexeme).map_err(|_| {
                     parse_err(
