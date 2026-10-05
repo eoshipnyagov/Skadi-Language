@@ -54,6 +54,23 @@ Local List backing storage cleanup and some heap Text lifetime paths still have
 known defects; see the [audit registry](../../internal/behavior-audit.md).
 The general memory model is not yet fully complete.
 
+## Indexed assignment failures
+
+Text/Path indexed assignment snapshots the value. If allocation fails, the old
+element remains unchanged and `place in ... on error` can handle the failure.
+Clear the region outside its placement before reusing its budget. An invalid
+index is still a fatal SC-RT-351 bounds error, not an allocation failure.
+
+An infallible edit helper propagates failure to the active placement and stops
+its subsequent statements. Use a danger function with a call-site on-error
+handler for local recovery. This is not rollback: failure is checked between
+statements and already-performed external effects are not undone.
+
+Implicit recovery cannot leave a function with an unjoined Task: SC-RT-303
+protects the worker's storage from premature cleanup. Wait before the
+allocation-sensitive operation, or handle it without leaving that scope.
+Workers are not implicitly cancelled or joined.
+
 ## Region policies
 
 ```skadi

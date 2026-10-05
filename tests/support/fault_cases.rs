@@ -145,11 +145,7 @@ pub fn run(case: &Case) {
         };
         let c = instrument(&support::generate(&source));
         for flags in [vec![], vec!["-O2"]] {
-            let observations = if case.defect == Some("KR-033") {
-                &[true, false][..]
-            } else {
-                &[true][..]
-            };
+            let observations = &[true, false][..];
             for &observe_cleanup in observations {
                 let c = if observe_cleanup {
                     c.clone()
@@ -411,7 +407,7 @@ place in space {
 } on error { return 1 }
 "#,
             expected: &["oom", "1", "ox"],
-            defect: Some("KR-033"),
+            defect: None,
         },
     ]
 }

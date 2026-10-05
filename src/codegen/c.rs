@@ -3,9 +3,10 @@ use std::collections::{HashMap, HashSet};
 use crate::ast_nodes::{BlockStatement, BorrowMode, Expression, Program, Statement};
 use crate::builtins::{Builtin, builtin_from_name};
 
-struct FunctionContext {
+struct FunctionContext<'a> {
     is_danger: bool,
     return_type: Option<String>,
+    cleanup_parameters: &'a [crate::ast_nodes::FunctionParam],
 }
 
 #[derive(Clone, Debug)]
@@ -37,6 +38,7 @@ struct CodegenState {
     target: CTarget,
     cleanup_scopes: Vec<CleanupScope>,
     loop_scope_depths: Vec<usize>,
+    has_memory_runtime: bool,
 }
 
 impl CodegenState {
@@ -783,14 +785,21 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("    return xs->data[(size_t)idx];\n");
     out.push_str("}\n\n");
     out.push_str(&format!(
-        "static void sk_list_{}_set(SkadiList_{} *xs, int64_t idx, {} value) {{\n",
-        suffix, suffix, c_ty
+        "static {} sk_list_{}_set(SkadiList_{} *xs, int64_t idx, {} value) {{\n",
+        if suffix == "text" { "int" } else { "void" },
+        suffix,
+        suffix,
+        if suffix == "text" {
+            "const char*"
+        } else {
+            c_ty
+        }
     ));
     out.push_str("    if (!xs || idx < 0 || (uint64_t)idx >= (uint64_t)xs->len) {\n");
     out.push_str("        fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long)idx, (unsigned long long)(xs ? xs->len : 0));\n");
     out.push_str("        exit(1);\n    }\n");
     if suffix == "text" {
-        out.push_str("    char *stored = sk_list_text_store(xs, value);\n    if (!stored) sk_mem_panic(\"list text assignment allocation failed\");\n    xs->data[(size_t)idx] = stored;\n}\n\n");
+        out.push_str("    char *stored = sk_list_text_store(xs, value);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
     } else {
         out.push_str("    xs->data[(size_t)idx] = value;\n}\n\n");
     }
@@ -3475,6 +3484,7 @@ pub fn transpile_program_to_c_with_options(
         || needs_fs_join
         || needs_args_runtime;
     let user_main_present = has_user_main(program);
+    codegen_state.has_memory_runtime = needs_memory_runtime;
     out.push_str("#include <stdio.h>\n\n");
     if needs_list_runtime
         || needs_text_runtime
@@ -3969,6 +3979,7 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
             let fn_ctx = FunctionContext {
                 is_danger: method.is_danger,
                 return_type: method.returns.clone(),
+                cleanup_parameters: &method.params,
             };
             if state.debug_probes {
                 out.push_str("    sk_debug_enter(\"");
@@ -5458,6 +5469,7 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
         let fn_ctx = FunctionContext {
             is_danger: *is_danger,
             return_type: returns.clone(),
+            cleanup_parameters: params,
         };
         if state.debug_probes {
             out.push_str("    sk_debug_enter(\"");
@@ -5508,15 +5520,7 @@ fn emit_block(
                 .actions
                 .push(action);
         }
-        if let Some(place_ctx) = place_ctx {
-            let pad = "    ".repeat(indent);
-            out.push_str(&pad);
-            out.push_str("if (sk_mem_failed(");
-            out.push_str(&place_ctx.memory_name);
-            out.push_str(")) goto ");
-            out.push_str(&place_ctx.fail_label);
-            out.push_str(";\n");
-        }
+        emit_pending_region_failure(out, indent, fn_ctx, place_ctx, declared, state);
     }
     let scope = state.cleanup_scopes.pop().expect("active block scope");
     emit_scope_cleanup(out, &"    ".repeat(indent), &scope, false);
@@ -5567,6 +5571,66 @@ fn emit_loop_exit_cleanup(out: &mut String, pad: &str, state: &CodegenState) {
     // Unwind lexical scopes only as far as the innermost loop's body.
     for scope in state.cleanup_scopes[depth..].iter().rev() {
         emit_scope_cleanup(out, pad, scope, true);
+    }
+}
+
+fn emit_region_failure_return(
+    out: &mut String,
+    indent: usize,
+    fn_ctx: &FunctionContext,
+    declared: &HashMap<String, String>,
+    state: &CodegenState,
+) {
+    let pad = "    ".repeat(indent);
+    let mut task_names: Vec<_> = declared
+        .iter()
+        .filter_map(|(name, ty)| {
+            let ty = ty.split('@').next().unwrap_or(ty);
+            (ty == "Task" || ty.starts_with("Task(")).then_some(name)
+        })
+        .collect();
+    task_names.sort();
+    // Implicit recovery must not release storage still used by an unjoined task.
+    for name in task_names {
+        out.push_str(&format!("{pad}if ({name}.started && !{name}.joined) sk_task_panic(\"SC-RT-303\", \"memory failure cannot unwind an unjoined task\");\n"));
+    }
+    if fn_ctx.is_danger {
+        out.push_str(&format!("{pad}sk_mem_clear_failure(sk_mem_current());\n"));
+    }
+    for scope in state.cleanup_scopes.iter().rev() {
+        emit_scope_cleanup(out, &pad, scope, true);
+    }
+    emit_move_parameter_cleanup(out, indent, fn_ctx.cleanup_parameters);
+    emit_default_return_tail(
+        out,
+        indent,
+        fn_ctx.return_type.as_deref(),
+        fn_ctx.is_danger,
+        state.debug_probes,
+    );
+}
+
+fn emit_pending_region_failure(
+    out: &mut String,
+    indent: usize,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    declared: &HashMap<String, String>,
+    state: &CodegenState,
+) {
+    let pad = "    ".repeat(indent);
+    if let Some(place_ctx) = place_ctx {
+        out.push_str(&format!(
+            "{pad}if (sk_mem_failed({})) goto {};\n",
+            place_ctx.memory_name, place_ctx.fail_label
+        ));
+    } else if state.has_memory_runtime
+        && let Some(fn_ctx) = fn_ctx
+    {
+        // A called function can fail in the caller's active placement.
+        out.push_str(&format!("{pad}if (sk_mem_failed(sk_mem_current())) {{\n"));
+        emit_region_failure_return(out, indent + 1, fn_ctx, declared, state);
+        out.push_str(&format!("{pad}}}\n"));
     }
 }
 
@@ -6170,6 +6234,11 @@ fn emit_statement_body(
                 .and_then(|ty| list_elem_from_decl(ty))
                 .expect("validated indexed assignment requires List");
             let (c_ty, suffix) = list_meta_dynamic(elem);
+            let c_ty = if suffix == "text" {
+                "const char*"
+            } else {
+                &c_ty
+            };
             let receiver = if declared
                 .get(target)
                 .is_some_and(|ty| ty.ends_with("@borrow"))
@@ -6195,10 +6264,33 @@ fn emit_statement_body(
                 "{pad}{{\n{pad}    int64_t {index_temp} = {};\n",
                 emit_expr(index, declared)
             ));
+            if expression_contains_call(index, |_| true) {
+                emit_pending_region_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+            }
             out.push_str(&format!("{pad}    {c_ty} {value_temp} = {value};\n"));
-            out.push_str(&format!(
-                "{pad}    sk_list_{suffix}_set({receiver}, {index_temp}, {value_temp});\n{pad}}}\n"
-            ));
+            emit_pending_region_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+            if suffix == "text" {
+                out.push_str(&format!("{pad}    if (sk_list_text_set({receiver}, {index_temp}, {value_temp}) != 0) {{\n"));
+                if let Some(place_ctx) = place_ctx {
+                    out.push_str(&format!("{pad}        goto {};\n", place_ctx.fail_label));
+                } else if let Some(fn_ctx) = fn_ctx {
+                    if fn_ctx.is_danger {
+                        emit_region_failure_return(out, indent + 2, fn_ctx, declared, state);
+                    } else {
+                        out.push_str(&format!("{pad}        if (!sk_mem_current()) sk_mem_panic(\"list text assignment allocation failed\");\n{pad}        sk_mem_current()->failed = true;\n"));
+                        emit_region_failure_return(out, indent + 2, fn_ctx, declared, state);
+                    }
+                } else {
+                    out.push_str(&format!(
+                        "{pad}        sk_mem_panic(\"list text assignment allocation failed\");\n"
+                    ));
+                }
+                out.push_str(&format!("{pad}    }}\n{pad}}}\n"));
+            } else {
+                out.push_str(&format!(
+                    "{pad}    sk_list_{suffix}_set({receiver}, {index_temp}, {value_temp});\n{pad}}}\n"
+                ));
+            }
         }
         Statement::IncDec {
             target,
@@ -7114,6 +7206,12 @@ fn emit_statement_body(
             out.push_str(");\n");
         }
         Statement::ReturnStatement { value, .. } => {
+            let check_return_failure = state.has_memory_runtime
+                && place_ctx.is_none()
+                && fn_ctx.is_some()
+                && value
+                    .as_deref()
+                    .is_some_and(|expr| expression_contains_call(expr, |_| true));
             if let Some(place_ctx) = place_ctx {
                 out.push_str(&pad);
                 out.push_str("sk_mem_set_active(");
@@ -7125,13 +7223,26 @@ fn emit_statement_body(
             {
                 match (ctx.return_type.is_some(), value) {
                     (true, Some(expr)) => {
+                        let return_expr =
+                            emit_return_expr(expr, ctx.return_type.as_deref(), declared);
+                        let return_expr = if check_return_failure {
+                            let name = format!("__sk_return_{}", state.next_id());
+                            out.push_str(&format!(
+                                "{pad}{} {name} = {return_expr};\n",
+                                map_skadi_type_to_c(ctx.return_type.as_deref())
+                            ));
+                            out.push_str(&format!(
+                                "{pad}if (sk_mem_failed(sk_mem_current())) {{\n"
+                            ));
+                            emit_region_failure_return(out, indent + 1, ctx, declared, state);
+                            out.push_str(&format!("{pad}}}\n"));
+                            name
+                        } else {
+                            return_expr
+                        };
                         out.push_str(&pad);
                         out.push_str("*out = ");
-                        out.push_str(&emit_return_expr(
-                            expr,
-                            ctx.return_type.as_deref(),
-                            declared,
-                        ));
+                        out.push_str(&return_expr);
                         out.push_str(";\n");
                         emit_owned_channel_cleanup(out, &pad, declared);
                         if state.debug_probes {
@@ -7154,7 +7265,8 @@ fn emit_statement_body(
                     }
                     (false, Some(expr)) => {
                         let has_owned_channel = declared.values().any(|ty| ty.ends_with("@owned"));
-                        let needs_return_temp = has_owned_channel || state.debug_probes;
+                        let needs_return_temp =
+                            has_owned_channel || state.debug_probes || check_return_failure;
                         out.push_str(&pad);
                         if needs_return_temp {
                             out.push_str("int sk_channel_return_value_");
@@ -7172,6 +7284,13 @@ fn emit_statement_body(
                             declared,
                         ));
                         out.push_str(";\n");
+                        if check_return_failure {
+                            out.push_str(&format!(
+                                "{pad}if (sk_mem_failed(sk_mem_current())) {{\n"
+                            ));
+                            emit_region_failure_return(out, indent + 1, ctx, declared, state);
+                            out.push_str(&format!("{pad}}}\n"));
+                        }
                         emit_owned_channel_cleanup(out, &pad, declared);
                         if state.debug_probes {
                             out.push_str(&pad);
@@ -7200,7 +7319,7 @@ fn emit_statement_body(
             let has_owned_channel = declared.values().any(|ty| ty.ends_with("@owned"));
             let return_temp = value
                 .as_ref()
-                .filter(|_| has_owned_channel || state.debug_probes)
+                .filter(|_| has_owned_channel || state.debug_probes || check_return_failure)
                 .map(|expr| {
                     let return_id = state.next_id();
                     out.push_str(&pad);
@@ -7218,6 +7337,11 @@ fn emit_statement_body(
                     out.push_str(";\n");
                     return_id
                 });
+            if check_return_failure {
+                out.push_str(&format!("{pad}if (sk_mem_failed(sk_mem_current())) {{\n"));
+                emit_region_failure_return(out, indent + 1, fn_ctx.unwrap(), declared, state);
+                out.push_str(&format!("{pad}}}\n"));
+            }
             emit_owned_channel_cleanup(out, &pad, declared);
             if state.debug_probes {
                 out.push_str(&pad);

@@ -309,6 +309,17 @@ fn kr031_outer_text_binding_assignment_lifetime() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "KR-022: legal index function name collides with POSIX string headers"]
+fn kr022_posix_library_function_name_collision() {
+    native(
+        "fn index() returns Int { return 42 }\nnew Text List words = [\"x\"]\noutput(index())\noutput(words[0])",
+        &["42", "x"],
+        false,
+    );
+}
+
 #[test]
 #[ignore = "KR-007: allocated Text also dangles in struct and Task return values"]
 fn kr007_struct_and_task_allocated_text_return_variants() {
@@ -438,13 +449,15 @@ fn kr032_builtin_write_reports_close_failure() {
 }
 
 #[test]
-#[ignore = "KR-033: Text index allocation failure bypasses place-in handler"]
 fn kr033_indexed_text_oom_uses_region_error_boundary() {
-    fault_cases::run_defect("KR-033");
+    let case = fault_cases::cases()
+        .into_iter()
+        .find(|case| case.name == "region_indexed_text_oom_handler")
+        .unwrap();
+    fault_cases::run(&case);
 }
 
 #[test]
-#[ignore = "KR-033: natural fixed-region Text assignment overflow also bypasses handler"]
 fn kr033_fixed_region_indexed_text_overflow_without_injection() {
     native(
         "Memory space = memory.static(256b)\nplace in space {\nnew Text List words = [\"cat\"]\nwords[0] = \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\"\n} on error { output(\"oom\") }\nspace.clear()\n",

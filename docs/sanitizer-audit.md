@@ -155,6 +155,38 @@ flags. File observer учитывает `_wfopen` и имеет положите
 ожидания оставшихся KR-007/008/011/018/019/023/024/031/033.
 Полный расширенный sanitizer audit всё ещё не объявляется зелёным.
 
+## Indexed Text/Path OOM
+
+2026-10-05: KR-033 закрыт; реестр содержит 27 исправленных и 11 открытых
+классов из 38 найденных. WSL/GCC 12: ASan/UBSan с `detect_leaks=1` дал
+первоначально **22 passed / 0 failed**: `indexed_text_failure_contracts` (9),
+`loop_cleanup_contracts` (10), `fault_contracts` (3). Два исходных KR-033
+reproducer-теста отдельно прошли ASan/UBSan. Targeted TSan Task join boundary
+дал **1 passed / 0 failed**. Проверены ordinary/`-O2`, исходный/formatted код.
+
+Индексы/RHS вычисляются один раз; snapshot failure сохраняет старое значение,
+danger handler допускает retry, а clear позволяет повторно использовать регион.
+OOM unwind освобождает local owners и move-параметры. При unjoined Task
+проверяется безопасный fatal SC-RT-303 вместо освобождения живого окружения;
+после wait проверяется нормальный placement recovery. Это отрицательный
+runtime contract, не отключение leak detection или TSan.
+
+После добавления защиты от OOM при вычислении индекса/RHS и проверки
+return-call forwarding все десять `indexed_text_failure_contracts` отдельно
+прошли ASan/UBSan с теми же обязательными flags. Injection проверяет отказ
+как chunk descriptor, так и chunk buffer; дополнительные Windows-прогоны
+codegen shape и workflow также прошли.
+
+После финальной правки readonly setter-параметра повторный ASan/UBSan-прогон
+дал **10 passed / 0 failed**, targeted TSan Task boundary — **1 passed / 0 failed**.
+Windows workspace дал **691 passed / 0 failed / 15 ignored**; отдельная проверка
+финальной setter-сигнатуры дала ещё 20 passed. `fmt` и strict Clippy прошли.
+
+Полный расширенный sanitizer audit не объявляется зелёным: остальные
+Text/List lifetime-дефекты остаются открытыми. Linux-only namespace collision
+для пользовательской функции `index` дополнительно воспроизведён как KR-022
+и сохранён ignored; он не относится к allocator OOM и здесь не исправлялся.
+
 ## Повторение
 
 В Linux или терминале WSL, из корня репозитория:

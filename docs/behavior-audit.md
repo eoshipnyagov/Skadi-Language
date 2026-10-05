@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 12 открытых классов дефектов
-из 38 найденных, а не 12 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 11 открытых классов дефектов
+из 38 найденных, а не 11 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -51,7 +51,7 @@ WSL: ASan/UBSan подтвердили проблемы памяти, TSan-на�
 | `tests/runtime_sanitizer_contracts.rs` | Input → Text List → scope exit → обмен → вывод под ASan/UBSan; поддержка флагов проверяется отдельно |
 | `tests/audit_contracts.rs` + `tests/support/extended_cases.rs` | Владение/return/borrow/move и cleanup; typed/nominal containers; C Buffer и mixed-layout struct; исходная и отформатированная программы, ordinary и `-O2`; изолированные builtins на верхнем уровне и внутри функции |
 | `tests/configured_numeric_audit.rs` | Исполняемые проверки `Int = i8/i16/i32/i64` вместе с fixed-width math и Duration |
-| `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 12 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`; неисправленный indexed Text OOM отдельно в KR-033 |
+| `tests/fault_contracts.rs` + `tests/support/fault_cases.rs` | 13 активных сценариев управляемого отказа/частичного I/O, исходный и formatted текст, ordinary/`-O2`, с cleanup observer и без него; indexed Text OOM возвращён в активный набор |
 | `tests/workflow_audit.rs` | File move/early return/return error и nested struct borrows с cleanup observer; mixed MPMC, close/stop; отдельно компилируемая C translation unit и partial external failure |
 | `tests/arithmetic_audit.rs` + `tests/support/arithmetic_cases.rs` | 1728 независимых i128-ожиданий для всех восьми fixed-width типов; native result либо coded range/domain failure; исходный ordinary и formatted `-O2` |
 | `tests/startup_fault_audit.rs` | Task context/launch/native creation и Channel owner/buffer failures: coded exit, отсутствие запуска worker, баланс выделений в отказавшем construction |
@@ -121,11 +121,12 @@ Read error моделируется парой fread/ferror; следующий 
 возвращает EOF: это модель delayed close error, не симуляция заполненного диска.
 Тесты не заполняют диск, не меняют права пользователя или глобальный allocator.
 
-KR-032 проверен ordinary/`-O2`, до и после format. KR-033 дополнительно
-воспроизводится без cleanup observer (runtime exit 1) и вообще без injection:
-обычный `memory.static(256b)` с длинным индексным Text assignment также
-обходит handler. Остаток allocation при аварийном exit не объявляется
-самостоятельным новым leak-дефектом.
+До исправлений KR-032 проверялся ordinary/`-O2`, до и после format. KR-033
+дополнительно воспроизводился без cleanup observer (runtime exit 1) и вообще
+без injection: обычный `memory.static(256b)` с длинным индексным Text assignment
+также обходил handler. Остаток allocation при аварийном exit не объявлялся
+самостоятельным новым leak-дефектом. Оба дефекта теперь закрыты; эти сценарии
+сохранены в активных проверках.
 
 ## Арифметические границы и startup
 
@@ -176,7 +177,8 @@ Text/Path pop (бывший KR-014), включён в активный набо
 
 ## Реестр открытых дефектов
 
-Все приведённые симптомы подтверждены локально на Windows/GCC 15.2.
+Базовые симптомы подтверждены локально на Windows/GCC 15.2;
+POSIX-вариант namespace collision дополнительно подтверждён в WSL/GCC 12.
 Тесты KR используют ожидаемое корректное поведение и намеренно падают
 при явном запуске. Ни один из этих дефектов не исправлен в данном аудите.
 
@@ -189,11 +191,10 @@ Text/Path pop (бывший KR-014), включён в активный набо
 | KR-017 | Высокий | Checksum Canvas проходит через объявленную `Int`-переменную без изменения | 64-bit helper result сужается в host Int, сравнение даёт `false` |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-019 | Высокий | List внутри функции или цикла освобождает backing storage | Function return оставляет одну аллокацию; пять обычных итераций оставляют пять, выход через break также протекает |
-| KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send` | Имена не отделяются от C namespace: C keyword, а на Windows функция Winsock; C compilation failure |
+| KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send`/`index` | Имена не отделяются от C namespace: C keyword, Windows Winsock send и POSIX string index; C compilation failure |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
-| KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
 
 ## Закрытые дефекты
 
@@ -229,6 +230,7 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-026** | Channel(label/tag) получает typed send/receive wrappers; общая модель хранения не меняется |
 | **KR-028** | Read/write/fs.open используют UTF-8 paths через Windows wide fopen; POSIX сохраняет обычный fopen |
 | **KR-029** | Break/continue освобождают инициализированные локальные owners до границы текущего цикла; выход из вложенных place восстанавливает регион, цикл внутри place сохраняет его |
+| **KR-033** | Text/Path indexed setter сообщает OOM без изменения списка; placement handler и явный danger handler могут обработать отказ; infallible helper propagates failure между операторами |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -286,7 +288,43 @@ KR-008 нельзя исправлять простым free старого ук
 учесть алиасы, RHS с самоссылкой, переназначение через edit и выходы из scope.
 KR-023 не требует выбора новой copy policy без отдельного решения.
 
-Повторный Windows workspace-прогон: 636 passed / 0 failed / 37 ignored
+2026-10-05, следующий checkpoint: KR-033 закрыт. `indexed_text_failure_contracts`
+содержит десять проверок: fixed/growing regions, injected allocation failure,
+атомарность snapshot и retry, OOM при подготовке индекса/RHS, single evaluation,
+edit forwarding и return-call forwarding,
+вложенные placements, danger recovery, move-parameter cleanup и Task join boundary.
+Оба исходных KR-033 reproducer-теста больше не ignored. Bounds error SC-RT-351
+остаётся fatal, не превращается в memory error. Region escape проверки не ослаблены.
+
+При отказе внутри infallible функции pending region failure останавливает
+следующие операторы и передаётся вызывающему placement. Danger функция переводит
+его в ненулевой status; обработчик вызова может восстановиться без повторного
+срабатывания placement handler. Это не rollback и не неявное исключение внутри
+выражения: ошибка проверяется между операторами, как текущая placement boundary.
+Локальные owners и move-параметры освобождаются перед таким возвратом.
+
+Если в покидаемой функции есть started/unjoined Task, вместо небезопасного
+освобождения его окружения выдаётся SC-RT-303. После wait recovery доступна.
+Неявная отмена/ожидание workers не вводится; функция с незавершённым Task
+не получает обещания автоматического exception unwinding.
+
+KR-007 не исправлен этим проходом. Его полноценный фикс должен согласовать
+возвращаемый payload и cleanup вызывающего кода, включая struct и Task;
+просто пропустить free в функции недостаточно и создаёт утечку.
+
+WSL-прогон дополнительно подтвердил POSIX-вариант KR-022: функция `index`
+конфликтует с libc string header. Он сохранён как Linux-only ignored reproducer,
+не новый ID; namespace lowering этим checkpoint не меняется. Рабочий fixture
+проверки single evaluation использует нейтральное имя `choose_index`.
+
+Финальный Windows `cargo test --workspace --quiet --no-fail-fast` после этого
+checkpoint прошёл: **691 passed / 0 failed / 15 ignored**, 706 Rust-тестов всего.
+Последняя правка `const char*` в setter отдельно проверена двадцатью тестами
+indexed-failure/index-assignment и повторным ASan/UBSan-прогоном всех десяти
+новых контрактов. Targeted TSan Task boundary, format check и strict Clippy
+также прошли. Оставшиеся ignored tests не считаются исправленными.
+
+Ранний Windows workspace-прогон до последующих checkpoint: 636 passed / 0 failed / 37 ignored
 (673 Rust-теста всего). Остальные ignored reproducers сохраняют правильные
 ожидания и в том прогоне были связаны с 28 открытыми ID. `fmt` и strict HTML build
 прошли; docs consistency сохраняет прежний незаведённый маршрут учебника.
