@@ -45,6 +45,38 @@ scratch.clear()
 После `clear()` старые region-owned значения использовать нельзя. Очистка
 активного региона внутри его `place in` также запрещена.
 
+## Выход из цикла
+
+При `break` и `continue` инициализированные локальные ресурсы покидаемых
+блоков освобождаются в обратном порядке объявления. Внешние ресурсы остаются
+доступными. Это относится к owning Text/Path, File, Canvas, Window, Interrupt
+и Memory; правила создания owning Channel внутри цикла остаются ограниченными.
+
+```skadi
+Memory scratch = memory(4kb)
+place in scratch {
+    new Int i = 0
+    while i < 3 {
+        i = i + 1
+        new Text message = concat("hel", "lo")
+        if i < 3 { continue }
+        output(message)
+        break
+    }
+    // scratch remains the active region here.
+}
+scratch.clear()
+```
+
+Цикл внутри `place in` не сбрасывает его активный регион. Если выход из цикла
+покидает один или несколько вложенных `place in`, прежние регионы восстанавливаются.
+Освобождение region-owned Text не возвращает место в регионе по отдельности:
+для повторного использования его бюджета нужен `clear()` после выхода из placement.
+
+Автоматический cleanup backing storage локального List и некоторые heap
+Text lifetime-пути пока имеют известные дефекты; см. [реестр](../internal/behavior-audit.md).
+Не следует считать общий memory model полностью завершённым.
+
 ## Рост, дочерняя и статическая память
 
 ```skadi

@@ -189,7 +189,6 @@ pub fn ownership() -> Vec<Case> {
             "list_copy_mutation" => Some("KR-023"),
             "channel_struct_text_lifetime" => Some("KR-024"),
             "struct_field_survives_assignment" => Some("KR-011"),
-            "loop_text_break_cleanup" | "loop_text_continue_cleanup" => Some("KR-029"),
             "loop_list_break_cleanup" | "loop_list_normal_cleanup" => Some("KR-019"),
             _ => None,
         };

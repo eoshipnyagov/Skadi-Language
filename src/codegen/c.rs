@@ -16,6 +16,13 @@ struct PlaceContext {
 }
 
 #[derive(Default)]
+struct CleanupScope {
+    actions: Vec<String>,
+    place_context: Option<String>,
+    restore_region: Option<String>,
+}
+
+#[derive(Default)]
 struct CodegenState {
     next_label_id: usize,
     function_returns: HashMap<String, String>,
@@ -28,6 +35,8 @@ struct CodegenState {
     debug_probes: bool,
     runtime_allocation: RuntimeAllocation,
     target: CTarget,
+    cleanup_scopes: Vec<CleanupScope>,
+    loop_scope_depths: Vec<usize>,
 }
 
 impl CodegenState {
@@ -5474,8 +5483,31 @@ fn emit_block(
     place_ctx: Option<&PlaceContext>,
     state: &mut CodegenState,
 ) {
+    let place_context = place_ctx.map(|ctx| ctx.restore_region_var.clone());
+    let parent_context = state
+        .cleanup_scopes
+        .last()
+        .and_then(|scope| scope.place_context.as_ref());
+    let restore_region = if place_context.as_ref() != parent_context {
+        place_context.clone()
+    } else {
+        None
+    };
+    state.cleanup_scopes.push(CleanupScope {
+        place_context,
+        restore_region,
+        ..Default::default()
+    });
     for stmt in &block.statements {
         emit_statement(stmt, out, indent, declared, fn_ctx, place_ctx, state);
+        if let Some(action) = declaration_cleanup_action(stmt, declared) {
+            state
+                .cleanup_scopes
+                .last_mut()
+                .expect("active block scope")
+                .actions
+                .push(action);
+        }
         if let Some(place_ctx) = place_ctx {
             let pad = "    ".repeat(indent);
             out.push_str(&pad);
@@ -5486,81 +5518,66 @@ fn emit_block(
             out.push_str(";\n");
         }
     }
-    for stmt in block.statements.iter().rev() {
-        if let Statement::VarDecl {
-            name,
-            value,
-            declared_type: Some(declared_type),
-            ..
-        } = stmt
-            && matches!(
-                normalize_type_token(declared_type).as_str(),
-                "Text" | "Path"
-            )
-            && expression_returns_owned_text(value)
-        {
-            out.push_str(&"    ".repeat(indent));
-            out.push_str("sk_free_text((void*)");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
+    let scope = state.cleanup_scopes.pop().expect("active block scope");
+    emit_scope_cleanup(out, &"    ".repeat(indent), &scope, false);
+}
+
+fn declaration_cleanup_action(
+    stmt: &Statement,
+    declared: &HashMap<String, String>,
+) -> Option<String> {
+    if let Statement::MemoryDecl { name, .. } = stmt {
+        return Some(format!("sk_mem_region_destroy({name});"));
     }
-    for stmt in block.statements.iter().rev() {
-        if let Statement::VarDecl {
-            name,
-            declared_type: Some(declared_type),
-            ..
-        } = stmt
-            && channel_elem_from_decl(declared_type).is_some()
-        {
-            out.push_str(&"    ".repeat(indent));
-            out.push_str("sk_channel_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
+    let Statement::VarDecl { name, .. } = stmt else {
+        return None;
+    };
+    let ty = declared.get(name)?;
+    if !ty.ends_with("@owned") {
+        return None;
     }
-    for resource_type in ["Window", "Canvas", "File"] {
-        for stmt in block.statements.iter().rev() {
-            if let Statement::VarDecl {
-                name,
-                declared_type: Some(declared_type),
-                ..
-            } = stmt
-                && normalize_type_token(declared_type) == resource_type
-            {
-                out.push_str(&"    ".repeat(indent));
-                out.push_str(match resource_type {
-                    "Window" => "sk_window_destroy(&",
-                    "Canvas" => "sk_canvas_destroy(&",
-                    "File" => "sk_file_destroy(&",
-                    _ => unreachable!(),
-                });
-                out.push_str(name);
-                out.push_str(");\n");
-            }
-        }
+    let action = match normalize_type_token(ty).as_str() {
+        "Text" | "Path" => format!("sk_free_text((void*){name});"),
+        "Window" => format!("sk_window_destroy(&{name});"),
+        "Canvas" => format!("sk_canvas_destroy(&{name});"),
+        "File" => format!("sk_file_destroy(&{name});"),
+        "Interrupt" => format!("sk_interrupt_destroy({name});"),
+        _ if channel_elem_from_decl(ty).is_some() => format!("sk_channel_destroy({name});"),
+        _ => return None,
+    };
+    Some(action)
+}
+
+fn emit_loop_block(
+    block: &BlockStatement,
+    out: &mut String,
+    indent: usize,
+    declared: &mut HashMap<String, String>,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    state: &mut CodegenState,
+) {
+    state.loop_scope_depths.push(state.cleanup_scopes.len());
+    emit_block(block, out, indent, declared, fn_ctx, place_ctx, state);
+    state.loop_scope_depths.pop().expect("active loop scope");
+}
+
+fn emit_loop_exit_cleanup(out: &mut String, pad: &str, state: &CodegenState) {
+    let depth = *state.loop_scope_depths.last().expect("validated loop exit");
+    // Unwind lexical scopes only as far as the innermost loop's body.
+    for scope in state.cleanup_scopes[depth..].iter().rev() {
+        emit_scope_cleanup(out, pad, scope, true);
     }
-    for stmt in block.statements.iter().rev() {
-        if let Statement::VarDecl {
-            name,
-            declared_type: Some(declared_type),
-            ..
-        } = stmt
-            && normalize_type_token(declared_type) == "Interrupt"
-        {
-            out.push_str(&"    ".repeat(indent));
-            out.push_str("sk_interrupt_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
+}
+
+fn emit_scope_cleanup(out: &mut String, pad: &str, scope: &CleanupScope, restore_region: bool) {
+    for action in scope.actions.iter().rev() {
+        out.push_str(pad);
+        out.push_str(action);
+        out.push('\n');
     }
-    for stmt in block.statements.iter().rev() {
-        if let Statement::MemoryDecl { name, .. } = stmt {
-            out.push_str(&"    ".repeat(indent));
-            out.push_str("sk_mem_region_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
+    if restore_region && let Some(region) = &scope.restore_region {
+        out.push_str(&format!("{pad}sk_mem_set_active({region});\n"));
     }
 }
 
@@ -6283,7 +6300,7 @@ fn emit_statement_body(
             out.push_str(&emit_expr(condition, declared));
             out.push_str(") {\n");
             let mut inner = declared.clone();
-            emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+            emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
             out.push_str(&pad);
             out.push_str("}\n");
         }
@@ -6291,27 +6308,17 @@ fn emit_statement_body(
             out.push_str(&pad);
             out.push_str("while (1) {\n");
             let mut inner = declared.clone();
-            emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+            emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
             out.push_str(&pad);
             out.push_str("}\n");
         }
         Statement::BreakStatement { .. } => {
-            if let Some(place_ctx) = place_ctx {
-                out.push_str(&pad);
-                out.push_str("sk_mem_set_active(");
-                out.push_str(&place_ctx.restore_region_var);
-                out.push_str(");\n");
-            }
+            emit_loop_exit_cleanup(out, &pad, state);
             out.push_str(&pad);
             out.push_str("break;\n");
         }
         Statement::ContinueStatement { .. } => {
-            if let Some(place_ctx) = place_ctx {
-                out.push_str(&pad);
-                out.push_str("sk_mem_set_active(");
-                out.push_str(&place_ctx.restore_region_var);
-                out.push_str(");\n");
-            }
+            emit_loop_exit_cleanup(out, &pad, state);
             out.push_str(&pad);
             out.push_str("continue;\n");
         }
@@ -6363,7 +6370,7 @@ fn emit_statement_body(
                 out.push_str(";\n");
                 let mut inner = declared.clone();
                 inner.insert(var_name, item_decl_ty);
-                emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+                emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
                 out.push_str(&pad);
                 out.push_str("}\n");
             } else {

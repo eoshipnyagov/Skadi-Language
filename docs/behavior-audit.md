@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 13 открытых классов дефектов
-из 38 найденных, а не 13 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 12 открытых классов дефектов
+из 38 найденных, а не 12 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -192,7 +192,6 @@ Text/Path pop (бывший KR-014), включён в активный набо
 | KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send` | Имена не отделяются от C namespace: C keyword, а на Windows функция Winsock; C compilation failure |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
-| KR-029 | Высокий | Heap Text освобождается при `break`/`continue` из цикла | Break оставляет одну аллокацию, пять continue оставляют пять; обычное завершение тех же Text scopes проходит положительный контроль |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
 | KR-033 | Высокий | Неудачная snapshot allocation при `words[index] = text` внутри `place in` переходит в его handler | Runtime вызывает `sk_mem_panic` и завершает программу; handler и явный clear не выполняются; также обычный fixed-region overflow без injection |
 
@@ -229,6 +228,7 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-025** | Label/tag List получают C-specializations; nominal type сохраняется при разборе объявления контейнера |
 | **KR-026** | Channel(label/tag) получает typed send/receive wrappers; общая модель хранения не меняется |
 | **KR-028** | Read/write/fs.open используют UTF-8 paths через Windows wide fopen; POSIX сохраняет обычный fopen |
+| **KR-029** | Break/continue освобождают инициализированные локальные owners до границы текущего цикла; выход из вложенных place восстанавливает регион, цикл внутри place сохраняет его |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -255,8 +255,33 @@ literal с обеих сторон, empty Text, view List, Char/Int контро
 нулевой fallback. Для fallback сохранено сравнение нулевых значений между
 собой, а не новая политика превращения отсутствующего элемента в пустой Text.
 
+2026-10-05: `loop_cleanup_contracts` закрепляет десять проверок lexical cleanup:
+while/iterate/loop, вложенные циклы и when, inferred Text, File/Canvas/Memory,
+обработчик fallible call, вложенные place и три workers. Исходный и formatted
+текст проверяются ordinary/`-O2`, с allocation/file observers и без них.
+KR-029 возвращён в активный набор, включая два исходных reproducer-сценария.
+Cleanup выполняется в обратном порядке объявления; внешний owner не затрагивается.
+Ограничения на owning Channel внутри цикла и выход из handler fallible declaration
+не смягчены. Backing storage локального List этим исправлением не управляется.
+
+Windows file observer теперь учитывает `_wfopen`, а отдельный positive control
+намеренно пропускает fclose и подтверждает обнаружение одной утечки файла.
+Четыре codegen shape assertions синхронизированы с уже исправленным lowering
+отрицательных литералов; runtime-ожидания не ослаблены.
+
+Windows workspace-прогон охватил 696 тестов: **677 passed / 2 failed / 17 ignored**.
+Два падения: встроенный до обновления документа снимок открытого реестра и
+старый shape assertion для отрицательного индекса в `edge_matrix`.
+После синхронизации повторные `builtin_contracts` (5), `edge_matrix` (9) и
+`known_regressions` (24 passed / 17 ignored) прошли; extended catalog inventory
+также прошёл отдельно. Итого все 679 активных тестов проверены с учётом
+повторных запусков, но исходный полный запуск сам по себе не был зелёным.
+Fmt, Clippy с `-D warnings`, ASan/UBSan и TSan целевого cleanup-набора прошли.
+Docs consistency сохраняет прежнюю ошибку маршрута `SKADI_TUTORIAL_RU.md`;
+работа над учебником этим checkpoint не изменяется.
+
 Следующий приоритет: единый ownership/lifetime проход для Text, содержащих
-Text структур и List: KR-007/008/011/018/019/023/024/029/031. В частности,
+Text структур и List: KR-007/008/011/018/019/023/024/031. В частности,
 KR-008 нельзя исправлять простым free старого указателя: сначала нужно
 учесть алиасы, RHS с самоссылкой, переназначение через edit и выходы из scope.
 KR-023 не требует выбора новой copy policy без отдельного решения.

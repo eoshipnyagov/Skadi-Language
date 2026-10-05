@@ -13,7 +13,7 @@ coverage. See [behavior audit and open defects](behavior-audit.md)
 for ordinary/boundary/lifetime/composition evidence and the explicitly failing
 KR reproducer suite. A green stage row does not close those known defects.
 
-The expanded audit records 38 defect classes (25 fixed, 13 still open), including
+The expanded audit records 38 defect classes (26 fixed, 12 still open), including
 unresolved lifetime and ownership/control-flow combinations. Isolated builtin, configured
 Int, formatter-preservation, deterministic numeric/Canvas oracle and concurrent
 stress tests supplement the stage matrix; none imply exhaustive coverage.
@@ -125,6 +125,7 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 - Numeric recovery and IEEE domains: `tests/numeric_contracts.rs`
 - Required-on-Ubuntu ASan/UBSan contract: `tests/runtime_sanitizer_contracts.rs`
 - Extended opt-in ASan/UBSan/TSan audit and detector controls: `scripts/run_sanitizer_audit.sh`, `tests/sanitizer_audit.rs`; results and known failures: [sanitizer audit](sanitizer-audit.md)
+- Loop-exit cleanup and region restoration: `tests/loop_cleanup_contracts.rs`; ordinary/optimized, formatted/unformatted, ASan/UBSan with leak detection, and worker-local TSan coverage. Other Text/List lifetime defects remain open.
 - Open defects, not release-green claims: `tests/known_regressions.rs` (run explicitly with `--ignored`)
 
 - Lexer: `tests/lexer_smoke.rs`

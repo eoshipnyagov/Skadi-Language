@@ -22,6 +22,38 @@ scratch.clear()
 inside `place in` is tied to the active region. Semantic checks reject dangerous
 escapes and use after `clear`.
 
+## Loop exits
+
+`break` and `continue` release initialized local owners in the scopes they leave,
+in reverse declaration order. Outer owners remain available. This covers owned
+Text/Path, File, Canvas, Window, Interrupt, and Memory; the existing restrictions
+on creating owning Channels inside loops still apply.
+
+```skadi
+Memory scratch = memory(4kb)
+place in scratch {
+    new Int i = 0
+    while i < 3 {
+        i = i + 1
+        new Text message = concat("hel", "lo")
+        if i < 3 { continue }
+        output(message)
+        break
+    }
+    // scratch remains the active region here.
+}
+scratch.clear()
+```
+
+A loop inside `place in` preserves its active region. A loop exit that crosses
+nested placements restores the previous regions. Releasing region-owned Text
+does not reclaim individual region allocations; clear the region outside its
+placement when its budget can be reused.
+
+Local List backing storage cleanup and some heap Text lifetime paths still have
+known defects; see the [audit registry](../../internal/behavior-audit.md).
+The general memory model is not yet fully complete.
+
 ## Region policies
 
 ```skadi

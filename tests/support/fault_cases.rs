@@ -52,6 +52,13 @@ static FILE *audit_fopen(const char *path, const char *mode) {
     if (f) ++audit_live_files;
     return f;
 }
+#if defined(_WIN32)
+static FILE *audit_wfopen(const wchar_t *path, const wchar_t *mode) {
+    FILE *f = _wfopen(path, mode);
+    if (f) ++audit_live_files;
+    return f;
+}
+#endif
 static void audit_verify_cleanup(void) {
     if (audit_live_allocations || audit_live_files) {
         fprintf(stderr, "fault observer: allocations=%d files=%d hits=%d\n", audit_live_allocations, audit_live_files, audit_fault_hits);
@@ -88,6 +95,9 @@ static int audit_ferror(FILE *f) { return audit_read_error || ferror(f); }
 #define realloc audit_realloc
 #define free audit_free
 #define fopen audit_fopen
+#if defined(_WIN32)
+#define _wfopen audit_wfopen
+#endif
 #define fwrite audit_fwrite
 #define fflush audit_fflush
 #define fclose audit_fclose

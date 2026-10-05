@@ -410,9 +410,22 @@ fn kr027_negative_zero_literal_preserves_sign() {
 }
 
 #[test]
-#[ignore = "KR-029: break and continue bypass local Text cleanup"]
 fn kr029_loop_control_flow_cleans_up_allocated_text() {
-    extended_runner::run_defect("KR-029");
+    let cases: Vec<_> = extended_cases::ownership()
+        .into_iter()
+        .filter(|case| {
+            matches!(
+                case.name,
+                "loop_text_break_cleanup" | "loop_text_continue_cleanup"
+            )
+        })
+        .collect();
+    assert_eq!(cases.len(), 2, "both KR-029 reproducers must run");
+    for case in cases {
+        for formatted in [false, true] {
+            extended_runner::run_case(&case, formatted);
+        }
+    }
 }
 
 #[test]

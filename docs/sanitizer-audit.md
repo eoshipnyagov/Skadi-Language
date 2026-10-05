@@ -135,6 +135,26 @@ sanitizer audit по-прежнему не объявляется зелёным
 Ошибки не исправлялись, ожидания тестов не ослаблялись, sanitizer checks
 и leak detection не отключались.
 
+## Cleanup при выходе из цикла
+
+2026-10-05: KR-029 исправлен; остаются 12 открытых классов из 38 найденных.
+WSL/GCC 12: `loop_cleanup_contracts` (10), `fault_contracts` (3) и
+`workflow_audit` (6) дали **19 passed / 0 failed** под ASan/UBSan,
+с `detect_leaks=1`, `halt_on_error=1` и обычной/`-O2` сборкой C.
+Отдельный TSan-прогон worker-loop дал **1 passed / 0 failed**.
+Оба detector-control прогона прошли: ASan/UBSan обнаруживают намеренные
+use-after-free/overflow, TSan обнаруживает намеренную гонку. Два исходных
+KR-029 reproducer-сценария отдельно прошли ASan/UBSan внутри активного теста.
+Три workers проверяют thread-local regions и cleanup heap Text после continue/break;
+legacy global allocation counter в этом сценарии не вставляется, чтобы сам
+наблюдатель не создавал гонку. Проверяется неизменённый сгенерированный C.
+
+На Windows те же десять loop-проверок и три fault-проверки прошли без sanitizer
+flags. File observer учитывает `_wfopen` и имеет положительный контроль с
+намеренной утечкой файла. Исправление не отключает санитайзеры и не меняет
+ожидания оставшихся KR-007/008/011/018/019/023/024/031/033.
+Полный расширенный sanitizer audit всё ещё не объявляется зелёным.
+
 ## Повторение
 
 В Linux или терминале WSL, из корня репозитория:
