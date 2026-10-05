@@ -43,6 +43,7 @@ fn kr030_configured_int_minimum_literal() {
         (IntWidth::I8, "-128"),
         (IntWidth::I16, "-32768"),
         (IntWidth::I32, "-2147483648"),
+        (IntWidth::I64, "-9223372036854775808"),
     ] {
         let source = format!("new Int minimum = {literal}\noutput(minimum)\n");
         let program = support::frontend(&source).unwrap();

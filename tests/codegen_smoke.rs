@@ -44,7 +44,10 @@ fn use_checked(i32 value) returns i32 {
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("int32_t result;"), "{c}");
-    assert!(c.contains("if (checked(value, &result) != 0)"), "{c}");
+    assert!(
+        c.contains("if (sk_user_fn_checked(value, &result) != 0)"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -199,7 +202,7 @@ fn add(Int a, Int b) Int {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkInt add(SkInt a, SkInt b)"));
+    assert!(c.contains("SkInt sk_user_fn_add(SkInt a, SkInt b)"));
 }
 
 #[test]
@@ -246,7 +249,7 @@ x = parse_value(x) on error {
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("if (parse_value(x, &x) != 0) {"));
+    assert!(c.contains("if (sk_user_fn_parse_value(x, &x) != 0) {"));
 }
 
 #[test]
@@ -259,7 +262,7 @@ danger fn parse_value(Int x) Int {
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("int parse_value(SkInt x, SkInt *out)"));
+    assert!(c.contains("int sk_user_fn_parse_value(SkInt x, SkInt *out)"));
     assert!(c.contains("*out = x;"));
 }
 
@@ -273,7 +276,7 @@ danger fn parse_value(Int x) Int {
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("int parse_value(SkInt x, SkInt *out)"));
+    assert!(c.contains("int sk_user_fn_parse_value(SkInt x, SkInt *out)"));
     assert!(c.contains("return 1;"));
 }
 
@@ -330,7 +333,7 @@ new Int y = add(x, 2)
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkInt y = add(x, 2);"));
+    assert!(c.contains("SkInt y = sk_user_fn_add(x, 2);"));
 }
 
 #[test]
@@ -345,7 +348,7 @@ new Int y = util.add(1, 2)
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkInt y = add(1, 2);"));
+    assert!(c.contains("SkInt y = sk_user_fn_add(1, 2);"));
 }
 
 #[test]
@@ -737,8 +740,8 @@ when y {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("int parse(SkInt x, SkInt *out)"));
-    assert!(c.contains("if (parse(x, &y) != 0) {"));
+    assert!(c.contains("int sk_user_fn_parse(SkInt x, SkInt *out)"));
+    assert!(c.contains("if (sk_user_fn_parse(x, &y) != 0) {"));
     assert!(c.contains("if ((__when_tmp_"));
     assert!(c.contains("||"));
 }
@@ -874,10 +877,16 @@ new Int bounded = clamp(mark(3), mark(0), mark(2))
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("sk_math_min_int(mark(2), mark(1))"), "{c}");
-    assert!(c.contains("sk_math_max_int(mark(2), mark(1))"), "{c}");
     assert!(
-        c.contains("sk_math_clamp_int(mark(3), mark(0), mark(2))"),
+        c.contains("sk_math_min_int(sk_user_fn_mark(2), sk_user_fn_mark(1))"),
+        "{c}"
+    );
+    assert!(
+        c.contains("sk_math_max_int(sk_user_fn_mark(2), sk_user_fn_mark(1))"),
+        "{c}"
+    );
+    assert!(
+        c.contains("sk_math_clamp_int(sk_user_fn_mark(3), sk_user_fn_mark(0), sk_user_fn_mark(2))"),
         "{c}"
     );
 }

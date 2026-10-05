@@ -21,9 +21,9 @@ fn showcase_tree_compiles() {
     assert!(c.contains("int main(int argc, char **argv) {"));
     assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
     assert!(c.contains("sk_fs_list("));
-    assert!(
-        c.contains("(void)(walk(full, dirs_only, max_depth, sk_num_add_int(current_depth, 1)));")
-    );
+    assert!(c.contains(
+        "(void)(sk_user_fn_walk(full, dirs_only, max_depth, sk_num_add_int(current_depth, 1)));"
+    ));
     assert!(c.contains("strcmp(__when_tmp_"));
 }
 
@@ -132,10 +132,10 @@ fn showcase_v1_1_toolbox_compiles() {
     assert!(src.contains("danger fn"));
     let c = compile_pipeline(src);
     assert!(c.contains("typedef enum ErrorCode"));
-    assert!(c.contains("int safe_speed(float distance, float seconds, float *out)"));
+    assert!(c.contains("int sk_user_fn_safe_speed(float distance, float seconds, float *out)"));
     assert!(c.contains("SkadiList_Waypoint"));
     assert!(c.contains("Waypoint_distance_from_origin(&point)"));
-    assert!(c.contains("if (safe_speed(total, 0.0, &fallback) != 0) {"));
+    assert!(c.contains("if (sk_user_fn_safe_speed(total, 0.0, &fallback) != 0) {"));
     assert!(c.contains("sk_list_Waypoint_free(&route);"));
     assert!(c.contains("sk_free_text((void*)summary);"));
 }
@@ -164,7 +164,7 @@ fn showcase_systems_pipeline_compiles() {
 fn showcase_time_budget_compiles() {
     let src = include_str!("../benchmarks/bench_13_time_budget.skd");
     let c = compile_pipeline(src);
-    assert!(c.contains("int64_t measure_step(int64_t work_budget)"));
+    assert!(c.contains("int64_t sk_user_fn_measure_step(int64_t work_budget)"));
     assert!(c.contains("sk_time_sleep(work_budget)"));
     assert!(c.contains("sk_time_elapsed(started_at)"));
     assert!(c.contains("sk_task_start(&measurement_task"));
@@ -174,7 +174,7 @@ fn showcase_time_budget_compiles() {
 fn showcase_byte_size_budget_compiles() {
     let src = include_str!("../benchmarks/bench_14_byte_size_budget.skd");
     let c = compile_pipeline(src);
-    assert!(c.contains("int64_t calculate_capacity(int64_t payload)"));
+    assert!(c.contains("int64_t sk_user_fn_calculate_capacity(int64_t payload)"));
     assert!(c.contains("SkadiList_bytesize checkpoints"));
     assert!(c.contains("int64_t buffer_memory_capacity = capacity"));
     assert!(c.contains("buffer_memory_capacity <= 0 || !sk_mem_region_init"));
@@ -184,7 +184,7 @@ fn showcase_byte_size_budget_compiles() {
 fn showcase_angle_navigation_compiles() {
     let src = include_str!("../benchmarks/bench_15_angle_navigation.skd");
     let c = compile_pipeline(src);
-    assert!(c.contains("float steer(float heading, float correction, float influence)"));
+    assert!(c.contains("float sk_user_fn_steer(float heading, float correction, float influence)"));
     assert!(c.contains("SkadiList_angle checkpoints"));
     assert!(c.contains("float measured = atan2f(y, x)"));
     assert!(c.contains("cosf(target)"));
@@ -195,7 +195,7 @@ fn showcase_angle_navigation_compiles() {
 fn showcase_vector_navigation_compiles() {
     let src = include_str!("../benchmarks/bench_16_vector_navigation.skd");
     let c = compile_pipeline(src);
-    assert!(c.contains("Vec2 direction(Vec2 from, Vec2 to)"));
+    assert!(c.contains("Vec2 sk_user_fn_direction(Vec2 from, Vec2 to)"));
     assert!(c.contains("sk_vec2_normalize(sk_vec2_sub(to, from))"));
     assert!(c.contains("sk_vec3_cross(east, north)"));
     assert!(c.contains("sk_vec4_normalize(weights)"));

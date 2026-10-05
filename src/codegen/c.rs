@@ -1398,15 +1398,32 @@ static int64_t sk_time_sleep(int64_t duration_ns) {
     );
 }
 
-fn map_function_name(name: &str) -> &str {
+fn map_function_name(name: &str) -> String {
     let name = name
         .rsplit_once('.')
         .map(|(_, unqualified)| unqualified)
         .unwrap_or(name);
     if name == "main" {
-        "skadi_user_main"
+        "skadi_user_main".to_string()
     } else {
-        name
+        format!("sk_user_fn_{name}")
+    }
+}
+
+fn call_function_name(name: &str, declared: &HashMap<String, String>) -> String {
+    let short = name.rsplit('.').next().unwrap_or(name);
+    let decoded = super::names::display_name(short);
+    let short = if !declared.contains_key(&format!("\0skadi:fn:{short}"))
+        && declared.contains_key(&format!("\0skadi:fn:{decoded}"))
+    {
+        decoded.as_str()
+    } else {
+        short
+    };
+    if declared.contains_key(&format!("\0skadi:external:{short}")) {
+        short.to_string()
+    } else {
+        map_function_name(short)
     }
 }
 
@@ -1960,12 +1977,12 @@ pub fn ensure_codegen_supported_with_options(
         }
     }
 
-    fn literal_fits(value: i64, width: IntWidth) -> bool {
+    fn literal_fits(value: i128, width: IntWidth) -> bool {
         match width {
             IntWidth::I8 => i8::try_from(value).is_ok(),
             IntWidth::I16 => i16::try_from(value).is_ok(),
             IntWidth::I32 => i32::try_from(value).is_ok(),
-            IntWidth::I64 => true,
+            IntWidth::I64 => i64::try_from(value).is_ok(),
         }
     }
 
@@ -3319,7 +3336,7 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
         if returns.is_some() {
             out.push_str("context->result = ");
         }
-        out.push_str(map_function_name(name));
+        out.push_str(&map_function_name(name));
         out.push('(');
         for (index, _) in params.iter().enumerate() {
             if index > 0 {
@@ -3361,7 +3378,7 @@ fn emit_task_entry_prototypes(program: &Program, entries: &HashSet<String>, out:
         }
         out.push_str(&map_skadi_type_to_c(returns.as_deref()));
         out.push(' ');
-        out.push_str(map_function_name(name));
+        out.push_str(&map_function_name(name));
         out.push('(');
         for (index, param) in params.iter().enumerate() {
             if index > 0 {
@@ -3392,6 +3409,8 @@ pub fn transpile_program_to_c_with_options(
     program: &Program,
     options: CodegenOptions,
 ) -> CodegenOutput {
+    let lowered = super::names::lower(program);
+    let program = &lowered;
     let mut out = String::new();
     let mut codegen_state = CodegenState {
         function_returns: program
@@ -3736,7 +3755,7 @@ pub fn transpile_program_to_c_with_options(
     }
     if user_main_present {
         out.push_str("    ");
-        out.push_str(map_function_name("main"));
+        out.push_str(&map_function_name("main"));
         out.push_str("();\n");
     }
     emit_top_level_cleanup(program, &mut out);
@@ -3983,9 +4002,9 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
             };
             if state.debug_probes {
                 out.push_str("    sk_debug_enter(\"");
-                out.push_str(name);
+                out.push_str(&super::names::display_name(name));
                 out.push('.');
-                out.push_str(&method.name);
+                out.push_str(&super::names::display_name(&method.name));
                 out.push_str("\");\n");
                 for param in &method.params {
                     emit_debug_named_local(out, 1, &param.name, &declared);
@@ -4836,7 +4855,7 @@ static int64_t sk_canvas_fill_circle(SkCanvas *canvas, Vec2 center, float radius
     return 0;
 }
 
-static int64_t sk_canvas_checksum(const SkCanvas *canvas) {
+static SkInt sk_canvas_checksum(const SkCanvas *canvas) {
     if (!canvas || !canvas->pixels) sk_visual_panic("checksum requires a live Canvas");
     uint64_t hash = 1469598103934665603ULL;
     size_t bytes = (size_t)canvas->width * (size_t)canvas->height * sizeof(uint32_t);
@@ -4845,7 +4864,9 @@ static int64_t sk_canvas_checksum(const SkCanvas *canvas) {
         hash ^= data[index];
         hash *= 1099511628211ULL;
     }
-    return (int64_t)(hash & 0x7fffffffffffffffULL);
+    // The public result is Int, including when its configured width is smaller.
+    uint64_t mask = (UINT64_C(1) << (sizeof(SkInt) * 8 - 1)) - 1;
+    return (SkInt)(hash & mask);
 }
 
 "##,
@@ -5391,7 +5412,11 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             out.push_str(&map_skadi_type_to_c(returns.as_deref()));
         }
         out.push(' ');
-        out.push_str(map_function_name(name));
+        out.push_str(&if *is_external {
+            name.clone()
+        } else {
+            map_function_name(name)
+        });
         out.push('(');
         if params.is_empty() && *is_external && !(*is_danger && returns.is_some()) {
             out.push_str("void");
@@ -5787,6 +5812,7 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                     returns.clone().unwrap_or_else(|| "Int".to_string()),
                 );
                 if *is_external {
+                    call_types.insert(format!("external:{name}"), name.clone());
                     for (index, parameter) in params.iter().enumerate() {
                         if parameter
                             .param_type
@@ -6030,7 +6056,7 @@ fn emit_debug_named_local_with_type(out: &mut String, indent: usize, name: &str,
     out.push_str(&"    ".repeat(indent));
     out.push_str(function);
     out.push_str("(\"");
-    out.push_str(name);
+    out.push_str(&super::names::display_name(name));
     out.push_str("\", \"");
     out.push_str(&normalized);
     out.push_str("\", ");
@@ -6786,7 +6812,7 @@ fn emit_statement_body(
             out.push_str("/* Skadi danger call */\n");
             out.push_str(&pad);
             out.push_str("if (");
-            out.push_str(map_function_name(call_name));
+            out.push_str(&call_function_name(call_name, declared));
             out.push('(');
             let rendered_args = emit_call_arguments(call_name, args, declared);
             out.push_str(&rendered_args.join(", "));
@@ -7027,7 +7053,7 @@ fn emit_statement_body(
             out.push_str("/* Skadi danger call */\n");
             out.push_str(&pad);
             out.push_str("if (");
-            out.push_str(map_function_name(call_name));
+            out.push_str(&call_function_name(call_name, declared));
             out.push('(');
             out.push_str(&emit_call_arguments(call_name, args, declared).join(", "));
             out.push_str(") != 0) {\n");
@@ -7556,7 +7582,7 @@ fn emit_statement_body(
                     out.push_str(", &");
                     out.push_str(name);
                 } else {
-                    out.push_str(map_function_name(call_name));
+                    out.push_str(&call_function_name(call_name, declared));
                     out.push('(');
                     let rendered_args = emit_call_arguments(call_name, args, declared);
                     out.push_str(&rendered_args.join(", "));
@@ -8250,11 +8276,21 @@ fn nominal_scalar_expr_type(
     }
 }
 
-fn signed_integer_literal(expr: &Expression) -> Option<i64> {
+fn emit_integer_literal(value: i128) -> String {
+    if value == i128::from(i64::MIN) {
+        "INT64_MIN".to_string()
+    } else if value > i128::from(i64::MAX) {
+        format!("UINT64_C({value})")
+    } else {
+        value.to_string()
+    }
+}
+
+fn signed_integer_literal(expr: &Expression) -> Option<i128> {
     match expr {
         Expression::LiteralInt(value) => Some(*value),
         Expression::BinaryOp { op, left, right } if op == "neg" => {
-            signed_integer_literal(right.as_deref().unwrap_or(left)).and_then(i64::checked_neg)
+            signed_integer_literal(right.as_deref().unwrap_or(left)).and_then(i128::checked_neg)
         }
         _ => None,
     }
@@ -8264,6 +8300,9 @@ fn fixed_integer_expr_suffix(
     expr: &Expression,
     declared: &HashMap<String, String>,
 ) -> Option<&'static str> {
+    if let Some(value) = signed_integer_literal(expr) {
+        return (value > i128::from(i64::MAX)).then_some("u64");
+    }
     let from_type = |raw: &str| match normalize_type_token(raw).as_str() {
         "i8" => Some("i8"),
         "i16" => Some("i16"),
@@ -8491,7 +8530,7 @@ fn emit_output_arg(
 
 fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
     match expr {
-        Expression::LiteralInt(v) => v.to_string(),
+        Expression::LiteralInt(v) => emit_integer_literal(*v),
         Expression::LiteralFloat(v) => {
             let mut literal = v.to_string();
             if !literal.contains(['.', 'e', 'E']) {
@@ -9254,10 +9293,18 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                 && !declared.contains_key(base)
             {
                 let rendered = emit_call_arguments(name, args, declared);
-                return format!("{}({})", method, rendered.join(", "));
+                return format!(
+                    "{}({})",
+                    call_function_name(method, declared),
+                    rendered.join(", ")
+                );
             }
             let rendered = emit_call_arguments(name, args, declared);
-            format!("{}({})", map_function_name(name), rendered.join(", "))
+            format!(
+                "{}({})",
+                call_function_name(name, declared),
+                rendered.join(", ")
+            )
         }
         Expression::Stopping => "sk_task_is_stopping()".to_string(),
         Expression::TimedOut => "sk_operation_timed_out()".to_string(),
@@ -9273,7 +9320,7 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
         Expression::BinaryOp { op, left, right } => {
             if op == "neg" {
                 if let Some(value) = signed_integer_literal(expr) {
-                    return value.to_string();
+                    return emit_integer_literal(value);
                 }
                 let operand = right.as_deref().unwrap_or(left);
                 if let Some(vector) = vector_expr_type(operand, declared) {

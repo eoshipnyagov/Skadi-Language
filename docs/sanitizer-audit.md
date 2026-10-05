@@ -187,6 +187,24 @@ Text/List lifetime-дефекты остаются открытыми. Linux-onl
 для пользовательской функции `index` дополнительно воспроизведён как KR-022
 и сохранён ignored; он не относится к allocator OOM и здесь не исправлялся.
 
+## Checkpoint KR-006/017/022
+
+2026-10-05: все десять `scalar_namespace_contracts` прошли ASan/UBSan с
+`detect_leaks=1:halt_on_error=1` и обязательным native compiler. В них входят
+four-width Canvas checksum, full-width literals, bounds, C namespace и ABI
+проверки. Два targeted TSan сценария (checksum через Task и функции/native
+names с Channel/Task) также прошли: 2 passed / 0 failed. Linux-only `index`
+reproducer и C keyword reproducer прошли ordinary в WSL: 2 passed / 0 failed.
+
+Реестр теперь содержит 30 закрытых и 8 открытых ID. Оставшиеся memory-дефекты
+не закрыты; общий расширенный ASan audit по-прежнему нельзя объявить зелёным.
+
+Финальные десять namespace/numeric контрактов повторно прошли ASan/UBSan
+после проверки qualified type names и source debug frames. Обычные WSL
+C ABI/Canvas/codegen/Task frontend/embedded наборы дали 112 passed / 0 failed.
+Финальный Windows workspace: 705 passed / 0 failed / 11 ignored; format check
+и strict Clippy также прошли.
+
 ## Повторение
 
 В Linux или терминале WSL, из корня репозитория:

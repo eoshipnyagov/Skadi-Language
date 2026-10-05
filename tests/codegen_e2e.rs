@@ -1555,12 +1555,18 @@ when direction {
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(!c.contains("_Generic"), "{c}");
-    assert!(c.contains("sk_output_text_part(direction_name())"), "{c}");
+    assert!(
+        c.contains("sk_output_text_part(sk_user_fn_direction_name())"),
+        "{c}"
+    );
     assert!(
         c.contains("sk_output_text_part(Compass_name(&compass))"),
         "{c}"
     );
-    assert!(c.contains("sk_output_bool_part(is_ready())"), "{c}");
+    assert!(
+        c.contains("sk_output_bool_part(sk_user_fn_is_ready())"),
+        "{c}"
+    );
     let run = compile_c_and_execute(compiler, &c, "Skadi_e2e_variadic_output", &[], &[], None);
     assert!(
         run.status.success(),

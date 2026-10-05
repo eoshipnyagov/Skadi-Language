@@ -161,8 +161,8 @@ new Int x = 10
 new Int y = add(x, 2)
 "#;
     let c = pipeline_ok(src);
-    assert!(c.contains("SkInt add(SkInt a, SkInt b)"));
-    assert!(c.contains("SkInt y = add(x, 2);"));
+    assert!(c.contains("SkInt sk_user_fn_add(SkInt a, SkInt b)"));
+    assert!(c.contains("SkInt y = sk_user_fn_add(x, 2);"));
 }
 
 #[test]

@@ -1,4 +1,5 @@
 pub mod c;
+mod names;
 
 pub use c::{
     CTarget, CodegenOptions, CodegenOutput, CodegenSourceMapEntry, EmbeddedCodegenOptions,

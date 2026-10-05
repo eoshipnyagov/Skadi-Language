@@ -166,5 +166,5 @@ x = div_safe(10, 0) on error {
 "#;
     let c = pipeline_ok(src);
     assert!(c.contains("return ErrorCode_ZeroDivision;"));
-    assert!(c.contains("if (div_safe(10, 0, &x) != 0) {"));
+    assert!(c.contains("if (sk_user_fn_div_safe(10, 0, &x) != 0) {"));
 }

@@ -290,7 +290,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `canvas.fill_rect(area, color)` | Заполненный прямоугольник |
 | `canvas.circle(center, radius, color)` | Окружность |
 | `canvas.fill_circle(center, radius, color)` | Заполненный круг |
-| `canvas.checksum()` | Детерминированная проверка кадра |
+| `canvas.checksum()` | Детерминированная проверка кадра как `Int`; зависит от настроенной ширины `Int` |
 | `windows.open(title, width, height)` | Создать Win32 `Window` |
 | `window.present(edit canvas)` | Показать Canvas с явным borrow |
 | `window.is_open()` / `window.close()` | Lifecycle окна |

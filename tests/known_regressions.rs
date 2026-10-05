@@ -76,7 +76,6 @@ fn kr005_negative_i64_literal_preserves_width() {
 }
 
 #[test]
-#[ignore = "KR-006: parser rejects representable i64 MIN and u64 MAX literals"]
 fn kr006_full_width_integer_literals_are_representable() {
     let mut failures = Vec::new();
     for source in [
@@ -231,7 +230,6 @@ fn kr016_boolean_methods_and_timeout_flags_preserve_output_type() {
 }
 
 #[test]
-#[ignore = "KR-017: Canvas checksum narrows through platform Int binding"]
 fn kr017_canvas_checksum_roundtrips_through_declared_int() {
     native(
         "new Canvas frame = canvas(1, 1)\nnew Int checksum = frame.checksum()\noutput(checksum == frame.checksum())\n",
@@ -283,14 +281,12 @@ fn kr021_large_integral_float_literal_preserves_value() {
 }
 
 #[test]
-#[ignore = "KR-022: legal Skadi identifier collides with C reserved word"]
 fn kr022_c_reserved_name_is_valid_skadi_identifier() {
     native("new Int unsigned = 7\noutput(unsigned)\n", &["7"], false);
 }
 
 #[cfg(windows)]
 #[test]
-#[ignore = "KR-022: legal send function name collides with Windows native headers"]
 fn kr022_native_library_function_name_collision() {
     native(
         "fn send(Channel(Int) messages) { messages.send(42) }\nChannel(Int) messages = channel(1)\nTask worker = run send(messages)\nnew Int value = messages.receive()\nwait worker\noutput(value)",
@@ -311,7 +307,6 @@ fn kr031_outer_text_binding_assignment_lifetime() {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "KR-022: legal index function name collides with POSIX string headers"]
 fn kr022_posix_library_function_name_collision() {
     native(
         "fn index() returns Int { return 42 }\nnew Text List words = [\"x\"]\noutput(index())\noutput(words[0])",

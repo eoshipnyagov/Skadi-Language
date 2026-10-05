@@ -17,7 +17,7 @@ impl Default for Location {
 // --- Core Nodes (Structural Contracts) ---
 
 /// The root of the Abstract Syntax Tree.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Program {
     pub statements: Vec<Statement>,
 }
@@ -31,7 +31,7 @@ impl Program {
 }
 
 /// A general container for all top-level executable structures (Function definitions, etc.)
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FunctionParam {
     pub name: String,
     pub param_type: Option<String>,
@@ -68,7 +68,7 @@ pub struct StructField {
     pub is_hidden: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct StructMethod {
     pub name: String,
     pub params: Vec<FunctionParam>,
@@ -92,7 +92,7 @@ pub struct LegacyForParts {
     pub update: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Statement {
     VarDecl {
         name: String,
@@ -309,7 +309,7 @@ impl Statement {
 }
 
 /// Represents a sequence of statements executed together (function body, if/else block).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BlockStatement {
     pub statements: Vec<Statement>,
 }
@@ -321,9 +321,9 @@ impl From<Vec<Statement>> for Box<BlockStatement> {
 }
 
 /// Represents an expression, which can be anything that evaluates to a value (variable, literal, call).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Expression {
-    LiteralInt(i64), // Parsed wide; semantic context chooses Int/i32 or an explicit width.
+    LiteralInt(i128), // Holds every i64/u64 literal; this is not a language-level i128 type.
     // Keep source precision until the declared Float/f32/f64 target is known.
     LiteralFloat(f64),
     LiteralBool(bool),

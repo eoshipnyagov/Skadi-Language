@@ -120,10 +120,16 @@ new Bool accepted = result == ExitCode.Success
 "#,
     );
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("ExitCode choose(Direction direction)"), "{c}");
+    assert!(
+        c.contains("ExitCode sk_user_fn_choose(Direction direction)"),
+        "{c}"
+    );
     assert!(c.contains("Direction_North"), "{c}");
     assert!(c.contains("Direction_South"), "{c}");
-    assert!(c.contains("ExitCode result = choose(direction)"), "{c}");
+    assert!(
+        c.contains("ExitCode result = sk_user_fn_choose(direction)"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -196,9 +202,15 @@ new Int observed = observe(view answer)
 "#,
     );
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkInt increment(SkInt * value)"), "{c}");
-    assert!(c.contains("SkInt observe(const SkInt * value)"), "{c}");
-    assert!(c.contains("increment(&count)"), "{c}");
+    assert!(
+        c.contains("SkInt sk_user_fn_increment(SkInt * value)"),
+        "{c}"
+    );
+    assert!(
+        c.contains("SkInt sk_user_fn_observe(const SkInt * value)"),
+        "{c}"
+    );
+    assert!(c.contains("sk_user_fn_increment(&count)"), "{c}");
     assert!(c.contains("const SkInt answer = 42"), "{c}");
 
     let missing_edit = semantic_err(
@@ -392,7 +404,7 @@ finish(move values)
 "#,
     );
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkChannel* make_channel("), "{c}");
+    assert!(c.contains("SkChannel* sk_user_fn_make_channel("), "{c}");
     assert!(c.contains("sk_channel_move(&values)"), "{c}");
     assert!(c.contains("sk_channel_destroy(values)"), "{c}");
 

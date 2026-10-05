@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 11 открытых классов дефектов
-из 38 найденных, а не 11 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 8 открытых классов дефектов
+из 38 найденных, а не 8 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -55,7 +55,7 @@ WSL: ASan/UBSan подтвердили проблемы памяти, TSan-на�
 | `tests/workflow_audit.rs` | File move/early return/return error и nested struct borrows с cleanup observer; mixed MPMC, close/stop; отдельно компилируемая C translation unit и partial external failure |
 | `tests/arithmetic_audit.rs` + `tests/support/arithmetic_cases.rs` | 1728 независимых i128-ожиданий для всех восьми fixed-width типов; native result либо coded range/domain failure; исходный ordinary и formatted `-O2` |
 | `tests/startup_fault_audit.rs` | Task context/launch/native creation и Channel owner/buffer failures: coded exit, отсутствие запуска worker, баланс выделений в отказавшем construction |
-| `tests/scalar_composition_audit.rs` | Duration/ByteSize signed extrema, truncating division и overflow; single-evaluation math arguments; исправленные KR-037/038; неисправленные Float when/u64 output в KR-035/036 |
+| `tests/scalar_composition_audit.rs` | Duration/ByteSize signed extrema, truncating division и overflow; single-evaluation math arguments; исправленные KR-035/036/037/038 |
 | `tests/release_fix_contracts.rs` | Float literal shape/precision/sign; bare return Desktop/ESP-IDF; Text/Path pop и empty recovery; независимые/nested place scopes; abs extrema всех signed/configured widths и unsigned identity; edit List push/pop/forwarding; исходный/formatted текст, ordinary/`-O2`, строгие pointer/return проверки C |
 | `tools/skadi-cli/tests/behavior_audit.rs` | Официальный CLI: single-file с пробелами, точная передача аргументов, diamond aliases, TOML entry с `#`, Unicode project directory; восстановление после cyclic/missing imports, missing compiler, link failure и frontend failure без запуска старого бинарника; Windows Unicode runtime filename отдельно в KR-028 |
 
@@ -184,14 +184,11 @@ POSIX-вариант namespace collision дополнительно подтве
 
 | ID | Приоритет | Воспроизведение / ожидается | Наблюдение |
 |---|---|---|---|
-| KR-006 | Средний | `i64` MIN и `u64` MAX как литералы | Parser отвергает представимые значения с `SC-PARSE-225` |
 | KR-007 | Критический | Вернуть allocated `Text`, напрямую, внутри struct или через `Task(Text)` | Возвращённая аллокация освобождена; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
 | KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
-| KR-017 | Высокий | Checksum Canvas проходит через объявленную `Int`-переменную без изменения | 64-bit helper result сужается в host Int, сравнение даёт `false` |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-019 | Высокий | List внутри функции или цикла освобождает backing storage | Function return оставляет одну аллокацию; пять обычных итераций оставляют пять, выход через break также протекает |
-| KR-022 | Средний | Допустимое имя Skadi `unsigned` или функция `send`/`index` | Имена не отделяются от C namespace: C keyword, Windows Winsock send и POSIX string index; C compilation failure |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
@@ -231,6 +228,9 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-028** | Read/write/fs.open используют UTF-8 paths через Windows wide fopen; POSIX сохраняет обычный fopen |
 | **KR-029** | Break/continue освобождают инициализированные локальные owners до границы текущего цикла; выход из вложенных place восстанавливает регион, цикл внутри place сохраняет его |
 | **KR-033** | Text/Path indexed setter сообщает OOM без изменения списка; placement handler и явный danger handler могут обработать отказ; infallible helper propagates failure между операторами |
+| **KR-006** | Parser хранит полный i64/u64 диапазон; semantic target bounds остаются обязательными; C lowering использует INT64_MIN/UINT64_C без переполнения промежуточного signed literal |
+| **KR-017** | Canvas checksum возвращает настоящий настроенный Int, включая i8/i16/i32/i64; сумма ограничена его неотрицательным диапазоном |
+| **KR-022** | Внутренние функции получают отдельный C namespace; C keywords и служебные binding/field/type names экранируются; external ABI names и исходные debug names сохраняются |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -312,9 +312,10 @@ KR-007 не исправлен этим проходом. Его полноце�
 возвращаемый payload и cleanup вызывающего кода, включая struct и Task;
 просто пропустить free в функции недостаточно и создаёт утечку.
 
-WSL-прогон дополнительно подтвердил POSIX-вариант KR-022: функция `index`
-конфликтует с libc string header. Он сохранён как Linux-only ignored reproducer,
-не новый ID; namespace lowering этим checkpoint не меняется. Рабочий fixture
+В checkpoint KR-033 WSL-прогон дополнительно подтвердил POSIX-вариант KR-022:
+функция `index` конфликтовала с libc string header. Тогда он был сохранён как
+Linux-only ignored reproducer, не новый ID; namespace lowering тем checkpoint
+не менялся. Последующий namespace-проход вернул его в активные тесты. Рабочий fixture
 проверки single evaluation использует нейтральное имя `choose_index`.
 
 Финальный Windows `cargo test --workspace --quiet --no-fail-fast` после этого
@@ -328,6 +329,40 @@ indexed-failure/index-assignment и повторным ASan/UBSan-прогоно
 (673 Rust-теста всего). Остальные ignored reproducers сохраняют правильные
 ожидания и в том прогоне были связаны с 28 открытыми ID. `fmt` и strict HTML build
 прошли; docs consistency сохраняет прежний незаведённый маршрут учебника.
+
+2026-10-05, namespace/numeric checkpoint: закрыты KR-006/017/022, остаются
+восемь ownership/lifetime ID. `scalar_namespace_contracts` содержит десять
+контрактов: независимый оракул hash-функции для checksum на четырёх ширинах Int;
+i64 MIN/u64 MAX в decimal/binary/octal/hex с `_`, formatter roundtrip,
+List/index/fields/parameters/return/Channel/Task и непосредственный output;
+отрицательные parser/semantic/configured-Int границы; C keywords, native/runtime
+имена, qualified calls, external ABI spelling и source debug names.
+
+Checksum сохраняет публичный тип Int и маскируется до его положительного
+диапазона. Это намеренно меняет численную сумму для Int уже, чем i64; при той
+же ширине и framebuffer результат детерминирован. Внутренний i128 в AST
+нужен только для литералов и не является новым runtime-типом.
+
+Function namespace отделён от C, а dangerous bindings/fields/type names
+экранируются в копии AST для backend. Runtime C и пользовательские strings
+не переписываются regex-заменой; semantic/formatter работают с исходным AST.
+External names сохраняются как ABI-контракт. Обычный/formatted код проверен
+ordinary/`-O2`; десять новых контрактов прошли ASan/UBSan с leak detection,
+два Task/Channel сценария прошли targeted TSan. POSIX `index` reproducer
+теперь активен и отдельно прошёл в WSL.
+
+Первый полный Windows workspace-прогон этого checkpoint: 702 passed /
+3 failed / 11 ignored, 716 Rust-тестов всего. Два shape assertions ещё
+ожидали прежние C-имена функций; inventory gate была скомпилирована до
+обновления registry-документа. Все три проверки повторно прошли после
+синхронизации. Финальные namespace-контракты и 46 codegen shape tests прошли
+отдельно; ASan/UBSan также повторно прошёл все десять новых контрактов.
+
+Финальный полный `cargo test --workspace --quiet --no-fail-fast` после всех
+правок прошёл: **705 passed / 0 failed / 11 ignored**, 716 Rust-тестов всего.
+Format check, strict Clippy и diff check прошли. Дополнительный обычный WSL
+прогон C ABI/Canvas/codegen/Task frontend/embedded дал 112 passed / 0 failed.
+Остальные ignored memory-reproducers сохранены и не объявляются исправленными.
 
 KR-023 не задаёт решение, должны ли списки копироваться глубоко, разделять
 хранилище или требовать явной передачи. Дефект здесь — crash для принятой

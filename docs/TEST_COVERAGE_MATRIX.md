@@ -8,8 +8,8 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 38 найденных классов дефектов KR-001..KR-038; 27 исправлены,
-11 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
+зафиксированы 38 найденных классов дефектов KR-001..KR-038; 30 исправлены,
+8 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
@@ -19,6 +19,10 @@
 `indexed_text_failure_contracts` проверяет atomic snapshot OOM/retry,
 edit forwarding, danger recovery, nested placements, move cleanup и Task join
 boundary. KR-033 возвращён в активные fault/known-regression наборы.
+
+`scalar_namespace_contracts` проверяет checksum на всех четырёх ширинах Int,
+полные i64/u64 литералы и их границы, namespace функций/bindings/fields/methods,
+qualified calls, external ABI и сохранение source names в debug probes.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`

@@ -655,7 +655,7 @@ new Text loaded_text = wait load_task
     ensure_codegen_supported(&result_program).expect("Task(T) should reach codegen");
     let generated = v01::codegen::transpile_program_to_c(&result_program);
     assert!(generated.contains("const char* result;"));
-    assert!(generated.contains("context->result = load_text()"));
+    assert!(generated.contains("context->result = sk_user_fn_load_text()"));
     assert!(generated.contains("loaded_text = ((SkTaskContext_load_text*)"));
 
     let stop_program = parse_ok(

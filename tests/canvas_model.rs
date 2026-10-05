@@ -419,8 +419,8 @@ output(checksum)
 "#,
     );
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkInt paint(SkCanvas * frame)"));
-    assert!(c.contains("SkInt fingerprint(const SkCanvas * frame)"));
+    assert!(c.contains("SkInt sk_user_fn_paint(SkCanvas * frame)"));
+    assert!(c.contains("SkInt sk_user_fn_fingerprint(const SkCanvas * frame)"));
     assert!(c.contains("sk_canvas_clear(frame, Color_terminal_black)"));
     assert!(c.contains("sk_canvas_checksum(frame)"));
 }
@@ -476,7 +476,7 @@ output(frame.checksum())
 "#,
     );
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("SkCanvas make_frame("), "{c}");
+    assert!(c.contains("SkCanvas sk_user_fn_make_frame("), "{c}");
     assert!(c.contains("sk_canvas_move(&frame)"), "{c}");
     assert!(c.contains("sk_canvas_destroy(&frame)"), "{c}");
 
@@ -681,5 +681,5 @@ fn canvas_headless_scene_builds_runs_and_has_stable_checksum() {
         .parse::<u64>()
         .expect("numeric checksum");
     assert_ne!(checksum, 0);
-    assert_eq!(checksum, 3_937_824_821_488_525_129);
+    assert_eq!(checksum, 3_937_824_821_488_525_129 & i32::MAX as u64);
 }

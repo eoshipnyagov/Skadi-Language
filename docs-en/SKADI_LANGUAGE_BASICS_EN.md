@@ -29,6 +29,26 @@ bit operations. `Float`/`f32` are 32-bit; explicit `f64` preserves double
 literal and math precision. Integer literals
 support `0b`, `0o`, `0x`, and `_` separators.
 
+The full `i64` and `u64` ranges are supported, including their endpoint literals:
+
+```skadi
+new i64 minimum = -9223372036854775808
+new u64 maximum = 18446744073709551615
+new u64 mask = 0xffff_ffff_ffff_ffff
+output(minimum, ": ", maximum)
+```
+
+Use explicit fixed-width types for storage and arithmetic at these widths;
+ordinary `Int` does not widen automatically. Out-of-range target values are
+errors. The compiler's wider literal representation does not add an `i128`
+language type.
+
+Internal function names have a separate C namespace, so Skadi functions may
+be named `send`, `index`, or `malloc`. Valid Skadi names colliding with C
+keywords or runtime implementation names are escaped during C generation,
+without reserving additional Skadi words or editing the source. `external fn`
+names retain their C ABI spelling for linking to the native library.
+
 Ordinary integer arithmetic checks overflow and division by zero and reports
 runtime code `SC-RT-350`. Intentional overflow is explicit through
 `wrapping_add/sub/mul/neg` and is available only for fixed-width integers.

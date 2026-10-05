@@ -334,9 +334,11 @@ impl<'a> ExprParser<'a> {
                         "duration literal requires an integer magnitude.",
                     ));
                 }
-                let magnitude = parse_integer_literal(&tok.lexeme).map_err(|_| {
-                    parse_err("SC-PARSE-216", "invalid duration literal magnitude.")
-                })?;
+                let magnitude = parse_integer_literal(&tok.lexeme)
+                    .and_then(|value| i64::try_from(value).map_err(|error| error.to_string()))
+                    .map_err(|_| {
+                        parse_err("SC-PARSE-216", "invalid duration literal magnitude.")
+                    })?;
                 let multiplier = match unit.lexeme.as_str() {
                     "ns" => 1_i64,
                     "us" => 1_000_i64,
@@ -562,7 +564,7 @@ fn parse_char_literal(token: &Token) -> Result<Expression, String> {
     Ok(Expression::LiteralChar(value))
 }
 
-fn parse_integer_literal(lexeme: &str) -> Result<i64, std::num::ParseIntError> {
+fn parse_integer_literal(lexeme: &str) -> Result<i128, String> {
     let compact = lexeme.replace('_', "");
     let (digits, radix) = if let Some(value) = compact
         .strip_prefix("0b")
@@ -582,7 +584,9 @@ fn parse_integer_literal(lexeme: &str) -> Result<i64, std::num::ParseIntError> {
     } else {
         (compact.as_str(), 10)
     };
-    i64::from_str_radix(digits, radix)
+    // The sign is parsed separately, so i64::MIN needs its positive magnitude.
+    let value = u64::from_str_radix(digits, radix).map_err(|error| error.to_string())?;
+    Ok(i128::from(value))
 }
 
 fn parse_byte_size_literal(
@@ -597,6 +601,7 @@ fn parse_byte_size_literal(
     }
     let magnitude = magnitude_token.lexeme.as_str();
     let magnitude = parse_integer_literal(magnitude)
+        .and_then(|value| i64::try_from(value).map_err(|error| error.to_string()))
         .map_err(|_| parse_err("SC-PARSE-219", "invalid ByteSize literal magnitude."))?;
     let multiplier = match unit_token.lexeme.as_str() {
         "b" => 1_i64,

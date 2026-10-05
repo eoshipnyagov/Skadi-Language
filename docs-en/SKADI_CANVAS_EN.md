@@ -61,7 +61,13 @@ and `view Canvas` for read-only access.
 | `fill_rect(area, color)` | Fill a rectangle |
 | `circle(center, radius, color)` | Draw a circle outline |
 | `fill_circle(center, radius, color)` | Fill a circle |
-| `checksum()` | Return a stable framebuffer checksum |
+| `checksum()` | Return a framebuffer checksum as `Int` |
+
+The checksum is deterministic for the same frame and `[numeric] int` setting.
+It fits the configured non-negative `Int` range, so storing it in `Int`,
+returning it from a function, or passing it through `Task(Int)` preserves the
+value. Changing the integer width may change the number. This is a frame-test
+tool, not a cryptographic hash or a portable checksum storage format.
 
 Drawing uses source-over alpha blending. Coordinates are rounded
 deterministically and out-of-bounds pixels are clipped safely. A negative radius

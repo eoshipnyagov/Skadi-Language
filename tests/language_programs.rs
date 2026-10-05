@@ -77,7 +77,7 @@ when mode {
 "#;
     let c = compile_pipeline(src);
     assert!(c.contains("typedef enum ErrorCode"));
-    assert!(c.contains("int safe_div(SkInt a, SkInt b, SkInt *out)"));
+    assert!(c.contains("int sk_user_fn_safe_div(SkInt a, SkInt b, SkInt *out)"));
     assert!(c.contains("return ErrorCode_ZeroDivision;"));
     let temporary = c
         .lines()
@@ -152,5 +152,5 @@ fn program_small_language_features_example_compiles() {
     assert!(c.contains("#include <math.h>"));
     assert!(c.contains("float squared = powf(3.0, 2.0);"));
     assert!(c.contains("Sample_doubled(&sample)"));
-    assert!(c.contains("if (positive_half(doubled, &safe_value) != 0)"));
+    assert!(c.contains("if (sk_user_fn_positive_half(doubled, &safe_value) != 0)"));
 }

@@ -2308,25 +2308,25 @@ fn integer_width(ty: &ValueType) -> Option<u32> {
     }
 }
 
-fn integer_literal_fits(value: i64, ty: &ValueType) -> bool {
+fn integer_literal_fits(value: i128, ty: &ValueType) -> bool {
     match ty {
         ValueType::I8 => i8::try_from(value).is_ok(),
         ValueType::I16 => i16::try_from(value).is_ok(),
         ValueType::I32 | ValueType::Int => i32::try_from(value).is_ok(),
-        ValueType::I64 => true,
+        ValueType::I64 => i64::try_from(value).is_ok(),
         ValueType::U8 => u8::try_from(value).is_ok(),
         ValueType::U16 => u16::try_from(value).is_ok(),
         ValueType::U32 => u32::try_from(value).is_ok(),
-        ValueType::U64 => value >= 0,
+        ValueType::U64 => u64::try_from(value).is_ok(),
         _ => false,
     }
 }
 
-fn constant_integer_value(expr: &Expression) -> Option<i64> {
+fn constant_integer_value(expr: &Expression) -> Option<i128> {
     match expr {
         Expression::LiteralInt(value) => Some(*value),
         Expression::BinaryOp { op, left, right } if op == "neg" => {
-            constant_integer_value(right.as_deref().unwrap_or(left)).and_then(i64::checked_neg)
+            constant_integer_value(right.as_deref().unwrap_or(left)).and_then(i128::checked_neg)
         }
         _ => None,
     }
@@ -2374,7 +2374,7 @@ fn validate_bit_index(name: &str, value_ty: &ValueType, index: &Expression) -> R
         return Ok(());
     };
     let width = integer_width(value_ty).expect("validated integer bit value");
-    if index < 0 || index >= i64::from(width) {
+    if index < 0 || index >= i128::from(width) {
         return Err(sem_err(
             SEM_TYPE_MISMATCH,
             format!(
@@ -6695,6 +6695,12 @@ fn infer_expression_type(
     structs: &HashMap<String, StructInfo>,
     fn_ctx: Option<&FnContext>,
 ) -> Result<ValueType, String> {
+    if constant_integer_value(expr).is_some_and(|value| value < i128::from(i64::MIN)) {
+        return Err(sem_err(
+            SEM_TYPE_MISMATCH,
+            "negative integer literal exceeds i64 range.".to_string(),
+        ));
+    }
     match expr {
         Expression::LiteralInt(_) => Ok(ValueType::Int),
         Expression::LiteralFloat(_) => Ok(ValueType::Float),

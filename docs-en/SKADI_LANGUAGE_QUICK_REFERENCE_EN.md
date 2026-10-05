@@ -187,7 +187,13 @@ operators are checked, and unary `-` is rejected for unsigned values.
 | `value = q.receive_for(250ms) on error { ... }` | Blocking receive with a deadline | Experimental |
 | `timed_out` | Timed Channel/Task handler reason; contextual identifier | Experimental |
 
-## Canvas input (experimental Win32)
+## Canvas (experimental)
+
+`canvas.checksum()` returns a deterministic frame checksum as `Int`, bounded
+by the configured integer width. See the [Canvas guide](canvas.en.md) for
+drawing methods and checksum limitations.
+
+### Window Input (Win32)
 
 | Form | Meaning |
 |---|---|
