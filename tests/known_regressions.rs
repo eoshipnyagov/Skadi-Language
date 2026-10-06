@@ -125,7 +125,6 @@ fn kr007_returned_text_survives_function_exit() {
 }
 
 #[test]
-#[ignore = "KR-008: reassignment loses original owned Text allocation"]
 fn kr008_owned_text_reassignment_releases_original_allocation() {
     let Some(cc) = support::compiler() else {
         return;
@@ -319,7 +318,6 @@ fn kr022_native_library_function_name_collision() {
 }
 
 #[test]
-#[ignore = "KR-031: outer Text assignment retains freed inner-scope allocation"]
 fn kr031_outer_text_binding_assignment_lifetime() {
     native(
         "new Text saved = \"\"\nnew Int i = 0\nwhile i < 1 {\nnew Text text = concat(\"hel\", \"lo\")\nsaved = text\ni = i + 1\n}\noutput(saved)",

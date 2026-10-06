@@ -645,11 +645,6 @@ static char* sk_text_dup(const char *s) {
     return out;
 }
 
-static bool sk_text_heap_owned(const void *ptr) {
-    SkAllocHeader *header = sk_header_from_ptr(ptr);
-    return header && !header->owner_region;
-}
-
 static void sk_free_text(void *ptr) {
     SkAllocHeader *header = sk_header_from_ptr(ptr);
     if (!header) return;
@@ -665,6 +660,7 @@ static bool sk_text_equal(const char *left, const char *right) {
 
 "#,
     );
+    out.push_str(super::texts::RUNTIME);
 }
 
 fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields: &[String]) {
@@ -3803,7 +3799,7 @@ pub fn transpile_program_to_c_with_options(
                 &mut codegen_state,
             );
             if let Some(action) =
-                declaration_cleanup_action(stmt, &declared, &mut out, 1, &mut codegen_state)
+                declaration_cleanup_action(stmt, &mut declared, &mut out, 1, &mut codegen_state)
             {
                 codegen_state
                     .cleanup_scopes
@@ -4037,6 +4033,11 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
                 }
                 out.push(' ');
                 out.push_str(&p.name);
+                if p.borrow == BorrowMode::EditMutable
+                    && p.param_type.as_deref().is_some_and(is_text_type)
+                {
+                    out.push_str(&format!(", SkTextOwner *__sk_text_owner_{}", p.name));
+                }
                 if p.borrow == BorrowMode::Value
                     && p.param_type
                         .as_deref()
@@ -5610,6 +5611,12 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             out.push(' ');
             out.push_str(&p.name);
             if !*is_external
+                && p.borrow == BorrowMode::EditMutable
+                && p.param_type.as_deref().is_some_and(is_text_type)
+            {
+                out.push_str(&format!(", SkTextOwner *__sk_text_owner_{}", p.name));
+            }
+            if !*is_external
                 && p.borrow == BorrowMode::Value
                 && p.param_type
                     .as_deref()
@@ -5681,6 +5688,33 @@ fn emit_list_parameter_copies(
     state: &mut CodegenState,
 ) {
     state.cleanup_scopes.push(CleanupScope::default());
+    for param in params {
+        let Some(ty) = param.param_type.as_deref() else {
+            continue;
+        };
+        if !matches!(normalize_type_token(ty).as_str(), "Text" | "Path") {
+            continue;
+        }
+        let name = &param.name;
+        if param.borrow == BorrowMode::EditMutable {
+            declared.insert(
+                super::texts::owner_key(name),
+                format!("__sk_text_owner_{name}"),
+            );
+        } else if param.borrow == BorrowMode::Value {
+            let slot = format!("__sk_text_parameter_{}", state.next_id());
+            out.push_str(&format!(
+                "    SkTextOwner {slot} = sk_text_owner({name}, false);\n"
+            ));
+            declared.insert(super::texts::owner_key(name), format!("&{slot}"));
+            state
+                .cleanup_scopes
+                .last_mut()
+                .unwrap()
+                .actions
+                .push(format!("sk_text_drop(&{slot});"));
+        }
+    }
     for param in params
         .iter()
         .filter(|param| param.borrow == BorrowMode::Value)
@@ -5764,7 +5798,7 @@ fn emit_block(
 
 fn declaration_cleanup_action(
     stmt: &Statement,
-    declared: &HashMap<String, String>,
+    declared: &mut HashMap<String, String>,
     out: &mut String,
     indent: usize,
     state: &mut CodegenState,
@@ -5773,39 +5807,41 @@ fn declaration_cleanup_action(
         Statement::MemoryDecl { name, .. } | Statement::VarDecl { name, .. } => name,
         _ => return None,
     };
-    let ty = declared.get(name)?;
+    let ty = declared.get(name)?.clone();
+    if matches!(normalize_type_token(&ty).as_str(), "Text" | "Path") {
+        let slot = format!("__sk_text_owner_{}", state.next_id());
+        out.push_str(&format!(
+            "{}SkTextOwner {slot} = sk_text_owner({name}, {});\n",
+            "    ".repeat(indent),
+            ty.ends_with("@owned")
+        ));
+        declared.insert(super::texts::owner_key(name), format!("&{slot}"));
+        return Some(format!("sk_text_drop(&{slot});"));
+    }
     if !ty.ends_with("@owned") {
         return None;
     }
     let slot = format!("__sk_cleanup_{}", state.next_id());
-    let action = match normalize_type_token(ty).as_str() {
+    let action = match normalize_type_token(&ty).as_str() {
         "Memory" => format!("sk_mem_region_destroy(*{slot});"),
-        "Text" | "Path" => format!("if ({slot}_heap) sk_free_text((void*)*{slot});"),
         "Window" => format!("sk_window_destroy({slot});"),
         "Canvas" => format!("sk_canvas_destroy({slot});"),
         "File" => format!("sk_file_destroy({slot});"),
         "Interrupt" => format!("sk_interrupt_destroy(*{slot});"),
-        _ if channel_elem_from_decl(ty).is_some() => format!("sk_channel_destroy(*{slot});"),
-        _ if list_elem_from_decl(ty).is_some() => {
-            let suffix = list_meta_dynamic(list_elem_from_decl(ty).unwrap()).1;
+        _ if channel_elem_from_decl(&ty).is_some() => format!("sk_channel_destroy(*{slot});"),
+        _ if list_elem_from_decl(&ty).is_some() => {
+            let suffix = list_meta_dynamic(list_elem_from_decl(&ty).unwrap()).1;
             format!("sk_list_{suffix}_free({slot});")
         }
         _ => return None,
     };
     // Capture the binding's address before a nested scope can shadow its name.
-    let c_type = map_skadi_type_to_c(Some(ty));
+    let c_type = map_skadi_type_to_c(Some(&ty));
     out.push_str(&format!(
         "{}{} *{slot} = ({c_type}*)&{name};\n",
         "    ".repeat(indent),
         c_type
     ));
-    if matches!(normalize_type_token(ty).as_str(), "Text" | "Path") {
-        // Record provenance while the region is alive; clear may release its chunks later.
-        out.push_str(&format!(
-            "{}bool {slot}_heap = sk_text_heap_owned({name});\n",
-            "    ".repeat(indent)
-        ));
-    }
     Some(action)
 }
 
@@ -5969,17 +6005,20 @@ fn emit_returned_value_transfer(
     declared: &HashMap<String, String>,
 ) {
     if let Some(Expression::VariableReference(name)) = value
+        && !declared.get(name).is_some_and(|ty| ty.ends_with("@borrow"))
+        && let Some(owner) = declared.get(&super::texts::owner_key(name))
+    {
+        out.push_str(&format!("{pad}sk_text_detach({owner});\n"));
+    }
+    if let Some(Expression::VariableReference(name)) = value
         && let Some(ty) = declared.get(name)
         && ty.ends_with("@owned")
+        && list_elem_from_decl(ty).is_some()
     {
-        if list_elem_from_decl(ty).is_some() {
-            out.push_str(&format!(
-                "{pad}{name} = ({}){{0}};\n",
-                map_skadi_type_to_c(Some(ty))
-            ));
-        } else if matches!(normalize_type_token(ty).as_str(), "Text" | "Path") {
-            out.push_str(&format!("{pad}{name} = NULL;\n"));
-        }
+        out.push_str(&format!(
+            "{pad}{name} = ({}){{0}};\n",
+            map_skadi_type_to_c(Some(ty))
+        ));
     }
 }
 
@@ -6021,6 +6060,12 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                 );
                 if !*is_external {
                     for (index, param) in params.iter().enumerate() {
+                        if param.borrow == BorrowMode::EditMutable
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types
+                                .insert(format!("textedit:{name}:{index}"), "Text".to_string());
+                        }
                         if param.borrow == BorrowMode::Value
                             && param
                                 .param_type
@@ -6077,6 +6122,14 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                         method.returns.clone().unwrap_or_else(|| "Int".to_string()),
                     );
                     for (index, param) in method.params.iter().enumerate() {
+                        if param.borrow == BorrowMode::EditMutable
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types.insert(
+                                format!("textedit:{name}.{}:{index}", method.name),
+                                "Text".to_string(),
+                            );
+                        }
                         if param.borrow == BorrowMode::Value
                             && param
                                 .param_type
@@ -6194,6 +6247,17 @@ fn emit_call_arguments(
                 (matches!(argument, Expression::ListLiteral(_))
                     || expression_returns_owned_list(argument, declared))
                 .to_string(),
+            );
+        }
+        if declared.contains_key(&format!("\0skadi:textedit:{signature}:{index}")) {
+            let Expression::EditBorrow(name) = argument else {
+                unreachable!("validated edit Text argument")
+            };
+            rendered.push(
+                declared
+                    .get(&super::texts::owner_key(name))
+                    .expect("edit Text binding owner")
+                    .clone(),
             );
         }
     }
@@ -6515,6 +6579,28 @@ fn emit_statement_body(
             declared.insert(name.clone(), "Memory@owned".to_string());
         }
         Statement::Assignment { target, value, .. } => {
+            if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
+                if matches!(value.as_ref(), Expression::VariableReference(source) if source == target)
+                {
+                    return;
+                }
+                let rendered = emit_expr(value, declared);
+                let take = expression_returns_owned_text(value, declared)
+                    || matches!(value.as_ref(), Expression::WaitTask { .. });
+                emit_text_assignment(
+                    target,
+                    &rendered,
+                    take,
+                    matches!(value.as_ref(), Expression::LiteralString(_)),
+                    out,
+                    indent,
+                    declared,
+                    fn_ctx,
+                    place_ctx,
+                    state,
+                );
+                return;
+            }
             if let Some(ty) = declared.get(target).cloned()
                 && let Some(elem) = list_elem_from_decl(&ty)
             {
@@ -6837,7 +6923,11 @@ fn emit_statement_body(
                 out.push_str(&coll_expr);
                 out.push_str(".len; ++__i) {\n");
                 out.push_str(&"    ".repeat(indent + 1));
-                out.push_str(&item_c_ty);
+                out.push_str(if is_text_type(&item_decl_ty) {
+                    "const char*"
+                } else {
+                    &item_c_ty
+                });
                 out.push(' ');
                 out.push_str(&var_name);
                 out.push_str(" = ");
@@ -6845,8 +6935,26 @@ fn emit_statement_body(
                 out.push_str(".data[__i]");
                 out.push_str(";\n");
                 let mut inner = declared.clone();
-                inner.insert(var_name, item_decl_ty);
-                emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+                if is_text_type(&item_decl_ty) {
+                    let slot = format!("__sk_text_iteration_{}", state.next_id());
+                    out.push_str(&format!(
+                        "{pad}    SkTextOwner {slot} = sk_text_owner({var_name}, false);\n"
+                    ));
+                    inner.insert(super::texts::owner_key(&var_name), format!("&{slot}"));
+                    inner.insert(var_name, item_decl_ty);
+                    state.loop_scope_depths.push(state.cleanup_scopes.len());
+                    state.cleanup_scopes.push(CleanupScope {
+                        actions: vec![format!("sk_text_drop(&{slot});")],
+                        ..Default::default()
+                    });
+                    emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+                    let scope = state.cleanup_scopes.pop().unwrap();
+                    emit_scope_cleanup(out, &format!("{pad}    "), &scope, false);
+                    state.loop_scope_depths.pop();
+                } else {
+                    inner.insert(var_name, item_decl_ty);
+                    emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+                }
                 out.push_str(&pad);
                 out.push_str("}\n");
             } else {
@@ -6919,6 +7027,13 @@ fn emit_statement_body(
             on_error,
             ..
         } => {
+            if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
+                emit_fallible_text_assignment(
+                    target, call_name, args, on_error, out, indent, declared, fn_ctx, place_ctx,
+                    state,
+                );
+                return;
+            }
             if let Some(ty) = declared.get(target)
                 && let Some(elem) = list_elem_from_decl(ty)
                 && call_return_type(call_name, declared)
@@ -7489,6 +7604,21 @@ fn emit_statement_body(
             on_error,
             ..
         } => {
+            if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
+                emit_fallible_text_assignment(
+                    target,
+                    &format!("{list_name}.pop"),
+                    &[],
+                    on_error,
+                    out,
+                    indent,
+                    declared,
+                    fn_ctx,
+                    place_ctx,
+                    state,
+                );
+                return;
+            }
             let suffix = declared
                 .get(list_name)
                 .and_then(|t| list_elem_from_decl(t))
@@ -8293,6 +8423,135 @@ fn emit_binding_address(name: &str, declared: &HashMap<String, String>) -> Strin
     }
 }
 
+fn is_text_type(ty: &str) -> bool {
+    matches!(normalize_type_token(ty).as_str(), "Text" | "Path")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_fallible_text_assignment(
+    target: &str,
+    call_name: &str,
+    args: &[Expression],
+    on_error: &BlockStatement,
+    out: &mut String,
+    indent: usize,
+    declared: &mut HashMap<String, String>,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    state: &mut CodegenState,
+) {
+    let id = state.next_id();
+    let pad = "    ".repeat(indent);
+    let temporary = format!("__sk_text_result_{id}");
+    let owner = declared
+        .get(&super::texts::owner_key(target))
+        .expect("Text binding owner");
+    out.push_str(&format!("{pad}const char *{temporary} = NULL;\n"));
+    let mut take = true;
+    let mut timed_out = None;
+    let mut pop_commit = None;
+    let success = if call_name == "__task_wait_for" {
+        let [Expression::VariableReference(task), timeout] = args else {
+            unreachable!()
+        };
+        let (_, entry) = declared.get(task).unwrap().split_once('@').unwrap();
+        let ok = format!("__sk_text_wait_{id}");
+        out.push_str(&format!("{pad}bool {ok} = sk_task_join_for(&{task}, {});\n{pad}if ({ok}) {{\n{pad}    {temporary} = ((SkTaskContext_{entry}*){task}.context)->result;\n{pad}    sk_task_release_context(&{task});\n{pad}}}\n", emit_expr(timeout, declared)));
+        timed_out = Some(format!("!{ok}"));
+        ok
+    } else if let Some((receiver, method)) = call_name.split_once('.') {
+        let receiver_type = declared.get(receiver).unwrap();
+        if normalize_type_token(receiver_type) == "File" && method == "read_all" {
+            format!(
+                "sk_file_read_all({}, &{temporary}) == 0",
+                emit_binding_address(receiver, declared)
+            )
+        } else if list_elem_from_decl(receiver_type).is_some() && method == "pop" {
+            take = false;
+            let list = emit_binding_address(receiver, declared);
+            let ok = format!("__sk_text_pop_ready_{id}");
+            // Keep the element in the source until its independent snapshot is ready.
+            out.push_str(&format!("{pad}bool {ok} = ({list})->len != 0;\n{pad}if ({ok}) {temporary} = sk_list_text_get({list}, ({list})->len - 1);\n"));
+            pop_commit = Some(format!("({list})->len -= 1;"));
+            ok
+        } else if channel_elem_from_decl(receiver_type).is_some() {
+            take = false;
+            let suffix = channel_type_suffix(channel_elem_from_decl(receiver_type).unwrap());
+            if method == "receive_for" {
+                let status = format!("__sk_text_channel_{id}");
+                out.push_str(&format!("{pad}SkChannelStatus {status} = (SkChannelStatus)sk_channel_receive_for_{suffix}({receiver}, &{temporary}, {});\n", emit_expr(&args[0], declared)));
+                timed_out = Some(format!("{status} == SK_CHANNEL_TIMED_OUT"));
+                format!("{status} == SK_CHANNEL_OK")
+            } else {
+                format!("sk_channel_try_receive_{suffix}({receiver}, &{temporary})")
+            }
+        } else {
+            format!(
+                "{}) == 0",
+                emit_fallible_user_call_prefix(call_name, args, Some(&temporary), declared)
+            )
+        }
+    } else {
+        format!(
+            "{}) == 0",
+            emit_fallible_user_call_prefix(call_name, args, Some(&temporary), declared)
+        )
+    };
+    out.push_str(&format!("{pad}if (!({success}) || sk_text_assign({}, {owner}, {temporary}, {take}, false) != 0) {{\n", emit_binding_address(target, declared)));
+    if let Some(timed) = &timed_out {
+        out.push_str(&format!("{pad}    bool __sk_text_previous_timeout_{id} = sk_operation_timed_out_state;\n{pad}    sk_operation_timed_out_state = {timed};\n"));
+    }
+    let mut inner = declared.clone();
+    emit_block(
+        on_error,
+        out,
+        indent + 1,
+        &mut inner,
+        fn_ctx,
+        place_ctx,
+        state,
+    );
+    if timed_out.is_some() {
+        out.push_str(&format!(
+            "{pad}    sk_operation_timed_out_state = __sk_text_previous_timeout_{id};\n"
+        ));
+    }
+    if let Some(commit) = pop_commit {
+        out.push_str(&format!("{pad}}} else {{\n{pad}    {commit}\n{pad}}}\n"));
+    } else {
+        out.push_str(&format!("{pad}}}\n"));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_text_assignment(
+    target: &str,
+    source: &str,
+    take: bool,
+    literal: bool,
+    out: &mut String,
+    indent: usize,
+    declared: &HashMap<String, String>,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    state: &CodegenState,
+) {
+    let owner = declared
+        .get(&super::texts::owner_key(target))
+        .expect("Text binding owner");
+    let pad = "    ".repeat(indent);
+    out.push_str(&format!(
+        "{pad}if (sk_text_assign({}, {owner}, {source}, {take}, {literal}) != 0) {{\n",
+        emit_binding_address(target, declared)
+    ));
+    if place_ctx.is_none() && fn_ctx.is_some_and(|ctx| ctx.is_danger) {
+        emit_region_failure_return(out, indent + 1, fn_ctx.unwrap(), declared, state);
+    } else {
+        emit_list_allocation_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+    }
+    out.push_str(&format!("{pad}}}\n"));
+}
+
 fn map_skadi_type_to_c(skadi_type: Option<&str>) -> String {
     let normalized_owned = normalize_type_token(skadi_type.unwrap_or("Int"));
     let normalized = normalized_owned.as_str();
@@ -8345,9 +8604,10 @@ fn emit_return_expr(
         && !expression_returns_owned_text(expr, declared)
     {
         if let Expression::VariableReference(name) = expr
-            && declared.get(name).is_some_and(|ty| ty.ends_with("@owned"))
+            && !declared.get(name).is_some_and(|ty| ty.ends_with("@borrow"))
+            && let Some(owner) = declared.get(&super::texts::owner_key(name))
         {
-            return emit_expr(expr, declared);
+            return format!("sk_text_return({}, {owner})", emit_expr(expr, declared));
         }
         // A returned value must survive destruction of local bindings and containers.
         return format!("sk_text_dup({})", emit_expr(expr, declared));

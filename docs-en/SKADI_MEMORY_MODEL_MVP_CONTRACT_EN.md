@@ -51,8 +51,13 @@ Implementation update, 2026-10-06: a returned local List transfers backing
 storage and owned Text/Path snapshots to the caller. Local Text/Path owners
 transfer their allocation; literals and borrowed results are snapshotted.
 New Text/Path bindings initialized from existing values own snapshots rather
-than a second freeing owner of the same pointer. Text
-reassignment, and nested struct payload ownership remain incomplete; consult
+than a second freeing owner of the same pointer. Text/Path assignment snapshots
+or adopts into the destination allocator before releasing its old heap payload.
+Literals never become managed pointers; OOM preserves the old value. Value
+parameters own only local replacements; edit shares the caller's owner metadata.
+Pop snapshots before removing the element; OOM preserves both List and target.
+Fallible/file/task results commit only on success.
+Expression temporaries and standalone nested struct payload ownership remain incomplete; consult
 the [audit registry](../../internal/behavior-audit.md).
 
 ## List value-copy contract

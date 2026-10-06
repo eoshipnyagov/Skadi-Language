@@ -63,8 +63,8 @@ fn round_trip(Path path) returns Int {
     assert!(c.contains("sk_file_read_all(&input_file, &data)"), "{c}");
     assert!(c.contains("= (SkFile*)&input_file;"), "{c}");
     assert!(c.contains("sk_file_destroy(__sk_cleanup_"), "{c}");
-    assert!(c.contains("= (const char**)&data;"), "{c}");
-    assert!(c.contains("sk_free_text((void*)*__sk_cleanup_"), "{c}");
+    assert!(c.contains("= sk_text_owner(data, true);"), "{c}");
+    assert!(c.contains("sk_text_drop(&__sk_text_owner_"), "{c}");
 }
 
 #[test]

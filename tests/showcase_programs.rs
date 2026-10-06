@@ -46,7 +46,8 @@ fn showcase_find_count_compiles() {
     assert!(!src.contains("for "));
     let c = compile_pipeline(src);
     assert!(c.contains("int main(int argc, char **argv) {"));
-    assert!(c.contains("needle = sk_list_text_get(&cli_args, sk_num_add_int(i, 1));"));
+    assert!(c.contains("sk_text_assign(&needle,"));
+    assert!(c.contains("sk_list_text_get(&cli_args, sk_num_add_int(i, 1)), false, false)"));
     assert!(c.contains("const char* data = sk_read_file(path);"));
     assert!(c.contains("sk_text_slice("));
     assert!(c.contains("sk_text_find("));
@@ -138,8 +139,8 @@ fn showcase_v1_1_toolbox_compiles() {
     assert!(c.contains("if (sk_user_fn_safe_speed(total, 0.0, &fallback) != 0) {"));
     assert!(c.contains("= (SkadiList_Waypoint*)&route;"));
     assert!(c.contains("sk_list_Waypoint_free(__sk_cleanup_"));
-    assert!(c.contains("= (const char**)&summary;"));
-    assert!(c.contains("sk_free_text((void*)*__sk_cleanup_"));
+    assert!(c.contains("= sk_text_owner(summary, true);"));
+    assert!(c.contains("sk_text_drop(&__sk_text_owner_"));
 }
 
 #[test]

@@ -110,9 +110,42 @@ If a result may come from several regions, check conservatively tracks every opt
 An independent copy in another live allocator does not depend on its source region.
 An unused Memory argument does not by itself make the result region-owned.
 
-Text reassignment, temporaries, and nested struct payload ownership
+Expression temporaries and nested struct payload ownership
 still have open issues; see the [audit registry](../../internal/behavior-audit.md).
 The general memory model is not yet fully complete.
+
+## Text and Path assignment
+
+Assignment to an existing binding retains an independent value:
+
+```skadi
+new Text saved = ""
+if true {
+    new Text source = concat("hel", "lo")
+    saved = source
+}
+output(saved) // hello: source has left its scope
+saved = concat(saved, "!")
+saved = "done"
+```
+
+Replacement prepares the new value before releasing the previous heap allocation.
+Literals need no owned allocation. OOM leaves the old value valid; recovery uses
+a placement/danger boundary. A self-referencing RHS reads the old text before
+release, so `saved = concat(saved, "!")` is safe.
+
+New bindings snapshot into the active Memory. Existing bindings preserve the
+allocator chosen at declaration (the result allocator for a fresh owned result).
+Assigning from a scratch region into a heap binding does not attach the target
+to that region. Region allocations are not freed individually: repeated replacement
+uses its budget until clear or scope exit.
+
+Ordinary Text/Path parameters do not modify the caller binding and own only their
+local replacements. Edit updates the original and its owner metadata; view only
+reads it. Returning borrowed/literal text creates a snapshot; an owned binding
+transfers its owner. Pop snapshots its result and leaves the element in the List
+if snapshot allocation fails. File.read_all and Task results
+replace the target only after successful retrieval.
 
 ## Indexed assignment failures
 

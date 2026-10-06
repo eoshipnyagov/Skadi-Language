@@ -8,8 +8,8 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 40 найденных классов дефектов KR-001..KR-040; 34 исправлены,
-6 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
+зафиксированы 40 найденных классов дефектов KR-001..KR-040; 36 исправлены,
+4 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
@@ -40,6 +40,12 @@ KR-011 остаётся открытым для field assignment вне List.
 arguments/forwarding/methods, multiple possible regions, clear/reuse invalidation,
 borrow guards и независимые heap snapshots. KR-040 reproducer активен;
 это не завершение всего runtime Text/struct ownership слоя.
+
+`text_assignment_contracts` закрепляет Text/Path replacement: literal/owned/
+borrowed RHS, self-reference, inner scopes, value/view/edit parameters,
+methods/forwarding, pop, File.read_all, Task/timed wait, allocator preservation,
+factory provenance и atomic OOM. KR-008/031 активны. Временные expression
+allocations и самостоятельный struct/Channel payload остаются отдельными дефектами.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`

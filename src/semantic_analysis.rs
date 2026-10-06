@@ -3733,7 +3733,7 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(final_ty, ValueType::List(_))
+            let source_memory = if matches!(final_ty, ValueType::List(_) | ValueType::Text)
                 && matches!(
                     value.as_ref(),
                     Expression::VariableReference(_)
@@ -3901,7 +3901,7 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(target_ty, ValueType::List(_)) {
+            let source_memory = if matches!(target_ty, ValueType::List(_) | ValueType::Text) {
                 memory_state
                     .variable_memory
                     .get(target)
@@ -5696,27 +5696,22 @@ fn analyze_statement(
                     ),
                 ));
             }
+            let dependencies = memory_state
+                .variable_memory
+                .get(if target_ty == ValueType::Text {
+                    target
+                } else {
+                    list_name
+                })
+                .cloned()
+                .unwrap_or_default();
             ensure_memory_sink_compatible(
                 stmt,
                 memory_state,
                 memory_state.variable_memory.get(target),
-                &memory_state
-                    .variable_memory
-                    .get(list_name)
-                    .cloned()
-                    .unwrap_or_default(),
+                &dependencies,
             )?;
-            assign_memory_provenance(
-                memory_state,
-                target,
-                &target_ty,
-                memory_state
-                    .variable_memory
-                    .get(list_name)
-                    .cloned()
-                    .unwrap_or_default(),
-                structs,
-            );
+            assign_memory_provenance(memory_state, target, &target_ty, dependencies, structs);
             let mut on_error_scope = scope.clone();
             let mut on_error_memory_state = memory_state.clone();
             analyze_block(

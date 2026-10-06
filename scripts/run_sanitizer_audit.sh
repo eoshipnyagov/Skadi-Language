@@ -61,7 +61,7 @@ run_asan() {
         --test scalar_fix_contracts --test loop_cleanup_contracts \
         --test indexed_text_failure_contracts --test scalar_namespace_contracts \
         --test list_lifetime_contracts --test list_copy_contracts \
-        --test factory_provenance_contracts -- --nocapture || true
+        --test factory_provenance_contracts --test text_assignment_contracts -- --nocapture || true
 }
 
 run_tsan() {
@@ -81,6 +81,7 @@ run_tsan() {
     run_suite tsan-list-lifetime --test list_lifetime_contracts worker_local_lists -- --nocapture || true
     run_suite tsan-text-return --test list_lifetime_contracts text_result_through_task -- --nocapture || true
     run_suite tsan-list-copy --test list_copy_contracts concurrent_workers -- --nocapture || true
+    run_suite tsan-text-assignment --test text_assignment_contracts task_wait_and_timed_wait -- --nocapture || true
 }
 
 if [[ "$mode" == asan || "$mode" == both ]]; then run_asan || failed=1; fi

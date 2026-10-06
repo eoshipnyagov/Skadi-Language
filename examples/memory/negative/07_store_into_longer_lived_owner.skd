@@ -1,12 +1,16 @@
 // Negative memory example 07: local region payload cannot be stored into a longer-lived owner.
 
+struct StoredText {
+    Text text
+}
+
 fn retain_text() returns Int {
     Memory scratch_memory = memory(64kb)
-    new Text retained_text = ""
+    new StoredText retained = {text = ""}
 
     place in scratch_memory {
-        new Text temp_text = "hello"
-        retained_text = temp_text
+        new Text temp_text = concat("hel", "lo")
+        retained.text = temp_text
     }
 
     return 0

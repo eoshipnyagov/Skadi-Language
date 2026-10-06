@@ -1,11 +1,14 @@
 // Negative memory example 06: obvious use-after-clear must be rejected.
 
-fn render_frame(Memory frame_memory) returns Int {
-    new Text frame_text = ""
-
+fn make_frame(Memory frame_memory) returns Text {
     place in frame_memory {
-        frame_text = "hello"
+        new Text frame_text = concat("hel", "lo")
+        return frame_text
     }
+}
+
+fn render_frame(Memory frame_memory) returns Int {
+    new Text frame_text = make_frame(frame_memory)
 
     frame_memory.clear()
     output(frame_text)

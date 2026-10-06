@@ -75,8 +75,14 @@ return передаёт владение вызывающему коду.
 Text/Path owner также передаётся, а возвращаемый literal или borrowed value
 получает собственный snapshot. Новые Text/Path bindings из существующих
 значений получают snapshots, не второй освобождающий owner того же указателя.
-Присваивание Text и вложенный payload struct остаются
-незавершёнными частями модели; актуальный [реестр](behavior-audit.md) важнее
+Присваивание Text/Path сохраняет независимое значение в allocator назначения:
+сначала snapshot/adoption, затем release старого heap payload. Литерал не
+становится managed pointer; OOM сохраняет старое значение. Value parameter
+владеет только локальными заменами, edit передаёт owner metadata оригинала.
+Pop создаёт snapshot до удаления элемента; OOM сохраняет List и target.
+Fallible/file/task results commit выполняется после успеха.
+Временные expression allocations и вложенный payload самостоятельных struct
+остаются незавершёнными частями модели; актуальный [реестр](behavior-audit.md) важнее
 обобщённой формулы контракта.
 
 ### Value-copy контракт List

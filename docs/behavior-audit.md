@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 6 открытых классов дефектов
-из 40 найденных, а не 6 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 4 открытых класса дефектов
+из 40 найденных, а не 4 различных сломанных программы: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -185,11 +185,9 @@ POSIX-вариант namespace collision дополнительно подтве
 | ID | Приоритет | Воспроизведение / ожидается | Наблюдение |
 |---|---|---|---|
 | KR-007 | Критический | Вернуть struct с allocated Text-полем | Вложенный payload освобождается вместе с локальным Text; прямой возврат Text и Task(Text) исправлены 2026-10-06 |
-| KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
 | KR-011 | Критический | Struct получает Text-поле через field assignment из внутреннего scope | Сохраняется dangling pointer; вставка struct в List теперь создаёт независимые snapshots |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
-| KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
 
 ## Закрытые дефекты
 
@@ -199,6 +197,8 @@ KR-010 из группы повреждений памяти. Прежние rep
 
 | Закрытый ID | Исправление |
 |---|---|
+| **KR-008** | Text/Path binding хранит изменяемый owner descriptor: замена литералом освобождает прежнюю heap allocation, не читая header литерала; value/edit параметры и fallible results используют тот же протокол |
+| **KR-031** | Text/Path assignment сохраняет независимый snapshot до освобождения старого значения, в allocator назначения; выход из source scope/Memory.clear больше не оставляет dangling binding |
 | **KR-004** | Float literal остаётся C floating operand; numeric integer arguments классификаторов явно преобразуются в double, без повторного вычисления |
 | **KR-013** | Bare return в desktop main возвращает 0; ESP-IDF app_main сохраняет void return |
 | **KR-014** | Text/Path pop принимает `const char**` без несовместимого cast |
@@ -582,3 +582,46 @@ copy/provenance: **55 passed / 0 failed**, leak detection включён. Compil
 Clippy с -D warnings и format checks прошли. Реестр: 34 закрытых / 6 открытых
 классов из 40. KR-008/031 и остальные payload ownership defects не закрыты
 этим semantic-only checkpoint.
+
+## Text/Path replacement: KR-008 и KR-031
+
+2026-10-06: оба дефекта исправлены единым runtime-протоколом. Каждый binding
+имеет изменяемый owner descriptor отдельно от публичного `const char*`.
+Cleanup освобождает только принадлежащую binding heap allocation; literal и
+borrowed pointer не проверяются на managed header. Region provenance сохраняется
+до clear, поэтому cleanup не читает header из уже освобождённого group chunk.
+
+Assignment сначала сохраняет новый payload в allocator назначения, затем
+освобождает старый. Borrowed RHS получает независимый snapshot; свежий owned
+результат можно принять без копирования, если allocator совпадает. Self-RHS
+вычисляется до release. При OOM target не меняется, incoming heap result
+освобождается. Region budget при replacement не возвращается поэлементно.
+
+Value Text/Path parameters владеют локальными заменами, не caller allocation.
+Edit forwarding передаёт внутренний owner descriptor; view return остаётся
+snapshot. C ABI external-функций не меняется. Literal-initialized bindings,
+iteration variables, fallible user/method/File results и Task/timed wait
+учитывают изменения owner. Text/Path pop делает snapshot до удаления элемента:
+при OOM сохраняются и List, и target. Channel receive сохраняет target при
+ошибке snapshot, но не возвращает уже принятое сообщение в очередь: общего
+rollback side effects у on error нет. KR-024 payload ownership не исправлен.
+
+Semantic provenance согласован с копированием: source Memory.clear не
+инвалидирует heap snapshot, но destination-region factory result по-прежнему
+инвалидируется. Старые negative examples о запрете Text assignment из scratch
+заменены настоящими случаями region-owned use-after-clear и struct-field escape;
+negative guards не отключены. Private C lowering shape assertions обновлены
+под owner descriptor, end-to-end showcase execution сохранён.
+
+`text_assignment_contracts` содержит 24 теста: original/formatted и ordinary/-O2
+для пользовательских сценариев, heap observer, native OOM injection, bounded
+region overflow и один focused runtime probe. KR-008/031 reproducers активны.
+Реестр: 36 закрытых / 4 открытых класса из 40. Остаются KR-007/011/018/024;
+этот checkpoint не объявляет весь runtime sanitizer-clean.
+
+Проверка финального checkpoint: WSL compiler **671 passed / 0 failed / 4 ignored**;
+Windows targeted **119 passed / 0 failed / 4 ignored**; ASan/UBSan Text/lifetime/
+provenance **61 passed / 0 failed**, leak detection включён; TSan Task/timed wait
+**1 passed / 0 failed**. Compiler Clippy с -D warnings, owned-file rustfmt,
+diff check и audit script syntax check прошли. CLI/TUI workspace и HTML build
+не входят в этот прогон: они дорабатываются параллельно.

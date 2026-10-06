@@ -306,3 +306,26 @@ C требуют собственных flags, как существующие s
 Официальные справки: [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html),
 [UndefinedBehaviorSanitizer](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html),
 [ThreadSanitizer](https://clang.llvm.org/docs/ThreadSanitizer.html).
+
+## Text/Path ownership checkpoint, 2026-10-06
+
+KR-008/031 переведены в активные regression tests. Mutable binding owner,
+snapshot-before-release, allocator-preserving assignment и edit forwarding
+заменяют прежний cleanup текущего raw pointer с неизменным флагом владения.
+Literal и region-cleared pointers больше не передаются в header inspection
+при cleanup. Pop snapshot failure сохраняет List и target.
+
+Новый `text_assignment_contracts` содержит 24 tests, в том числе heap OOM,
+bounded region OOM, failed cross-allocator adoption, File.read_all failure,
+Task/timed wait, self-RHS, scope exit и factory provenance. ASan/UBSan и
+heap counters используются одновременно; leak detection не отключается.
+Набор включён в официальный audit script вместе с отдельным TSan task test.
+
+Финальные Text/lifetime/provenance suites под ASan/UBSan: **61 passed / 0 failed**,
+`detect_leaks=1:halt_on_error=1`; отдельный TSan Task/timed wait: **1 passed / 0 failed**.
+WSL compiler без opt-in sanitizer flags: **671 passed / 0 failed / 4 ignored**;
+Windows targeted: **119 passed / 0 failed / 4 ignored**. Logs: `target/` с
+префиксом `text-assignment-`; это локальные generated artifacts, не часть Git.
+
+KR-007/011/018/024 остаются открытыми. Это focused checkpoint, не новый
+полный sanitizer audit всех комбинаций и не доказательство отсутствия дефектов.

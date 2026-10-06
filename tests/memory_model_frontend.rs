@@ -255,12 +255,13 @@ fn build() Text {
 #[test]
 fn semantic_rejects_storing_local_region_value_into_longer_lived_owner() {
     let src = r#"
+struct Stored { Text text }
 fn build() Int {
     Memory scratch = memory(4mb)
-    new Text result = ""
+    new Stored result = {text = ""}
     place in scratch {
-        new Text tmp = "hello"
-        result = tmp
+        new Text tmp = concat("hel", "lo")
+        result.text = tmp
     }
     return 0
 }
@@ -274,11 +275,14 @@ fn build() Int {
 #[test]
 fn semantic_rejects_obvious_use_after_clear() {
     let src = r#"
-fn render(Memory arena) Int {
-    new Text frame = ""
+fn make_frame(Memory arena) returns Text {
     place in arena {
-        frame = "hello"
+        new Text frame = concat("hel", "lo")
+        return frame
     }
+}
+fn render(Memory arena) Int {
+    new Text frame = make_frame(arena)
     arena.clear()
     output(frame)
     return 0

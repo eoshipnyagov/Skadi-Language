@@ -15,6 +15,8 @@ struct Flow {
     values: HashMap<String, HashSet<Origin>>,
     types: HashMap<String, ValueType>,
     owned_text: HashSet<String>,
+    borrowed_text: HashSet<String>,
+    text_allocators: HashMap<String, HashSet<Origin>>,
 }
 
 struct Contracts<'a> {
@@ -32,6 +34,8 @@ impl Flow {
             values: HashMap::new(),
             types: HashMap::new(),
             owned_text: HashSet::new(),
+            borrowed_text: HashSet::new(),
+            text_allocators: HashMap::new(),
         };
         if let Some(ty) = receiver {
             flow.types
@@ -47,6 +51,19 @@ impl Flow {
                 .unwrap_or(ValueType::Int);
             flow.types.insert(param.name.clone(), ty.clone());
             let origins = HashSet::from([Origin::Argument(index)]);
+            if ty == ValueType::Text {
+                if matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable) {
+                    flow.borrowed_text.insert(param.name.clone());
+                }
+                flow.text_allocators.insert(
+                    param.name.clone(),
+                    if param.borrow == BorrowMode::Value {
+                        active.clone()
+                    } else {
+                        origins.clone()
+                    },
+                );
+            }
             if ty == ValueType::Memory {
                 flow.capabilities.insert(param.name.clone(), origins);
             } else if matches!(ty, ValueType::List(_)) && param.borrow == BorrowMode::Value {
@@ -149,7 +166,9 @@ impl Contracts<'_> {
     fn returned(&self, expr: &Expression, ty: &ValueType, flow: &Flow) -> HashSet<Origin> {
         if matches!(ty, ValueType::Text) {
             match expr {
-                Expression::VariableReference(name) if flow.owned_text.contains(name) => {
+                Expression::VariableReference(name)
+                    if flow.owned_text.contains(name) && !flow.borrowed_text.contains(name) =>
+                {
                     self.expr(expr, flow)
                 }
                 Expression::Call { .. } => self.expr(expr, flow),
@@ -161,6 +180,9 @@ impl Contracts<'_> {
     }
 
     fn merge(&self, flow: &mut Flow, branches: &[Flow]) {
+        for branch in branches {
+            flow.owned_text.extend(branch.owned_text.iter().cloned());
+        }
         for name in flow.values.keys().cloned().collect::<Vec<_>>() {
             let mut origins = HashSet::new();
             for branch in branches {
@@ -208,11 +230,28 @@ impl Contracts<'_> {
                             origins = flow.active.clone();
                         }
                     }
+                    if value_ty == ValueType::Text {
+                        flow.text_allocators.insert(
+                            name.clone(),
+                            if matches!(value.as_ref(), Expression::LiteralString(_)) {
+                                flow.active.clone()
+                            } else {
+                                origins.clone()
+                            },
+                        );
+                    }
                     flow.values.insert(name.clone(), origins);
                     flow.types.insert(name.clone(), value_ty);
                 }
                 Statement::Assignment { target, value, .. } => {
-                    if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                    if let Some(allocator) = flow.text_allocators.get(target) {
+                        flow.values.insert(target.clone(), allocator.clone());
+                        if !matches!(value.as_ref(), Expression::LiteralString(_)) {
+                            flow.owned_text.insert(target.clone());
+                        } else {
+                            flow.owned_text.remove(target);
+                        }
+                    } else if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
                         flow.values.insert(target.clone(), self.expr(value, flow));
                     }
                 }
@@ -293,7 +332,10 @@ impl Contracts<'_> {
                     on_error,
                     ..
                 } => {
-                    if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                    if let Some(allocator) = flow.text_allocators.get(target) {
+                        flow.values.insert(target.clone(), allocator.clone());
+                        flow.owned_text.insert(target.clone());
+                    } else if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
                         flow.values.insert(
                             target.clone(),
                             self.expr(
@@ -317,8 +359,15 @@ impl Contracts<'_> {
                 } => {
                     flow.values.insert(
                         target.clone(),
-                        flow.values.get(list_name).cloned().unwrap_or_default(),
+                        flow.text_allocators
+                            .get(target)
+                            .or_else(|| flow.values.get(list_name))
+                            .cloned()
+                            .unwrap_or_default(),
                     );
+                    if flow.text_allocators.contains_key(target) {
+                        flow.owned_text.insert(target.clone());
+                    }
                     let mut recovery = flow.clone();
                     self.walk(&on_error.statements, &mut recovery, ty, results);
                     self.merge(flow, &[flow.clone(), recovery]);

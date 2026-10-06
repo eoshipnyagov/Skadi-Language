@@ -1472,8 +1472,9 @@ fn e2e_v1_1_toolbox_showcase_builds_and_runs() {
     let c = transpile_program_to_c(&program);
     assert!(c.contains("= (SkadiList_Waypoint*)&route;"));
     assert!(c.contains("sk_list_Waypoint_free(__sk_cleanup_"));
-    assert!(c.contains("= (const char**)&summary;"));
-    assert!(c.contains("sk_free_text((void*)*__sk_cleanup_"));
+    assert!(c.contains("= sk_text_owner(summary, true);"));
+    assert!(c.contains("sk_text_drop(&__sk_text_owner_"));
+    assert!(c.contains("if (owner->heap) sk_free_text((void*)owner->allocation);"));
     compile_c_and_run(compiler, &c, "Skadi_e2e_v1_1_toolbox", &["-lm"]);
 }
 
