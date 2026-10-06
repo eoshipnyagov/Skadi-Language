@@ -1470,8 +1470,10 @@ fn e2e_v1_1_toolbox_showcase_builds_and_runs() {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("sk_list_Waypoint_free(&route);"));
-    assert!(c.contains("sk_free_text((void*)summary);"));
+    assert!(c.contains("= (SkadiList_Waypoint*)&route;"));
+    assert!(c.contains("sk_list_Waypoint_free(__sk_cleanup_"));
+    assert!(c.contains("= (const char**)&summary;"));
+    assert!(c.contains("sk_free_text((void*)*__sk_cleanup_"));
     compile_c_and_run(compiler, &c, "Skadi_e2e_v1_1_toolbox", &["-lm"]);
 }
 

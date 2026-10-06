@@ -46,8 +46,8 @@
 
 ```scadi
 fn process() {
-    new buffer = List(u8)
-    new text = Text("hello")
+    new u8 List buffer = []
+    new Text text = concat("hel", "lo")
 }
 ```
 
@@ -69,6 +69,15 @@ MVP-правило:
 ```text
 return передаёт владение вызывающему коду.
 ```
+
+Уточнение реализации, 2026-10-06: локальный List передаёт backing storage и
+собственные Text/Path snapshots; его прежний binding очищается перед cleanup.
+Text/Path owner также передаётся, а возвращаемый literal или borrowed value
+получает собственный snapshot. Новые Text/Path bindings из существующих
+значений получают snapshots, не второй освобождающий owner того же указателя.
+Обычные List copies, присваивание Text и вложенный payload struct остаются
+незавершёнными частями модели; актуальный [реестр](behavior-audit.md) важнее
+обобщённой формулы контракта.
 
 ## 5. `Memory` как явная область памяти
 

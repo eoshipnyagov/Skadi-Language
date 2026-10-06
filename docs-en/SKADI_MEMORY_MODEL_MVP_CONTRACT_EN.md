@@ -47,6 +47,14 @@ A child region cannot outlive its parent. Clearing a parent invalidates its
 children. Dynamic and growth storage is released automatically when the owning
 scope ends.
 
+Implementation update, 2026-10-06: a returned local List transfers backing
+storage and owned Text/Path snapshots to the caller. Local Text/Path owners
+transfer their allocation; literals and borrowed results are snapshotted.
+New Text/Path bindings initialized from existing values own snapshots rather
+than a second freeing owner of the same pointer. Ordinary List copies, Text
+reassignment, and nested struct payload ownership remain incomplete; consult
+the [audit registry](../../internal/behavior-audit.md).
+
 ## Capability restrictions
 
 `Memory` is a region capability rather than a regular value:

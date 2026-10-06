@@ -54,7 +54,7 @@ new Path p = entries[0]
     let c = pipeline_ok(src);
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
     assert!(c.contains("entries = sk_fs_list(\".\");"));
-    assert!(c.contains("const char* p = sk_list_text_get(&entries, 0);"));
+    assert!(c.contains("const char* p = sk_text_dup(sk_list_text_get(&entries, 0));"));
 }
 
 #[test]

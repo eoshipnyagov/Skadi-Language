@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 8 открытых классов дефектов
-из 38 найденных, а не 8 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 7 открытых классов дефектов
+из 39 найденных, а не 7 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -184,11 +184,10 @@ POSIX-вариант namespace collision дополнительно подтве
 
 | ID | Приоритет | Воспроизведение / ожидается | Наблюдение |
 |---|---|---|---|
-| KR-007 | Критический | Вернуть allocated `Text`, напрямую, внутри struct или через `Task(Text)` | Возвращённая аллокация освобождена; poisoning выдаёт `XXXXXX` вместо `hello` |
+| KR-007 | Критический | Вернуть struct с allocated Text-полем | Вложенный payload освобождается вместе с локальным Text; прямой возврат Text и Task(Text) исправлены 2026-10-06 |
 | KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
 | KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
-| KR-019 | Высокий | List внутри функции или цикла освобождает backing storage | Function return оставляет одну аллокацию; пять обычных итераций оставляют пять, выход через break также протекает |
 | KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
@@ -231,6 +230,8 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-006** | Parser хранит полный i64/u64 диапазон; semantic target bounds остаются обязательными; C lowering использует INT64_MIN/UINT64_C без переполнения промежуточного signed literal |
 | **KR-017** | Canvas checksum возвращает настоящий настроенный Int, включая i8/i16/i32/i64; сумма ограничена его неотрицательным диапазоном |
 | **KR-022** | Внутренние функции получают отдельный C namespace; C keywords и служебные binding/field/type names экранируются; external ABI names и исходные debug names сохраняются |
+| **KR-019** | Локальные List регистрируются в lexical cleanup; ordinary/return/error/loop exits освобождают backing storage и Text snapshots, возвращаемый локальный owner передаёт хранилище вызывающему коду |
+| **KR-039** | Automatic cleanup после Memory.clear не читает освобождённые growth chunks: Text provenance фиксируется до clear, region-owned List не обходит уничтоженный snapshot payload |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -479,3 +480,42 @@ Docs consistency всё ещё сообщает про отсутствие site
 Закрывать KR следует после исправления: снять `ignore`, сохранить корректное
 ожидание, провести обычный/оптимизированный/sanitizer проход, обновить этот
 реестр. Нельзя просто удалить reproducer или закрепить ошибочный результат.
+
+## Checkpoint времени жизни List и Text
+
+2026-10-06: KR-019 исправлен. Обычный выход, return/error return,
+break/continue и implicit failure recovery используют lexical cleanup; владельцы
+освобождаются в обратном порядке acquisition. Cleanup привязан к storage binding,
+а не к сортировке имён в общей таблице. Возвращаемый локальный List передаёт
+storage вызывающей стороне; borrowed параметры не получают destructor.
+
+Фикс не ограничен включением free: это сделало бы возвращённые элементы
+локального Text List висячими. Поэтому новые Text/Path bindings из существующих
+значений получают snapshots; прямые Text/Path results передают owner либо
+создают snapshot до cleanup. Внутренние функции, методы и Task(Text) используют
+одну result ownership convention. External ABI spelling и borrow signatures
+не меняются. Runtime dependencies проверены для inferred Text и Path-only кода.
+
+`list_lifetime_contracts` содержит 21 targeted тест: исходный/formatted
+текст, ordinary/-O2, allocation observer, borrowed parameters, sibling branches,
+return/error paths, Text elements/results, Task и placement snapshot OOM.
+Прямой KR-007 reproducer включён в обычный набор, но KR-007 остаётся открытым
+для вложенного payload struct. Оба KR-019 reproducer сохранены и активны.
+
+Дополнительная проверка выявила KR-039: после clear растущего региона implicit
+cleanup читал освобождённый header/Text List storage. ASan reproducer сохранён
+как `kr039_clearing_growth_regions_does_not_make_cleanup_read_freed_payload`.
+Heap provenance Text фиксируется при acquisition, region List уничтожает только
+локальный descriptor. Trace: `target/list-region-clear-before.log`.
+
+Теперь закрыто 32 ID из 39, открыто 7. Не исправлены Text reassignment/temporary
+ownership, вложенный payload struct/Channel и List copy policy.
+Независимая List copy предложена для обсуждения, но не принята и не реализована
+в этом checkpoint. Это не завершение всей модели памяти.
+
+Финальная проверка пакета compiler в WSL: **608 passed / 0 failed / 8 ignored**;
+Windows targeted frontend/runtime/shape проверки: **199 passed / 0 failed /
+8 ignored**. ASan/UBSan с leak detection: **41 passed / 0 failed**; два TSan
+сценария: **2 passed / 0 failed**. Strict compiler Clippy, форматирование
+изменённых Rust-файлов и diff check прошли. Общий workspace и HTML site не
+объявляются проверенными: CLI/TUI и docs tooling параллельно дорабатываются.

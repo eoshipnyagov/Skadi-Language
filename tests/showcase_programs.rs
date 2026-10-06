@@ -136,8 +136,10 @@ fn showcase_v1_1_toolbox_compiles() {
     assert!(c.contains("SkadiList_Waypoint"));
     assert!(c.contains("Waypoint_distance_from_origin(&point)"));
     assert!(c.contains("if (sk_user_fn_safe_speed(total, 0.0, &fallback) != 0) {"));
-    assert!(c.contains("sk_list_Waypoint_free(&route);"));
-    assert!(c.contains("sk_free_text((void*)summary);"));
+    assert!(c.contains("= (SkadiList_Waypoint*)&route;"));
+    assert!(c.contains("sk_list_Waypoint_free(__sk_cleanup_"));
+    assert!(c.contains("= (const char**)&summary;"));
+    assert!(c.contains("sk_free_text((void*)*__sk_cleanup_"));
 }
 
 #[test]
@@ -232,5 +234,6 @@ fn showcase_file_resource_compiles() {
     assert!(c.contains("sk_file_read_all(&source, &contents)"));
     assert!(c.contains("sk_file_close(&source)"));
     assert!(c.contains("sk_file_write(&report"));
-    assert!(c.contains("sk_file_destroy(&report)"));
+    assert!(c.contains("= (SkFile*)&report;"));
+    assert!(c.contains("sk_file_destroy(__sk_cleanup_"));
 }

@@ -170,7 +170,8 @@ Memory fixed_memory = memory.static(4kb, allow drop)
     );
     assert!(c.contains("static unsigned char fixed_memory_buffer[4096]"));
     assert!(c.contains("sk_mem_region_init_external(fixed_memory"));
-    assert!(c.contains("sk_mem_region_destroy(root_memory)"));
+    assert!(c.contains("= (SkMemoryRegion**)&root_memory;"));
+    assert!(c.contains("sk_mem_region_destroy(*__sk_cleanup_"));
 }
 
 #[test]

@@ -90,7 +90,6 @@ fn kr006_full_width_integer_literals_are_representable() {
 }
 
 #[test]
-#[ignore = "KR-007: returning locally allocated Text frees returned allocation"]
 fn kr007_returned_text_survives_function_exit() {
     native(
         "fn greeting() returns Text {\nnew Text text = concat(\"hel\", \"lo\")\nreturn text\n}\nnew Text value = greeting()\noutput(value)\n",
@@ -258,7 +257,6 @@ fn kr018_temporary_text_expression_cleanup() {
 }
 
 #[test]
-#[ignore = "KR-019: function-local list backing storage is not freed"]
 fn kr019_function_local_list_cleanup() {
     no_leaks(
         "fn process() returns Int {\nnew Int List values = [1, 2]\nreturn len(values)\n}\noutput(process())\n",
@@ -346,9 +344,16 @@ fn kr016_task_boolean_output_variant() {
 }
 
 #[test]
-#[ignore = "KR-019: loop-local list backing storage leaks on ordinary and break exits"]
 fn kr019_loop_local_list_cleanup_variants() {
-    extended_runner::run_defect("KR-019");
+    for case in extended_cases::ownership().into_iter().filter(|case| {
+        matches!(
+            case.name,
+            "loop_list_break_cleanup" | "loop_list_normal_cleanup"
+        )
+    }) {
+        extended_runner::run_case(&case, false);
+        extended_runner::run_case(&case, true);
+    }
 }
 
 #[test]

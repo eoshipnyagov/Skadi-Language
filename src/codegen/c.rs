@@ -164,6 +164,7 @@ const LIST_TYPE_MAP: [(&str, &str, &str); 21] = [
 
 fn list_elem_from_decl(t: &str) -> Option<&str> {
     t.strip_suffix("@borrow")
+        .or_else(|| t.strip_suffix("@owned"))
         .unwrap_or(t)
         .strip_suffix(" List")
         .map(str::trim)
@@ -643,6 +644,11 @@ static char* sk_text_dup(const char *s) {
     return out;
 }
 
+static bool sk_text_heap_owned(const void *ptr) {
+    SkAllocHeader *header = sk_header_from_ptr(ptr);
+    return header && !header->owner_region;
+}
+
 static void sk_free_text(void *ptr) {
     SkAllocHeader *header = sk_header_from_ptr(ptr);
     if (!header) return;
@@ -748,7 +754,7 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     ));
     out.push_str("    if (!xs) return;\n");
     if suffix == "text" {
-        out.push_str("    SkListTextStorage *node = xs->text_storage;\n    while (node) {\n        SkListTextStorage *next = node->next;\n        sk_free_text(node);\n        node = next;\n    }\n    xs->text_storage = NULL;\n");
+        out.push_str("    if (!xs->owner_region) {\n        SkListTextStorage *node = xs->text_storage;\n        while (node) {\n            SkListTextStorage *next = node->next;\n            sk_free_text(node);\n            node = next;\n        }\n    }\n    xs->text_storage = NULL;\n");
     }
     out.push_str("    if (!xs->owner_region) {\n");
     out.push_str("        SkAllocHeader *header = sk_header_from_ptr(xs->data);\n");
@@ -3740,6 +3746,7 @@ pub fn transpile_program_to_c_with_options(
     }
     let mut declared: HashMap<String, String> = HashMap::new();
     seed_call_types(&mut declared, &codegen_state);
+    codegen_state.cleanup_scopes.push(CleanupScope::default());
     for stmt in &program.statements {
         if !matches!(stmt, Statement::FunctionDef { .. }) {
             emit_statement(
@@ -3751,6 +3758,16 @@ pub fn transpile_program_to_c_with_options(
                 None,
                 &mut codegen_state,
             );
+            if let Some(action) =
+                declaration_cleanup_action(stmt, &declared, &mut out, 1, &mut codegen_state)
+            {
+                codegen_state
+                    .cleanup_scopes
+                    .last_mut()
+                    .unwrap()
+                    .actions
+                    .push(action);
+            }
         }
     }
     if user_main_present {
@@ -3758,7 +3775,11 @@ pub fn transpile_program_to_c_with_options(
         out.push_str(&map_function_name("main"));
         out.push_str("();\n");
     }
-    emit_top_level_cleanup(program, &mut out);
+    let scope = codegen_state
+        .cleanup_scopes
+        .pop()
+        .expect("main cleanup scope");
+    emit_scope_cleanup(&mut out, "    ", &scope, false);
     if options.debug_probes {
         out.push_str("    sk_debug_leave();\n");
     }
@@ -3776,104 +3797,20 @@ pub fn transpile_program_to_c_with_options(
     }
 }
 
-fn emit_top_level_cleanup(program: &Program, out: &mut String) {
-    for stmt in program.statements.iter().rev() {
-        if let Statement::VarDecl {
-            name,
-            declared_type: Some(declared_type),
-            ..
-        } = stmt
-            && normalize_type_token(declared_type) == "Interrupt"
-        {
-            out.push_str("    sk_interrupt_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
+fn expression_returns_owned_text(expr: &Expression, declared: &HashMap<String, String>) -> bool {
+    let Expression::Call { name, .. } = expr else {
+        return false;
+    };
+    if matches!(
+        name.as_str(),
+        "input" | "read" | "slice" | "concat" | "fs.join"
+    ) || name.ends_with(".read_all")
+    {
+        return true;
     }
-    for resource_type in ["Window", "Canvas", "File"] {
-        for stmt in program.statements.iter().rev() {
-            if let Statement::VarDecl {
-                name,
-                declared_type: Some(declared_type),
-                ..
-            } = stmt
-                && normalize_type_token(declared_type) == resource_type
-            {
-                out.push_str("    ");
-                out.push_str(match resource_type {
-                    "Window" => "sk_window_destroy(&",
-                    "Canvas" => "sk_canvas_destroy(&",
-                    "File" => "sk_file_destroy(&",
-                    _ => unreachable!(),
-                });
-                out.push_str(name);
-                out.push_str(");\n");
-            }
-        }
-    }
-    for stmt in program.statements.iter().rev() {
-        let Statement::VarDecl {
-            name,
-            value,
-            declared_type,
-            ..
-        } = stmt
-        else {
-            continue;
-        };
-
-        let Some(dt) = declared_type.as_deref() else {
-            continue;
-        };
-
-        if channel_elem_from_decl(dt).is_some() {
-            out.push_str("    sk_channel_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-            continue;
-        }
-
-        if let Some(elem) = list_elem_from_decl(dt) {
-            let suffix = list_meta_dynamic(elem).1;
-            out.push_str("    ");
-            if suffix == "text" && expression_returns_owned_text_list(value) {
-                out.push_str("sk_list_text_free_owned(&");
-            } else {
-                out.push_str("sk_list_");
-                out.push_str(&suffix);
-                out.push_str("_free(&");
-            }
-            out.push_str(name);
-            out.push_str(");\n");
-            continue;
-        }
-
-        if matches!(dt, "Text" | "Path") && expression_returns_owned_text(value) {
-            out.push_str("    sk_free_text((void*)");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
-    }
-    for stmt in program.statements.iter().rev() {
-        if let Statement::MemoryDecl { name, .. } = stmt {
-            out.push_str("    sk_mem_region_destroy(");
-            out.push_str(name);
-            out.push_str(");\n");
-        }
-    }
-}
-
-fn expression_returns_owned_text(expr: &Expression) -> bool {
-    matches!(
-        expr,
-        Expression::Call { name, .. }
-            if matches!(name.as_str(), "input" | "read" | "slice" | "concat" | "fs.join")
-                || name.ends_with(".read_all")
-    )
-}
-
-fn expression_returns_owned_text_list(expr: &Expression) -> bool {
-    matches!(expr, Expression::Call { name, .. } if name == "fs.list")
+    let short = name.rsplit('.').next().unwrap_or(name);
+    !declared.contains_key(&format!("\0skadi:external:{short}"))
+        && call_return_type(name, declared).is_some_and(|ty| matches!(ty, "Text" | "Path"))
 }
 
 fn emit_default_return_tail(
@@ -4039,16 +3976,52 @@ fn program_uses_text_runtime(program: &Program) -> bool {
         match stmt {
             Statement::VarDecl {
                 declared_type,
+                value,
                 on_error,
                 ..
             } => {
                 declared_type
                     .as_deref()
-                    .map(|t| t == "Text")
+                    .map(|t| matches!(t, "Text" | "Path"))
                     .unwrap_or(false)
+                    || matches!(value.as_ref(), Expression::LiteralString(_))
                     || on_error.as_deref().map(block_has_text).unwrap_or(false)
             }
-            Statement::FunctionDef { body, .. } => block_has_text(body),
+            Statement::FunctionDef {
+                body,
+                returns,
+                params,
+                ..
+            } => {
+                returns
+                    .as_deref()
+                    .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                    || params.iter().any(|p| {
+                        p.param_type
+                            .as_deref()
+                            .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                    })
+                    || block_has_text(body)
+            }
+            Statement::StructDecl {
+                methods, fields, ..
+            } => {
+                fields
+                    .iter()
+                    .any(|field| matches!(field.field_type.as_str(), "Text" | "Path"))
+                    || methods.iter().any(|method| {
+                        method
+                            .returns
+                            .as_deref()
+                            .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                            || method.params.iter().any(|p| {
+                                p.param_type
+                                    .as_deref()
+                                    .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                            })
+                            || block_has_text(&method.body)
+                    })
+            }
             Statement::IfStatement {
                 then_block,
                 else_block,
@@ -5537,7 +5510,7 @@ fn emit_block(
     });
     for stmt in &block.statements {
         emit_statement(stmt, out, indent, declared, fn_ctx, place_ctx, state);
-        if let Some(action) = declaration_cleanup_action(stmt, declared) {
+        if let Some(action) = declaration_cleanup_action(stmt, declared, out, indent, state) {
             state
                 .cleanup_scopes
                 .last_mut()
@@ -5554,26 +5527,47 @@ fn emit_block(
 fn declaration_cleanup_action(
     stmt: &Statement,
     declared: &HashMap<String, String>,
+    out: &mut String,
+    indent: usize,
+    state: &mut CodegenState,
 ) -> Option<String> {
-    if let Statement::MemoryDecl { name, .. } = stmt {
-        return Some(format!("sk_mem_region_destroy({name});"));
-    }
-    let Statement::VarDecl { name, .. } = stmt else {
-        return None;
+    let name = match stmt {
+        Statement::MemoryDecl { name, .. } | Statement::VarDecl { name, .. } => name,
+        _ => return None,
     };
     let ty = declared.get(name)?;
     if !ty.ends_with("@owned") {
         return None;
     }
+    let slot = format!("__sk_cleanup_{}", state.next_id());
     let action = match normalize_type_token(ty).as_str() {
-        "Text" | "Path" => format!("sk_free_text((void*){name});"),
-        "Window" => format!("sk_window_destroy(&{name});"),
-        "Canvas" => format!("sk_canvas_destroy(&{name});"),
-        "File" => format!("sk_file_destroy(&{name});"),
-        "Interrupt" => format!("sk_interrupt_destroy({name});"),
-        _ if channel_elem_from_decl(ty).is_some() => format!("sk_channel_destroy({name});"),
+        "Memory" => format!("sk_mem_region_destroy(*{slot});"),
+        "Text" | "Path" => format!("if ({slot}_heap) sk_free_text((void*)*{slot});"),
+        "Window" => format!("sk_window_destroy({slot});"),
+        "Canvas" => format!("sk_canvas_destroy({slot});"),
+        "File" => format!("sk_file_destroy({slot});"),
+        "Interrupt" => format!("sk_interrupt_destroy(*{slot});"),
+        _ if channel_elem_from_decl(ty).is_some() => format!("sk_channel_destroy(*{slot});"),
+        _ if list_elem_from_decl(ty).is_some() => {
+            let suffix = list_meta_dynamic(list_elem_from_decl(ty).unwrap()).1;
+            format!("sk_list_{suffix}_free({slot});")
+        }
         _ => return None,
     };
+    // Capture the binding's address before a nested scope can shadow its name.
+    let c_type = map_skadi_type_to_c(Some(ty));
+    out.push_str(&format!(
+        "{}{} *{slot} = ({c_type}*)&{name};\n",
+        "    ".repeat(indent),
+        c_type
+    ));
+    if matches!(normalize_type_token(ty).as_str(), "Text" | "Path") {
+        // Record provenance while the region is alive; clear may release its chunks later.
+        out.push_str(&format!(
+            "{}bool {slot}_heap = sk_text_heap_owned({name});\n",
+            "    ".repeat(indent)
+        ));
+    }
     Some(action)
 }
 
@@ -5715,84 +5709,60 @@ fn emit_move_parameter_cleanup(
     }
 }
 
-fn emit_owned_channel_cleanup(out: &mut String, pad: &str, declared: &HashMap<String, String>) {
-    let mut text_names = declared
-        .iter()
-        .filter_map(|(name, declared_type)| {
-            (declared_type == "Text@owned" || declared_type == "Path@owned")
-                .then_some(name.as_str())
-        })
-        .collect::<Vec<_>>();
-    text_names.sort_unstable();
-    for text_name in text_names.into_iter().rev() {
-        out.push_str(pad);
-        out.push_str("sk_free_text((void*)");
-        out.push_str(text_name);
-        out.push_str(");\n");
+fn emit_return_cleanup(
+    out: &mut String,
+    indent: usize,
+    state: &CodegenState,
+    fn_ctx: Option<&FunctionContext>,
+) {
+    let pad = "    ".repeat(indent);
+    for scope in state.cleanup_scopes.iter().rev() {
+        emit_scope_cleanup(out, &pad, scope, true);
     }
-    let mut memory_names = declared
-        .iter()
-        .filter_map(|(name, declared_type)| {
-            (declared_type == "Memory@owned").then_some(name.as_str())
-        })
-        .collect::<Vec<_>>();
-    memory_names.sort_unstable();
-    for memory_name in memory_names.into_iter().rev() {
-        out.push_str(pad);
-        out.push_str("sk_mem_region_destroy(");
-        out.push_str(memory_name);
-        out.push_str(");\n");
+    if let Some(ctx) = fn_ctx {
+        emit_move_parameter_cleanup(out, indent, ctx.cleanup_parameters);
     }
-    for resource_type in ["Window", "Canvas", "File"] {
-        let mut resources = declared
-            .iter()
-            .filter_map(|(name, declared_type)| {
-                (declared_type.ends_with("@owned")
-                    && normalize_type_token(declared_type) == resource_type)
-                    .then_some(name.as_str())
-            })
-            .collect::<Vec<_>>();
-        resources.sort_unstable();
-        for resource in resources.into_iter().rev() {
-            out.push_str(pad);
-            out.push_str(match resource_type {
-                "Window" => "sk_window_destroy(&",
-                "Canvas" => "sk_canvas_destroy(&",
-                "File" => "sk_file_destroy(&",
-                _ => unreachable!(),
-            });
-            out.push_str(resource);
-            out.push_str(");\n");
+}
+
+fn emit_returned_value_transfer(
+    out: &mut String,
+    pad: &str,
+    value: Option<&Expression>,
+    declared: &HashMap<String, String>,
+) {
+    if let Some(Expression::VariableReference(name)) = value
+        && let Some(ty) = declared.get(name)
+        && ty.ends_with("@owned")
+    {
+        if list_elem_from_decl(ty).is_some() {
+            out.push_str(&format!(
+                "{pad}{name} = ({}){{0}};\n",
+                map_skadi_type_to_c(Some(ty))
+            ));
+        } else if matches!(normalize_type_token(ty).as_str(), "Text" | "Path") {
+            out.push_str(&format!("{pad}{name} = NULL;\n"));
         }
     }
-    let mut interrupt_names = declared
-        .iter()
-        .filter_map(|(name, declared_type)| {
-            (declared_type.ends_with("@owned")
-                && normalize_type_token(declared_type) == "Interrupt")
-                .then_some(name.as_str())
-        })
-        .collect::<Vec<_>>();
-    interrupt_names.sort_unstable();
-    for interrupt_name in interrupt_names.into_iter().rev() {
-        out.push_str(pad);
-        out.push_str("sk_interrupt_destroy(");
-        out.push_str(interrupt_name);
-        out.push_str(");\n");
-    }
-    let mut channel_names: Vec<&str> = declared
-        .iter()
-        .filter_map(|(name, declared_type)| {
-            (declared_type.ends_with("@owned") && channel_elem_from_decl(declared_type).is_some())
-                .then_some(name.as_str())
-        })
-        .collect();
-    channel_names.sort_unstable();
-    for channel_name in channel_names.into_iter().rev() {
-        out.push_str(pad);
-        out.push_str("sk_channel_destroy(");
-        out.push_str(channel_name);
-        out.push_str(");\n");
+}
+
+fn emit_return_failure_check(
+    out: &mut String,
+    indent: usize,
+    fn_ctx: &FunctionContext,
+    place_ctx: Option<&PlaceContext>,
+    declared: &HashMap<String, String>,
+    state: &CodegenState,
+) {
+    let pad = "    ".repeat(indent);
+    if let Some(place) = place_ctx {
+        out.push_str(&format!(
+            "{pad}if (sk_mem_failed({})) goto {};\n",
+            place.memory_name, place.fail_label
+        ));
+    } else {
+        out.push_str(&format!("{pad}if (sk_mem_failed(sk_mem_current())) {{\n"));
+        emit_region_failure_return(out, indent + 1, fn_ctx, declared, state);
+        out.push_str(&format!("{pad}}}\n"));
     }
 }
 
@@ -5874,8 +5844,12 @@ fn call_return_type<'a>(name: &str, declared: &'a HashMap<String, String>) -> Op
         let key = format!("\0skadi:method:{receiver_type}.{method}");
         return declared.get(&key).map(String::as_str);
     }
+    let short = name.rsplit('.').next().unwrap_or(name);
+    let decoded = super::names::display_name(short);
     declared
         .get(&format!("\0skadi:fn:{name}"))
+        .or_else(|| declared.get(&format!("\0skadi:fn:{short}")))
+        .or_else(|| declared.get(&format!("\0skadi:fn:{decoded}")))
         .map(String::as_str)
 }
 
@@ -7233,17 +7207,13 @@ fn emit_statement_body(
         }
         Statement::ReturnStatement { value, .. } => {
             let check_return_failure = state.has_memory_runtime
-                && place_ctx.is_none()
                 && fn_ctx.is_some()
-                && value
-                    .as_deref()
-                    .is_some_and(|expr| expression_contains_call(expr, |_| true));
-            if let Some(place_ctx) = place_ctx {
-                out.push_str(&pad);
-                out.push_str("sk_mem_set_active(");
-                out.push_str(&place_ctx.restore_region_var);
-                out.push_str(");\n");
-            }
+                && value.as_deref().is_some_and(|expr| {
+                    expression_contains_call(expr, |_| true)
+                        || fn_ctx
+                            .and_then(|ctx| ctx.return_type.as_deref())
+                            .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                });
             if let Some(ctx) = fn_ctx
                 && ctx.is_danger
             {
@@ -7257,11 +7227,7 @@ fn emit_statement_body(
                                 "{pad}{} {name} = {return_expr};\n",
                                 map_skadi_type_to_c(ctx.return_type.as_deref())
                             ));
-                            out.push_str(&format!(
-                                "{pad}if (sk_mem_failed(sk_mem_current())) {{\n"
-                            ));
-                            emit_region_failure_return(out, indent + 1, ctx, declared, state);
-                            out.push_str(&format!("{pad}}}\n"));
+                            emit_return_failure_check(out, indent, ctx, place_ctx, declared, state);
                             name
                         } else {
                             return_expr
@@ -7270,7 +7236,8 @@ fn emit_statement_body(
                         out.push_str("*out = ");
                         out.push_str(&return_expr);
                         out.push_str(";\n");
-                        emit_owned_channel_cleanup(out, &pad, declared);
+                        emit_returned_value_transfer(out, &pad, value.as_deref(), declared);
+                        emit_return_cleanup(out, indent, state, fn_ctx);
                         if state.debug_probes {
                             out.push_str(&pad);
                             out.push_str("sk_debug_leave();\n");
@@ -7280,7 +7247,7 @@ fn emit_statement_body(
                         return;
                     }
                     (true, None) => {
-                        emit_owned_channel_cleanup(out, &pad, declared);
+                        emit_return_cleanup(out, indent, state, fn_ctx);
                         if state.debug_probes {
                             out.push_str(&pad);
                             out.push_str("sk_debug_leave();\n");
@@ -7311,13 +7278,9 @@ fn emit_statement_body(
                         ));
                         out.push_str(";\n");
                         if check_return_failure {
-                            out.push_str(&format!(
-                                "{pad}if (sk_mem_failed(sk_mem_current())) {{\n"
-                            ));
-                            emit_region_failure_return(out, indent + 1, ctx, declared, state);
-                            out.push_str(&format!("{pad}}}\n"));
+                            emit_return_failure_check(out, indent, ctx, place_ctx, declared, state);
                         }
-                        emit_owned_channel_cleanup(out, &pad, declared);
+                        emit_return_cleanup(out, indent, state, fn_ctx);
                         if state.debug_probes {
                             out.push_str(&pad);
                             out.push_str("sk_debug_leave();\n");
@@ -7331,7 +7294,7 @@ fn emit_statement_body(
                         return;
                     }
                     (false, None) => {
-                        emit_owned_channel_cleanup(out, &pad, declared);
+                        emit_return_cleanup(out, indent, state, fn_ctx);
                         if state.debug_probes {
                             out.push_str(&pad);
                             out.push_str("sk_debug_leave();\n");
@@ -7364,11 +7327,10 @@ fn emit_statement_body(
                     return_id
                 });
             if check_return_failure {
-                out.push_str(&format!("{pad}if (sk_mem_failed(sk_mem_current())) {{\n"));
-                emit_region_failure_return(out, indent + 1, fn_ctx.unwrap(), declared, state);
-                out.push_str(&format!("{pad}}}\n"));
+                emit_return_failure_check(out, indent, fn_ctx.unwrap(), place_ctx, declared, state);
             }
-            emit_owned_channel_cleanup(out, &pad, declared);
+            emit_returned_value_transfer(out, &pad, value.as_deref(), declared);
+            emit_return_cleanup(out, indent, state, fn_ctx);
             if state.debug_probes {
                 out.push_str(&pad);
                 out.push_str("sk_debug_leave();\n");
@@ -7418,7 +7380,7 @@ fn emit_statement_body(
                 out.push_str(&place_ctx.restore_region_var);
                 out.push_str(");\n");
             }
-            emit_owned_channel_cleanup(out, &pad, declared);
+            emit_return_cleanup(out, indent, state, fn_ctx);
             if state.debug_probes {
                 out.push_str(&pad);
                 out.push_str("sk_debug_leave();\n");
@@ -7611,13 +7573,14 @@ fn emit_statement_body(
                     normalize_type_token(&tracked_type).as_str(),
                     "Canvas" | "Window" | "File" | "Interrupt"
                 ) || channel_elem_from_decl(&tracked_type).is_some()
+                    || list_elem_from_decl(&tracked_type).is_some()
                     || state
                         .external_resources
                         .contains(tracked_type.rsplit('.').next().unwrap_or(&tracked_type))
                     || (matches!(
                         normalize_type_token(&tracked_type).as_str(),
                         "Text" | "Path"
-                    ) && expression_returns_owned_text(value))
+                    ) && expression_returns_owned_text(value, declared))
                 {
                     tracked_type.push_str("@owned");
                 }
@@ -7703,10 +7666,13 @@ fn emit_statement_body(
                 out.push_str("sk_task_release_context(&");
                 out.push_str(task_name);
                 out.push_str(");\n");
-                declared.insert(
-                    name.clone(),
-                    declared_type.clone().unwrap_or_else(|| "Int".to_string()),
-                );
+                let mut tracked_type = declared_type.clone().unwrap_or_else(|| "Int".to_string());
+                if list_elem_from_decl(&tracked_type).is_some()
+                    || matches!(tracked_type.as_str(), "Text" | "Path")
+                {
+                    tracked_type.push_str("@owned");
+                }
+                declared.insert(name.clone(), tracked_type);
                 return;
             }
             if declared_type
@@ -7850,7 +7816,7 @@ fn emit_statement_body(
                     out.push_str(&emit_expr(value, declared));
                     out.push_str(";\n");
                 }
-                declared.insert(name.clone(), dt.to_string());
+                declared.insert(name.clone(), format!("{dt}@owned"));
                 return;
             }
             out.push_str(&pad);
@@ -7877,7 +7843,17 @@ fn emit_statement_body(
             out.push(' ');
             out.push_str(name);
             out.push_str(" = ");
-            out.push_str(&emit_expr(value, declared));
+            let text_snapshot = effective_type
+                .as_deref()
+                .is_some_and(|ty| matches!(ty, "Text" | "Path"))
+                && !matches!(value.as_ref(), Expression::LiteralString(_))
+                && !expression_returns_owned_text(value, declared);
+            let rendered = emit_expr(value, declared);
+            if text_snapshot {
+                out.push_str(&format!("sk_text_dup({rendered})"));
+            } else {
+                out.push_str(&rendered);
+            }
             out.push_str(";\n");
             let mut tracked_type = effective_type.unwrap_or_else(|| "Int".to_string());
             if matches!(
@@ -7890,7 +7866,7 @@ fn emit_statement_body(
                 || (matches!(
                     normalize_type_token(&tracked_type).as_str(),
                     "Text" | "Path"
-                ) && expression_returns_owned_text(value))
+                ) && (text_snapshot || expression_returns_owned_text(value, declared)))
             {
                 tracked_type.push_str("@owned");
             }
@@ -7962,6 +7938,17 @@ fn emit_return_expr(
     return_type: Option<&str>,
     declared: &HashMap<String, String>,
 ) -> String {
+    if return_type.is_some_and(|ty| matches!(ty, "Text" | "Path"))
+        && !expression_returns_owned_text(expr, declared)
+    {
+        if let Expression::VariableReference(name) = expr
+            && declared.get(name).is_some_and(|ty| ty.ends_with("@owned"))
+        {
+            return emit_expr(expr, declared);
+        }
+        // A returned value must survive destruction of local bindings and containers.
+        return format!("sk_text_dup({})", emit_expr(expr, declared));
+    }
     if let (Some(ret_ty), Expression::StructConstruction { fields }) = (return_type, expr) {
         return emit_struct_literal(fields, Some(&normalize_type_token(ret_ty)), declared);
     }

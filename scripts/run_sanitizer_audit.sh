@@ -59,7 +59,8 @@ run_asan() {
         --test startup_fault_audit --test release_fix_contracts \
         --test known_regressions --test runtime_dependency_contracts \
         --test scalar_fix_contracts --test loop_cleanup_contracts \
-        --test indexed_text_failure_contracts --test scalar_namespace_contracts -- --nocapture || true
+        --test indexed_text_failure_contracts --test scalar_namespace_contracts \
+        --test list_lifetime_contracts -- --nocapture || true
 }
 
 run_tsan() {
@@ -76,6 +77,8 @@ run_tsan() {
     run_suite tsan-indexed-task-boundary --test indexed_text_failure_contracts implicit_failure_recovery -- --nocapture || true
     run_suite tsan-names --test scalar_namespace_contracts user_functions_do_not_share -- --nocapture || true
     run_suite tsan-checksum --test scalar_namespace_contracts canvas_checksum_matches -- --nocapture || true
+    run_suite tsan-list-lifetime --test list_lifetime_contracts worker_local_lists -- --nocapture || true
+    run_suite tsan-text-return --test list_lifetime_contracts text_result_through_task -- --nocapture || true
 }
 
 if [[ "$mode" == asan || "$mode" == both ]]; then run_asan || failed=1; fi

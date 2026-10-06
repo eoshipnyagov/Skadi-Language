@@ -714,7 +714,8 @@ new Text event = events.receive()
     assert!(generated.contains("SK_CHANNEL_CANCELLED"));
     assert!(generated.contains("sk_task_register_wait(channel, sk_channel_wake_waiters)"));
     assert!(generated.contains("wake_wait(wait_context)"));
-    assert!(generated.contains("sk_channel_destroy(events)"));
+    assert!(generated.contains("= (SkChannel**)&events;"));
+    assert!(generated.contains("sk_channel_destroy(*__sk_cleanup_"));
 }
 
 #[test]

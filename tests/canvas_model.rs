@@ -333,7 +333,8 @@ fn canvas_frontend_accepts_palette_hex_and_shape_primitives() {
     assert!(c.contains("sk_canvas_fill_rect(&frame"));
     assert!(c.contains("sk_canvas_circle(&frame"));
     assert!(c.contains("sk_canvas_fill_circle(&frame"));
-    assert!(c.contains("sk_canvas_destroy(&frame)"));
+    assert!(c.contains("= (SkCanvas*)&frame;"));
+    assert!(c.contains("sk_canvas_destroy(__sk_cleanup_"));
     assert!(!c.contains("StretchDIBits"));
     assert!(!c.contains("typedef struct {\n    bool open;"));
 }
@@ -346,7 +347,8 @@ fn window_backend_uses_explicit_canvas_borrow_and_win32_presenter() {
     assert!(c.contains("sk_window_open(\"Skadi Canvas\", 64, 48)"));
     assert!(c.contains("sk_window_present(&window, &frame)"));
     assert!(c.contains("StretchDIBits"));
-    assert!(c.contains("sk_window_destroy(&window)"));
+    assert!(c.contains("= (SkWindow*)&window;"));
+    assert!(c.contains("sk_window_destroy(__sk_cleanup_"));
 }
 
 #[test]
@@ -478,7 +480,8 @@ output(frame.checksum())
     let c = transpile_program_to_c(&program);
     assert!(c.contains("SkCanvas sk_user_fn_make_frame("), "{c}");
     assert!(c.contains("sk_canvas_move(&frame)"), "{c}");
-    assert!(c.contains("sk_canvas_destroy(&frame)"), "{c}");
+    assert!(c.contains("= (SkCanvas*)&frame;"), "{c}");
+    assert!(c.contains("sk_canvas_destroy(__sk_cleanup_"), "{c}");
 
     let Some(compiler) = find_c_compiler() else {
         return;

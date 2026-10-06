@@ -8,8 +8,8 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 38 найденных классов дефектов KR-001..KR-038; 30 исправлены,
-8 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
+зафиксированы 39 найденных классов дефектов KR-001..KR-039; 32 исправлены,
+7 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
@@ -23,6 +23,11 @@ boundary. KR-033 возвращён в активные fault/known-regression �
 `scalar_namespace_contracts` проверяет checksum на всех четырёх ширинах Int,
 полные i64/u64 литералы и их границы, namespace функций/bindings/fields/methods,
 qualified calls, external ABI и сохранение source names в debug probes.
+
+`list_lifetime_contracts` проверяет lexical cleanup локальных List, передачу
+результата функции, Text snapshots при выходе из контейнера, literal/borrowed
+Text returns, placement recovery и worker-local cleanup. Политика копирования
+List и вложенный dynamic payload структур остаются отдельными открытыми вопросами.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`
@@ -261,7 +266,7 @@ CLI проверяет восстановление после cyclic/missing im
     timed Task wait, explainable incomplete `when` и subject-linked lifecycle chains
   - CLI action pipeline передаёт facts в TUI Diagnostics / Analysis view,
     а Lifecycle workspace показывает typed subjects и source-order timeline
-  - `skadi-cli analyze --json` покрыт success/failure smoke и закрепляет схему
+  - `skadi analyze --json` покрыт success/failure smoke и закрепляет схему
     `skadi.analysis.v1`, IDs, source anchors и subject kinds
 - debugger foundation
   - codegen-тест закрепляет `SK-STMT` IDs и generated C ranges

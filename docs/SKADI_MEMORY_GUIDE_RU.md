@@ -49,7 +49,7 @@ scratch.clear()
 
 При `break` и `continue` инициализированные локальные ресурсы покидаемых
 блоков освобождаются в обратном порядке объявления. Внешние ресурсы остаются
-доступными. Это относится к owning Text/Path, File, Canvas, Window, Interrupt
+доступными. Это относится к локальным List, owning Text/Path, File, Canvas, Window, Interrupt
 и Memory; правила создания owning Channel внутри цикла остаются ограниченными.
 
 ```skadi
@@ -73,9 +73,34 @@ scratch.clear()
 Освобождение region-owned Text не возвращает место в регионе по отдельности:
 для повторного использования его бюджета нужен `clear()` после выхода из placement.
 
-Автоматический cleanup backing storage локального List и некоторые heap
-Text lifetime-пути пока имеют известные дефекты; см. [реестр](../internal/behavior-audit.md).
-Не следует считать общий memory model полностью завершённым.
+Локальный List освобождает backing storage и собственные Text/Path snapshots
+при обычном выходе из scope, `return`, `return error`, `break` и `continue`.
+Region storage при этом не возвращается в бюджет поэлементно.
+
+## Возврат значения
+
+`return` локального List передаёт его хранилище вызывающей стороне:
+
+```skadi
+fn make_words() returns Text List {
+    new Text List words = ["hello", "world"]
+    return words
+}
+
+new Text List words = make_words()
+output(words[0])
+```
+
+Новый Text/Path binding, созданный из другого binding или элемента контейнера,
+получает собственный snapshot. При возврате Text/Path локальный owner передаётся
+наружу; literal и borrowed value получают snapshot до освобождения локальных
+контейнеров. Эти правила также действуют для результата `Task(Text)`.
+Snapshots используют активный регион; правило запрета возврата из локального
+Memory не меняется.
+
+Обычное копирование List, переназначение Text и вложенный dynamic payload
+структур всё ещё имеют открытые вопросы и дефекты; см.
+[реестр](../internal/behavior-audit.md). Общая memory model ещё не завершена.
 
 ## Ошибка индексного присваивания
 

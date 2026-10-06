@@ -556,7 +556,7 @@ new Path first = entries[0]
     let c = transpile_program_to_c(&program);
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
     assert!(c.contains("entries = sk_fs_list(\".\");"));
-    assert!(c.contains("const char* first = sk_list_text_get(&entries, 0);"));
+    assert!(c.contains("const char* first = sk_text_dup(sk_list_text_get(&entries, 0));"));
 }
 
 #[test]

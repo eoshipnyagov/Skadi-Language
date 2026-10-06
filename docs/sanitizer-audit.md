@@ -207,6 +207,41 @@ C ABI/Canvas/codegen/Task frontend/embedded наборы дали 112 passed / 0
 
 ## Повторение
 
+### Checkpoint 2026-10-06
+
+Первый checkpoint: `list_lifetime_contracts` (20), `loop_cleanup_contracts` (10) и
+`indexed_text_failure_contracts` (10) прошли в WSL/GCC 12 под ASan/UBSan:
+**40 passed / 0 failed**, с leak detection, halt-on-error и обязательным native
+compiler. Два отдельных TSan сценария проверили worker-local Lists и два
+Task(Text) results: **2 passed / 0 failed**.
+
+KR-019 закрыт; прямой возврат Text и Task(Text) исправлены, но KR-007 целиком
+остаётся открытым из-за struct payload.
+
+После этого выявлен и исправлен KR-039: implicit cleanup читал freed growth
+payload после Memory.clear. Перед исправлением targeted ASan reproducer упал с
+heap-use-after-free в sk_header_from_ptr; trace сохранён в
+`target/list-region-clear-before.log`. Text heap provenance теперь фиксируется
+до clear, а region List cleanup не обходит уничтоженные snapshots.
+Финальный набор из 21 lifetime-теста и двух соседних наборов прошёл ASan/UBSan:
+**41 passed / 0 failed**. Реестр: 32 закрытых / 7 открытых ID.
+Остальные известные lifetime-дефекты не скрыты и не объявляются sanitizer-clean.
+
+Первый расширенный compiler-прогон выявил устаревшие shape assertions после
+перехода к cleanup slots и snapshot lowering, а также stale KR-019 lookup в
+historical runner. Assertions обновлены, reproducer сохранён в активном наборе.
+Первый общий Windows workspace-прогон остановлен как проверяющий старый снимок
+во время параллельной доводки tooling. Его результат не считается финальной
+приёмкой текущего workspace.
+
+Финальный полный `cargo test -p skadi-compiler --quiet --no-fail-fast` в WSL
+дал **608 passed / 0 failed / 8 ignored**. Windows targeted набор дал
+**199 passed / 0 failed / 8 ignored**. Compiler Clippy с `-D warnings`,
+форматирование изменённых Rust-файлов и diff check прошли. Это compiler
+checkpoint, не приёмка параллельно меняющегося CLI/TUI workspace или HTML site.
+
+### Команды
+
 В Linux или терминале WSL, из корня репозитория:
 
 ```sh

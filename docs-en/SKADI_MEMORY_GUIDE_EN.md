@@ -26,7 +26,7 @@ escapes and use after `clear`.
 
 `break` and `continue` release initialized local owners in the scopes they leave,
 in reverse declaration order. Outer owners remain available. This covers owned
-Text/Path, File, Canvas, Window, Interrupt, and Memory; the existing restrictions
+local Lists, owned Text/Path, File, Canvas, Window, Interrupt, and Memory; the existing restrictions
 on creating owning Channels inside loops still apply.
 
 ```skadi
@@ -50,8 +50,32 @@ nested placements restores the previous regions. Releasing region-owned Text
 does not reclaim individual region allocations; clear the region outside its
 placement when its budget can be reused.
 
-Local List backing storage cleanup and some heap Text lifetime paths still have
-known defects; see the [audit registry](../../internal/behavior-audit.md).
+Local Lists release backing storage and their own Text/Path snapshots on normal
+scope exit, return, return error, break, and continue. Individual region
+allocations are not returned to the region budget.
+
+## Returning a value
+
+Returning a local List transfers its storage to the caller:
+
+```skadi
+fn make_words() returns Text List {
+    new Text List words = ["hello", "world"]
+    return words
+}
+
+new Text List words = make_words()
+output(words[0])
+```
+
+A new Text/Path binding initialized from another binding or a container element
+owns a snapshot. Returning a local Text/Path owner transfers it out; a literal
+or borrowed value is snapshotted before local containers are released. The same
+result convention applies to Task(Text). Snapshots use the active region; the
+prohibition on returning values from local Memory is unchanged.
+
+Ordinary List copying, Text reassignment, and nested struct payload ownership
+still have open issues; see the [audit registry](../../internal/behavior-audit.md).
 The general memory model is not yet fully complete.
 
 ## Indexed assignment failures
