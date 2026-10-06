@@ -67,6 +67,18 @@ Experimental specialized types: `Time`, `Duration`, `ByteSize`, `Angle`,
 расширение. Подходящий целый литерал можно записывать сразу в нужный
 fixed-width тип.
 
+Проверяемое преобразование поддерживает обе формы:
+
+```skadi
+new f64 source = 42.0
+new i64 number = as_i64(source) on error { return 1 }
+number = as_i64(source) on error { output("conversion failed") }
+```
+
+В fallible-объявлении тип обязателен, а handler должен завершать путь через
+return/return error: новый binding существует только после успеха. В assignment
+при отказе сохраняется прежнее значение.
+
 `Int` имеет ширину target profile и настраивается в `skadi.toml` через
 `[numeric] int = "target|i8|i16|i32|i64"`; desktop default — `i32`. Для ABI,
 FFI, протоколов и битовых операций используйте fixed-width типы. `Float` и

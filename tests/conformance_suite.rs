@@ -106,7 +106,7 @@ new Int idx = find(t, "ther")
 new Text part = slice(t, 3, 7)
 "#;
     let c = pipeline_ok(src);
-    assert!(c.contains("strlen(t)"));
+    assert!(c.contains("->length"));
     assert!(c.contains("sk_text_find(t, \"ther\")"));
     assert!(c.contains("sk_text_slice(t, 3, 7)"));
 }

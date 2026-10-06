@@ -5936,6 +5936,12 @@ fn emit_list_parameter_copies(
                 .unwrap()
                 .actions
                 .push(format!("sk_text_drop(&{slot});"));
+        } else if param.borrow == BorrowMode::View {
+            let slot = format!("__sk_text_view_{}", state.next_id());
+            out.push_str(&format!(
+                "    SkTextOwner {slot} = sk_text_owner(*{name}, false);\n"
+            ));
+            declared.insert(super::texts::owner_key(name), format!("&{slot}"));
         }
     }
     for param in params
@@ -8545,6 +8551,37 @@ fn emit_statement_body(
                 else {
                     unreachable!("semantic analysis requires a danger call initializer");
                 };
+                if call_name == "as_f32" || integer_conversion_codegen_spec(call_name).is_some() {
+                    let temporary = format!("__sk_conversion_result_{}", state.next_id());
+                    out.push_str(&format!(
+                        "{pad}{} {temporary} = 0;\n",
+                        map_skadi_type_to_c(Some(declared_type))
+                    ));
+                    let mut inner = declared.clone();
+                    inner.insert(temporary.clone(), declared_type.to_string());
+                    let conversion = Statement::DangerAssignOnError {
+                        target: temporary.clone(),
+                        call_name: call_name.clone(),
+                        args: args.clone(),
+                        on_error: on_error.clone(),
+                        loc: stmt.location().clone(),
+                    };
+                    emit_statement_body(
+                        &conversion,
+                        out,
+                        indent,
+                        &mut inner,
+                        fn_ctx,
+                        place_ctx,
+                        state,
+                    );
+                    out.push_str(&format!(
+                        "{pad}{} {name} = {temporary};\n",
+                        map_skadi_type_to_c(Some(declared_type))
+                    ));
+                    declared.insert(name.clone(), declared_type.to_string());
+                    return;
+                }
                 out.push_str(&pad);
                 out.push_str(&map_skadi_type_to_c(Some(declared_type)));
                 out.push(' ');
@@ -8959,6 +8996,33 @@ fn emit_binding_address(name: &str, declared: &HashMap<String, String>) -> Strin
 
 fn is_text_type(ty: &str) -> bool {
     matches!(normalize_type_token(ty).as_str(), "Text" | "Path")
+}
+
+fn text_binding_metadata(
+    expr: &Expression,
+    declared: &HashMap<String, String>,
+) -> Option<(String, String)> {
+    match expr {
+        Expression::VariableReference(name)
+            if declared.get(name).is_some_and(|ty| is_text_type(ty)) =>
+        {
+            Some((
+                emit_binding_address(name, declared),
+                declared.get(&super::texts::owner_key(name))?.clone(),
+            ))
+        }
+        Expression::MemberAccess { base, field } => {
+            let ty = normalize_type_token(declared.get(base)?);
+            let fields = declared.get(&format!("\0skadi:struct:{ty}"))?;
+            let index = fields.split('|').position(|name| name == field)?;
+            let address = emit_binding_address(base, declared);
+            Some((
+                format!("&({address})->{field}"),
+                format!("&({address})->__sk_owners[{index}]"),
+            ))
+        }
+        _ => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -9997,6 +10061,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
             let base_rendered = emit_expr(base, declared);
             let index_rendered = emit_expr(index, declared);
             if expr_kind(base, declared) == ExprKind::Text && !is_text_list_expr(base, declared) {
+                if let Some((binding, owner)) = text_binding_metadata(base, declared) {
+                    return format!("sk_text_binding_at({binding}, {owner}, {index_rendered})");
+                }
                 return format!("sk_text_char_at({}, {})", base_rendered, index_rendered);
             }
             if let Expression::VariableReference(name) = base.as_ref()
@@ -10171,6 +10238,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         if is_text_expr(&args[0], declared)
                             || expr_kind(&args[0], declared) == ExprKind::Text
                         {
+                            if let Some((_, owner)) = text_binding_metadata(&args[0], declared) {
+                                return format!("((int64_t)({owner})->length)");
+                            }
                             if expression_contains_call(&args[0], |_| true) {
                                 return format!("sk_text_length({arg_rendered})");
                             }

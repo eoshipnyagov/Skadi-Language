@@ -154,6 +154,11 @@ scalar/struct messages without Text/Path there.
 
 ## Text and Path assignment
 
+Binding metadata caches the byte length and updates it on replacement. Text/Path
+binding and struct-field indexing/len are O(1), without repeated strlen scans.
+Value/view parameters compute the length on entry; edit uses the owner's current
+metadata. Unbound temporaries and container elements may use a scanning fallback.
+
 Assignment to an existing binding retains an independent value:
 
 ```skadi

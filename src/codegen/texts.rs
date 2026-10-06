@@ -13,12 +13,14 @@ typedef struct {
     const char *allocation;
     SkMemoryRegion *region;
     bool heap;
+    size_t length;
 } SkTextOwner;
 
 static SkTextOwner sk_text_owner(const char *value, bool managed) {
     SkAllocHeader *header = managed ? sk_header_from_ptr(value) : NULL;
     SkTextOwner owner = { managed ? value : NULL,
-        header ? header->owner_region : sk_mem_current(), header && !header->owner_region };
+        header ? header->owner_region : sk_mem_current(), header && !header->owner_region,
+        value ? strlen(value) : 0 };
     return owner;
 }
 
@@ -48,10 +50,12 @@ static int sk_text_assign(const char **binding, SkTextOwner *owner,
         if (take) sk_text_drop(&incoming);
     }
     if (managed && !replacement) return 1;
+    size_t length = replacement ? strlen(replacement) : 0;
     sk_text_drop(owner);
     *binding = replacement;
     owner->allocation = managed ? replacement : NULL;
     owner->heap = managed && !owner->region;
+    owner->length = length;
     return 0;
 }
 
@@ -76,6 +80,10 @@ static const char *sk_temp_text(const char *value) {
 static const char *sk_temp_keep_text(const char *value) { sk_temp_forget(value); return value; }
 static int64_t sk_text_length(const char *value) { return value ? (int64_t)strlen(value) : 0; }
 static bool sk_text_contains(const char *value, const char *needle) { return value && needle && strstr(value, needle) != NULL; }
+static char sk_text_binding_at(const char *const *binding, const SkTextOwner *owner, int64_t index) {
+    if (!*binding || index < 0 || (uint64_t)index >= owner->length) return '\0';
+    return (*binding)[(size_t)index];
+}
 
 "#;
 

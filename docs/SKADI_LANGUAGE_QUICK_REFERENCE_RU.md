@@ -219,9 +219,9 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 
 | Преобразование | Контракт | Статус |
 |---|---|---:|
-| `as_i8`, `as_i16`, `as_i32`, `as_i64` | Проверяемое numeric-преобразование в signed fixed-width target через assignment с `on error`; float должен быть конечным и целым | Experimental |
-| `as_u8`, `as_u16`, `as_u32`, `as_u64` | Проверяемое numeric-преобразование в unsigned fixed-width target через assignment с `on error`; без усечения и modulo | Experimental |
-| `as_f32` | Проверяемое сужение конечного numeric-значения через assignment с `on error` | Experimental |
+| `as_i8`, `as_i16`, `as_i32`, `as_i64` | Проверяемое numeric-преобразование в signed fixed-width target через объявление/assignment с `on error`; float должен быть конечным и целым | Experimental |
+| `as_u8`, `as_u16`, `as_u32`, `as_u64` | Проверяемое numeric-преобразование в unsigned fixed-width target через объявление/assignment с `on error`; без усечения и modulo | Experimental |
+| `as_f32` | Проверяемое сужение конечного numeric-значения через объявление/assignment с `on error` | Experimental |
 | `as_f64` | Безопасное расширение numeric-значения в `f64` | Experimental |
 
 ## Time, Memory, Task и Channel

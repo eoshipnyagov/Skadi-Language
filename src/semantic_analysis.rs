@@ -3449,6 +3449,39 @@ fn analyze_statement(
                         ));
                     }
                     Some(result)
+                } else if let Some(builtin) = builtin_from_name(call_name)
+                    && let Some(result) = checked_numeric_conversion_target(builtin)
+                {
+                    if args.len() != 1 {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_ARG_COUNT,
+                            format!(
+                                "builtin '{}' expects 1 argument, got {}.",
+                                call_name,
+                                args.len()
+                            ),
+                        ));
+                    }
+                    let source = infer_expression_type(
+                        &args[0],
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?;
+                    if !is_numeric_type(&source) {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_TYPE_MISMATCH,
+                            format!(
+                                "builtin '{}' expects a numeric argument, got {:?}.",
+                                call_name, source
+                            ),
+                        ));
+                    }
+                    Some(result)
                 } else {
                     None
                 };

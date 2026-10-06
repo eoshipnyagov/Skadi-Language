@@ -67,8 +67,14 @@ new Text s0 = slice(t, -100, 100)
 new Text s1 = slice(t, 10, 2)
 "#;
     let c = pipeline_ok(src);
-    assert!(c.contains("char c0 = sk_text_char_at(t, -1);"));
-    assert!(c.contains("char c1 = sk_text_char_at(t, 99);"));
+    assert!(c.lines().any(
+        |line| line.contains("char c0 = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", -1);")
+    ));
+    assert!(c.lines().any(
+        |line| line.contains("char c1 = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", 99);")
+    ));
     assert!(c.contains("const char* s0 = sk_temp_text(sk_text_slice(t, -100, 100));"));
     assert!(c.contains("const char* s1 = sk_temp_text(sk_text_slice(t, 10, 2));"));
 }
@@ -82,8 +88,14 @@ new char b0 = t[0]
 new Text s = slice(t, 0, 2)
 "#;
     let c = pipeline_ok(src);
-    assert!(c.contains("SkInt n = ((int64_t)strlen(t));"));
-    assert!(c.contains("char b0 = sk_text_char_at(t, 0);"));
+    assert!(c.lines().any(
+        |line| line.contains("SkInt n = ((int64_t)(&__sk_text_owner_")
+            && line.ends_with(")->length);")
+    ));
+    assert!(c.lines().any(
+        |line| line.contains("char b0 = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", 0);")
+    ));
     assert!(c.contains("const char* s = sk_temp_text(sk_text_slice(t, 0, 2));"));
 }
 

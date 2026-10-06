@@ -22,6 +22,18 @@ finite, integral, and in range. `as_f32(...) on error` is checked narrowing;
 `as_f64(...)` is safe widening. A fitting integer literal can be written
 directly at the required fixed width.
 
+Checked conversions support declarations and assignments:
+
+```skadi
+new f64 source = 42.0
+new i64 number = as_i64(source) on error { return 1 }
+number = as_i64(source) on error { output("conversion failed") }
+```
+
+A fallible declaration needs an explicit type and a terminating return/return-error
+handler: the new binding exists only on success. Assignment preserves the old
+value on failure.
+
 `Int` follows the target profile and may be pinned through
 `[numeric] int = "target|i8|i16|i32|i64"` in `skadi.toml`; desktop targets
 currently default to `i32`. Use fixed-width types for ABI, FFI, protocols, and

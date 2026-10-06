@@ -157,7 +157,7 @@ operators are checked, and unary `-` is rejected for unsigned values.
 |---|---|---:|
 | `as_i8`, `as_i16`, `as_i32`, `as_i64` | Checked numeric conversion with `on error`; a float must be finite and integral | Experimental |
 | `as_u8`, `as_u16`, `as_u32`, `as_u64` | Checked numeric conversion with `on error`, without truncation or modulo conversion | Experimental |
-| `as_f32` | Checked finite numeric narrowing through assignment with `on error` | Experimental |
+| `as_f32` | Checked finite numeric narrowing through declaration/assignment with `on error` | Experimental |
 | `as_f64` | Safe numeric widening to `f64` | Experimental |
 
 ## Systems surface

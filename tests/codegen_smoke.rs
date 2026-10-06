@@ -507,8 +507,14 @@ new char c = t[0]
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("const char* t = \"weather\";"));
-    assert!(c.contains("SkInt n = ((int64_t)strlen(t));"));
-    assert!(c.contains("char c = sk_text_char_at(t, 0);"));
+    assert!(c.lines().any(
+        |line| line.contains("SkInt n = ((int64_t)(&__sk_text_owner_")
+            && line.ends_with(")->length);")
+    ));
+    assert!(c.lines().any(
+        |line| line.contains("char c = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", 0);")
+    ));
 }
 
 #[test]

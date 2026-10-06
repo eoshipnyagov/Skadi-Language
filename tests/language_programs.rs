@@ -119,8 +119,14 @@ new char c2 = t[9]
     let c = compile_pipeline(src);
     assert!(c.contains("int32_t a = sk_list_i32_get(&xs, 1);"));
     assert!(c.contains("int32_t b = sk_list_i32_get(&xs, 99);"));
-    assert!(c.contains("char c1 = sk_text_char_at(t, 0);"));
-    assert!(c.contains("char c2 = sk_text_char_at(t, 9);"));
+    assert!(c.lines().any(
+        |line| line.contains("char c1 = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", 0);")
+    ));
+    assert!(c.lines().any(
+        |line| line.contains("char c2 = sk_text_binding_at(&t, &__sk_text_owner_")
+            && line.ends_with(", 9);")
+    ));
 }
 
 #[test]

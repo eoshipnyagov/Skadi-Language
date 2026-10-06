@@ -3,7 +3,7 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Все 40 зарегистрированных классов дефектов закрыты.
+Рабочая версия `1.2.0-rc.4`. Все 41 зарегистрированный класс дефектов закрыт.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
@@ -27,6 +27,7 @@ WSL: ASan/UBSan подтвердили проблемы памяти, TSan-на�
 
 | Уровень | Что проверяется |
 |---|---|
+| **KR-041** | Checked numeric conversion поддерживает fallible declaration через тот же range-check lowering, что и assignment; handler terminating, binding доступен только после успеха |
 | Recognition | Parser принимает поддерживаемую форму |
 | Typing | Правильные типы принимаются, неправильные отвергаются с кодом |
 | Lowering | Генерируется соответствующее понижение, включая зависимости runtime |
@@ -667,3 +668,34 @@ payload tests отдельно: **21 passed / 0 failed** под ASan/UBSan и с
 под TSan. Leak detection не отключён. Clippy -D warnings, rustfmt checks,
 diff check и syntax check audit script прошли. CLI/TUI workspace, HTML build
 и проверка ESP-IDF на реальной плате не входят в эту приёмку.
+
+## Local Text indexing и conversion declarations: KR-041
+
+2026-10-07: сообщение пользователя проверено на текущем compiler. Local owned
+Text indexing уже исправлялся в предыдущем checkpoint; теперь отдельный тест
+закрепляет `block[index]`, `option[0]` и inferred Text без `.data` lowering.
+Out-of-range по-прежнему возвращает Char `'\0'`; UTF-8 рассматривается по байтам.
+
+KR-041: `new i64 x = as_i64(value) on error { return ... }` и остальные checked
+integer/f32 conversions используют тот же range-check lowering, что assignment.
+Declared type обязателен; handler terminating и не видит новый binding. Numeric
+source, arity и target compatibility проверяются; initializer вычисляется один раз.
+
+Text/Path owner metadata хранит длину. Присваивание обновляет её после успешного
+replacement, OOM сохраняет прежнюю metadata. Binding/field indexing и len имеют
+O(1) доступ; value/view parameter измеряется при входе в функцию. Indexed binding
+helper читает актуальный pointer/length после вычисления индекса, не полагаясь
+на порядок C argument evaluation. Fallback для unbound temporary/контейнерного
+элемента может сканировать строку; публичный ABI Text не меняется.
+
+`text_index_conversion_contracts`: 8 тестов, original/formatted, ordinary/-O2,
+negative semantic guards, conversion targets/bounds, edit/field replacement и
+side effects. Отдельная strlen instrumentation проверяет 4096 байтов: direct
+binding scan делает 0 strlen calls, view parameter scan — 1, включая сборку -O0.
+Это regression по числу операций, а не нестабильный benchmark по времени.
+
+Приёмка: WSL compiler **704 passed / 0 failed / 0 ignored**; Windows targeted
+**72 passed / 0 failed**; ASan/UBSan indexing/conversion/Text/payload suites
+**53 passed / 0 failed**, leak detection включён. Clippy -D warnings, owned-file
+rustfmt, diff check и audit script syntax check прошли. Установленный CLI и
+соседняя tooling worktree не переустанавливались; HTML build не запускался.

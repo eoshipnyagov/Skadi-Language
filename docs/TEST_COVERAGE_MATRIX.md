@@ -8,8 +8,13 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 40 найденных классов дефектов KR-001..KR-040; все исправлены
+зафиксирован 41 найденный класс дефектов KR-001..KR-041; все исправлены
 и проверяются активными reproducers. Это не означает отсутствие новых ошибок.
+
+`text_index_conversion_contracts` закрепляет local/inferred Text index lowering,
+cached binding/field length, replacement/edit, index side effects, все checked
+conversion targets в fallible declarations и negative guards. Строковый проход
+проверяется счётчиком strlen без зависимости от оптимизатора. KR-041 закрыт.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
