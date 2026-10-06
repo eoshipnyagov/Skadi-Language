@@ -1035,6 +1035,16 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
                         ),
                     ));
                 }
+                if is_movable_resource(&field_ty) {
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_INVALID_CONTEXT,
+                        format!(
+                            "struct field '{}' cannot own a resource; keep the handle in a separate binding and transfer it with 'move'.",
+                            f.name
+                        ),
+                    ));
+                }
                 ensure_memory_type_allowed(stmt, &field_ty, "struct field type", false)?;
                 ensure_task_type_allowed(stmt, &field_ty, "struct field type", false)?;
                 ensure_channel_type_allowed(stmt, &field_ty, "struct field type", false)?;
@@ -2706,6 +2716,21 @@ fn resolve_function_name<'a>(
     None
 }
 
+fn resolve_callable<'a, 'n>(
+    name: &'n str,
+    scope: &HashMap<String, ValueType>,
+    functions: &'a HashMap<String, FunctionSig>,
+    structs: &'a HashMap<String, StructInfo>,
+) -> Option<(&'n str, &'a FunctionSig)> {
+    if let Some((receiver, method)) = name.split_once('.')
+        && let Some(ValueType::Struct(ty)) = scope.get(receiver)
+    {
+        return structs.get(ty)?.methods.get(method).map(|sig| (name, sig));
+    }
+    let resolved = resolve_function_name(name, scope, functions)?;
+    functions.get(resolved).map(|sig| (resolved, sig))
+}
+
 fn parse_declared_type_name(
     name: &str,
     structs: &HashMap<String, StructInfo>,
@@ -2902,7 +2927,11 @@ fn ensure_memory_type_allowed(
 ) -> Result<(), String> {
     fn contains_explicit_resource(ty: &ValueType) -> bool {
         match ty {
-            ValueType::File | ValueType::ExternalResource(_) => true,
+            ValueType::Canvas
+            | ValueType::Window
+            | ValueType::File
+            | ValueType::Interrupt
+            | ValueType::ExternalResource(_) => true,
             ValueType::List(inner)
             | ValueType::Buffer(inner)
             | ValueType::Channel(inner)
@@ -2911,8 +2940,14 @@ fn ensure_memory_type_allowed(
         }
     }
 
-    if !matches!(ty, ValueType::File | ValueType::ExternalResource(_))
-        && contains_explicit_resource(ty)
+    if !matches!(
+        ty,
+        ValueType::Canvas
+            | ValueType::Window
+            | ValueType::File
+            | ValueType::Interrupt
+            | ValueType::ExternalResource(_)
+    ) && contains_explicit_resource(ty)
     {
         return Err(err_at_code(
             stmt,
@@ -3356,7 +3391,8 @@ fn analyze_statement(
                             ),
                         ));
                     }
-                    let Some(resolved_name) = resolve_function_name(call_name, scope, functions)
+                    let Some((resolved_name, sig)) =
+                        resolve_callable(call_name, scope, functions, structs)
                     else {
                         return Err(err_at_code(
                             stmt,
@@ -3364,9 +3400,6 @@ fn analyze_statement(
                             format!("unknown function '{}' in fallible declaration.", call_name),
                         ));
                     };
-                    let sig = functions
-                        .get(resolved_name)
-                        .expect("resolved function must exist");
                     if !sig.is_danger {
                         return Err(err_at_code(
                             stmt,
@@ -3605,22 +3638,32 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = infer_expression_memory_provenance(
-                value,
-                &final_ty,
-                scope,
-                memory_state,
-                functions,
-                structs,
-                fn_ctx.as_ref(),
-            )?
-            .or_else(|| {
-                if region_relevant(&final_ty, structs) {
-                    memory_state.active_memory.clone()
-                } else {
-                    None
-                }
-            });
+            let source_memory = if matches!(final_ty, ValueType::List(_))
+                && matches!(
+                    value.as_ref(),
+                    Expression::VariableReference(_)
+                        | Expression::MemberAccess { .. }
+                        | Expression::Index { .. }
+                ) {
+                memory_state.active_memory.clone()
+            } else {
+                infer_expression_memory_provenance(
+                    value,
+                    &final_ty,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?
+                .or_else(|| {
+                    if region_relevant(&final_ty, structs) {
+                        memory_state.active_memory.clone()
+                    } else {
+                        None
+                    }
+                })
+            };
             scope.insert(name.clone(), final_ty);
             if *is_constant {
                 memory_state.constants.insert(name.clone());
@@ -3770,15 +3813,19 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = infer_expression_memory_provenance(
-                value,
-                &target_ty,
-                scope,
-                memory_state,
-                functions,
-                structs,
-                fn_ctx.as_ref(),
-            )?;
+            let source_memory = if matches!(target_ty, ValueType::List(_)) {
+                memory_state.variable_memory.get(target).cloned()
+            } else {
+                infer_expression_memory_provenance(
+                    value,
+                    &target_ty,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?
+            };
             ensure_memory_sink_compatible(
                 stmt,
                 memory_state,
@@ -3865,21 +3912,7 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = infer_expression_memory_provenance(
-                value,
-                &elem_ty,
-                scope,
-                memory_state,
-                functions,
-                structs,
-                fn_ctx.as_ref(),
-            )?;
-            ensure_memory_sink_compatible(
-                stmt,
-                memory_state,
-                memory_state.variable_memory.get(target).map(String::as_str),
-                source_memory.as_deref(),
-            )?;
+            // Indexed writes snapshot payload into the existing List allocator.
             record_task_effects_in_expr(stmt, index, scope, memory_state)?;
             record_task_effects_in_expr(stmt, value, scope, memory_state)?;
             Ok(())
@@ -5085,16 +5118,14 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let Some(resolved_name) = resolve_function_name(call_name, scope, functions) else {
+            let Some((resolved_name, sig)) = resolve_callable(call_name, scope, functions, structs)
+            else {
                 return Err(err_at_code(
                     stmt,
                     SEM_UNKNOWN_FUNCTION,
                     format!("unknown function '{}' in on error call.", call_name),
                 ));
             };
-            let sig = functions
-                .get(resolved_name)
-                .expect("resolved function must exist");
             if !sig.is_danger {
                 return Err(err_at_code(
                     stmt,
@@ -5417,16 +5448,14 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let Some(resolved_name) = resolve_function_name(call_name, scope, functions) else {
+            let Some((resolved_name, sig)) = resolve_callable(call_name, scope, functions, structs)
+            else {
                 return Err(err_at_code(
                     stmt,
                     SEM_UNKNOWN_FUNCTION,
                     format!("unknown function '{}' in on error call.", call_name),
                 ));
             };
-            let sig = functions
-                .get(resolved_name)
-                .expect("resolved function must exist");
             if !sig.is_danger {
                 return Err(err_at_code(
                     stmt,
@@ -5506,24 +5535,7 @@ fn analyze_statement(
                             ),
                         ));
                     }
-                    let source_memory = infer_expression_memory_provenance(
-                        value,
-                        &value_ty,
-                        scope,
-                        memory_state,
-                        functions,
-                        structs,
-                        fn_ctx.as_ref(),
-                    )?;
-                    ensure_memory_sink_compatible(
-                        stmt,
-                        memory_state,
-                        memory_state
-                            .variable_memory
-                            .get(list_name)
-                            .map(String::as_str),
-                        source_memory.as_deref(),
-                    )?;
+                    // Push snapshots payload into the existing List allocator.
                     Ok(())
                 }
                 other => Err(err_at_code(

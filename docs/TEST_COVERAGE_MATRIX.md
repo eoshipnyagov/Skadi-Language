@@ -8,7 +8,7 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 39 найденных классов дефектов KR-001..KR-039; 32 исправлены,
+зафиксированы 40 найденных классов дефектов KR-001..KR-040; 33 исправлены,
 7 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
@@ -27,7 +27,14 @@ qualified calls, external ABI и сохранение source names в debug prob
 `list_lifetime_contracts` проверяет lexical cleanup локальных List, передачу
 результата функции, Text snapshots при выходе из контейнера, literal/borrowed
 Text returns, placement recovery и worker-local cleanup. Политика копирования
-List и вложенный dynamic payload структур остаются отдельными открытыми вопросами.
+List теперь зафиксирована отдельно; вложенный dynamic payload самостоятельных
+структур остаётся открытым вопросом.
+
+`list_copy_contracts` закрепляет independent-copy, allocator-preserving replacement,
+value/view/edit parameters, methods, fresh-rvalue ownership, nested Text fields,
+all fixed scalar families, nominal/vector elements, source region clear, OOM
+atomicity и явный gate для неподдержанных nested containers. KR-023 активен;
+KR-011 остаётся открытым для field assignment вне List.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`

@@ -71,3 +71,8 @@ constant Int max_retries = 3
 
 `fixed` and `const` are ordinary identifiers, not keyword aliases for
 `constant`.
+
+Ordinary List declarations, assignments, and value parameters create independent
+copies, including Text/Path payload. Changing a copy does not change its source.
+Copies cost time and memory; view/edit access the original without copying,
+while return transfers the result owner. See [Memory](memory.md).

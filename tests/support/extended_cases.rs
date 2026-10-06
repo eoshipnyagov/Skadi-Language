@@ -75,8 +75,8 @@ pub fn ownership() -> Vec<Case> {
         ),
         case(
             "list_copy_mutation",
-            "new Int List original = [1, 2]\nnew Int List copied = original\ncopied[0] = 42\noutput(len(original))\noutput(copied[0])",
-            &["2", "42"],
+            "new Int List original = [1, 2]\nnew Int List copied = original\ncopied[0] = 42\noutput(len(original))\noutput(original[0])\noutput(copied[0])",
+            &["2", "1", "42"],
         ),
         case(
             "task_allocated_text_result",
@@ -186,7 +186,6 @@ pub fn ownership() -> Vec<Case> {
         );
         c.defect = match c.name {
             "returned_struct_text" | "task_allocated_text_result" => Some("KR-007"),
-            "list_copy_mutation" => Some("KR-023"),
             "channel_struct_text_lifetime" => Some("KR-024"),
             "struct_field_survives_assignment" => Some("KR-011"),
             _ => None,

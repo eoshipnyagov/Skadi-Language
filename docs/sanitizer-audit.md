@@ -240,6 +240,22 @@ historical runner. Assertions обновлены, reproducer сохранён в
 форматирование изменённых Rust-файлов и diff check прошли. Это compiler
 checkpoint, не приёмка параллельно меняющегося CLI/TUI workspace или HTML site.
 
+### List copy contract, 2026-10-06
+
+Принятый independent-copy контракт реализован в declaration/assignment и
+value parameters функций/методов. Fresh factory/literal rvalues имеют одного
+владельца и могут передаваться без лишней копии. Existing List replacement
+сохраняет allocator и старый payload при отказе.
+
+18 list_copy_contracts и три соседних lifetime/loop/indexed-failure набора
+прошли ASan/UBSan: **59 passed / 0 failed**, leak detection не отключалась.
+Five-worker copy-by-value scenario прошёл TSan: **1 passed / 0 failed**.
+Полный compiler в WSL: **628 passed / 0 failed / 7 ignored**; Windows targeted:
+**183 passed / 0 failed / 7 ignored**. Compiler Clippy и format/diff checks прошли.
+KR-023 закрыт; List insertion variant KR-011 исправлен, field assignment ещё
+открыт. Новый KR-040 сохраняет frontend reproducer потери Memory provenance
+на factory return. Общий расширенный sanitizer audit не объявляется зелёным.
+
 ### Команды
 
 В Linux или терминале WSL, из корня репозитория:

@@ -51,9 +51,24 @@ Implementation update, 2026-10-06: a returned local List transfers backing
 storage and owned Text/Path snapshots to the caller. Local Text/Path owners
 transfer their allocation; literals and borrowed results are snapshotted.
 New Text/Path bindings initialized from existing values own snapshots rather
-than a second freeing owner of the same pointer. Ordinary List copies, Text
+than a second freeing owner of the same pointer. Text
 reassignment, and nested struct payload ownership remain incomplete; consult
 the [audit registry](../../internal/behavior-audit.md).
+
+## List value-copy contract
+
+Accepted 2026-10-06: ordinary List declarations, assignments, and value parameters
+create independent copies, not aliases. Backing storage and Text/Path payload,
+including text fields of copyable structs, belong to the receiver. View/edit
+access the original for one call; return transfers the owner, and fresh rvalues
+may be adopted without an unnecessary copy.
+
+New bindings/parameters use the active region. Assignment preserves the existing
+List allocator and prepares the new payload before releasing the old one; OOM
+does not change the old value. Region rollback is not promised. Owning resources
+cannot be copied into containers; nested List fields currently use SC-CG-301.
+KR-040 tracks incomplete Memory argument -> factory result provenance. Such
+region-owned results must not be read after clear even when frontend check accepts them.
 
 ## Capability restrictions
 

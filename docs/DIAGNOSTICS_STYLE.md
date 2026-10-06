@@ -64,8 +64,8 @@ Backend/runtime error без source location использует форму:
 
 Текущие и зарезервированные классы:
 
-- `SC-CG-301` — зарезервирован для будущей frontend-формы без lowering; в текущем
-  Task/Channel MVP активного backend gate нет
+- `SC-CG-301` — frontend-форма без реализованного lowering; активный gate
+  для nested List fields, которым ещё нужен recursive container backend
 - `SC-CG-302` — `Int` literal не помещается в выбранную project/target width
 - `SC-CG-303` — языковая форма не имеет capability на выбранном target
 - `SC-RT-301..305` — task creation/join/state/stop/completion-synchronization failures

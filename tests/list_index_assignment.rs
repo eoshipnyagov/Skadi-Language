@@ -130,7 +130,7 @@ fn rejects_wrong_receivers_indexes_values_and_read_only_borrows() {
 }
 
 #[test]
-fn prevents_region_escape_and_use_after_clear() {
+fn permits_snapshots_and_forbids_clearing_active_regions() {
     let escape = r#"
 new Text List names = ["old"]
 Memory scratch = memory(1kb)
@@ -139,21 +139,28 @@ place in scratch {
     names[0] = temporary
 }
 "#;
-    let error = semantic_analyze(&parse(escape)).expect_err("must not leak region data");
-    assert!(error.contains("SC-SEM-"), "{error}");
-    assert!(error.contains("escape"), "{error}");
+    semantic_analyze(&parse(escape)).expect("snapshot is allocated in the destination list");
     let source = r#"
 fn render(Memory scratch) {
-    new Int List values = [1]
     place in scratch {
-        values = [2]
+        new Int List values = [1]
     }
+}
+"#;
+    semantic_analyze(&parse(source)).expect("ordinary region-local list");
+    let source = r#"
+Memory scratch = memory(1kb)
+place in scratch {
+    new Int List values = [1]
     scratch.clear()
     values[0] = 3
 }
 "#;
-    let error = semantic_analyze(&parse(source)).expect_err("must not access cleared storage");
-    assert!(error.contains("use-after-clear"), "{error}");
+    let error = semantic_analyze(&parse(source)).expect_err("must not clear an active region");
+    assert!(
+        error.contains("SC-SEM-060") && error.contains("in-block clear"),
+        "{error}"
+    );
 }
 
 #[test]

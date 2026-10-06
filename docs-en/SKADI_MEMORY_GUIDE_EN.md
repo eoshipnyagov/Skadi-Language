@@ -74,7 +74,41 @@ or borrowed value is snapshotted before local containers are released. The same
 result convention applies to Task(Text). Snapshots use the active region; the
 prohibition on returning values from local Memory is unchanged.
 
-Ordinary List copying, Text reassignment, and nested struct payload ownership
+## Copying a list
+
+An ordinary declaration or assignment creates an independent value:
+
+```skadi
+new Int List original = [1, 2]
+new Int List copied = original
+copied[0] = 42
+output(original[0]) // 1
+output(copied[0])   // 42
+```
+
+- Each copy owns its backing storage; mutation and growth do not change the source.
+- Text/Path and text fields of copyable structs, including nested structs,
+  are stored as independent snapshots.
+- Ordinary List parameters receive a copy; view/edit access the original.
+  Receiver methods and builtin queries do not copy: push changes its receiver,
+  and len only reads it.
+- Return and fresh factory results transfer their sole owner without an extra copy.
+- New bindings/parameters use the active Memory; assignment to an existing List
+  preserves its allocator, just like push/set.
+- Replacement prepares the new payload before releasing the old one. OOM leaves
+  the old value unchanged; recovery uses a placement/danger boundary.
+- Owning resources cannot be implicitly copied into List/struct. Nested List
+  fields currently use SC-CG-301 because recursive container lowering is not implemented.
+
+Large copies cost time and memory proportional to their payload. Use view/edit
+when reading or modifying the original is sufficient.
+
+Known limitation KR-040: frontend provenance does not always carry a Memory
+argument dependency into a factory result. Do not read the original region-owned
+result after clear, even when check accepts it. An independent copy created in
+another live allocator before clear is a separate value.
+
+Text reassignment, temporaries, and nested struct payload ownership
 still have open issues; see the [audit registry](../../internal/behavior-audit.md).
 The general memory model is not yet fully complete.
 

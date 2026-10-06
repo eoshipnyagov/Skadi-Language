@@ -4,7 +4,7 @@
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
 Рабочая версия `1.2.0-rc.4`. Реестр содержит 7 открытых классов дефектов
-из 39 найденных, а не 7 различных сломанных программ: дополнительные варианты объединяются
+из 40 найденных, а не 7 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -186,11 +186,11 @@ POSIX-вариант namespace collision дополнительно подтве
 |---|---|---|---|
 | KR-007 | Критический | Вернуть struct с allocated Text-полем | Вложенный payload освобождается вместе с локальным Text; прямой возврат Text и Task(Text) исправлены 2026-10-06 |
 | KR-008 | Высокий | Owned Text переназначается на литерал, исходная аллокация освобождается | Остаётся одна потерянная аллокация; ASan также обнаруживает чтение перед литералом при cleanup |
-| KR-011 | Критический | Struct с Text-полем из внутреннего scope сохраняется в List или через field assignment | Text-поле ссылается на освобождённую память; poisoning выдаёт `XXXXXX` |
+| KR-011 | Критический | Struct получает Text-поле через field assignment из внутреннего scope | Сохраняется dangling pointer; вставка struct в List теперь создаёт независимые snapshots |
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
-| KR-023 | Критический | `new Int List copied = original`; допустимое индексное изменение, штатный выход | Shallow backing storage получает двух освобождающих owners; обычный, не инструментированный executable завершается `0xC0000374` на Windows |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
+| KR-040 | Критический | Результат factory с аргументом Memory сохраняет dependency на регион; use после clear отклоняется | Frontend принимает make(arena) -> List, arena.clear(), последующее чтение; Call provenance учитывает active Memory, но не переданный аргумент |
 
 ## Закрытые дефекты
 
@@ -232,6 +232,7 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-022** | Внутренние функции получают отдельный C namespace; C keywords и служебные binding/field/type names экранируются; external ABI names и исходные debug names сохраняются |
 | **KR-019** | Локальные List регистрируются в lexical cleanup; ordinary/return/error/loop exits освобождают backing storage и Text snapshots, возвращаемый локальный owner передаёт хранилище вызывающему коду |
 | **KR-039** | Automatic cleanup после Memory.clear не читает освобождённые growth chunks: Text provenance фиксируется до clear, region-owned List не обходит уничтоженный snapshot payload |
+| **KR-023** | Принят и реализован value-copy контракт List: независимые backing storage и Text/Path payload, copy-by-value parameters, allocator-preserving atomic replacement, ownership transfer для return/fresh results |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -519,3 +520,40 @@ Windows targeted frontend/runtime/shape проверки: **199 passed / 0 faile
 сценария: **2 passed / 0 failed**. Strict compiler Clippy, форматирование
 изменённых Rust-файлов и diff check прошли. Общий workspace и HTML site не
 объявляются проверенными: CLI/TUI и docs tooling параллельно дорабатываются.
+
+## Принятый List copy контракт: KR-023
+
+2026-10-06, после предыдущего checkpoint: пользователь подтвердил независимое
+копирование по умолчанию. Реализованы declaration/assignment и обычные
+параметры функций/методов; view/edit сохраняют оригинал, return передаёт owner.
+Свежие factory results и List literal arguments принимаются без дополнительной
+копии, которая оставила бы временный container без владельца.
+
+Text/Path и текстовые поля copyable structs, включая вложенные структуры,
+получают list-owned snapshots. Новые bindings/parameters используют активный
+регион; replacement сохраняет allocator существующего List. Подготовка нового
+payload выполняется до освобождения прежнего, отказ сохраняет старое значение.
+Вставка struct в List исправляет соответствующий KR-011 reproducer, но field
+assignment самостоятельных struct остаётся открытым.
+
+Owning resource containers отклоняются статически. Nested List fields имеют
+SC-CG-301 вместо невалидного C; recursive container backend остаётся TODO.
+`list_copy_contracts` содержит 18 tests с original/formatted и ordinary/-O2
+вариантами, allocation observer, scalar/nominal/vector cases, region/OOM и
+copy-by-value versus explicit borrow checks. Исторический KR-023 reproducer
+сохранён и проверяет независимость original[0], не только отсутствие crash.
+Дополнительная проверка зафиксировала KR-040: factory return не переносит
+provenance переданного Memory в caller binding. Frontend reproducer подтверждён
+отдельно; это не исправляется независимым List copy. До фикса нельзя читать
+исходный region-owned factory result после clear. Runtime cleanup после clear
+без чтения payload остаётся корректным (KR-039).
+Реестр: 33 закрытых / 7 открытых ID из 40; модель памяти целиком не завершена.
+
+Финальный compiler-прогон WSL: **628 passed / 0 failed / 7 ignored**.
+Windows targeted: **183 passed / 0 failed / 7 ignored**. ASan/UBSan с leak
+detection: **59 passed / 0 failed**; TSan five-worker copy scenario:
+**1 passed / 0 failed**. Strict compiler Clippy, rustfmt и diff check прошли.
+Первый compiler-прогон выявил старое ожидание allocator rebinding в
+list_index_assignment; оно заменено проверкой нового copy contract и запрета
+clear активного региона. KR-040 воспроизведён отдельным запуском ignored-теста.
+CLI/TUI workspace и HTML generation не являются частью этой приёмки.

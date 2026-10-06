@@ -128,7 +128,8 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 - Loop-exit cleanup and region restoration: `tests/loop_cleanup_contracts.rs`; ordinary/optimized, formatted/unformatted, ASan/UBSan with leak detection, and worker-local TSan coverage. Other Text/List lifetime defects remain open.
 - Indexed Text/Path snapshot OOM and recovery: `tests/indexed_text_failure_contracts.rs`; fixed/growing placement boundaries, edit calls, danger handlers, atomicity, argument evaluation, move cleanup, and unjoined-task safety barrier.
 - Full-width literals, configured-Int Canvas checksum, and C namespace hygiene: `tests/scalar_namespace_contracts.rs`; radix/formatter coverage, target bounds, user/native names, external ABI spelling, and source debug names.
-- Local List lifetime and returned Text ownership: `tests/list_lifetime_contracts.rs`; lexical exits, owner transfer, borrowed parameters, Text snapshots, placement recovery, and worker-local cleanup. List copy policy and struct payload ownership remain open.
+- Local List lifetime and returned Text ownership: `tests/list_lifetime_contracts.rs`; lexical exits, owner transfer, borrowed parameters, Text snapshots, placement recovery, and worker-local cleanup. Standalone struct payload ownership remains open.
+- Independent List copies: `tests/list_copy_contracts.rs`; binding/assignment/value parameters, explicit borrows, allocator preservation, fresh results, struct text snapshots, OOM atomicity, resource rejection, and unsupported nested-container gate. Standalone struct payload ownership remains open.
 - Open defects, not release-green claims: `tests/known_regressions.rs` (run explicitly with `--ignored`)
 
 - Lexer: `tests/lexer_smoke.rs`

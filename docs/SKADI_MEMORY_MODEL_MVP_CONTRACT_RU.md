@@ -75,9 +75,26 @@ return передаёт владение вызывающему коду.
 Text/Path owner также передаётся, а возвращаемый literal или borrowed value
 получает собственный snapshot. Новые Text/Path bindings из существующих
 значений получают snapshots, не второй освобождающий owner того же указателя.
-Обычные List copies, присваивание Text и вложенный payload struct остаются
+Присваивание Text и вложенный payload struct остаются
 незавершёнными частями модели; актуальный [реестр](behavior-audit.md) важнее
 обобщённой формулы контракта.
+
+### Value-copy контракт List
+
+Решение принято 2026-10-06: обычная запись `new T List b = a`, `b = a`
+и передача обычному List-параметру создают независимую копию, не alias.
+Backing storage и Text/Path payload, в том числе внутри copyable struct,
+принадлежат получателю. View/edit дают call-scoped доступ к оригиналу.
+Return передаёт owner; свежий rvalue может быть принят без лишнего копирования.
+
+Новые bindings и параметры используют активный регион. Замена существующего
+списка сохраняет его allocator; новый payload готовится до уничтожения старого,
+а при OOM старое значение не меняется. Регионный rollback не обещается.
+Owning resources в copyable containers запрещены; nested List fields пока
+имеют explicit SC-CG-301 gate. Полный пример и ограничения:
+[Memory guide](../user/memory.md). KR-040 отдельно фиксирует ещё незавершённый
+перенос dependency Memory argument -> factory result; такой результат нельзя
+читать после clear, даже если текущий frontend пропускает этот путь.
 
 ## 5. `Memory` как явная область памяти
 

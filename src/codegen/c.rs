@@ -39,6 +39,7 @@ struct CodegenState {
     cleanup_scopes: Vec<CleanupScope>,
     loop_scope_depths: Vec<usize>,
     has_memory_runtime: bool,
+    list_text_fields: HashMap<String, Vec<String>>,
 }
 
 impl CodegenState {
@@ -666,13 +667,11 @@ static bool sk_text_equal(const char *left, const char *right) {
     );
 }
 
-fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
-    if suffix == "text" {
-        out.push_str("typedef struct SkListTextStorage {\n    struct SkListTextStorage *next;\n    char data[];\n} SkListTextStorage;\n\n");
-    }
+fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields: &[String]) {
+    let owns_text = suffix == "text" || !text_fields.is_empty();
     out.push_str(&format!(
         "typedef struct {{\n    {} *data;\n    size_t len;\n    size_t cap;\n    SkMemoryRegion *owner_region;\n{}}} SkadiList_{};\n\n",
-        c_ty, if suffix == "text" { "    SkListTextStorage *text_storage;\n" } else { "" }, suffix
+        c_ty, if owns_text { "    SkListTextStorage *text_storage;\n" } else { "" }, suffix
     ));
     out.push_str(&format!(
         "static SkadiList_{} sk_list_{}_new(void) {{\n",
@@ -683,14 +682,16 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("    xs.len = 0;\n");
     out.push_str("    xs.cap = 0;\n");
     out.push_str("    xs.owner_region = sk_mem_current();\n");
-    if suffix == "text" {
+    if owns_text {
         out.push_str("    xs.text_storage = NULL;\n");
     }
     out.push_str("    return xs;\n");
     out.push_str("}\n\n");
-    if suffix == "text" {
+    if owns_text {
         // Keep snapshots alive until list destruction, including values saved during a swap.
-        out.push_str("static char* sk_list_text_store(SkadiList_text *xs, const char *value) {\n");
+        out.push_str(&format!(
+            "static char* sk_list_{suffix}_store(SkadiList_{suffix} *xs, const char *value) {{\n"
+        ));
         out.push_str("    for (SkListTextStorage *node = xs->text_storage; node; node = node->next) {\n        if (node->data == value) return node->data;\n    }\n");
         out.push_str("    const char *src = value ? value : \"\";\n    size_t n = strlen(src);\n");
         out.push_str("    SkListTextStorage *node = (SkListTextStorage*)sk_alloc_bytes_in(xs->owner_region, sizeof(*node) + n + 1);\n    if (!node) return NULL;\n");
@@ -730,6 +731,9 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     if suffix == "text" {
         out.push_str("    char *stored = sk_list_text_store(xs, v);\n    if (!stored) return 1;\n    xs->data[xs->len++] = stored;\n");
     } else {
+        for field in text_fields {
+            out.push_str(&format!("    v.{field} = sk_list_{suffix}_store(xs, v.{field});\n    if (!v.{field}) return 1;\n"));
+        }
         out.push_str("    xs->data[xs->len++] = v;\n");
     }
     out.push_str("    return 0;\n");
@@ -753,7 +757,7 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
         suffix, suffix
     ));
     out.push_str("    if (!xs) return;\n");
-    if suffix == "text" {
+    if owns_text {
         out.push_str("    if (!xs->owner_region) {\n        SkListTextStorage *node = xs->text_storage;\n        while (node) {\n            SkListTextStorage *next = node->next;\n            sk_free_text(node);\n            node = next;\n        }\n    }\n    xs->text_storage = NULL;\n");
     }
     out.push_str("    if (!xs->owner_region) {\n");
@@ -792,7 +796,7 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     out.push_str("}\n\n");
     out.push_str(&format!(
         "static {} sk_list_{}_set(SkadiList_{} *xs, int64_t idx, {} value) {{\n",
-        if suffix == "text" { "int" } else { "void" },
+        if owns_text { "int" } else { "void" },
         suffix,
         suffix,
         if suffix == "text" {
@@ -807,23 +811,45 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str) {
     if suffix == "text" {
         out.push_str("    char *stored = sk_list_text_store(xs, value);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
     } else {
-        out.push_str("    xs->data[(size_t)idx] = value;\n}\n\n");
+        for field in text_fields {
+            out.push_str(&format!("    value.{field} = sk_list_{suffix}_store(xs, value.{field});\n    if (!value.{field}) {{ sk_mem_clear_failure(xs->owner_region); return 1; }}\n"));
+        }
+        out.push_str("    xs->data[(size_t)idx] = value;\n");
+        if owns_text {
+            out.push_str("    return 0;\n");
+        }
+        out.push_str("}\n\n");
     }
+    super::lists::emit_copy_helpers(out, suffix, c_ty);
 }
 
-fn emit_list_runtime(out: &mut String, struct_names: &[String], include_vectors: bool) {
+fn emit_list_runtime(
+    out: &mut String,
+    struct_names: &[String],
+    include_vectors: bool,
+    text_fields: &HashMap<String, Vec<String>>,
+) {
+    out.push_str("typedef struct SkListTextStorage {\n    struct SkListTextStorage *next;\n    char data[];\n} SkListTextStorage;\n\n");
     let mut emitted_suffixes: HashSet<String> = HashSet::new();
     for (_, c_ty, suffix) in LIST_TYPE_MAP {
         if !include_vectors && matches!(c_ty, "Vec2" | "Vec3" | "Vec4") {
             continue;
         }
         if emitted_suffixes.insert(suffix.to_string()) {
-            emit_list_helpers_for(out, c_ty, suffix);
+            emit_list_helpers_for(out, c_ty, suffix, &[]);
         }
     }
     for struct_name in struct_names {
         if emitted_suffixes.insert(struct_name.clone()) {
-            emit_list_helpers_for(out, struct_name, struct_name);
+            emit_list_helpers_for(
+                out,
+                struct_name,
+                struct_name,
+                text_fields
+                    .get(struct_name)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+            );
         }
     }
 }
@@ -1927,6 +1953,17 @@ pub fn ensure_codegen_supported_with_options(
     program: &Program,
     options: CodegenOptions,
 ) -> Result<(), String> {
+    for statement in &program.statements {
+        if let Statement::StructDecl { name, fields, .. } = statement
+            && fields
+                .iter()
+                .any(|field| list_elem_from_decl(&field.field_type).is_some())
+        {
+            return Err(format!(
+                "[SC-CG-301] nested List fields in '{name}' require recursive container lowering, which is not implemented yet."
+            ));
+        }
+    }
     if options.target == CTarget::EspIdf {
         if options.debug_probes {
             return Err(
@@ -3461,6 +3498,7 @@ pub fn transpile_program_to_c_with_options(
         ..CodegenState::default()
     };
     let struct_names = collect_struct_names(program);
+    codegen_state.list_text_fields = super::lists::text_fields(program);
     let mut container_types = struct_names.clone();
     let mut nominal_types = codegen_state
         .nominal_types
@@ -3470,10 +3508,11 @@ pub fn transpile_program_to_c_with_options(
     nominal_types.sort();
     container_types.extend(nominal_types);
     let (needs_fs_list, needs_fs_is_dir, needs_fs_join) = program_uses_fs_runtime(program);
-    let needs_list_runtime = program_uses_list_runtime(program) || needs_fs_list;
+    let needs_args_runtime = program_uses_args_runtime(program);
+    let needs_list_runtime =
+        program_uses_list_runtime(program) || needs_fs_list || needs_args_runtime;
     let needs_text_runtime = program_uses_text_runtime(program);
     let needs_io_runtime = program_uses_io_runtime(program);
-    let needs_args_runtime = program_uses_args_runtime(program);
     let needs_math_runtime = program_uses_math_runtime(program);
     let needs_bit_runtime = program_uses_bit_runtime(program);
     let needs_numeric_runtime = program_uses_numeric_runtime(program);
@@ -3674,7 +3713,12 @@ pub fn transpile_program_to_c_with_options(
     emit_nominal_enums(program, &mut out);
     emit_struct_declarations(program, &mut out);
     if needs_list_runtime {
-        emit_list_runtime(&mut out, &container_types, needs_vector_runtime);
+        emit_list_runtime(
+            &mut out,
+            &container_types,
+            needs_vector_runtime,
+            &codegen_state.list_text_fields,
+        );
     }
     if needs_text_runtime {
         emit_text_runtime(&mut out);
@@ -3813,6 +3857,73 @@ fn expression_returns_owned_text(expr: &Expression, declared: &HashMap<String, S
         && call_return_type(name, declared).is_some_and(|ty| matches!(ty, "Text" | "Path"))
 }
 
+fn expression_returns_owned_list(expr: &Expression, declared: &HashMap<String, String>) -> bool {
+    matches!(expr, Expression::Call { name, .. } if matches!(name.as_str(), "args" | "fs.list")
+        || call_return_type(name, declared).is_some_and(|ty| list_elem_from_decl(ty).is_some()))
+}
+
+fn emit_list_allocation_failure(
+    out: &mut String,
+    indent: usize,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    declared: &HashMap<String, String>,
+    state: &CodegenState,
+) {
+    let pad = "    ".repeat(indent);
+    if let Some(place) = place_ctx {
+        out.push_str(&format!("{pad}goto {};\n", place.fail_label));
+    } else if let Some(ctx) = fn_ctx {
+        out.push_str(&format!(
+            "{pad}if (!sk_mem_current()) sk_mem_panic(\"list allocation failed\");\n"
+        ));
+        out.push_str(&format!("{pad}sk_mem_current()->failed = true;\n"));
+        emit_region_failure_return(out, indent, ctx, declared, state);
+    } else {
+        out.push_str(&format!("{pad}sk_mem_panic(\"list allocation failed\");\n"));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_list_value(
+    expr: &Expression,
+    ty: &str,
+    out: &mut String,
+    indent: usize,
+    declared: &HashMap<String, String>,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    state: &mut CodegenState,
+) -> String {
+    let elem = list_elem_from_decl(ty).unwrap();
+    let suffix = list_meta_dynamic(elem).1;
+    if let Expression::ListLiteral(items) = expr {
+        let name = format!("__sk_list_value_{}", state.next_id());
+        let pad = "    ".repeat(indent);
+        out.push_str(&format!(
+            "{pad}SkadiList_{suffix} {name} = sk_list_{suffix}_new();\n"
+        ));
+        for item in items {
+            let value = if let Expression::StructConstruction { fields } = item {
+                emit_struct_literal(fields, Some(elem), declared)
+            } else {
+                emit_expr(item, declared)
+            };
+            out.push_str(&format!("{pad}if (sk_list_{suffix}_push(&{name}, {value}) != 0) {{\n{pad}    sk_list_{suffix}_free(&{name});\n"));
+            emit_list_allocation_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+            out.push_str(&format!("{pad}}}\n"));
+        }
+        name
+    } else {
+        let value = emit_expr(expr, declared);
+        if expression_returns_owned_list(expr, declared) {
+            value
+        } else {
+            format!("sk_list_{suffix}_copy({value}, sk_mem_current())")
+        }
+    }
+}
+
 fn emit_default_return_tail(
     out: &mut String,
     indent: usize,
@@ -3911,9 +4022,29 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
             out.push_str(" *my");
             for p in &method.params {
                 out.push_str(", ");
-                out.push_str(&map_skadi_type_to_c(p.param_type.as_deref()));
+                let c_type = map_skadi_type_to_c(p.param_type.as_deref());
+                let opaque = p.param_type.as_deref().is_some_and(|ty| {
+                    state
+                        .external_resources
+                        .contains(ty.rsplit('.').next().unwrap_or(ty))
+                });
+                match p.borrow {
+                    BorrowMode::View if opaque => out.push_str("const void *"),
+                    BorrowMode::EditMutable | BorrowMode::Move if opaque => out.push_str("void *"),
+                    BorrowMode::View => out.push_str(&format!("const {c_type} *")),
+                    BorrowMode::EditMutable => out.push_str(&format!("{c_type} *")),
+                    BorrowMode::Value | BorrowMode::Move => out.push_str(&c_type),
+                }
                 out.push(' ');
                 out.push_str(&p.name);
+                if p.borrow == BorrowMode::Value
+                    && p.param_type
+                        .as_deref()
+                        .and_then(list_elem_from_decl)
+                        .is_some()
+                {
+                    out.push_str(&format!(", bool __sk_take_{}", p.name));
+                }
             }
             if method.is_danger
                 && let Some(ret_ty) = method.returns.as_deref()
@@ -3929,7 +4060,17 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
             for p in &method.params {
                 declared.insert(
                     p.name.clone(),
-                    p.param_type.clone().unwrap_or_else(|| "Int".to_string()),
+                    match p.borrow {
+                        BorrowMode::Value => {
+                            p.param_type.clone().unwrap_or_else(|| "Int".to_string())
+                        }
+                        BorrowMode::Move => {
+                            format!("{}@owned", p.param_type.as_deref().unwrap_or("Int"))
+                        }
+                        BorrowMode::View | BorrowMode::EditMutable => {
+                            format!("{}@borrow", p.param_type.as_deref().unwrap_or("Int"))
+                        }
+                    },
                 );
             }
             let fn_ctx = FunctionContext {
@@ -3947,6 +4088,7 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
                     emit_debug_named_local(out, 1, &param.name, &declared);
                 }
             }
+            emit_list_parameter_copies(&method.params, out, &mut declared, &fn_ctx, state);
             emit_block(
                 &method.body,
                 out,
@@ -3956,6 +4098,9 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
                 None,
                 state,
             );
+            let scope = state.cleanup_scopes.pop().expect("method parameter scope");
+            emit_scope_cleanup(out, "    ", &scope, false);
+            emit_move_parameter_cleanup(out, 1, &method.params);
             emit_default_return_tail(
                 out,
                 1,
@@ -4125,7 +4270,33 @@ fn program_uses_list_runtime(program: &Program) -> bool {
             Statement::ListPush { .. }
             | Statement::ListPopOnError { .. }
             | Statement::IndexAssignment { .. } => true,
-            Statement::FunctionDef { body, .. } => block_has_for(body),
+            Statement::FunctionDef {
+                body,
+                params,
+                returns,
+                ..
+            } => {
+                params.iter().any(|p| {
+                    p.param_type
+                        .as_deref()
+                        .and_then(list_elem_from_decl)
+                        .is_some()
+                }) || returns.as_deref().and_then(list_elem_from_decl).is_some()
+                    || block_has_for(body)
+            }
+            Statement::StructDecl { methods, .. } => methods.iter().any(|method| {
+                method.params.iter().any(|p| {
+                    p.param_type
+                        .as_deref()
+                        .and_then(list_elem_from_decl)
+                        .is_some()
+                }) || method
+                    .returns
+                    .as_deref()
+                    .and_then(list_elem_from_decl)
+                    .is_some()
+                    || block_has_for(&method.body)
+            }),
             Statement::IfStatement {
                 then_block,
                 else_block,
@@ -4164,7 +4335,10 @@ fn program_uses_list_runtime(program: &Program) -> bool {
             _ => false,
         }
     }
-    program.statements.iter().any(statement_needs_list)
+    program.statements.iter().any(|stmt| {
+        statement_needs_list(stmt)
+            || stmt_uses_expression(stmt, |expr| matches!(expr, Expression::ListLiteral(_)))
+    })
 }
 
 fn expression_uses_fs_call(expr: &Expression) -> (bool, bool, bool) {
@@ -5435,6 +5609,15 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             }
             out.push(' ');
             out.push_str(&p.name);
+            if !*is_external
+                && p.borrow == BorrowMode::Value
+                && p.param_type
+                    .as_deref()
+                    .and_then(list_elem_from_decl)
+                    .is_some()
+            {
+                out.push_str(&format!(", bool __sk_take_{}", p.name));
+            }
         }
         if *is_danger && let Some(ret_ty) = returns.as_deref() {
             if !params.is_empty() {
@@ -5477,10 +5660,65 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
                 emit_debug_named_local(out, 1, &param.name, &declared);
             }
         }
+        emit_list_parameter_copies(params, out, &mut declared, &fn_ctx, state);
         emit_block(body, out, 1, &mut declared, Some(&fn_ctx), None, state);
+        let scope = state
+            .cleanup_scopes
+            .pop()
+            .expect("function parameter scope");
+        emit_scope_cleanup(out, "    ", &scope, false);
         emit_move_parameter_cleanup(out, 1, params);
         emit_default_return_tail(out, 1, returns.as_deref(), *is_danger, state.debug_probes);
         out.push_str("}\n");
+    }
+}
+
+fn emit_list_parameter_copies(
+    params: &[crate::ast_nodes::FunctionParam],
+    out: &mut String,
+    declared: &mut HashMap<String, String>,
+    fn_ctx: &FunctionContext,
+    state: &mut CodegenState,
+) {
+    state.cleanup_scopes.push(CleanupScope::default());
+    for param in params
+        .iter()
+        .filter(|param| param.borrow == BorrowMode::Value)
+    {
+        let Some(ty) = param.param_type.as_deref() else {
+            continue;
+        };
+        let Some(elem) = list_elem_from_decl(ty) else {
+            continue;
+        };
+        let suffix = list_meta_dynamic(elem).1;
+        let name = &param.name;
+        let slot = format!("__sk_parameter_cleanup_{}", state.next_id());
+        out.push_str(&format!("    SkadiList_{suffix} *{slot} = &{name};\n"));
+        declared.insert(name.clone(), format!("{ty}@owned"));
+        state
+            .cleanup_scopes
+            .last_mut()
+            .unwrap()
+            .actions
+            .push(format!(
+                "if (__sk_take_{name}) sk_list_{suffix}_free({slot});"
+            ));
+    }
+    for param in params
+        .iter()
+        .filter(|param| param.borrow == BorrowMode::Value)
+    {
+        let Some(ty) = param.param_type.as_deref() else {
+            continue;
+        };
+        let Some(elem) = list_elem_from_decl(ty) else {
+            continue;
+        };
+        let suffix = list_meta_dynamic(elem).1;
+        let name = &param.name;
+        out.push_str(&format!("    if (!__sk_take_{name}) {{ {name} = sk_list_{suffix}_copy({name}, sk_mem_current()); __sk_take_{name} = true; }}\n"));
+        emit_pending_region_failure(out, 1, Some(fn_ctx), None, declared, state);
     }
 }
 
@@ -5781,6 +6019,22 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                     format!("fn:{name}"),
                     returns.clone().unwrap_or_else(|| "Int".to_string()),
                 );
+                if !*is_external {
+                    for (index, param) in params.iter().enumerate() {
+                        if param.borrow == BorrowMode::Value
+                            && param
+                                .param_type
+                                .as_deref()
+                                .and_then(list_elem_from_decl)
+                                .is_some()
+                        {
+                            call_types.insert(
+                                format!("copy:{name}:{index}"),
+                                param.param_type.clone().unwrap(),
+                            );
+                        }
+                    }
+                }
                 if *is_external {
                     call_types.insert(format!("external:{name}"), name.clone());
                     for (index, parameter) in params.iter().enumerate() {
@@ -5822,6 +6076,20 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                         format!("method:{name}.{}", method.name),
                         method.returns.clone().unwrap_or_else(|| "Int".to_string()),
                     );
+                    for (index, param) in method.params.iter().enumerate() {
+                        if param.borrow == BorrowMode::Value
+                            && param
+                                .param_type
+                                .as_deref()
+                                .and_then(list_elem_from_decl)
+                                .is_some()
+                        {
+                            call_types.insert(
+                                format!("copy:{name}.{}:{index}", method.name),
+                                param.param_type.clone().unwrap(),
+                            );
+                        }
+                    }
                 }
             }
             _ => {}
@@ -5881,8 +6149,38 @@ fn emit_call_arguments(
     declared: &HashMap<String, String>,
 ) -> Vec<String> {
     let mut rendered = Vec::new();
+    let signature = if let Some((receiver, method)) = function_name.split_once('.')
+        && let Some(ty) = declared.get(receiver)
+    {
+        format!("{}.{}", normalize_type_token(ty), method)
+    } else {
+        super::names::display_name(function_name.rsplit('.').next().unwrap_or(function_name))
+    };
     for (index, argument) in args.iter().enumerate() {
-        if external_buffer_mode(function_name, index, declared).is_some()
+        let copy_type = declared.get(&format!("\0skadi:copy:{signature}:{index}"));
+        if let (Some(ty), Expression::ListLiteral(items)) = (copy_type, argument) {
+            let elem = list_elem_from_decl(ty).unwrap();
+            let (c_type, suffix) = list_meta_dynamic(elem);
+            let values = items
+                .iter()
+                .map(|item| {
+                    if let Expression::StructConstruction { fields } = item {
+                        emit_struct_literal(fields, Some(elem), declared)
+                    } else {
+                        emit_expr(item, declared)
+                    }
+                })
+                .collect::<Vec<_>>();
+            if values.is_empty() {
+                rendered.push(format!("sk_list_{suffix}_new()"));
+            } else {
+                rendered.push(format!(
+                    "sk_list_{suffix}_from_array(({c_type}[]){{{}}}, {})",
+                    values.join(", "),
+                    values.len()
+                ));
+            }
+        } else if external_buffer_mode(function_name, index, declared).is_some()
             && let Expression::ViewBorrow(name) | Expression::EditBorrow(name) = argument
         {
             rendered.push(format!("{name}.data"));
@@ -5890,8 +6188,48 @@ fn emit_call_arguments(
         } else {
             rendered.push(emit_expr(argument, declared));
         }
+        if copy_type.is_some() {
+            // Fresh results already have a sole owner; copying them again would leak the temporary.
+            rendered.push(
+                (matches!(argument, Expression::ListLiteral(_))
+                    || expression_returns_owned_list(argument, declared))
+                .to_string(),
+            );
+        }
     }
     rendered
+}
+
+fn emit_fallible_user_call_prefix(
+    name: &str,
+    args: &[Expression],
+    result: Option<&str>,
+    declared: &HashMap<String, String>,
+) -> String {
+    let mut rendered = emit_call_arguments(name, args, declared);
+    let mut function = call_function_name(name, declared);
+    if let Some((receiver, method)) = name.split_once('.')
+        && let Some(ty) = declared.get(receiver)
+        && declared.contains_key(&format!(
+            "\0skadi:method:{}.{}",
+            normalize_type_token(ty),
+            method
+        ))
+    {
+        function = format!("{}_{}", normalize_type_token(ty), method);
+        rendered.insert(
+            0,
+            if receiver == "my" {
+                "my".to_string()
+            } else {
+                emit_binding_address(receiver, declared)
+            },
+        );
+    }
+    if let Some(result) = result {
+        rendered.push(format!("&{result}"));
+    }
+    format!("{function}({}", rendered.join(", "))
 }
 
 fn infer_scalar_declaration_type(
@@ -6177,6 +6515,47 @@ fn emit_statement_body(
             declared.insert(name.clone(), "Memory@owned".to_string());
         }
         Statement::Assignment { target, value, .. } => {
+            if let Some(ty) = declared.get(target).cloned()
+                && let Some(elem) = list_elem_from_decl(&ty)
+            {
+                if matches!(value.as_ref(), Expression::VariableReference(source) if source == target)
+                {
+                    return;
+                }
+                let suffix = list_meta_dynamic(elem).1;
+                let receiver = emit_binding_address(target, declared);
+                let expr = if let Expression::ListLiteral(items) = value.as_ref() {
+                    let c_type = list_meta_dynamic(elem).0;
+                    let values = items
+                        .iter()
+                        .map(|item| {
+                            if let Expression::StructConstruction { fields } = item {
+                                emit_struct_literal(fields, Some(elem), declared)
+                            } else {
+                                emit_expr(item, declared)
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    let array = if values.is_empty() {
+                        "NULL".to_string()
+                    } else {
+                        format!("({c_type}[]){{{}}}", values.join(", "))
+                    };
+                    format!(
+                        "sk_list_{suffix}_from_array_in({array}, {}, ({receiver})->owner_region)",
+                        values.len()
+                    )
+                } else {
+                    emit_expr(value, declared)
+                };
+                let take = matches!(value.as_ref(), Expression::ListLiteral(_))
+                    || expression_returns_owned_list(value, declared);
+                let name = format!("__sk_list_assignment_{}", state.next_id());
+                out.push_str(&format!("{pad}SkadiList_{suffix} {name} = {expr};\n{pad}if (sk_list_{suffix}_assign({receiver}, {name}, {take}) != 0) {{\n"));
+                emit_list_allocation_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+                out.push_str(&format!("{pad}}}\n"));
+                return;
+            }
             if let Expression::WaitTask {
                 task_name,
                 timeout: None,
@@ -6269,8 +6648,13 @@ fn emit_statement_body(
             }
             out.push_str(&format!("{pad}    {c_ty} {value_temp} = {value};\n"));
             emit_pending_region_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
-            if suffix == "text" {
-                out.push_str(&format!("{pad}    if (sk_list_text_set({receiver}, {index_temp}, {value_temp}) != 0) {{\n"));
+            if suffix == "text"
+                || state
+                    .list_text_fields
+                    .get(&suffix)
+                    .is_some_and(|fields| !fields.is_empty())
+            {
+                out.push_str(&format!("{pad}    if (sk_list_{suffix}_set({receiver}, {index_temp}, {value_temp}) != 0) {{\n"));
                 if let Some(place_ctx) = place_ctx {
                     out.push_str(&format!("{pad}        goto {};\n", place_ctx.fail_label));
                 } else if let Some(fn_ctx) = fn_ctx {
@@ -6535,6 +6919,27 @@ fn emit_statement_body(
             on_error,
             ..
         } => {
+            if let Some(ty) = declared.get(target)
+                && let Some(elem) = list_elem_from_decl(ty)
+                && call_return_type(call_name, declared)
+                    .is_some_and(|ty| list_elem_from_decl(ty).is_some())
+            {
+                let suffix = list_meta_dynamic(elem).1;
+                let temporary = format!("__sk_fallible_list_{}", state.next_id());
+                out.push_str(&format!("{pad}SkadiList_{suffix} {temporary} = sk_list_{suffix}_new();\n{pad}if ({}) != 0 || sk_list_{suffix}_take_assign({}, &{temporary}) != 0) {{\n{pad}    sk_list_{suffix}_free(&{temporary});\n", emit_fallible_user_call_prefix(call_name, args, Some(&temporary), declared), emit_binding_address(target, declared)));
+                let mut inner = declared.clone();
+                emit_block(
+                    on_error,
+                    out,
+                    indent + 1,
+                    &mut inner,
+                    fn_ctx,
+                    place_ctx,
+                    state,
+                );
+                out.push_str(&format!("{pad}}}\n"));
+                return;
+            }
             if let Some((file_name, "read_all")) = call_name.split_once('.')
                 && declared
                     .get(file_name)
@@ -6786,15 +7191,12 @@ fn emit_statement_body(
             out.push_str("/* Skadi danger call */\n");
             out.push_str(&pad);
             out.push_str("if (");
-            out.push_str(&call_function_name(call_name, declared));
-            out.push('(');
-            let rendered_args = emit_call_arguments(call_name, args, declared);
-            out.push_str(&rendered_args.join(", "));
-            if !rendered_args.is_empty() {
-                out.push_str(", ");
-            }
-            out.push('&');
-            out.push_str(target);
+            out.push_str(&emit_fallible_user_call_prefix(
+                call_name,
+                args,
+                Some(target),
+                declared,
+            ));
             out.push_str(") != 0) {\n");
             let mut inner = declared.clone();
             emit_block(
@@ -7027,9 +7429,9 @@ fn emit_statement_body(
             out.push_str("/* Skadi danger call */\n");
             out.push_str(&pad);
             out.push_str("if (");
-            out.push_str(&call_function_name(call_name, declared));
-            out.push('(');
-            out.push_str(&emit_call_arguments(call_name, args, declared).join(", "));
+            out.push_str(&emit_fallible_user_call_prefix(
+                call_name, args, None, declared,
+            ));
             out.push_str(") != 0) {\n");
             let mut inner = declared.clone();
             emit_block(
@@ -7076,7 +7478,7 @@ fn emit_statement_body(
                 out.push_str(&place_ctx.fail_label);
                 out.push_str(";\n");
             } else {
-                out.push_str("sk_mem_panic(\"list push allocation failed\");\n");
+                emit_list_allocation_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
             }
             out.push_str(&pad);
             out.push_str("}\n");
@@ -7206,6 +7608,24 @@ fn emit_statement_body(
             out.push_str(");\n");
         }
         Statement::ReturnStatement { value, .. } => {
+            let list_literal_value = match (
+                fn_ctx.and_then(|ctx| ctx.return_type.as_deref()),
+                value.as_deref(),
+            ) {
+                (Some(ty), Some(expr @ Expression::ListLiteral(_)))
+                    if list_elem_from_decl(ty).is_some() =>
+                {
+                    Some(Box::new(Expression::VariableReference(emit_list_value(
+                        expr, ty, out, indent, declared, fn_ctx, place_ctx, state,
+                    ))))
+                }
+                _ => None,
+            };
+            let value = if list_literal_value.is_some() {
+                &list_literal_value
+            } else {
+                value
+            };
             let check_return_failure = state.has_memory_runtime
                 && fn_ctx.is_some()
                 && value.as_deref().is_some_and(|expr| {
@@ -7544,15 +7964,12 @@ fn emit_statement_body(
                     out.push_str(", &");
                     out.push_str(name);
                 } else {
-                    out.push_str(&call_function_name(call_name, declared));
-                    out.push('(');
-                    let rendered_args = emit_call_arguments(call_name, args, declared);
-                    out.push_str(&rendered_args.join(", "));
-                    if !rendered_args.is_empty() {
-                        out.push_str(", ");
-                    }
-                    out.push('&');
-                    out.push_str(name);
+                    out.push_str(&emit_fallible_user_call_prefix(
+                        call_name,
+                        args,
+                        Some(name),
+                        declared,
+                    ));
                 }
                 out.push_str(") != 0) {\n");
                 let mut handler_declared = declared.clone();
@@ -7776,45 +8193,31 @@ fn emit_statement_body(
                 && let Some(elem) = list_elem_from_decl(dt)
             {
                 let suffix = list_meta_dynamic(elem).1;
-                out.push_str(&pad);
-                out.push_str("SkadiList_");
-                out.push_str(&suffix);
-                out.push(' ');
-                out.push_str(name);
-                out.push_str(" = sk_list_");
-                out.push_str(&suffix);
-                out.push_str("_new();\n");
+                out.push_str(&format!(
+                    "{pad}SkadiList_{suffix} {name} = sk_list_{suffix}_new();\n"
+                ));
                 if let Expression::ListLiteral(items) = value.as_ref() {
                     for item in items {
-                        out.push_str(&pad);
-                        out.push_str("if (sk_list_");
-                        out.push_str(&suffix);
-                        out.push_str("_push(&");
-                        out.push_str(name);
-                        out.push_str(", ");
-                        if let Expression::StructConstruction { fields } = item {
-                            out.push_str(&emit_struct_literal(fields, Some(elem), declared));
+                        let value = if let Expression::StructConstruction { fields } = item {
+                            emit_struct_literal(fields, Some(elem), declared)
                         } else {
-                            out.push_str(&emit_expr(item, declared));
-                        }
-                        out.push_str(") != 0) {\n");
-                        out.push_str(&"    ".repeat(indent + 1));
-                        if let Some(place_ctx) = place_ctx {
-                            out.push_str("goto ");
-                            out.push_str(&place_ctx.fail_label);
-                            out.push_str(";\n");
-                        } else {
-                            out.push_str("sk_mem_panic(\"list literal allocation failed\");\n");
-                        }
-                        out.push_str(&pad);
-                        out.push_str("}\n");
+                            emit_expr(item, declared)
+                        };
+                        out.push_str(&format!("{pad}if (sk_list_{suffix}_push(&{name}, {value}) != 0) {{\n{pad}    sk_list_{suffix}_free(&{name});\n"));
+                        emit_list_allocation_failure(
+                            out,
+                            indent + 1,
+                            fn_ctx,
+                            place_ctx,
+                            declared,
+                            state,
+                        );
+                        out.push_str(&format!("{pad}}}\n"));
                     }
                 } else {
-                    out.push_str(&pad);
-                    out.push_str(name);
-                    out.push_str(" = ");
-                    out.push_str(&emit_expr(value, declared));
-                    out.push_str(";\n");
+                    let initializer =
+                        emit_list_value(value, dt, out, indent, declared, fn_ctx, place_ctx, state);
+                    out.push_str(&format!("{pad}{name} = {initializer};\n"));
                 }
                 declared.insert(name.clone(), format!("{dt}@owned"));
                 return;
@@ -9273,7 +9676,7 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                 } else {
                     rendered.push(format!("&{}", obj));
                 }
-                rendered.extend(args.iter().map(|a| emit_expr(a, declared)));
+                rendered.extend(emit_call_arguments(name, args, declared));
                 return format!("{}_{}({})", obj_ty_norm, method, rendered.join(", "));
             }
             if let Some((base, method)) = name.split_once(".")

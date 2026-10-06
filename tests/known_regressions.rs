@@ -12,6 +12,33 @@ mod extended_runner;
 mod fault_cases;
 mod support;
 
+#[test]
+#[ignore = "KR-040: factory result loses provenance of the Memory argument"]
+fn kr040_memory_factory_result_cannot_be_used_after_region_clear() {
+    let source = r#"
+fn make(Memory arena) returns Text List {
+    place in arena {
+        new Text List values = ["hello"]
+        return values
+    }
+}
+Memory arena = memory(32b, allow grow)
+new Text List values = make(arena)
+arena.clear()
+output(values[0])
+"#;
+    let result = support::frontend(source);
+    assert!(
+        result.is_err(),
+        "KR-040: frontend accepted use of the factory result after its Memory.clear()"
+    );
+    let error = result.unwrap_err();
+    assert!(
+        error.contains("SC-SEM-") && error.contains("clear"),
+        "{error}"
+    );
+}
+
 fn native(source: &str, expected: &[&str], poison: bool) {
     let Some(cc) = support::compiler() else {
         return;
@@ -153,7 +180,6 @@ output(values[0])
 }
 
 #[test]
-#[ignore = "KR-011: struct list keeps freed Text field from inner scope"]
 fn kr011_struct_list_text_field_lifetime() {
     native(
         r#"
@@ -378,9 +404,13 @@ fn kr020_isolated_text_builtin_variants() {
 }
 
 #[test]
-#[ignore = "KR-023: copied List bindings share and double-free backing storage"]
 fn kr023_copied_list_bindings_have_safe_cleanup() {
-    extended_runner::run_defect("KR-023");
+    let case = extended_cases::ownership()
+        .into_iter()
+        .find(|case| case.name == "list_copy_mutation")
+        .unwrap();
+    extended_runner::run_case(&case, false);
+    extended_runner::run_case(&case, true);
 }
 
 #[test]
