@@ -81,9 +81,22 @@ Text/Path owner также передаётся, а возвращаемый lit
 владеет только локальными заменами, edit передаёт owner metadata оригинала.
 Pop создаёт snapshot до удаления элемента; OOM сохраняет List и target.
 Fallible/file/task results commit выполняется после успеха.
-Временные expression allocations и вложенный payload самостоятельных struct
-остаются незавершёнными частями модели; актуальный [реестр](behavior-audit.md) важнее
-обобщённой формулы контракта.
+Уточнение 2026-10-07: Text/Path payload copyable-структур получает независимые
+snapshots, включая конечные вложенные структуры. Value parameters копируются,
+return передаёт owner, borrowed result копируется. Field/whole assignment
+сохраняет allocator назначения и старое значение при OOM. Pop и iteration
+не создают второго освобождающего owner того же payload.
+
+Owned temporaries освобождаются на statement/condition boundary через stack
+bookkeeping, в том числе при return/loop exits/region failure. Это не GC.
+Channel сохраняет собственный heap snapshot сообщения, receive передаёт owner,
+failed send и destroy освобождают payload. Task захватывает независимые value
+arguments до старта worker и освобождает неиспользованные wait results.
+
+Все зарегистрированные defects закрыты, но модель остаётся bounded, а не
+доказательством полной safety. Nested List fields, полный анализ эффектов
+Memory.clear через произвольные calls и allocating interrupt/static ESP-IDF
+payload не входят в этот контракт. Региональные boundary guards сохраняются.
 
 ### Value-copy контракт List
 

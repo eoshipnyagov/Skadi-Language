@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 4 открытых класса дефектов
-из 40 найденных, а не 4 различных сломанных программы: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Все 40 зарегистрированных классов дефектов закрыты.
+Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -182,12 +182,7 @@ POSIX-вариант namespace collision дополнительно подтве
 Тесты KR используют ожидаемое корректное поведение и намеренно падают
 при явном запуске. Ни один из этих дефектов не исправлен в данном аудите.
 
-| ID | Приоритет | Воспроизведение / ожидается | Наблюдение |
-|---|---|---|---|
-| KR-007 | Критический | Вернуть struct с allocated Text-полем | Вложенный payload освобождается вместе с локальным Text; прямой возврат Text и Task(Text) исправлены 2026-10-06 |
-| KR-011 | Критический | Struct получает Text-поле через field assignment из внутреннего scope | Сохраняется dangling pointer; вставка struct в List теперь создаёт независимые snapshots |
-| KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
-| KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
+На checkpoint 2026-10-07 открытых зарегистрированных дефектов нет.
 
 ## Закрытые дефекты
 
@@ -197,6 +192,10 @@ KR-010 из группы повреждений памяти. Прежние rep
 
 | Закрытый ID | Исправление |
 |---|---|
+| **KR-007** | Copyable struct владеет Text/Path snapshots, включая конечные вложенные struct; return и Task results передают owner, value parameters копируются |
+| **KR-011** | Field assignment использует allocator структуры и сохраняет payload до освобождения старого; copies/pop/iteration не разделяют освобождающий owner |
+| **KR-018** | Owned expression results имеют statement/condition cleanup с stack bookkeeping; nested calls, short-circuit, List/struct results, return и error unwinding сохраняют время жизни |
+| **KR-024** | Channel копирует Text/Path/struct payload в heap до enqueue; failed send освобождает snapshot, receive передаёт owner, destroy освобождает непрочитанные сообщения |
 | **KR-008** | Text/Path binding хранит изменяемый owner descriptor: замена литералом освобождает прежнюю heap allocation, не читая header литерала; value/edit параметры и fallible results используют тот же протокол |
 | **KR-031** | Text/Path assignment сохраняет независимый snapshot до освобождения старого значения, в allocator назначения; выход из source scope/Memory.clear больше не оставляет dangling binding |
 | **KR-004** | Float literal остаётся C floating operand; numeric integer arguments классификаторов явно преобразуются в double, без повторного вычисления |
@@ -625,3 +624,46 @@ provenance **61 passed / 0 failed**, leak detection включён; TSan Task/ti
 **1 passed / 0 failed**. Compiler Clippy с -D warnings, owned-file rustfmt,
 diff check и audit script syntax check прошли. CLI/TUI workspace и HTML build
 не входят в этот прогон: они дорабатываются параллельно.
+
+## Struct, Channel и temporaries: KR-007/011/018/024
+
+2026-10-07: оставшиеся четыре класса закрыты. Copyable struct хранит собственные
+Text/Path snapshots и скрытые owner descriptors, включая конечные nested structs.
+Value parameters и объявления копируются; view/edit работают с оригиналом;
+return передаёт sole owner или создаёт snapshot borrowed результата. Field и
+whole assignment сохраняют allocator назначения, готовят payload до release
+старого и оставляют target действительным при OOM. Pop/iteration также имеют
+независимых owners. Текстовые поля сравниваются по содержимому, не по адресам.
+
+Owned expression results имеют stack-based temporary frames, без heap bookkeeping,
+GC или reference counting. Они освобождаются после оператора, после каждого
+while-condition, при return/loop exits и placement failure. Adopted results
+исключаются из temporary cleanup. Nested calls, short-circuit и direct indexing
+temporary Lists сохраняют payload до завершения чтения; failed len/contains
+не разыменовывают NULL до передачи ошибки placement handler.
+
+Channel создаёт heap snapshot до enqueue; failed send освобождает его, receive
+передаёт owner, destroy освобождает unread backlog. Копии не зависят от worker
+scope. Task snapshot arguments создаётся до запуска worker; неиспользованные
+wait results освобождаются. Пять producers и heap-source mutation закреплены
+тестами, включая TSan. Drop callbacks устанавливаются при создании channel,
+не изменяются конкурентно. External scalar-only C struct layout не меняется.
+
+`payload_ownership_contracts`: 21 тест с original/formatted, ordinary/-O2,
+heap counters, ASan/UBSan/TSan, partial-copy OOM, queue full/closed/timeout,
+abandoned messages, Task results, region snapshots и interrupt/static gates.
+KR reproducers активны, extended ownership scenarios больше не исключены.
+Nested List fields остаются SC-CG-301; allocating ISR/static ESP-IDF payloads
+отклоняются. Региональные Task/Channel guards и bounded analysis не расширены
+до произвольного interprocedural Memory.clear effect tracking.
+
+Все 40 зарегистрированных классов закрыты; это не доказательство отсутствия
+неизвестных ошибок и не завершение всей будущей memory model.
+
+Приёмка: полный compiler в WSL **696 passed / 0 failed / 0 ignored**;
+Windows targeted **158 passed / 0 failed / 0 ignored**. Полный официальный
+ASan/UBSan audit: **243 passed / 0 failed**, exit status 0; финальные focused
+payload tests отдельно: **21 passed / 0 failed** под ASan/UBSan и столько же
+под TSan. Leak detection не отключён. Clippy -D warnings, rustfmt checks,
+diff check и syntax check audit script прошли. CLI/TUI workspace, HTML build
+и проверка ESP-IDF на реальной плате не входят в эту приёмку.

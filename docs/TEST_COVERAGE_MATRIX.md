@@ -8,8 +8,8 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 40 найденных классов дефектов KR-001..KR-040; 36 исправлены,
-4 остаются открытыми. Зелёная матрица сама по себе их не закрывает.
+зафиксированы 40 найденных классов дефектов KR-001..KR-040; все исправлены
+и проверяются активными reproducers. Это не означает отсутствие новых ошибок.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
@@ -27,14 +27,14 @@ qualified calls, external ABI и сохранение source names в debug prob
 `list_lifetime_contracts` проверяет lexical cleanup локальных List, передачу
 результата функции, Text snapshots при выходе из контейнера, literal/borrowed
 Text returns, placement recovery и worker-local cleanup. Политика копирования
-List теперь зафиксирована отдельно; вложенный dynamic payload самостоятельных
-структур остаётся открытым вопросом.
+List теперь зафиксирована отдельно; Text/Path payload самостоятельных структур
+проверяется также в `payload_ownership_contracts`.
 
 `list_copy_contracts` закрепляет independent-copy, allocator-preserving replacement,
 value/view/edit parameters, methods, fresh-rvalue ownership, nested Text fields,
 all fixed scalar families, nominal/vector elements, source region clear, OOM
 atomicity и явный gate для неподдержанных nested containers. KR-023 активен;
-KR-011 остаётся открытым для field assignment вне List.
+KR-011 закрыт отдельным протоколом владения struct fields.
 
 `factory_provenance_contracts` закрепляет result origin contracts, Memory
 arguments/forwarding/methods, multiple possible regions, clear/reuse invalidation,
@@ -44,8 +44,15 @@ borrow guards и независимые heap snapshots. KR-040 reproducer акт
 `text_assignment_contracts` закрепляет Text/Path replacement: literal/owned/
 borrowed RHS, self-reference, inner scopes, value/view/edit parameters,
 methods/forwarding, pop, File.read_all, Task/timed wait, allocator preservation,
-factory provenance и atomic OOM. KR-008/031 активны. Временные expression
-allocations и самостоятельный struct/Channel payload остаются отдельными дефектами.
+factory provenance и atomic OOM. KR-008/031 активны.
+
+`payload_ownership_contracts` закрепляет deep Text/Path snapshots в struct,
+field replacement, value/view/edit parameters, methods, nested structs, pop,
+iteration, Task capture/results, Channel ownership и abandoned messages.
+Expression temporaries освобождаются на statement/condition boundary без GC;
+проверяются nested calls, short-circuit, error unwinding, OOM и пять producers.
+KR-007/011/018/024 активны; nested List fields по-прежнему gated, static ESP-IDF
+и interrupts не допускают allocating message payloads.
 
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`

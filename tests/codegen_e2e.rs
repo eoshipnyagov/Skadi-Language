@@ -1559,11 +1559,11 @@ when direction {
     let c = transpile_program_to_c(&program);
     assert!(!c.contains("_Generic"), "{c}");
     assert!(
-        c.contains("sk_output_text_part(sk_user_fn_direction_name())"),
+        c.contains("sk_output_text_part(sk_temp_text(sk_user_fn_direction_name()))"),
         "{c}"
     );
     assert!(
-        c.contains("sk_output_text_part(Compass_name(&compass))"),
+        c.contains("sk_output_text_part(sk_temp_text(Compass_name(&compass)))"),
         "{c}"
     );
     assert!(

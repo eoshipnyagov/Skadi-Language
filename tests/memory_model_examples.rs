@@ -539,8 +539,8 @@ fn negative_memory_examples_fail_with_expected_diagnostics() {
         ),
         (
             "examples/memory/negative/07_store_into_longer_lived_owner.skd",
-            "SC-SEM-060",
-            "longer-lived owner",
+            "SC-SEM-061",
+            "local Memory",
         ),
         (
             "examples/memory/negative/08_nested_same_memory_place_in.skd",

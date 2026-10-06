@@ -57,8 +57,21 @@ Literals never become managed pointers; OOM preserves the old value. Value
 parameters own only local replacements; edit shares the caller's owner metadata.
 Pop snapshots before removing the element; OOM preserves both List and target.
 Fallible/file/task results commit only on success.
-Expression temporaries and standalone nested struct payload ownership remain incomplete; consult
-the [audit registry](../../internal/behavior-audit.md).
+Update 2026-10-07: copyable structs own independent Text/Path snapshots,
+including finite nested structs. Value parameters copy; return transfers the
+owner; borrowed results snapshot. Field/whole assignment preserves the
+destination allocator and old value on OOM. Pop/iteration create independent owners.
+
+Owned expression temporaries have statement/condition cleanup with stack
+bookkeeping, including returns, loop exits and region failures. This is not GC.
+Channel owns a heap snapshot before enqueue; receive transfers ownership,
+failed send and destruction release payloads. Task snapshots value arguments
+before starting the worker and frees discarded wait results.
+
+All registered defects are closed, but this remains a bounded model, not a full
+safety proof. Nested List fields, arbitrary interprocedural Memory.clear effects,
+and allocating interrupt/static ESP-IDF payloads are outside this contract.
+Conservative region boundary guards remain in force.
 
 ## List value-copy contract
 

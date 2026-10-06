@@ -128,9 +128,11 @@ fn program_tree_utility_pipeline_shape() {
     let src = include_str!("../examples/example_tree.skd");
     let c = compile_pipeline(src);
     assert!(c.contains("SkadiList_text cli_args = sk_list_text_new();"));
-    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
+    assert!(
+        c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
+    );
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
-    assert!(c.contains("entries = sk_fs_list(path);"));
+    assert!(c.contains("entries = sk_list_text_temporary(sk_fs_list(path));"));
     assert!(c.contains("bool dirs_only = false;"));
     assert!(c.contains("bool show_files = false;"));
     assert!(c.contains("strcmp(__when_tmp_"));

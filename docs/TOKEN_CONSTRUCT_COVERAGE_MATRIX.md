@@ -125,13 +125,14 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 - Numeric recovery and IEEE domains: `tests/numeric_contracts.rs`
 - Required-on-Ubuntu ASan/UBSan contract: `tests/runtime_sanitizer_contracts.rs`
 - Extended opt-in ASan/UBSan/TSan audit and detector controls: `scripts/run_sanitizer_audit.sh`, `tests/sanitizer_audit.rs`; results and known failures: [sanitizer audit](sanitizer-audit.md)
-- Loop-exit cleanup and region restoration: `tests/loop_cleanup_contracts.rs`; ordinary/optimized, formatted/unformatted, ASan/UBSan with leak detection, and worker-local TSan coverage. Other Text/List lifetime defects remain open.
+- Loop-exit cleanup and region restoration: `tests/loop_cleanup_contracts.rs`; ordinary/optimized, formatted/unformatted, ASan/UBSan with leak detection, and worker-local TSan coverage.
 - Indexed Text/Path snapshot OOM and recovery: `tests/indexed_text_failure_contracts.rs`; fixed/growing placement boundaries, edit calls, danger handlers, atomicity, argument evaluation, move cleanup, and unjoined-task safety barrier.
 - Full-width literals, configured-Int Canvas checksum, and C namespace hygiene: `tests/scalar_namespace_contracts.rs`; radix/formatter coverage, target bounds, user/native names, external ABI spelling, and source debug names.
-- Local List lifetime and returned Text ownership: `tests/list_lifetime_contracts.rs`; lexical exits, owner transfer, borrowed parameters, Text snapshots, placement recovery, and worker-local cleanup. Standalone struct payload ownership remains open.
-- Independent List copies: `tests/list_copy_contracts.rs`; binding/assignment/value parameters, explicit borrows, allocator preservation, fresh results, struct text snapshots, OOM atomicity, resource rejection, and unsupported nested-container gate. Standalone struct payload ownership remains open.
+- Local List lifetime and returned Text ownership: `tests/list_lifetime_contracts.rs`; lexical exits, owner transfer, borrowed parameters, Text snapshots, placement recovery, and worker-local cleanup.
+- Independent List copies: `tests/list_copy_contracts.rs`; binding/assignment/value parameters, explicit borrows, allocator preservation, fresh results, struct text snapshots, OOM atomicity, resource rejection, and unsupported nested-container gate.
 - Factory Memory result provenance: `tests/factory_provenance_contracts.rs`; forwarding, methods, possible-region sets, clear/reuse invalidation, borrowed-use guards, and independent snapshots.
-- Text/Path reassignment: `tests/text_assignment_contracts.rs`; mutable owner metadata, literal/owned/borrowed RHS, self-reference, value/view/edit parameters, methods, pop, file/task results, destination allocator and atomic OOM. Expression temporary and standalone struct/Channel payload ownership remain open.
+- Text/Path reassignment: `tests/text_assignment_contracts.rs`; mutable owner metadata, literal/owned/borrowed RHS, self-reference, value/view/edit parameters, methods, pop, file/task results, destination allocator and atomic OOM.
+- Struct/Channel payload and expression temporaries: `tests/payload_ownership_contracts.rs`; deep snapshots, return/copy/edit, nested fields, pop/iteration, task capture, queue ownership/drain, OOM, short-circuit and stack-based cleanup. Nested List fields remain gated.
 - Open defects, not release-green claims: `tests/known_regressions.rs` (run explicitly with `--ignored`)
 
 - Lexer: `tests/lexer_smoke.rs`

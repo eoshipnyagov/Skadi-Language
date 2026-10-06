@@ -272,7 +272,6 @@ fn no_leaks(source: &str, expected: &[&str]) {
 }
 
 #[test]
-#[ignore = "KR-018: allocated Text temporaries in expressions are not freed"]
 fn kr018_temporary_text_expression_cleanup() {
     no_leaks(
         "new Text seed = concat(\"\", \"\")\noutput(concat(\"a\", \"b\"))\n",
@@ -337,13 +336,11 @@ fn kr022_posix_library_function_name_collision() {
 }
 
 #[test]
-#[ignore = "KR-007: allocated Text also dangles in struct and Task return values"]
 fn kr007_struct_and_task_allocated_text_return_variants() {
     extended_runner::run_defect("KR-007");
 }
 
 #[test]
-#[ignore = "KR-011: struct field assignment keeps inner-scope freed Text"]
 fn kr011_struct_field_assignment_lifetime_variant() {
     extended_runner::run_defect("KR-011");
 }
@@ -411,7 +408,6 @@ fn kr023_copied_list_bindings_have_safe_cleanup() {
 }
 
 #[test]
-#[ignore = "KR-024: struct sent through Channel retains freed Text field"]
 fn kr024_channel_struct_text_lifetime() {
     extended_runner::run_defect("KR-024");
 }

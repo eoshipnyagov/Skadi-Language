@@ -184,12 +184,7 @@ pub fn ownership() -> Vec<Case> {
                 | "loop_list_normal_cleanup"
                 | "loop_text_normal_cleanup"
         );
-        c.defect = match c.name {
-            "returned_struct_text" | "task_allocated_text_result" => Some("KR-007"),
-            "channel_struct_text_lifetime" => Some("KR-024"),
-            "struct_field_survives_assignment" => Some("KR-011"),
-            _ => None,
-        };
+        c.defect = None;
     }
     cases
 }

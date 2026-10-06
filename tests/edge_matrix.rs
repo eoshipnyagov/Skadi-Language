@@ -53,7 +53,7 @@ new Path p = entries[0]
 "#;
     let c = pipeline_ok(src);
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
-    assert!(c.contains("entries = sk_fs_list(\".\");"));
+    assert!(c.contains("entries = sk_list_text_temporary(sk_fs_list(\".\"));"));
     assert!(c.contains("const char* p = sk_text_dup(sk_list_text_get(&entries, 0));"));
 }
 
@@ -69,8 +69,8 @@ new Text s1 = slice(t, 10, 2)
     let c = pipeline_ok(src);
     assert!(c.contains("char c0 = sk_text_char_at(t, -1);"));
     assert!(c.contains("char c1 = sk_text_char_at(t, 99);"));
-    assert!(c.contains("const char* s0 = sk_text_slice(t, -100, 100);"));
-    assert!(c.contains("const char* s1 = sk_text_slice(t, 10, 2);"));
+    assert!(c.contains("const char* s0 = sk_temp_text(sk_text_slice(t, -100, 100));"));
+    assert!(c.contains("const char* s1 = sk_temp_text(sk_text_slice(t, 10, 2));"));
 }
 
 #[test]
@@ -84,7 +84,7 @@ new Text s = slice(t, 0, 2)
     let c = pipeline_ok(src);
     assert!(c.contains("SkInt n = ((int64_t)strlen(t));"));
     assert!(c.contains("char b0 = sk_text_char_at(t, 0);"));
-    assert!(c.contains("const char* s = sk_text_slice(t, 0, 2);"));
+    assert!(c.contains("const char* s = sk_temp_text(sk_text_slice(t, 0, 2));"));
 }
 
 #[test]

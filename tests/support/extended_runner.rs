@@ -74,7 +74,18 @@ pub fn all_cases() -> Vec<extended_cases::Case> {
 pub fn run_defect(id: &str) {
     let cases: Vec<_> = all_cases()
         .into_iter()
-        .filter(|case| case.defect == Some(id))
+        .filter(|case| {
+            case.defect == Some(id)
+                || match id {
+                    "KR-007" => matches!(
+                        case.name,
+                        "returned_struct_text" | "task_allocated_text_result"
+                    ),
+                    "KR-011" => case.name == "struct_field_survives_assignment",
+                    "KR-024" => case.name == "channel_struct_text_lifetime",
+                    _ => false,
+                }
+        })
         .collect();
     assert!(!cases.is_empty(), "no reproducer for {id}");
     let mut failures = Vec::new();

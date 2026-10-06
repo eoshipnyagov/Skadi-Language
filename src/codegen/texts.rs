@@ -1,6 +1,14 @@
 // Only known allocation results enter the managed-pointer path. Literals and
 // borrowed payloads must never be inspected for an allocation header.
 pub(super) const RUNTIME: &str = r#"
+static const char *sk_text_dup_heap(const char *value) {
+    const char *source = value ? value : "";
+    size_t length = strlen(source);
+    char *copy = (char*)sk_alloc_bytes_in(NULL, length + 1);
+    if (!copy) sk_mem_panic("task argument snapshot allocation failed");
+    memcpy(copy, source, length + 1);
+    return copy;
+}
 typedef struct {
     const char *allocation;
     SkMemoryRegion *region;
@@ -22,6 +30,7 @@ static void sk_text_drop(SkTextOwner *owner) {
 
 static int sk_text_assign(const char **binding, SkTextOwner *owner,
                           const char *source, bool take, bool literal) {
+    if (take) sk_temp_forget(source);
     SkTextOwner incoming = sk_text_owner(source, take);
     if (take && !source) return 1;
     if (sk_mem_failed(sk_mem_current())) {
@@ -57,6 +66,16 @@ static void sk_text_detach(SkTextOwner *owner) {
     owner->allocation = NULL;
     owner->heap = false;
 }
+
+static void sk_temp_text_drop(SkTempEntry *entry) { sk_free_text(entry->value); }
+static const char *sk_temp_text(const char *value) {
+    if (!value && !sk_mem_current()) sk_mem_panic("text allocation failed");
+    if (value && sk_text_owner(value, true).heap) sk_temp_add((void*)value, NULL, sk_temp_text_drop);
+    return value;
+}
+static const char *sk_temp_keep_text(const char *value) { sk_temp_forget(value); return value; }
+static int64_t sk_text_length(const char *value) { return value ? (int64_t)strlen(value) : 0; }
+static bool sk_text_contains(const char *value, const char *needle) { return value && needle && strstr(value, needle) != NULL; }
 
 "#;
 

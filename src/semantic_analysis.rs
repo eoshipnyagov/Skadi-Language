@@ -2057,6 +2057,7 @@ fn interrupt_safe_expression(expr: &Expression) -> bool {
 fn validate_interrupt_block(
     block: &BlockStatement,
     memory_state: &MemoryState,
+    structs: &HashMap<String, StructInfo>,
 ) -> Result<(), String> {
     for statement in &block.statements {
         match statement {
@@ -2080,6 +2081,10 @@ fn validate_interrupt_block(
                 };
                 if method != "try_send"
                     || !memory_state.channels.contains_key(channel)
+                    || memory_state
+                        .channels
+                        .get(channel)
+                        .is_some_and(|ty| region_relevant(ty, structs))
                     || args.len() != 1
                     || !interrupt_safe_expression(&args[0])
                 {
@@ -2105,9 +2110,9 @@ fn validate_interrupt_block(
                             .to_string(),
                     ));
                 }
-                validate_interrupt_block(then_block, memory_state)?;
+                validate_interrupt_block(then_block, memory_state, structs)?;
                 if let Some(else_block) = else_block {
-                    validate_interrupt_block(else_block, memory_state)?;
+                    validate_interrupt_block(else_block, memory_state, structs)?;
                 }
             }
             _ => {
@@ -3733,13 +3738,16 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(final_ty, ValueType::List(_) | ValueType::Text)
-                && matches!(
-                    value.as_ref(),
-                    Expression::VariableReference(_)
-                        | Expression::MemberAccess { .. }
-                        | Expression::Index { .. }
-                ) {
+            let source_memory = if matches!(
+                final_ty,
+                ValueType::List(_) | ValueType::Text | ValueType::Struct(_)
+            ) && matches!(
+                value.as_ref(),
+                Expression::VariableReference(_)
+                    | Expression::MemberAccess { .. }
+                    | Expression::Index { .. }
+                    | Expression::StructConstruction { .. }
+            ) {
                 memory_state.active_memory.clone().into_iter().collect()
             } else {
                 infer_expression_memory_provenance(
@@ -3901,7 +3909,10 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(target_ty, ValueType::List(_) | ValueType::Text) {
+            let source_memory = if matches!(
+                target_ty,
+                ValueType::List(_) | ValueType::Text | ValueType::Struct(_)
+            ) {
                 memory_state
                     .variable_memory
                     .get(target)
@@ -4170,15 +4181,23 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = infer_expression_memory_provenance(
-                value,
-                &field_ty,
-                scope,
-                memory_state,
-                functions,
-                structs,
-                fn_ctx.as_ref(),
-            )?;
+            let source_memory = if matches!(field_ty, ValueType::Text | ValueType::Struct(_)) {
+                memory_state
+                    .variable_memory
+                    .get(object)
+                    .cloned()
+                    .unwrap_or_default()
+            } else {
+                infer_expression_memory_provenance(
+                    value,
+                    &field_ty,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?
+            };
             let sink_memory = if object == "my" {
                 None
             } else {
@@ -4889,7 +4908,7 @@ fn analyze_statement(
                         ),
                     ));
                 }
-                validate_interrupt_block(body, memory_state)?;
+                validate_interrupt_block(body, memory_state, structs)?;
                 let mut handler_scope = scope.clone();
                 let mut handler_state = memory_state.clone();
                 analyze_block(

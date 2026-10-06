@@ -168,9 +168,49 @@ region-owned значение недоступно; view/edit не обходя�
 Независимая копия в другом живом allocator не зависит от исходного региона.
 Неиспользуемый Memory-аргумент сам по себе не связывает результат с регионом.
 
-Временные значения внутри выражений и вложенный dynamic payload
-структур всё ещё имеют открытые вопросы и дефекты; см.
-[реестр](../internal/behavior-audit.md). Общая memory model ещё не завершена.
+Все зарегистрированные ownership-дефекты закрыты; см.
+[реестр](../internal/behavior-audit.md). Это не доказательство полной memory safety:
+проверки регионов остаются bounded, а nested List fields пока не поддерживаются.
+
+## Структуры и временные результаты
+
+Обычные значения copyable-структур владеют независимыми Text/Path snapshots,
+включая конечные вложенные структуры:
+
+```skadi
+struct Item { Text name }
+new Item first = {name = concat("hel", "lo")}
+new Item second = first
+first.name = "changed"
+output(second.name) // hello
+```
+
+Поле копируется до освобождения прежнего payload. Присваивание структуре или
+полю сохраняет allocator назначения; OOM не повреждает старое значение.
+Value parameter получает копию; view/edit работают с оригиналом. Возвращаемый
+owner передаётся caller, а borrowed struct/field получает snapshot в активном
+allocator. Pop и iteration также создают независимые значения.
+
+Owned результаты выражений живут до конца оператора, а временные значения
+условия while освобождаются после каждого вычисления. Nested calls и
+short-circuit сохраняют обычное вычисление: невыполненная ветка не вызывается.
+`return`, break/continue и allocation recovery освобождают созданные temporaries.
+Служебные записи находятся на стеке; GC и reference counting не используются.
+
+## Передача сообщений
+
+Channel сохраняет собственный heap snapshot Text/Path и текстовых полей struct
+до enqueue. Изменение или выход из scope отправителя не меняет сообщение.
+Failed/closed/full/timeout send освобождает подготовленную копию; receive
+передаёт owner получателю, destroy освобождает непрочитанные сообщения.
+Большие сообщения копируются за время и память, пропорциональные payload.
+
+Task захватывает value arguments до запуска worker; Text/struct snapshots
+не зависят от последующих изменений caller. Неиспользованный результат wait
+освобождается. Региональные ограничения Task/Channel остаются консервативными:
+при необходимости сначала создайте независимую heap-копию вне placement.
+Allocating payload запрещён в interrupt и static ESP-IDF channel; для таких
+границ используйте fixed-size scalar/struct сообщения без Text/Path.
 
 ## Ошибка индексного присваивания
 

@@ -38,6 +38,7 @@ impl Flow {
             text_allocators: HashMap::new(),
         };
         if let Some(ty) = receiver {
+            flow.borrowed_text.insert("my".to_string());
             flow.types
                 .insert("my".to_string(), ValueType::Struct(ty.to_string()));
             flow.values
@@ -52,9 +53,6 @@ impl Flow {
             flow.types.insert(param.name.clone(), ty.clone());
             let origins = HashSet::from([Origin::Argument(index)]);
             if ty == ValueType::Text {
-                if matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable) {
-                    flow.borrowed_text.insert(param.name.clone());
-                }
                 flow.text_allocators.insert(
                     param.name.clone(),
                     if param.borrow == BorrowMode::Value {
@@ -64,9 +62,16 @@ impl Flow {
                     },
                 );
             }
+            if matches!(ty, ValueType::Text | ValueType::Struct(_))
+                && matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
+            {
+                flow.borrowed_text.insert(param.name.clone());
+            }
             if ty == ValueType::Memory {
                 flow.capabilities.insert(param.name.clone(), origins);
-            } else if matches!(ty, ValueType::List(_)) && param.borrow == BorrowMode::Value {
+            } else if matches!(ty, ValueType::List(_) | ValueType::Struct(_))
+                && param.borrow == BorrowMode::Value
+            {
                 flow.values.insert(param.name.clone(), active.clone());
             } else {
                 flow.values.insert(param.name.clone(), origins);
@@ -164,6 +169,16 @@ impl Contracts<'_> {
     }
 
     fn returned(&self, expr: &Expression, ty: &ValueType, flow: &Flow) -> HashSet<Origin> {
+        if matches!(ty, ValueType::Struct(_))
+            && (matches!(
+                expr,
+                Expression::MemberAccess { .. }
+                    | Expression::Index { .. }
+                    | Expression::StructConstruction { .. }
+            ) || matches!(expr, Expression::VariableReference(name) if flow.borrowed_text.contains(name)))
+        {
+            return flow.active.clone();
+        }
         if matches!(ty, ValueType::Text) {
             match expr {
                 Expression::VariableReference(name)
@@ -217,7 +232,7 @@ impl Contracts<'_> {
                         .map(|ty| parse_declared_type_name(ty, self.structs, self.nominal))
                         .unwrap_or_else(|| self.expr_type(value, flow));
                     let mut origins = self.expr(value, flow);
-                    if matches!(value_ty, ValueType::List(_))
+                    if matches!(value_ty, ValueType::List(_) | ValueType::Struct(_))
                         && !matches!(value.as_ref(), Expression::Call { .. })
                     {
                         origins = flow.active.clone();
@@ -251,16 +266,16 @@ impl Contracts<'_> {
                         } else {
                             flow.owned_text.remove(target);
                         }
-                    } else if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                    } else if !matches!(
+                        flow.types.get(target),
+                        Some(ValueType::List(_) | ValueType::Struct(_))
+                    ) {
                         flow.values.insert(target.clone(), self.expr(value, flow));
                     }
                 }
                 Statement::FieldAssignment { object, value, .. } => {
-                    let origins = self.expr(value, flow);
-                    flow.values
-                        .entry(object.clone())
-                        .or_default()
-                        .extend(origins);
+                    // A field snapshot uses the existing struct's allocator.
+                    let _ = (object, value);
                 }
                 Statement::ReturnStatement {
                     value: Some(value), ..
@@ -335,7 +350,10 @@ impl Contracts<'_> {
                     if let Some(allocator) = flow.text_allocators.get(target) {
                         flow.values.insert(target.clone(), allocator.clone());
                         flow.owned_text.insert(target.clone());
-                    } else if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                    } else if !matches!(
+                        flow.types.get(target),
+                        Some(ValueType::List(_) | ValueType::Struct(_))
+                    ) {
                         flow.values.insert(
                             target.clone(),
                             self.expr(

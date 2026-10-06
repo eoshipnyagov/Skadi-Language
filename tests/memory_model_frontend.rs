@@ -253,7 +253,7 @@ fn build() Text {
 }
 
 #[test]
-fn semantic_rejects_storing_local_region_value_into_longer_lived_owner() {
+fn semantic_accepts_snapshotting_local_region_text_into_struct_fields() {
     let src = r#"
 struct Stored { Text text }
 fn build() Int {
@@ -267,9 +267,7 @@ fn build() Int {
 }
 "#;
     let program = parse_ok(src);
-    let err = semantic_analyze(&program).expect_err("semantic analysis should fail");
-    assert!(err.contains("SC-SEM-060"));
-    assert!(err.contains("cannot be stored into a longer-lived owner"));
+    semantic_analyze(&program).expect("field snapshot uses the destination allocator");
 }
 
 #[test]

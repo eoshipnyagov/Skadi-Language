@@ -54,6 +54,7 @@ pub(super) fn text_fields(program: &Program) -> HashMap<String, Vec<String>> {
 }
 
 pub(super) fn emit_copy_helpers(out: &mut String, suffix: &str, c_type: &str) {
+    out.push_str(&format!("static {c_type} sk_list_{suffix}_at(SkadiList_{suffix} value, int64_t index) {{ return sk_list_{suffix}_get(&value, index); }}\n"));
     out.push_str(&format!(r#"
 static SkadiList_{suffix} sk_list_{suffix}_copy(SkadiList_{suffix} source, SkMemoryRegion *region) {{
     SkadiList_{suffix} result = sk_list_{suffix}_new();
@@ -75,6 +76,7 @@ static void sk_list_{suffix}_replace(SkadiList_{suffix} *target, SkadiList_{suff
 }}
 
 static int sk_list_{suffix}_assign(SkadiList_{suffix} *target, SkadiList_{suffix} source, bool take) {{
+    if (take) sk_list_{suffix}_forget(source);
     if (sk_mem_failed(sk_mem_current())) {{
         if (take) sk_list_{suffix}_free(&source);
         return 1;

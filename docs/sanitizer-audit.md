@@ -284,8 +284,9 @@ Rust/Cargo нужны внутри Linux-среды. Cargo build directory по 
 размещается в Linux user cache, а не используется совместно с Windows target.
 
 Логи сохраняются в `target/sanitizer-audit/`, вне Git. Скрипт возвращает 1,
-если какой-либо набор упал; известные утечки означают, что `asan` и `both`
-сейчас должны завершаться с ошибкой. `tsan` на проверенном окружении зелёный.
+если какой-либо набор упал. На checkpoint 2026-10-07 полный `asan` зелёный;
+ожидание ошибки из-за KR-018/019 относится к прежним прогонам. `tsan` также
+зелёный на проверенных сценариях.
 Провал control probe прекращает соответствующий режим: отсутствие runtime
 или права на setarch не объявляются ошибкой языка.
 
@@ -329,3 +330,23 @@ Windows targeted: **119 passed / 0 failed / 4 ignored**. Logs: `target/` с
 
 KR-007/011/018/024 остаются открытыми. Это focused checkpoint, не новый
 полный sanitizer audit всех комбинаций и не доказательство отсутствия дефектов.
+
+## Закрытие payload ownership, 2026-10-07
+
+KR-007/011/018/024 активны. Struct snapshots/field ownership, Channel snapshots,
+unread backlog teardown, pre-start Task captures и statement/condition temporary
+cleanup проверяются в `payload_ownership_contracts`. Служебные записи temporary
+lifetime размещаются на стеке; leaks не обходятся GC, process-lifetime storage
+или отключением detector. Whole-copy и pop сохраняют прежнее значение при OOM.
+
+Полный официальный `run_sanitizer_audit.sh asan` завершился с exit status 0,
+включая detector controls, runtime/legacy stress и active contracts. Leak detection
+включён. Следовательно, прежнее ожидание красного ASan audit относится только
+к историческим checkpoint выше, а не к текущему коду. Зелёный прогон остаётся
+ограниченным проверенными сценариями, а не гарантией отсутствия иных дефектов.
+
+Итоговый счётчик полного ASan audit: **243 passed / 0 failed / 0 ignored**.
+Финальный `payload_ownership_contracts`: **21 passed / 0 failed** под ASan/UBSan
+и **21 passed / 0 failed** под TSan. WSL compiler: **696 passed / 0 failed / 0 ignored**;
+Windows targeted: **158 passed / 0 failed / 0 ignored**. Logs полного audit
+находятся в `target/sanitizer-audit/`, focused logs имеют префикс `payload-`.

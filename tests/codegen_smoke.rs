@@ -432,7 +432,7 @@ for item in items {
     let program = parse_program(&tokens).expect("parse should succeed");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("for (size_t __i = 0; __i < items.len; ++__i) {"));
-    assert!(c.contains("int64_t item = items.data[__i];"));
+    assert!(c.contains("SkInt item = items.data[__i];"));
 }
 
 #[test]
@@ -525,7 +525,7 @@ new Text tail = slice(t, 3, 7)
     let c = transpile_program_to_c(&program);
     assert!(c.contains("bool has = (strstr(t, \"station\") != NULL);"));
     assert!(c.contains("SkInt idx = sk_text_find(t, \"ther\");"));
-    assert!(c.contains("const char* tail = sk_text_slice(t, 3, 7);"));
+    assert!(c.contains("const char* tail = sk_temp_text(sk_text_slice(t, 3, 7));"));
 }
 
 #[test]
@@ -540,7 +540,7 @@ new bool d = fs.is_dir(root)
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
-    assert!(c.contains("entries = sk_fs_list(root);"));
+    assert!(c.contains("entries = sk_list_text_temporary(sk_fs_list(root));"));
     assert!(c.contains("bool d = sk_fs_is_dir(root);"));
 }
 
@@ -555,7 +555,7 @@ new Path first = entries[0]
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("SkadiList_text entries = sk_list_text_new();"));
-    assert!(c.contains("entries = sk_fs_list(\".\");"));
+    assert!(c.contains("entries = sk_list_text_temporary(sk_fs_list(\".\"));"));
     assert!(c.contains("const char* first = sk_text_dup(sk_list_text_get(&entries, 0));"));
 }
 
@@ -572,8 +572,8 @@ new Int ok = write("out.txt", body)
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
     assert!(c.contains("(void)(sk_output_text(\"hello\"));"));
-    assert!(c.contains("const char* name = sk_input(\"name: \");"));
-    assert!(c.contains("const char* body = sk_read_file(\"in.txt\");"));
+    assert!(c.contains("const char* name = sk_temp_text(sk_input(\"name: \"));"));
+    assert!(c.contains("const char* body = sk_temp_text(sk_read_file(\"in.txt\"));"));
     assert!(c.contains("SkInt ok = sk_write_file(\"out.txt\", body);"));
 }
 
@@ -589,8 +589,10 @@ new Text p = fs.join(".", "src")
     let c = transpile_program_to_c(&program);
     assert!(c.contains("int main(int argc, char **argv) {"));
     assert!(c.contains("SkadiList_text cli_args = sk_list_text_new();"));
-    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
-    assert!(c.contains("const char* p = sk_fs_join(\".\", \"src\");"));
+    assert!(
+        c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
+    );
+    assert!(c.contains("const char* p = sk_temp_text(sk_fs_join(\".\", \"src\"));"));
 }
 
 #[test]
@@ -607,7 +609,7 @@ if c == "abcd" {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("const char* c = sk_text_concat(a, b);"));
+    assert!(c.contains("const char* c = sk_temp_text(sk_text_concat(a, b));"));
     assert!(c.contains("if ((strcmp(c, \"abcd\") == 0)) {"));
 }
 
@@ -629,7 +631,9 @@ new Sensor s = {id = 7, name = "cpu"}
     assert!(c.contains("SkInt id;"));
     assert!(c.contains("const char* name;"));
     assert!(c.contains("} Sensor;"));
-    assert!(c.contains("Sensor s = (Sensor){.id = 7, .name = \"cpu\"};"));
+    assert!(c.contains(
+        "Sensor s = sk_struct_Sensor_copy((Sensor){.id = 7, .name = \"cpu\"}, sk_mem_current());"
+    ));
 }
 
 #[test]
@@ -922,8 +926,8 @@ output(read("in.txt"))
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("(void)(sk_output_text(sk_text_concat(a, b)));"));
-    assert!(c.contains("(void)(sk_output_text(sk_read_file(\"in.txt\")));"));
+    assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_text_concat(a, b))));"));
+    assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_read_file(\"in.txt\"))));"));
 }
 
 #[test]

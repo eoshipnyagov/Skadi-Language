@@ -646,6 +646,7 @@ static char* sk_text_dup(const char *s) {
 }
 
 static void sk_free_text(void *ptr) {
+    sk_temp_forget(ptr);
     SkAllocHeader *header = sk_header_from_ptr(ptr);
     if (!header) return;
     if (header->owner_region) return;
@@ -753,6 +754,7 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
         suffix, suffix
     ));
     out.push_str("    if (!xs) return;\n");
+    out.push_str("    sk_temp_forget(xs->data);\n");
     if owns_text {
         out.push_str("    if (!xs->owner_region) {\n        SkListTextStorage *node = xs->text_storage;\n        while (node) {\n            SkListTextStorage *next = node->next;\n            sk_free_text(node);\n            node = next;\n        }\n    }\n    xs->text_storage = NULL;\n");
     }
@@ -816,6 +818,11 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
         }
         out.push_str("}\n\n");
     }
+    out.push_str(&format!("static void sk_list_{suffix}_forget(SkadiList_{suffix} value) {{ sk_temp_forget(value.data); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_keep(SkadiList_{suffix} value) {{ sk_list_{suffix}_forget(value); return value; }}\nstatic void sk_list_{suffix}_temporary_drop(SkTempEntry *entry) {{ SkadiList_{suffix} value = {{0}}; value.data = ({c_ty}*)entry->value;"));
+    if owns_text {
+        out.push_str(" value.text_storage = (SkListTextStorage*)entry->auxiliary;");
+    }
+    out.push_str(&format!(" sk_list_{suffix}_free(&value); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_temporary(SkadiList_{suffix} value) {{ if (!value.owner_region) sk_temp_add(value.data, {}, sk_list_{suffix}_temporary_drop); return value; }}\n", if owns_text { "value.text_storage" } else { "NULL" }));
     super::lists::emit_copy_helpers(out, suffix, c_ty);
 }
 
@@ -1961,6 +1968,104 @@ pub fn ensure_codegen_supported_with_options(
         }
     }
     if options.target == CTarget::EspIdf {
+        if options.embedded.allocation == RuntimeAllocation::Static {
+            let fields = super::lists::text_fields(program);
+            fn dynamic_channel(
+                statement: &Statement,
+                fields: &HashMap<String, Vec<String>>,
+            ) -> bool {
+                match statement {
+                    Statement::VarDecl {
+                        declared_type,
+                        on_error,
+                        ..
+                    } => {
+                        declared_type
+                            .as_deref()
+                            .and_then(channel_elem_from_decl)
+                            .is_some_and(|element| {
+                                is_text_type(element)
+                                    || fields.get(element).is_some_and(|fields| !fields.is_empty())
+                            })
+                            || on_error.as_ref().is_some_and(|body| {
+                                body.statements
+                                    .iter()
+                                    .any(|statement| dynamic_channel(statement, fields))
+                            })
+                    }
+                    Statement::FunctionDef { body, .. }
+                    | Statement::LoopStatement { body, .. }
+                    | Statement::WhileLoop { body, .. }
+                    | Statement::ForLoop { body, .. } => body
+                        .statements
+                        .iter()
+                        .any(|statement| dynamic_channel(statement, fields)),
+                    Statement::PlaceIn { body, on_error, .. } => {
+                        body.statements
+                            .iter()
+                            .any(|statement| dynamic_channel(statement, fields))
+                            || on_error.as_ref().is_some_and(|body| {
+                                body.statements
+                                    .iter()
+                                    .any(|statement| dynamic_channel(statement, fields))
+                            })
+                    }
+                    Statement::IfStatement {
+                        then_block,
+                        else_block,
+                        ..
+                    } => {
+                        then_block
+                            .statements
+                            .iter()
+                            .any(|statement| dynamic_channel(statement, fields))
+                            || else_block.as_ref().is_some_and(|body| {
+                                body.statements
+                                    .iter()
+                                    .any(|statement| dynamic_channel(statement, fields))
+                            })
+                    }
+                    Statement::StructDecl { methods, .. } => methods.iter().any(|method| {
+                        method
+                            .body
+                            .statements
+                            .iter()
+                            .any(|statement| dynamic_channel(statement, fields))
+                    }),
+                    Statement::WhenBlock {
+                        cases, else_block, ..
+                    } => {
+                        cases.iter().any(|(_, body)| {
+                            body.statements
+                                .iter()
+                                .any(|statement| dynamic_channel(statement, fields))
+                        }) || else_block.as_ref().is_some_and(|body| {
+                            body.statements
+                                .iter()
+                                .any(|statement| dynamic_channel(statement, fields))
+                        })
+                    }
+                    Statement::DangerAssignOnError { on_error, .. }
+                    | Statement::DangerCallOnError { on_error, .. }
+                    | Statement::ListPopOnError { on_error, .. } => on_error
+                        .statements
+                        .iter()
+                        .any(|statement| dynamic_channel(statement, fields)),
+                    Statement::BlockStatement { statements, .. }
+                    | Statement::OnErrorBlock { statements, .. } => statements
+                        .iter()
+                        .any(|statement| dynamic_channel(statement, fields)),
+                    _ => false,
+                }
+            }
+            if program
+                .statements
+                .iter()
+                .any(|statement| dynamic_channel(statement, &fields))
+            {
+                return Err("[SC-CG-303] static ESP-IDF channels require fixed-size payloads without Text/Path; owned text snapshots require dynamic allocation.".to_string());
+            }
+        }
         if options.debug_probes {
             return Err(
                 "[SC-CG-303] debug probes are not supported by target 'esp32-idf'; use a host target for the current debugger."
@@ -2793,10 +2898,12 @@ fn emit_esp_idf_channel_runtime(out: &mut String) {
     SK_CHANNEL_OK = 0,
     SK_CHANNEL_CLOSED = 1,
     SK_CHANNEL_CANCELLED = 2,
-    SK_CHANNEL_TIMED_OUT = 3
+    SK_CHANNEL_TIMED_OUT = 3,
+    SK_CHANNEL_NO_MEMORY = 4
 } SkChannelStatus;
 
 typedef struct SkChannel {
+    void (*drop_value)(void*);
     QueueHandle_t queue;
     size_t capacity;
     size_t element_size;
@@ -2977,6 +3084,10 @@ static bool sk_channel_close(SkChannel *channel) {
 
 static void sk_channel_destroy(SkChannel *channel) {
     if (!channel) return;
+    if (channel->drop_value) {
+        _Alignas(max_align_t) unsigned char value[channel->element_size];
+        while (xQueueReceive(channel->queue, value, 0) == pdTRUE) channel->drop_value(value);
+    }
     vQueueDelete(channel->queue);
     if (channel->owns_storage) free(channel);
 }
@@ -2997,9 +3108,10 @@ fn emit_desktop_channel_runtime(out: &mut String) {
     out.push_str("    SK_CHANNEL_OK = 0,\n");
     out.push_str("    SK_CHANNEL_CLOSED = 1,\n");
     out.push_str("    SK_CHANNEL_CANCELLED = 2,\n");
-    out.push_str("    SK_CHANNEL_TIMED_OUT = 3\n");
+    out.push_str("    SK_CHANNEL_TIMED_OUT = 3,\n    SK_CHANNEL_NO_MEMORY = 4\n");
     out.push_str("} SkChannelStatus;\n\n");
     out.push_str("typedef struct SkChannel {\n");
+    out.push_str("    void (*drop_value)(void*);\n");
     out.push_str("    unsigned char *buffer;\n");
     out.push_str("    size_t capacity;\n");
     out.push_str("    size_t element_size;\n");
@@ -3233,6 +3345,7 @@ fn emit_desktop_channel_runtime(out: &mut String) {
     out.push_str("}\n\n");
     out.push_str("static void sk_channel_destroy(SkChannel *channel) {\n");
     out.push_str("    if (!channel) return;\n");
+    out.push_str("    if (channel->drop_value) {\n        while (channel->count) {\n            channel->drop_value(channel->buffer + channel->head * channel->element_size);\n            channel->head = (channel->head + 1) % channel->capacity;\n            --channel->count;\n        }\n    }\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    DeleteCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
@@ -3311,7 +3424,12 @@ fn emit_channel_typed_wrapper(out: &mut String, skadi_type: &str) {
     out.push_str("}\n\n");
 }
 
-fn emit_channel_typed_wrappers(out: &mut String, struct_names: &[String], include_vectors: bool) {
+fn emit_channel_typed_wrappers(
+    out: &mut String,
+    struct_names: &[String],
+    include_vectors: bool,
+    fields: &HashMap<String, Vec<String>>,
+) {
     const BUILTIN_CHANNEL_TYPES: [&str; 25] = [
         "i8", "i16", "i32", "i64", "Int", "u8", "u16", "u32", "u64", "f32", "f64", "Float", "bool",
         "Bool", "char", "Char", "Text", "Path", "Time", "Duration", "ByteSize", "Angle", "Vec2",
@@ -3321,14 +3439,38 @@ fn emit_channel_typed_wrappers(out: &mut String, struct_names: &[String], includ
         if !include_vectors && matches!(skadi_type, "Vec2" | "Vec3" | "Vec4") {
             continue;
         }
-        emit_channel_typed_wrapper(out, skadi_type);
+        if matches!(skadi_type, "Text" | "Path") {
+            super::channel_payloads::emit(
+                out,
+                skadi_type,
+                &map_skadi_type_to_c(Some(skadi_type)),
+                &channel_type_suffix(skadi_type),
+                true,
+            );
+        } else {
+            emit_channel_typed_wrapper(out, skadi_type);
+        }
     }
     for struct_name in struct_names {
-        emit_channel_typed_wrapper(out, struct_name);
+        if fields
+            .get(struct_name)
+            .is_some_and(|fields| !fields.is_empty())
+        {
+            super::channel_payloads::emit(
+                out,
+                struct_name,
+                struct_name,
+                &channel_type_suffix(struct_name),
+                false,
+            );
+        } else {
+            emit_channel_typed_wrapper(out, struct_name);
+        }
     }
 }
 
 fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut String) {
+    let struct_fields = super::lists::text_fields(program);
     for stmt in &program.statements {
         let Statement::FunctionDef {
             name,
@@ -3362,6 +3504,34 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
         out.push_str("} SkTaskContext_");
         out.push_str(name);
         out.push_str(";\n\n");
+        out.push_str(&format!("static void sk_task_arguments_drop_{name}(SkTaskContext_{name} *context) {{\n    (void)context;\n"));
+        for (index, param) in params.iter().enumerate() {
+            if let Some(ty) = param.param_type.as_deref() {
+                if is_text_type(ty) {
+                    out.push_str(&format!("    sk_free_text((void*)context->arg_{index});\n"));
+                } else if struct_fields
+                    .get(ty)
+                    .is_some_and(|fields| !fields.is_empty())
+                {
+                    out.push_str(&format!(
+                        "    sk_struct_{ty}_drop(&context->arg_{index});\n"
+                    ));
+                }
+            }
+        }
+        out.push_str("}\n");
+        out.push_str(&format!("static void sk_task_result_drop_{name}(SkTaskContext_{name} *context) {{\n    (void)context;\n"));
+        if let Some(ty) = returns.as_deref() {
+            if is_text_type(ty) {
+                out.push_str("    sk_free_text((void*)context->result);\n");
+            } else if struct_fields
+                .get(ty)
+                .is_some_and(|fields| !fields.is_empty())
+            {
+                out.push_str(&format!("    sk_struct_{ty}_drop(&context->result);\n"));
+            }
+        }
+        out.push_str("}\n");
         out.push_str("static void sk_task_entry_");
         out.push_str(name);
         out.push_str("(SkTask *task, void *raw_context) {\n");
@@ -3385,6 +3555,7 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
             out.push_str(&index.to_string());
         }
         out.push_str(");\n");
+        out.push_str(&format!("    sk_task_arguments_drop_{name}(context);\n"));
         out.push_str("}\n\n");
         if let Some(result_type) = returns.as_deref() {
             let c_type = map_skadi_type_to_c(Some(result_type));
@@ -3537,6 +3708,7 @@ pub fn transpile_program_to_c_with_options(
         statement_list_uses_task_surface(&program.statements) || needs_channel_runtime;
     let task_entries = collect_task_entries(program);
     let needs_memory_runtime = statement_list_uses_memory_surface(&program.statements)
+        || needs_channel_runtime
         || needs_list_runtime
         || needs_text_runtime
         || needs_io_runtime
@@ -3704,10 +3876,14 @@ pub fn transpile_program_to_c_with_options(
         out.push_str("#include <sys/stat.h>\n\n");
     }
     if needs_memory_runtime {
+        out.push_str(super::temporaries::RUNTIME);
         emit_memory_runtime(&mut out);
     }
     emit_nominal_enums(program, &mut out);
     emit_struct_declarations(program, &mut out);
+    for name in &struct_names {
+        super::structs::emit_helpers(&mut out, name, &codegen_state.list_text_fields[name]);
+    }
     if needs_list_runtime {
         emit_list_runtime(
             &mut out,
@@ -3726,7 +3902,12 @@ pub fn transpile_program_to_c_with_options(
         emit_io_runtime(&mut out, needs_args_runtime);
     }
     if needs_channel_runtime {
-        emit_channel_typed_wrappers(&mut out, &container_types, needs_vector_runtime);
+        emit_channel_typed_wrappers(
+            &mut out,
+            &container_types,
+            needs_vector_runtime,
+            &codegen_state.list_text_fields,
+        );
     }
     if needs_interrupt_runtime {
         emit_interrupt_handlers(program, &mut out, &mut codegen_state);
@@ -3798,16 +3979,6 @@ pub fn transpile_program_to_c_with_options(
                 None,
                 &mut codegen_state,
             );
-            if let Some(action) =
-                declaration_cleanup_action(stmt, &mut declared, &mut out, 1, &mut codegen_state)
-            {
-                codegen_state
-                    .cleanup_scopes
-                    .last_mut()
-                    .unwrap()
-                    .actions
-                    .push(action);
-            }
         }
     }
     if user_main_present {
@@ -3849,6 +4020,15 @@ fn expression_returns_owned_text(expr: &Expression, declared: &HashMap<String, S
         return true;
     }
     let short = name.rsplit('.').next().unwrap_or(name);
+    if name.split_once('.').is_some_and(|(receiver, method)| {
+        method == "receive"
+            && declared
+                .get(receiver)
+                .and_then(|ty| channel_elem_from_decl(ty))
+                .is_some_and(is_text_type)
+    }) {
+        return true;
+    }
     !declared.contains_key(&format!("\0skadi:external:{short}"))
         && call_return_type(name, declared).is_some_and(|ty| matches!(ty, "Text" | "Path"))
 }
@@ -3868,12 +4048,21 @@ fn emit_list_allocation_failure(
 ) {
     let pad = "    ".repeat(indent);
     if let Some(place) = place_ctx {
+        for scope in state.cleanup_scopes.iter().rev().take_while(|scope| {
+            scope.place_context.as_deref() == Some(place.restore_region_var.as_str())
+        }) {
+            emit_scope_cleanup(out, &pad, scope, false);
+        }
         out.push_str(&format!("{pad}goto {};\n", place.fail_label));
     } else if let Some(ctx) = fn_ctx {
+        if !ctx.is_danger {
+            out.push_str(&format!(
+                "{pad}if (!sk_mem_current()) sk_mem_panic(\"allocation failed\");\n"
+            ));
+        }
         out.push_str(&format!(
-            "{pad}if (!sk_mem_current()) sk_mem_panic(\"list allocation failed\");\n"
+            "{pad}if (sk_mem_current()) sk_mem_current()->failed = true;\n"
         ));
-        out.push_str(&format!("{pad}sk_mem_current()->failed = true;\n"));
         emit_region_failure_return(out, indent, ctx, declared, state);
     } else {
         out.push_str(&format!("{pad}sk_mem_panic(\"list allocation failed\");\n"));
@@ -3968,6 +4157,7 @@ fn emit_default_return_tail(
 }
 
 fn emit_struct_declarations(program: &Program, out: &mut String) {
+    let text_fields = super::lists::text_fields(program);
     for stmt in &program.statements {
         if let Statement::StructDecl {
             name,
@@ -3990,6 +4180,14 @@ fn emit_struct_declarations(program: &Program, out: &mut String) {
                 out.push(' ');
                 out.push_str(&field.name);
                 out.push_str(";\n");
+            }
+            if let Some(fields) = text_fields.get(name)
+                && !fields.is_empty()
+            {
+                out.push_str(&format!(
+                    "    SkMemoryRegion *__sk_region;\n    SkTextOwner __sk_owners[{}];\n",
+                    fields.len()
+                ));
             }
             out.push_str("} ");
             out.push_str(name);
@@ -4057,7 +4255,7 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
             out.push_str(") {\n");
             let mut declared = HashMap::new();
             seed_call_types(&mut declared, state);
-            declared.insert("my".to_string(), name.clone());
+            declared.insert("my".to_string(), format!("{name}@borrow"));
             for p in &method.params {
                 declared.insert(
                     p.name.clone(),
@@ -5688,6 +5886,31 @@ fn emit_list_parameter_copies(
     state: &mut CodegenState,
 ) {
     state.cleanup_scopes.push(CleanupScope::default());
+    for param in params
+        .iter()
+        .filter(|param| param.borrow == BorrowMode::Value)
+    {
+        let Some(ty) = param.param_type.as_deref() else {
+            continue;
+        };
+        let Some(name) = owned_struct_type(ty, declared) else {
+            continue;
+        };
+        out.push_str(&format!(
+            "    {} = sk_struct_{name}_copy({}, sk_mem_current());\n",
+            param.name, param.name
+        ));
+        let slot = format!("__sk_struct_parameter_{}", state.next_id());
+        out.push_str(&format!("    {name} *{slot} = &{};\n", param.name));
+        declared.insert(param.name.clone(), format!("{ty}@owned"));
+        state
+            .cleanup_scopes
+            .last_mut()
+            .unwrap()
+            .actions
+            .push(format!("sk_struct_{name}_drop({slot});"));
+        emit_pending_region_failure(out, 1, Some(fn_ctx), None, declared, state);
+    }
     for param in params {
         let Some(ty) = param.param_type.as_deref() else {
             continue;
@@ -5752,6 +5975,7 @@ fn emit_list_parameter_copies(
         let suffix = list_meta_dynamic(elem).1;
         let name = &param.name;
         out.push_str(&format!("    if (!__sk_take_{name}) {{ {name} = sk_list_{suffix}_copy({name}, sk_mem_current()); __sk_take_{name} = true; }}\n"));
+        out.push_str(&format!("    sk_list_{suffix}_forget({name});\n"));
         emit_pending_region_failure(out, 1, Some(fn_ctx), None, declared, state);
     }
 }
@@ -5782,14 +6006,6 @@ fn emit_block(
     });
     for stmt in &block.statements {
         emit_statement(stmt, out, indent, declared, fn_ctx, place_ctx, state);
-        if let Some(action) = declaration_cleanup_action(stmt, declared, out, indent, state) {
-            state
-                .cleanup_scopes
-                .last_mut()
-                .expect("active block scope")
-                .actions
-                .push(action);
-        }
         emit_pending_region_failure(out, indent, fn_ctx, place_ctx, declared, state);
     }
     let scope = state.cleanup_scopes.pop().expect("active block scope");
@@ -5816,6 +6032,16 @@ fn declaration_cleanup_action(
             ty.ends_with("@owned")
         ));
         declared.insert(super::texts::owner_key(name), format!("&{slot}"));
+        if ty.ends_with("@owned") {
+            out.push_str(&format!(
+                "{}if (!{name} && !sk_mem_current()) sk_mem_panic(\"text allocation failed\");\n",
+                "    ".repeat(indent)
+            ));
+            out.push_str(&format!(
+                "{}sk_temp_forget({name});\n",
+                "    ".repeat(indent)
+            ));
+        }
         return Some(format!("sk_text_drop(&{slot});"));
     }
     if !ty.ends_with("@owned") {
@@ -5833,10 +6059,25 @@ fn declaration_cleanup_action(
             let suffix = list_meta_dynamic(list_elem_from_decl(&ty).unwrap()).1;
             format!("sk_list_{suffix}_free({slot});")
         }
+        _ if owned_struct_type(&ty, declared).is_some() => {
+            format!("sk_struct_{}_drop({slot});", normalize_type_token(&ty))
+        }
         _ => return None,
     };
     // Capture the binding's address before a nested scope can shadow its name.
     let c_type = map_skadi_type_to_c(Some(&ty));
+    if let Some(ty) = owned_struct_type(&ty, declared) {
+        out.push_str(&format!(
+            "{}sk_struct_{ty}_forget({name});\n",
+            "    ".repeat(indent)
+        ));
+    } else if let Some(elem) = list_elem_from_decl(&ty) {
+        out.push_str(&format!(
+            "{}sk_list_{}_forget({name});\n",
+            "    ".repeat(indent),
+            list_meta_dynamic(elem).1
+        ));
+    }
     out.push_str(&format!(
         "{}{} *{slot} = ({c_type}*)&{name};\n",
         "    ".repeat(indent),
@@ -5914,9 +6155,11 @@ fn emit_pending_region_failure(
     let pad = "    ".repeat(indent);
     if let Some(place_ctx) = place_ctx {
         out.push_str(&format!(
-            "{pad}if (sk_mem_failed({})) goto {};\n",
-            place_ctx.memory_name, place_ctx.fail_label
+            "{pad}if (sk_mem_failed({})) {{\n",
+            place_ctx.memory_name
         ));
+        emit_list_allocation_failure(out, indent + 1, fn_ctx, Some(place_ctx), declared, state);
+        out.push_str(&format!("{pad}}}\n"));
     } else if state.has_memory_runtime
         && let Some(fn_ctx) = fn_ctx
     {
@@ -6013,7 +6256,7 @@ fn emit_returned_value_transfer(
     if let Some(Expression::VariableReference(name)) = value
         && let Some(ty) = declared.get(name)
         && ty.ends_with("@owned")
-        && list_elem_from_decl(ty).is_some()
+        && (list_elem_from_decl(ty).is_some() || owned_struct_type(ty, declared).is_some())
     {
         out.push_str(&format!(
             "{pad}{name} = ({}){{0}};\n",
@@ -6060,6 +6303,9 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                 );
                 if !*is_external {
                     for (index, param) in params.iter().enumerate() {
+                        if let Some(ty) = &param.param_type {
+                            call_types.insert(format!("parameter:{name}:{index}"), ty.clone());
+                        }
                         if param.borrow == BorrowMode::EditMutable
                             && param.param_type.as_deref().is_some_and(is_text_type)
                         {
@@ -6154,6 +6400,36 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
 fn seed_call_types(declared: &mut HashMap<String, String>, state: &CodegenState) {
     for (name, return_type) in &state.call_types {
         declared.insert(format!("\0skadi:{name}"), return_type.clone());
+    }
+    for (name, fields) in &state.list_text_fields {
+        if !fields.is_empty() {
+            declared.insert(format!("\0skadi:struct:{name}"), fields.join("|"));
+        }
+    }
+}
+
+fn owned_struct_type(ty: &str, declared: &HashMap<String, String>) -> Option<String> {
+    let name = normalize_type_token(ty);
+    declared
+        .contains_key(&format!("\0skadi:struct:{name}"))
+        .then_some(name)
+}
+
+fn expression_returns_owned_struct(expr: &Expression, declared: &HashMap<String, String>) -> bool {
+    match expr {
+        Expression::Call { name, .. } => {
+            call_return_type(name, declared)
+                .is_some_and(|ty| owned_struct_type(ty, declared).is_some())
+                || name.split_once('.').is_some_and(|(receiver, method)| {
+                    method == "receive"
+                        && declared
+                            .get(receiver)
+                            .and_then(|ty| channel_elem_from_decl(ty))
+                            .is_some_and(|ty| owned_struct_type(ty, declared).is_some())
+                })
+        }
+        Expression::WaitTask { .. } => true,
+        _ => false,
     }
 }
 
@@ -6310,6 +6586,13 @@ fn infer_scalar_declaration_type(
                 return Some(normalize_type_token(declared_type));
             }
         }
+        Expression::Index { base, .. } => {
+            if let Some(element) =
+                list_expression_type(base, declared).and_then(list_elem_from_decl)
+            {
+                return Some(normalize_type_token(element));
+            }
+        }
         Expression::Call { name, .. } if matches!(name.as_str(), "as_nanoseconds" | "as_bytes") => {
             return Some("i64".to_string());
         }
@@ -6366,7 +6649,38 @@ fn emit_statement(
         out.push_str("\");\n");
     }
 
+    let capacity = if state.has_memory_runtime {
+        super::temporaries::capacity(
+            stmt,
+            state
+                .list_text_fields
+                .values()
+                .map(Vec::len)
+                .max()
+                .unwrap_or(1),
+        )
+    } else {
+        0
+    };
+    let temporary = (capacity != 0).then(|| format!("__sk_temporary_{}", state.next_id()));
+    if let Some(name) = &temporary {
+        let pad = "    ".repeat(indent);
+        out.push_str(&format!("{pad}SkTempEntry {name}_entries[{capacity}];\n{pad}SkTempFrame {name};\n{pad}sk_temp_begin(&{name}, {name}_entries, {capacity});\n"));
+        state.cleanup_scopes.push(CleanupScope {
+            actions: vec![format!("sk_temp_end(&{name});")],
+            place_context: place_ctx.map(|ctx| ctx.restore_region_var.clone()),
+            ..Default::default()
+        });
+    }
     emit_statement_body(stmt, out, indent, declared, fn_ctx, place_ctx, state);
+    if let Some(action) = declaration_cleanup_action(stmt, declared, out, indent, state) {
+        let index = state.cleanup_scopes.len() - 1 - usize::from(temporary.is_some());
+        state.cleanup_scopes[index].actions.push(action);
+    }
+    if temporary.is_some() {
+        let scope = state.cleanup_scopes.pop().unwrap();
+        emit_scope_cleanup(out, &"    ".repeat(indent), &scope, false);
+    }
     if state.debug_probes {
         emit_debug_local_update(stmt, out, indent, declared);
     }
@@ -6579,6 +6893,24 @@ fn emit_statement_body(
             declared.insert(name.clone(), "Memory@owned".to_string());
         }
         Statement::Assignment { target, value, .. } => {
+            if let Some(ty) = declared
+                .get(target)
+                .and_then(|ty| owned_struct_type(ty, declared))
+            {
+                let rendered = if let Expression::StructConstruction { fields } = value.as_ref() {
+                    emit_struct_literal(fields, Some(&ty), declared)
+                } else {
+                    emit_expr(value, declared)
+                };
+                let take = expression_returns_owned_struct(value, declared);
+                out.push_str(&format!(
+                    "{pad}if (sk_struct_{ty}_assign({}, {rendered}, {take}) != 0) {{\n",
+                    emit_binding_address(target, declared)
+                ));
+                emit_list_allocation_failure(out, indent + 1, fn_ctx, place_ctx, declared, state);
+                out.push_str(&format!("{pad}}}\n"));
+                return;
+            }
             if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
                 if matches!(value.as_ref(), Expression::VariableReference(source) if source == target)
                 {
@@ -6796,6 +7128,67 @@ fn emit_statement_body(
             value,
             ..
         } => {
+            if let Some(ty) = declared
+                .get(object)
+                .and_then(|ty| owned_struct_type(ty, declared))
+            {
+                let receiver = if object == "my" {
+                    "my".to_string()
+                } else {
+                    emit_binding_address(object, declared)
+                };
+                let fields = declared[&format!("\0skadi:struct:{ty}")]
+                    .split('|')
+                    .collect::<Vec<_>>();
+                if let Some(index) = fields.iter().position(|path| *path == field) {
+                    let value = emit_expr(value, declared);
+                    let take = expression_returns_owned_text(
+                        match stmt {
+                            Statement::FieldAssignment { value, .. } => value,
+                            _ => unreachable!(),
+                        },
+                        declared,
+                    );
+                    let literal = matches!(stmt, Statement::FieldAssignment { value, .. } if matches!(value.as_ref(), Expression::LiteralString(_)));
+                    out.push_str(&format!("{pad}if (sk_text_assign(&({receiver})->{field}, &({receiver})->__sk_owners[{index}], {value}, {take}, {literal}) != 0) {{\n"));
+                    emit_list_allocation_failure(
+                        out,
+                        indent + 1,
+                        fn_ctx,
+                        place_ctx,
+                        declared,
+                        state,
+                    );
+                    out.push_str(&format!("{pad}}}\n"));
+                    return;
+                }
+                if fields
+                    .iter()
+                    .any(|path| path.starts_with(&format!("{field}.")))
+                {
+                    let id = state.next_id();
+                    let rendered = if let Expression::StructConstruction { fields } = value.as_ref()
+                    {
+                        let field_ty = declared
+                            .get(&format!("\0skadi:field:{ty}.{field}"))
+                            .map(String::as_str);
+                        emit_struct_literal(fields, field_ty, declared)
+                    } else {
+                        emit_expr(value, declared)
+                    };
+                    out.push_str(&format!("{pad}{ty} __sk_field_source_{id} = *({receiver});\n{pad}__sk_field_source_{id}.{field} = {rendered};\n{pad}if (sk_struct_{ty}_assign({receiver}, __sk_field_source_{id}, false) != 0) {{\n"));
+                    emit_list_allocation_failure(
+                        out,
+                        indent + 1,
+                        fn_ctx,
+                        place_ctx,
+                        declared,
+                        state,
+                    );
+                    out.push_str(&format!("{pad}}}\n"));
+                    return;
+                }
+            }
             out.push_str(&pad);
             if object == "my" {
                 out.push_str("my->");
@@ -6859,7 +7252,12 @@ fn emit_statement_body(
         } => {
             out.push_str(&pad);
             out.push_str("while (");
-            out.push_str(&emit_expr(condition, declared));
+            let condition = emit_expr(condition, declared);
+            if state.has_memory_runtime && super::temporaries::capacity(stmt, 1) != 0 {
+                out.push_str(&format!("sk_temp_test({condition})"));
+            } else {
+                out.push_str(&condition);
+            }
             out.push_str(") {\n");
             let mut inner = declared.clone();
             emit_loop_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
@@ -6899,16 +7297,21 @@ fn emit_statement_body(
                     Expression::VariableReference(v) => v.clone(),
                     _ => "item".to_string(),
                 };
-                let coll_expr = emit_expr(coll, declared);
-                let item_c_ty = match coll.as_ref() {
-                    Expression::VariableReference(coll_name) => declared
-                        .get(coll_name)
-                        .and_then(|t| list_elem_from_decl(t))
-                        .map(|elem| list_meta_dynamic(elem).0)
-                        .unwrap_or_else(|| "int64_t".to_string()),
-                    expr if is_text_list_expr(expr, declared) => "char*".to_string(),
-                    _ => "int64_t".to_string(),
-                };
+                let mut coll_expr = emit_expr(coll, declared);
+                if expression_returns_owned_list(coll, declared) {
+                    let ty = match coll.as_ref() {
+                        Expression::Call { name, .. } => {
+                            call_return_type(name, declared).unwrap_or("Text List")
+                        }
+                        _ => unreachable!(),
+                    };
+                    let temporary = format!("__sk_iter_collection_{}", state.next_id());
+                    out.push_str(&format!(
+                        "{pad}{} {temporary} = {coll_expr};\n",
+                        map_skadi_type_to_c(Some(ty))
+                    ));
+                    coll_expr = temporary;
+                }
                 let item_decl_ty = match coll.as_ref() {
                     Expression::VariableReference(coll_name) => declared
                         .get(coll_name)
@@ -6918,6 +7321,21 @@ fn emit_statement_body(
                     expr if is_text_list_expr(expr, declared) => "Text".to_string(),
                     _ => "Int".to_string(),
                 };
+                let item_decl_ty = if let Expression::Call { name, .. } = coll.as_ref() {
+                    call_return_type(name, declared)
+                        .and_then(list_elem_from_decl)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            if matches!(name.as_str(), "args" | "fs.list") {
+                                "Text".to_string()
+                            } else {
+                                item_decl_ty
+                            }
+                        })
+                } else {
+                    item_decl_ty
+                };
+                let item_c_ty = map_skadi_type_to_c(Some(&item_decl_ty));
                 out.push_str(&pad);
                 out.push_str("for (size_t __i = 0; __i < ");
                 out.push_str(&coll_expr);
@@ -6931,8 +7349,15 @@ fn emit_statement_body(
                 out.push(' ');
                 out.push_str(&var_name);
                 out.push_str(" = ");
-                out.push_str(&coll_expr);
-                out.push_str(".data[__i]");
+                let owned_item = owned_struct_type(&item_decl_ty, declared);
+                if let Some(ty) = &owned_item {
+                    out.push_str(&format!(
+                        "sk_struct_{ty}_copy({coll_expr}.data[__i], sk_mem_current())"
+                    ));
+                } else {
+                    out.push_str(&coll_expr);
+                    out.push_str(".data[__i]");
+                }
                 out.push_str(";\n");
                 let mut inner = declared.clone();
                 if is_text_type(&item_decl_ty) {
@@ -6945,6 +7370,19 @@ fn emit_statement_body(
                     state.loop_scope_depths.push(state.cleanup_scopes.len());
                     state.cleanup_scopes.push(CleanupScope {
                         actions: vec![format!("sk_text_drop(&{slot});")],
+                        ..Default::default()
+                    });
+                    emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
+                    let scope = state.cleanup_scopes.pop().unwrap();
+                    emit_scope_cleanup(out, &format!("{pad}    "), &scope, false);
+                    state.loop_scope_depths.pop();
+                } else if let Some(ty) = owned_item {
+                    let slot = format!("__sk_struct_iteration_{}", state.next_id());
+                    out.push_str(&format!("{pad}    {ty} *{slot} = &{var_name};\n"));
+                    inner.insert(var_name, format!("{item_decl_ty}@owned"));
+                    state.loop_scope_depths.push(state.cleanup_scopes.len());
+                    state.cleanup_scopes.push(CleanupScope {
+                        actions: vec![format!("sk_struct_{ty}_drop({slot});")],
                         ..Default::default()
                     });
                     emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
@@ -7027,6 +7465,17 @@ fn emit_statement_body(
             on_error,
             ..
         } => {
+            if declared
+                .get(target)
+                .and_then(|ty| owned_struct_type(ty, declared))
+                .is_some()
+            {
+                emit_fallible_struct_assignment(
+                    target, call_name, args, on_error, out, indent, declared, fn_ctx, place_ctx,
+                    state,
+                );
+                return;
+            }
             if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
                 emit_fallible_text_assignment(
                     target, call_name, args, on_error, out, indent, declared, fn_ctx, place_ctx,
@@ -7381,6 +7830,8 @@ fn emit_statement_body(
                 out.push_str(&pad);
                 out.push_str(&format!("if (sk_task_wait_ok_{id}) {{\n"));
                 out.push_str(&pad);
+                let entry = declared[task_name].split_once('@').unwrap().1;
+                out.push_str(&format!("    sk_task_result_drop_{entry}((SkTaskContext_{entry}*){task_name}.context);\n{pad}"));
                 out.push_str("    sk_task_release_context(&");
                 out.push_str(task_name);
                 out.push_str(");\n");
@@ -7604,6 +8055,27 @@ fn emit_statement_body(
             on_error,
             ..
         } => {
+            if let Some(ty) = declared
+                .get(target)
+                .and_then(|ty| owned_struct_type(ty, declared))
+            {
+                let id = state.next_id();
+                let source = emit_binding_address(list_name, declared);
+                let destination = emit_binding_address(target, declared);
+                out.push_str(&format!("{pad}{ty} __sk_pop_copy_{id} = {{0}};\n{pad}if (({source})->len == 0 || !sk_struct_{ty}_try_copy(({source})->data[({source})->len - 1], ({destination})->__sk_region, &__sk_pop_copy_{id})) {{\n"));
+                let mut inner = declared.clone();
+                emit_block(
+                    on_error,
+                    out,
+                    indent + 1,
+                    &mut inner,
+                    fn_ctx,
+                    place_ctx,
+                    state,
+                );
+                out.push_str(&format!("{pad}}} else {{\n{pad}    sk_struct_{ty}_assign({destination}, __sk_pop_copy_{id}, true);\n{pad}    ({source})->len -= 1;\n{pad}}}\n"));
+                return;
+            }
             if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
                 emit_fallible_text_assignment(
                     target,
@@ -7913,6 +8385,11 @@ fn emit_statement_body(
                 out.push_str("sk_task_join(&");
                 out.push_str(task_name);
                 out.push_str(");\n");
+                if let Some((_, call_name)) =
+                    declared.get(task_name).and_then(|ty| ty.split_once('@'))
+                {
+                    out.push_str(&format!("{pad}sk_task_result_drop_{call_name}((SkTaskContext_{call_name}*){task_name}.context);\n"));
+                }
                 out.push_str(&pad);
                 out.push_str("sk_task_release_context(&");
                 out.push_str(task_name);
@@ -8116,6 +8593,11 @@ fn emit_statement_body(
                 out.push_str("}\n");
 
                 let mut tracked_type = declared_type.to_string();
+                if owned_struct_type(&tracked_type, declared).is_some() {
+                    tracked_type.push_str("@owned");
+                    declared.insert(name.clone(), tracked_type);
+                    return;
+                }
                 if matches!(
                     normalize_type_token(&tracked_type).as_str(),
                     "Canvas" | "Window" | "File" | "Interrupt"
@@ -8185,6 +8667,14 @@ fn emit_statement_body(
                     out.push_str(&map_skadi_type_to_c(Some(channel_element)));
                     out.push_str("));\n");
                 }
+                if is_text_type(channel_element)
+                    || owned_struct_type(channel_element, declared).is_some()
+                {
+                    out.push_str(&format!(
+                        "{pad}{name}->drop_value = sk_channel_{}_drop;\n",
+                        channel_type_suffix(channel_element)
+                    ));
+                }
                 declared.insert(name.clone(), format!("Channel({channel_element})@owned"));
                 return;
             }
@@ -8216,6 +8706,7 @@ fn emit_statement_body(
                 let mut tracked_type = declared_type.clone().unwrap_or_else(|| "Int".to_string());
                 if list_elem_from_decl(&tracked_type).is_some()
                     || matches!(tracked_type.as_str(), "Text" | "Path")
+                    || owned_struct_type(&tracked_type, declared).is_some()
                 {
                     tracked_type.push_str("@owned");
                 }
@@ -8285,7 +8776,25 @@ fn emit_statement_body(
                         out.push_str("_context->arg_");
                         out.push_str(&index.to_string());
                         out.push_str(" = ");
-                        out.push_str(&emit_expr(arg, declared));
+                        let ty = state
+                            .call_types
+                            .get(&format!("parameter:{call_name}:{index}"))
+                            .cloned();
+                        if ty.as_deref().is_some_and(is_text_type) {
+                            out.push_str(&format!(
+                                "sk_text_dup_heap({})",
+                                emit_expr(arg, declared)
+                            ));
+                        } else if let Some(ty) =
+                            ty.as_deref().and_then(|ty| owned_struct_type(ty, declared))
+                        {
+                            out.push_str(&format!(
+                                "sk_struct_{ty}_copy({}, NULL)",
+                                emit_expr(arg, declared)
+                            ));
+                        } else {
+                            out.push_str(&emit_expr(arg, declared));
+                        }
                         out.push_str(";\n");
                     }
                 }
@@ -8303,7 +8812,9 @@ fn emit_statement_body(
                         "_context)) { sk_task_panic(\"SC-RT-301\", \"native task creation failed\"); }\n",
                     );
                 } else {
-                    out.push_str("_context)) { free(");
+                    out.push_str(&format!(
+                        "_context)) {{ sk_task_arguments_drop_{call_name}({name}_context); free("
+                    ));
                     out.push_str(name);
                     out.push_str(
                         "_context); sk_task_panic(\"SC-RT-301\", \"native task creation failed\"); }\n",
@@ -8364,9 +8875,19 @@ fn emit_statement_body(
                 out.push(' ');
                 out.push_str(name);
                 out.push_str(" = ");
-                out.push_str(&emit_struct_literal(fields, Some(dt), declared));
+                let literal = emit_struct_literal(fields, Some(dt), declared);
+                if let Some(ty) = owned_struct_type(dt, declared) {
+                    out.push_str(&format!("sk_struct_{ty}_copy({literal}, sk_mem_current())"));
+                } else {
+                    out.push_str(&literal);
+                }
                 out.push_str(";\n");
-                declared.insert(name.clone(), dt.to_string());
+                let tracked = if owned_struct_type(dt, declared).is_some() {
+                    format!("{dt}@owned")
+                } else {
+                    dt.to_string()
+                };
+                declared.insert(name.clone(), tracked);
                 return;
             }
             if *is_constant {
@@ -8382,17 +8903,30 @@ fn emit_statement_body(
                 && !matches!(value.as_ref(), Expression::LiteralString(_))
                 && !expression_returns_owned_text(value, declared);
             let rendered = emit_expr(value, declared);
-            if text_snapshot {
+            let struct_type = effective_type
+                .as_deref()
+                .and_then(|ty| owned_struct_type(ty, declared));
+            if let Some(ty) = &struct_type {
+                if expression_returns_owned_struct(value, declared) {
+                    out.push_str(&rendered);
+                } else {
+                    out.push_str(&format!(
+                        "sk_struct_{ty}_copy({rendered}, sk_mem_current())"
+                    ));
+                }
+            } else if text_snapshot {
                 out.push_str(&format!("sk_text_dup({rendered})"));
             } else {
                 out.push_str(&rendered);
             }
             out.push_str(";\n");
             let mut tracked_type = effective_type.unwrap_or_else(|| "Int".to_string());
-            if matches!(
-                normalize_type_token(&tracked_type).as_str(),
-                "Canvas" | "Window" | "File" | "Interrupt"
-            ) || channel_elem_from_decl(&tracked_type).is_some()
+            if struct_type.is_some()
+                || matches!(
+                    normalize_type_token(&tracked_type).as_str(),
+                    "Canvas" | "Window" | "File" | "Interrupt"
+                )
+                || channel_elem_from_decl(&tracked_type).is_some()
                 || state
                     .external_resources
                     .contains(tracked_type.rsplit('.').next().unwrap_or(&tracked_type))
@@ -8425,6 +8959,82 @@ fn emit_binding_address(name: &str, declared: &HashMap<String, String>) -> Strin
 
 fn is_text_type(ty: &str) -> bool {
     matches!(normalize_type_token(ty).as_str(), "Text" | "Path")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_fallible_struct_assignment(
+    target: &str,
+    call_name: &str,
+    args: &[Expression],
+    on_error: &BlockStatement,
+    out: &mut String,
+    indent: usize,
+    declared: &mut HashMap<String, String>,
+    fn_ctx: Option<&FunctionContext>,
+    place_ctx: Option<&PlaceContext>,
+    state: &mut CodegenState,
+) {
+    let ty = owned_struct_type(&declared[target], declared).unwrap();
+    let id = state.next_id();
+    let pad = "    ".repeat(indent);
+    let result = format!("__sk_owned_result_{id}");
+    let status = format!("__sk_owned_status_{id}");
+    out.push_str(&format!(
+        "{pad}{ty} {result} = {{0}};\n{pad}int {status};\n"
+    ));
+    let timed = if call_name == "__task_wait_for" {
+        let [Expression::VariableReference(task), timeout] = args else {
+            unreachable!()
+        };
+        let entry = declared[task].split_once('@').unwrap().1;
+        out.push_str(&format!("{pad}{status} = sk_task_join_for(&{task}, {}) ? 0 : 3;\n{pad}if ({status} == 0) {{ {result} = ((SkTaskContext_{entry}*){task}.context)->result; sk_task_release_context(&{task}); }}\n", emit_expr(timeout, declared)));
+        true
+    } else if let Some((channel, method)) = call_name.split_once('.')
+        && declared
+            .get(channel)
+            .and_then(|ty| channel_elem_from_decl(ty))
+            .is_some()
+    {
+        let suffix = channel_type_suffix(channel_elem_from_decl(&declared[channel]).unwrap());
+        if method == "receive_for" {
+            out.push_str(&format!(
+                "{pad}{status} = (int)sk_channel_receive_for_{suffix}({channel}, &{result}, {});\n",
+                emit_expr(&args[0], declared)
+            ));
+            true
+        } else {
+            out.push_str(&format!(
+                "{pad}{status} = sk_channel_try_receive_{suffix}({channel}, &{result}) ? 0 : 1;\n"
+            ));
+            false
+        }
+    } else {
+        out.push_str(&format!(
+            "{pad}{status} = {});\n",
+            emit_fallible_user_call_prefix(call_name, args, Some(&result), declared)
+        ));
+        false
+    };
+    out.push_str(&format!("{pad}if ({status} != 0 || sk_struct_{ty}_assign({}, {result}, true) != 0) {{\n{pad}    if ({status} != 0) sk_struct_{ty}_drop(&{result});\n", emit_binding_address(target, declared)));
+    if timed {
+        out.push_str(&format!("{pad}    bool __sk_saved_timeout_{id} = sk_operation_timed_out_state;\n{pad}    sk_operation_timed_out_state = {status} == 3;\n"));
+    }
+    let mut inner = declared.clone();
+    emit_block(
+        on_error,
+        out,
+        indent + 1,
+        &mut inner,
+        fn_ctx,
+        place_ctx,
+        state,
+    );
+    if timed {
+        out.push_str(&format!(
+            "{pad}    sk_operation_timed_out_state = __sk_saved_timeout_{id};\n"
+        ));
+    }
+    out.push_str(&format!("{pad}}}\n"));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -8475,7 +9085,7 @@ fn emit_fallible_text_assignment(
             pop_commit = Some(format!("({list})->len -= 1;"));
             ok
         } else if channel_elem_from_decl(receiver_type).is_some() {
-            take = false;
+            take = true;
             let suffix = channel_type_suffix(channel_elem_from_decl(receiver_type).unwrap());
             if method == "receive_for" {
                 let status = format!("__sk_text_channel_{id}");
@@ -8600,6 +9210,38 @@ fn emit_return_expr(
     return_type: Option<&str>,
     declared: &HashMap<String, String>,
 ) -> String {
+    let rendered = emit_return_expr_raw(expr, return_type, declared);
+    match return_type {
+        Some(ty) if is_text_type(ty) => format!("sk_temp_keep_text({rendered})"),
+        Some(ty) if list_elem_from_decl(ty).is_some() => format!(
+            "sk_list_{}_keep({rendered})",
+            list_meta_dynamic(list_elem_from_decl(ty).unwrap()).1
+        ),
+        Some(ty) if owned_struct_type(ty, declared).is_some() => {
+            format!("sk_struct_{}_keep({rendered})", normalize_type_token(ty))
+        }
+        _ => rendered,
+    }
+}
+
+fn emit_return_expr_raw(
+    expr: &Expression,
+    return_type: Option<&str>,
+    declared: &HashMap<String, String>,
+) -> String {
+    if let Some(ty) = return_type.and_then(|ty| owned_struct_type(ty, declared)) {
+        let rendered = if let Expression::StructConstruction { fields } = expr {
+            emit_struct_literal(fields, Some(&ty), declared)
+        } else {
+            emit_expr(expr, declared)
+        };
+        if expression_returns_owned_struct(expr, declared)
+            || matches!(expr, Expression::VariableReference(name) if declared.get(name).is_some_and(|ty| ty.ends_with("@owned")))
+        {
+            return rendered;
+        }
+        return format!("sk_struct_{ty}_copy({rendered}, sk_mem_current())");
+    }
     if return_type.is_some_and(|ty| matches!(ty, "Text" | "Path"))
         && !expression_returns_owned_text(expr, declared)
     {
@@ -8681,7 +9323,7 @@ fn is_text_expr(expr: &Expression, declared: &HashMap<String, String>) -> bool {
             .get(name)
             .map(|t| matches!(normalize_type_token(t).as_str(), "Text" | "Path"))
             .unwrap_or(false),
-        Expression::MemberAccess { .. } => false,
+        Expression::MemberAccess { .. } => expr_kind(expr, declared) == ExprKind::Text,
         Expression::Index { .. } => expr_kind(expr, declared) == ExprKind::Text,
         Expression::Call { name, .. } => {
             matches!(
@@ -8697,6 +9339,20 @@ fn is_text_expr(expr: &Expression, declared: &HashMap<String, String>) -> bool {
     }
 }
 
+fn list_expression_type<'a>(
+    expr: &Expression,
+    declared: &'a HashMap<String, String>,
+) -> Option<&'a str> {
+    match expr {
+        Expression::VariableReference(name) => declared.get(name).map(String::as_str),
+        Expression::Call { name, .. } if matches!(name.as_str(), "fs.list" | "args") => {
+            Some("Text List")
+        }
+        Expression::Call { name, .. } => call_return_type(name, declared),
+        _ => None,
+    }
+}
+
 fn is_text_list_expr(expr: &Expression, declared: &HashMap<String, String>) -> bool {
     match expr {
         Expression::VariableReference(name) => declared
@@ -8704,7 +9360,9 @@ fn is_text_list_expr(expr: &Expression, declared: &HashMap<String, String>) -> b
             .and_then(|t| list_elem_from_decl(t))
             .map(|elem| elem == "Text" || elem == "Path")
             .unwrap_or(false),
-        Expression::Call { name, .. } => name == "fs.list",
+        Expression::Call { .. } => list_expression_type(expr, declared)
+            .and_then(list_elem_from_decl)
+            .is_some_and(is_text_type),
         _ => false,
     }
 }
@@ -8837,8 +9495,8 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                 .unwrap_or(ExprKind::Unknown)
         }
         Expression::Index { base, .. } => {
-            if let Expression::VariableReference(name) = base.as_ref()
-                && let Some(element) = declared.get(name).and_then(|ty| list_elem_from_decl(ty))
+            if let Some(element) =
+                list_expression_type(base, declared).and_then(list_elem_from_decl)
             {
                 return match normalize_type_token(element).as_str() {
                     "f64" => ExprKind::F64,
@@ -8998,15 +9656,9 @@ fn fixed_integer_expr_suffix(
                     .as_deref()
                     .and_then(|value| fixed_integer_expr_suffix(value, declared))
             }),
-        Expression::Index { base, .. } => {
-            let Expression::VariableReference(name) = base.as_ref() else {
-                return None;
-            };
-            declared
-                .get(name)
-                .and_then(|ty| list_elem_from_decl(ty))
-                .and_then(from_type)
-        }
+        Expression::Index { base, .. } => list_expression_type(base, declared)
+            .and_then(list_elem_from_decl)
+            .and_then(from_type),
         _ => None,
     }
 }
@@ -9179,6 +9831,52 @@ fn emit_output_arg(
 }
 
 fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
+    let rendered = emit_expr_raw(expr, declared);
+    if expression_returns_owned_text(expr, declared)
+        || matches!(expr, Expression::WaitTask { task_name, .. } if task_result_type(task_name, declared).is_some_and(is_text_type))
+    {
+        format!("sk_temp_text({rendered})")
+    } else if expression_returns_owned_list(expr, declared) {
+        let ty = match expr {
+            Expression::Call { name, .. } => {
+                call_return_type(name, declared).unwrap_or("Text List")
+            }
+            _ => unreachable!(),
+        };
+        format!(
+            "sk_list_{}_temporary({rendered})",
+            list_meta_dynamic(list_elem_from_decl(ty).unwrap()).1
+        )
+    } else if expression_returns_owned_struct(expr, declared) {
+        let ty = match expr {
+            Expression::Call { name, .. } => call_return_type(name, declared)
+                .map(str::to_string)
+                .or_else(|| {
+                    name.split_once('.').and_then(|(receiver, _)| {
+                        declared
+                            .get(receiver)
+                            .and_then(|ty| channel_elem_from_decl(ty))
+                            .map(str::to_string)
+                    })
+                }),
+            Expression::WaitTask { task_name, .. } => declared
+                .get(task_name)
+                .and_then(|ty| ty.split('@').next())
+                .and_then(|ty| ty.strip_prefix("Task(")?.strip_suffix(')'))
+                .map(str::to_string),
+            _ => None,
+        };
+        if let Some(ty) = ty.and_then(|ty| owned_struct_type(&ty, declared)) {
+            format!("sk_struct_{ty}_temporary({rendered})")
+        } else {
+            rendered
+        }
+    } else {
+        rendered
+    }
+}
+
+fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> String {
     match expr {
         Expression::LiteralInt(v) => emit_integer_literal(*v),
         Expression::LiteralFloat(v) => {
@@ -9298,12 +9996,7 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
         Expression::Index { base, index } => {
             let base_rendered = emit_expr(base, declared);
             let index_rendered = emit_expr(index, declared);
-            if let Expression::VariableReference(name) = base.as_ref()
-                && declared
-                    .get(name)
-                    .map(|t| t.as_str() == "Text")
-                    .unwrap_or(false)
-            {
+            if expr_kind(base, declared) == ExprKind::Text && !is_text_list_expr(base, declared) {
                 return format!("sk_text_char_at({}, {})", base_rendered, index_rendered);
             }
             if let Expression::VariableReference(name) = base.as_ref()
@@ -9315,6 +10008,14 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                 return format!(
                     "sk_list_{}_get(&{}, {})",
                     suffix, base_rendered, index_rendered
+                );
+            }
+            if let Some(element) =
+                list_expression_type(base, declared).and_then(list_elem_from_decl)
+            {
+                return format!(
+                    "sk_list_{}_at({base_rendered}, {index_rendered})",
+                    list_meta_dynamic(element).1
                 );
             }
             format!("{}.data[{}]", base_rendered, index_rendered)
@@ -9470,6 +10171,9 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                         if is_text_expr(&args[0], declared)
                             || expr_kind(&args[0], declared) == ExprKind::Text
                         {
+                            if expression_contains_call(&args[0], |_| true) {
+                                return format!("sk_text_length({arg_rendered})");
+                            }
                             return format!("((int64_t)strlen({}))", arg_rendered);
                         }
                         return format!("((int64_t){}.len)", arg_rendered);
@@ -9477,6 +10181,12 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
                     Builtin::Contains if args.len() == 2 => {
                         let hay = emit_expr(&args[0], declared);
                         let needle = emit_expr(&args[1], declared);
+                        if args
+                            .iter()
+                            .any(|arg| expression_contains_call(arg, |_| true))
+                        {
+                            return format!("sk_text_contains({hay}, {needle})");
+                        }
                         return format!("(strstr({}, {}) != NULL)", hay, needle);
                     }
                     Builtin::Find if args.len() == 2 => {

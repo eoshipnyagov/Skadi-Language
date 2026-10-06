@@ -110,9 +110,47 @@ If a result may come from several regions, check conservatively tracks every opt
 An independent copy in another live allocator does not depend on its source region.
 An unused Memory argument does not by itself make the result region-owned.
 
-Expression temporaries and nested struct payload ownership
-still have open issues; see the [audit registry](../../internal/behavior-audit.md).
-The general memory model is not yet fully complete.
+All registered ownership defects are closed; see the
+[audit registry](../../internal/behavior-audit.md). This is not a proof of complete
+memory safety: region checks remain bounded and nested List fields are unsupported.
+
+## Struct Values and Expression Temporaries
+
+Copyable structs own independent Text/Path snapshots, including finite nested
+structs. Ordinary declarations, assignments and value parameters copy their
+payload; view/edit access the original. Replacement prepares the new value
+before releasing the old one, preserves the destination allocator, and is atomic
+on OOM. Return transfers owned results; borrowed structs/fields are snapshotted
+into the active allocator. Pop and iteration also produce independent values.
+
+```skadi
+struct Item { Text name }
+new Item first = {name = concat("hel", "lo")}
+new Item second = first
+first.name = "changed"
+output(second.name) // hello
+```
+
+Owned expression results live through the statement; while-condition temporaries
+are released after each evaluation. Nested calls and short-circuit evaluation
+retain their normal behavior. Return, break/continue and allocation recovery
+release initialized temporaries. Bookkeeping lives on the stack: no GC or
+reference counting is introduced.
+
+## Message Ownership
+
+Channel snapshots Text/Path and struct text fields into its own heap storage
+before enqueue. Sender mutation and scope exit cannot change a message. Failed,
+closed, full or timed-out sends release prepared snapshots. Receive transfers
+the owner; destruction releases unread messages. Copy cost is proportional to
+the payload size.
+
+Task snapshots value arguments before starting the worker. Text/struct captures
+are independent of later caller mutation; unused wait results are freed. Existing
+region restrictions remain conservative: create an independent heap copy outside
+placement before crossing a restricted Task/Channel boundary. Allocating payload
+is forbidden in interrupt handlers and static ESP-IDF channels; use fixed-size
+scalar/struct messages without Text/Path there.
 
 ## Text and Path assignment
 

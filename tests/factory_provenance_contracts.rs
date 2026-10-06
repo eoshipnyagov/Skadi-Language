@@ -238,8 +238,8 @@ fn bad() returns Text List {{
 }
 
 #[test]
-fn structs_and_receiver_methods_retain_dependencies() {
-    rejects(
+fn copied_struct_receiver_result_is_independent_of_its_source_region() {
+    run(
         r#"
 struct Item {
     Text name
@@ -261,7 +261,7 @@ new Item alias = item.copied()
 arena.clear()
 output(alias.name)
 "#,
-        "alias",
+        &["hello"],
     );
 }
 

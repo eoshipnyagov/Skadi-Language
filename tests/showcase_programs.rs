@@ -19,7 +19,9 @@ fn showcase_tree_compiles() {
     assert!(src.contains("iterate "));
     let c = compile_pipeline(src);
     assert!(c.contains("int main(int argc, char **argv) {"));
-    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
+    assert!(
+        c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
+    );
     assert!(c.contains("sk_fs_list("));
     assert!(c.contains(
         "(void)(sk_user_fn_walk(full, dirs_only, max_depth, sk_num_add_int(current_depth, 1)));"
@@ -33,11 +35,13 @@ fn showcase_read_stats_compiles() {
     assert!(!src.contains("for "));
     let c = compile_pipeline(src);
     assert!(c.contains("int main(int argc, char **argv) {"));
-    assert!(c.contains("cli_args = sk_args(sk_process_argc, sk_process_argv);"));
+    assert!(
+        c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
+    );
     assert!(c.contains("sk_read_file("));
     assert!(c.contains("sk_text_slice(data, start, n)"));
     assert!(c.contains("sk_text_find("));
-    assert!(c.contains("(void)(sk_output_text(sk_text_concat(\"file: \", path)));"));
+    assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_text_concat(\"file: \", path))));"));
 }
 
 #[test]
@@ -48,10 +52,12 @@ fn showcase_find_count_compiles() {
     assert!(c.contains("int main(int argc, char **argv) {"));
     assert!(c.contains("sk_text_assign(&needle,"));
     assert!(c.contains("sk_list_text_get(&cli_args, sk_num_add_int(i, 1)), false, false)"));
-    assert!(c.contains("const char* data = sk_read_file(path);"));
+    assert!(c.contains("const char* data = sk_temp_text(sk_read_file(path));"));
     assert!(c.contains("sk_text_slice("));
     assert!(c.contains("sk_text_find("));
-    assert!(c.contains("(void)(sk_output_text(sk_text_concat(\"needle: \", needle)));"));
+    assert!(
+        c.contains("(void)(sk_output_text(sk_temp_text(sk_text_concat(\"needle: \", needle))));")
+    );
 }
 
 #[test]

@@ -699,7 +699,9 @@ new Text event = events.receive()
     semantic_analyze(&channel_program).expect("Channel frontend should remain accepted");
     ensure_codegen_supported(&channel_program).expect("Channel should reach codegen");
     let generated = v01::codegen::transpile_program_to_c(&channel_program);
-    assert!(generated.contains("typedef struct SkChannel {\n    unsigned char *buffer;"));
+    assert!(generated.contains(
+        "typedef struct SkChannel {\n    void (*drop_value)(void*);\n    unsigned char *buffer;"
+    ));
     assert!(generated.contains("SkChannel *events = sk_channel_create(4, sizeof(const char*))"));
     assert!(
         generated.contains("sk_channel_send_or_panic_Text(events, \"ready\")"),
