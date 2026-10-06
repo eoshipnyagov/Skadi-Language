@@ -67,8 +67,9 @@ New bindings/parameters use the active region. Assignment preserves the existing
 List allocator and prepares the new payload before releasing the old one; OOM
 does not change the old value. Region rollback is not promised. Owning resources
 cannot be copied into containers; nested List fields currently use SC-CG-301.
-KR-040 tracks incomplete Memory argument -> factory result provenance. Such
-region-owned results must not be read after clear even when frontend check accepts them.
+KR-040 is fixed: result origins are inferred from function/method implementations
+and propagated through calls, including every possible result region. Clear
+invalidates values; later region reuse does not restore old bindings.
 
 ## Capability restrictions
 

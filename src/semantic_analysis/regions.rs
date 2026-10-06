@@ -1,0 +1,406 @@
+use super::*;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Origin {
+    Caller,
+    Argument(usize),
+    Receiver,
+    Local(String),
+}
+
+#[derive(Clone)]
+struct Flow {
+    active: HashSet<Origin>,
+    capabilities: HashMap<String, HashSet<Origin>>,
+    values: HashMap<String, HashSet<Origin>>,
+    types: HashMap<String, ValueType>,
+    owned_text: HashSet<String>,
+}
+
+struct Contracts<'a> {
+    functions: &'a HashMap<String, FunctionSig>,
+    structs: &'a HashMap<String, StructInfo>,
+    nominal: &'a HashMap<String, ValueType>,
+}
+
+impl Flow {
+    fn new(params: &[FunctionParam], sig: &FunctionSig, receiver: Option<&str>) -> Self {
+        let active = HashSet::from([Origin::Caller]);
+        let mut flow = Self {
+            active: active.clone(),
+            capabilities: HashMap::new(),
+            values: HashMap::new(),
+            types: HashMap::new(),
+            owned_text: HashSet::new(),
+        };
+        if let Some(ty) = receiver {
+            flow.types
+                .insert("my".to_string(), ValueType::Struct(ty.to_string()));
+            flow.values
+                .insert("my".to_string(), HashSet::from([Origin::Receiver]));
+        }
+        for (index, param) in params.iter().enumerate() {
+            let ty = sig
+                .param_types
+                .get(index)
+                .cloned()
+                .unwrap_or(ValueType::Int);
+            flow.types.insert(param.name.clone(), ty.clone());
+            let origins = HashSet::from([Origin::Argument(index)]);
+            if ty == ValueType::Memory {
+                flow.capabilities.insert(param.name.clone(), origins);
+            } else if matches!(ty, ValueType::List(_)) && param.borrow == BorrowMode::Value {
+                flow.values.insert(param.name.clone(), active.clone());
+            } else {
+                flow.values.insert(param.name.clone(), origins);
+            }
+        }
+        flow
+    }
+}
+
+impl Contracts<'_> {
+    fn expr_type(&self, expr: &Expression, flow: &Flow) -> ValueType {
+        match expr {
+            Expression::VariableReference(name) => {
+                flow.types.get(name).cloned().unwrap_or(ValueType::Unknown)
+            }
+            Expression::LiteralString(_) => ValueType::Text,
+            Expression::Call { name, .. } => {
+                resolve_callable(name, &flow.types, self.functions, self.structs)
+                    .and_then(|(_, sig)| sig.return_type.clone())
+                    .unwrap_or(ValueType::Unknown)
+            }
+            Expression::MemberAccess { base, field } => {
+                if let Some(ValueType::Struct(ty)) = flow.types.get(base) {
+                    self.structs
+                        .get(ty)
+                        .and_then(|info| info.fields.get(field))
+                        .cloned()
+                        .unwrap_or(ValueType::Unknown)
+                } else {
+                    ValueType::Unknown
+                }
+            }
+            Expression::Index { base, .. } => match self.expr_type(base, flow) {
+                ValueType::List(inner) => *inner,
+                _ => ValueType::Unknown,
+            },
+            _ => ValueType::Unknown,
+        }
+    }
+
+    fn expr(&self, expr: &Expression, flow: &Flow) -> HashSet<Origin> {
+        match expr {
+            Expression::VariableReference(name)
+            | Expression::ViewBorrow(name)
+            | Expression::EditBorrow(name)
+            | Expression::Move(name) => flow
+                .capabilities
+                .get(name)
+                .or_else(|| flow.values.get(name))
+                .cloned()
+                .unwrap_or_default(),
+            Expression::MemberAccess { base, .. } => {
+                flow.values.get(base).cloned().unwrap_or_default()
+            }
+            Expression::Index { base, .. } => self.expr(base, flow),
+            Expression::ListLiteral(_) => flow.active.clone(),
+            Expression::StructConstruction { fields } => {
+                let mut result = flow.active.clone();
+                for value in fields.values() {
+                    result.extend(self.expr(value, flow));
+                }
+                result
+            }
+            Expression::Call { name, args } => {
+                if let Some((_, sig)) =
+                    resolve_callable(name, &flow.types, self.functions, self.structs)
+                {
+                    let mut result = HashSet::new();
+                    for origin in &sig.return_origins {
+                        match origin {
+                            Origin::Caller => result.extend(flow.active.clone()),
+                            Origin::Argument(index) => {
+                                if let Some(arg) = args.get(*index) {
+                                    result.extend(self.expr(arg, flow));
+                                }
+                            }
+                            Origin::Receiver => {
+                                if let Some((base, _)) = name.split_once('.') {
+                                    result
+                                        .extend(flow.values.get(base).cloned().unwrap_or_default());
+                                }
+                            }
+                            Origin::Local(name) => {
+                                result.insert(Origin::Local(name.clone()));
+                            }
+                        }
+                    }
+                    result
+                } else {
+                    flow.active.clone()
+                }
+            }
+            _ => HashSet::new(),
+        }
+    }
+
+    fn returned(&self, expr: &Expression, ty: &ValueType, flow: &Flow) -> HashSet<Origin> {
+        if matches!(ty, ValueType::Text) {
+            match expr {
+                Expression::VariableReference(name) if flow.owned_text.contains(name) => {
+                    self.expr(expr, flow)
+                }
+                Expression::Call { .. } => self.expr(expr, flow),
+                _ => flow.active.clone(),
+            }
+        } else {
+            self.expr(expr, flow)
+        }
+    }
+
+    fn merge(&self, flow: &mut Flow, branches: &[Flow]) {
+        for name in flow.values.keys().cloned().collect::<Vec<_>>() {
+            let mut origins = HashSet::new();
+            for branch in branches {
+                origins.extend(branch.values.get(&name).cloned().unwrap_or_default());
+            }
+            flow.values.insert(name, origins);
+        }
+    }
+
+    fn walk(
+        &self,
+        statements: &[Statement],
+        flow: &mut Flow,
+        ty: &ValueType,
+        results: &mut HashSet<Origin>,
+    ) {
+        for statement in statements {
+            match statement {
+                Statement::MemoryDecl { name, .. } => {
+                    flow.capabilities
+                        .insert(name.clone(), HashSet::from([Origin::Local(name.clone())]));
+                    flow.types.insert(name.clone(), ValueType::Memory);
+                }
+                Statement::VarDecl {
+                    name,
+                    declared_type,
+                    value,
+                    ..
+                } => {
+                    let value_ty = declared_type
+                        .as_deref()
+                        .map(|ty| parse_declared_type_name(ty, self.structs, self.nominal))
+                        .unwrap_or_else(|| self.expr_type(value, flow));
+                    let mut origins = self.expr(value, flow);
+                    if matches!(value_ty, ValueType::List(_))
+                        && !matches!(value.as_ref(), Expression::Call { .. })
+                    {
+                        origins = flow.active.clone();
+                    }
+                    if value_ty == ValueType::Text
+                        && !matches!(value.as_ref(), Expression::LiteralString(_))
+                    {
+                        flow.owned_text.insert(name.clone());
+                        if !matches!(value.as_ref(), Expression::Call { .. }) {
+                            origins = flow.active.clone();
+                        }
+                    }
+                    flow.values.insert(name.clone(), origins);
+                    flow.types.insert(name.clone(), value_ty);
+                }
+                Statement::Assignment { target, value, .. } => {
+                    if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                        flow.values.insert(target.clone(), self.expr(value, flow));
+                    }
+                }
+                Statement::FieldAssignment { object, value, .. } => {
+                    let origins = self.expr(value, flow);
+                    flow.values
+                        .entry(object.clone())
+                        .or_default()
+                        .extend(origins);
+                }
+                Statement::ReturnStatement {
+                    value: Some(value), ..
+                } => results.extend(self.returned(value, ty, flow)),
+                Statement::PlaceIn {
+                    memory_name,
+                    body,
+                    on_error,
+                    ..
+                } => {
+                    let mut inner = flow.clone();
+                    inner.active = flow
+                        .capabilities
+                        .get(memory_name)
+                        .cloned()
+                        .unwrap_or_default();
+                    self.walk(&body.statements, &mut inner, ty, results);
+                    self.merge(flow, &[inner]);
+                    if let Some(handler) = on_error {
+                        let mut recovery = flow.clone();
+                        self.walk(&handler.statements, &mut recovery, ty, results);
+                        self.merge(flow, &[flow.clone(), recovery]);
+                    }
+                }
+                Statement::IfStatement {
+                    then_block,
+                    else_block,
+                    ..
+                } => {
+                    let mut first = flow.clone();
+                    let mut second = flow.clone();
+                    self.walk(&then_block.statements, &mut first, ty, results);
+                    if let Some(block) = else_block {
+                        self.walk(&block.statements, &mut second, ty, results);
+                    }
+                    self.merge(flow, &[first, second]);
+                }
+                Statement::WhenBlock {
+                    cases, else_block, ..
+                } => {
+                    let mut branches = Vec::new();
+                    for (_, block) in cases {
+                        let mut branch = flow.clone();
+                        self.walk(&block.statements, &mut branch, ty, results);
+                        branches.push(branch);
+                    }
+                    let mut branch = flow.clone();
+                    if let Some(block) = else_block {
+                        self.walk(&block.statements, &mut branch, ty, results);
+                    }
+                    branches.push(branch);
+                    self.merge(flow, &branches);
+                }
+                Statement::WhileLoop { body, .. }
+                | Statement::LoopStatement { body, .. }
+                | Statement::ForLoop { body, .. } => {
+                    let mut inner = flow.clone();
+                    self.walk(&body.statements, &mut inner, ty, results);
+                    self.merge(flow, &[flow.clone(), inner]);
+                }
+                Statement::BlockStatement { statements, .. }
+                | Statement::OnErrorBlock { statements, .. } => {
+                    self.walk(statements, flow, ty, results)
+                }
+                Statement::DangerAssignOnError {
+                    target,
+                    call_name,
+                    args,
+                    on_error,
+                    ..
+                } => {
+                    if !matches!(flow.types.get(target), Some(ValueType::List(_))) {
+                        flow.values.insert(
+                            target.clone(),
+                            self.expr(
+                                &Expression::Call {
+                                    name: call_name.clone(),
+                                    args: args.clone(),
+                                },
+                                flow,
+                            ),
+                        );
+                    }
+                    let mut recovery = flow.clone();
+                    self.walk(&on_error.statements, &mut recovery, ty, results);
+                    self.merge(flow, &[flow.clone(), recovery]);
+                }
+                Statement::ListPopOnError {
+                    target,
+                    list_name,
+                    on_error,
+                    ..
+                } => {
+                    flow.values.insert(
+                        target.clone(),
+                        flow.values.get(list_name).cloned().unwrap_or_default(),
+                    );
+                    let mut recovery = flow.clone();
+                    self.walk(&on_error.statements, &mut recovery, ty, results);
+                    self.merge(flow, &[flow.clone(), recovery]);
+                }
+                Statement::DangerCallOnError { on_error, .. } => {
+                    let mut recovery = flow.clone();
+                    self.walk(&on_error.statements, &mut recovery, ty, results);
+                    self.merge(flow, &[flow.clone(), recovery]);
+                }
+                _ => {}
+            }
+            if statement_guarantees_termination(statement)
+                || matches!(
+                    statement,
+                    Statement::BreakStatement { .. } | Statement::ContinueStatement { .. }
+                )
+            {
+                break;
+            }
+        }
+    }
+}
+
+pub(super) fn infer_contracts(
+    program: &Program,
+    functions: &mut HashMap<String, FunctionSig>,
+    structs: &mut HashMap<String, StructInfo>,
+    nominal: &HashMap<String, ValueType>,
+) {
+    loop {
+        let previous_functions = functions.clone();
+        let previous_structs = structs.clone();
+        let contracts = Contracts {
+            functions: &previous_functions,
+            structs: &previous_structs,
+            nominal,
+        };
+        let mut changed = false;
+        for statement in &program.statements {
+            let mut infer = |sig: &mut FunctionSig,
+                             params: &[FunctionParam],
+                             body: &BlockStatement,
+                             receiver: Option<&str>| {
+                let Some(ty) = sig.return_type.as_ref() else {
+                    return;
+                };
+                if !region_relevant(ty, &previous_structs) {
+                    return;
+                }
+                let mut flow = Flow::new(params, sig, receiver);
+                let mut result = HashSet::new();
+                contracts.walk(&body.statements, &mut flow, ty, &mut result);
+                let before = sig.return_origins.len();
+                sig.return_origins.extend(result);
+                changed |= before != sig.return_origins.len();
+            };
+            match statement {
+                Statement::FunctionDef {
+                    name,
+                    params,
+                    body,
+                    is_external: false,
+                    ..
+                } => {
+                    if let Some(sig) = functions.get_mut(name) {
+                        infer(sig, params, body, None);
+                    }
+                }
+                Statement::StructDecl { name, methods, .. } => {
+                    if let Some(info) = structs.get_mut(name) {
+                        for method in methods {
+                            if let Some(sig) = info.methods.get_mut(&method.name) {
+                                infer(sig, &method.params, &method.body, Some(name));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}

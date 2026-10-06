@@ -8,6 +8,8 @@ use crate::builtins::{
     Builtin, builtin_accepts_arity, builtin_arity_description, builtin_from_name,
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
+mod regions;
+use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ValueType {
@@ -64,6 +66,7 @@ struct FunctionSig {
     has_explicit_return: bool,
     param_types: Vec<ValueType>,
     param_borrows: Vec<BorrowMode>,
+    return_origins: HashSet<Origin>,
 }
 
 #[derive(Clone)]
@@ -133,7 +136,8 @@ impl ResourceLifecycle {
 struct MemoryState {
     active_memory: Option<String>,
     memories: HashMap<String, MemoryBinding>,
-    variable_memory: HashMap<String, String>,
+    variable_memory: HashMap<String, HashSet<String>>,
+    invalidated_values: HashMap<String, HashSet<String>>,
     tasks: HashMap<String, TaskBinding>,
     channels: HashMap<String, ValueType>,
     channel_owners: HashSet<String>,
@@ -272,6 +276,47 @@ fn merge_resource_lifecycles(
     branches: &[&MemoryState],
     original: &MemoryState,
 ) {
+    for name in original.variable_memory.keys() {
+        let mut dependencies = HashSet::new();
+        let mut invalidated = HashSet::new();
+        for branch in branches {
+            dependencies.extend(
+                branch
+                    .variable_memory
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_default(),
+            );
+            invalidated.extend(
+                branch
+                    .invalidated_values
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_default(),
+            );
+        }
+        if dependencies.is_empty() {
+            target.variable_memory.remove(name);
+        } else {
+            target.variable_memory.insert(name.clone(), dependencies);
+        }
+        if invalidated.is_empty() {
+            target.invalidated_values.remove(name);
+        } else {
+            target.invalidated_values.insert(name.clone(), invalidated);
+        }
+    }
+    for (name, original_binding) in &original.memories {
+        if let Some(binding) = target.memories.get_mut(name) {
+            binding.is_cleared = branches.iter().any(|branch| {
+                branch
+                    .memories
+                    .get(name)
+                    .unwrap_or(original_binding)
+                    .is_cleared
+            });
+        }
+    }
     for (name, original_state) in &original.resource_lifecycles {
         let mut branch_states = branches.iter().map(|branch| {
             branch
@@ -852,6 +897,7 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
             functions.insert(
                 name.clone(),
                 FunctionSig {
+                    return_origins: HashSet::new(),
                     is_danger: *is_danger,
                     is_external: *is_external,
                     return_type: if *is_external {
@@ -1121,6 +1167,7 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
                 mmap.insert(
                     m.name.clone(),
                     FunctionSig {
+                        return_origins: HashSet::new(),
                         is_danger: m.is_danger,
                         is_external: false,
                         return_type: m
@@ -1195,6 +1242,37 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
         }
     }
 
+    let resolved_structs = structs.clone();
+    for statement in &program.statements {
+        if let Statement::StructDecl { name, methods, .. } = statement {
+            for method in methods {
+                if let Some(sig) = structs
+                    .get_mut(name)
+                    .and_then(|info| info.methods.get_mut(&method.name))
+                {
+                    sig.return_type = method
+                        .returns
+                        .as_deref()
+                        .map(|ty| parse_declared_type_name(ty, &resolved_structs, &nominal_types))
+                        .or(Some(ValueType::Int));
+                    sig.param_types = method
+                        .params
+                        .iter()
+                        .map(|param| {
+                            param
+                                .param_type
+                                .as_deref()
+                                .map(|ty| {
+                                    parse_declared_type_name(ty, &resolved_structs, &nominal_types)
+                                })
+                                .unwrap_or(ValueType::Int)
+                        })
+                        .collect();
+                }
+            }
+        }
+    }
+    regions::infer_contracts(program, &mut functions, &mut structs, &nominal_types);
     validate_nominal_sets(&labels, &tags)?;
     let label_names: HashMap<String, Vec<String>> = labels
         .iter()
@@ -3056,22 +3134,40 @@ fn memory_is_external(memory_state: &MemoryState, memory_name: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn cleared_value_memory<'a>(state: &'a MemoryState, name: &str) -> Option<&'a String> {
+    if let Some(regions) = state.invalidated_values.get(name) {
+        return regions.iter().min();
+    }
+    state
+        .variable_memory
+        .get(name)?
+        .iter()
+        .filter(|region| {
+            state
+                .memories
+                .get(*region)
+                .is_some_and(|binding| binding.is_cleared)
+        })
+        .min()
+}
+
 fn assign_memory_provenance(
     memory_state: &mut MemoryState,
     target: &str,
     ty: &ValueType,
-    source_memory: Option<String>,
+    source_memory: HashSet<String>,
     structs: &HashMap<String, StructInfo>,
 ) {
-    if region_relevant(ty, structs)
-        && let Some(memory_name) = source_memory
-    {
-        if let Some(binding) = memory_state.memories.get_mut(&memory_name) {
-            binding.is_cleared = false;
+    memory_state.invalidated_values.remove(target);
+    if region_relevant(ty, structs) && !source_memory.is_empty() {
+        for memory_name in &source_memory {
+            if let Some(binding) = memory_state.memories.get_mut(memory_name) {
+                binding.is_cleared = false;
+            }
         }
         memory_state
             .variable_memory
-            .insert(target.to_string(), memory_name);
+            .insert(target.to_string(), source_memory);
         return;
     }
     memory_state.variable_memory.remove(target);
@@ -3080,26 +3176,25 @@ fn assign_memory_provenance(
 fn ensure_memory_sink_compatible(
     stmt: &Statement,
     memory_state: &MemoryState,
-    sink_memory: Option<&str>,
-    source_memory: Option<&str>,
+    sink_memory: Option<&HashSet<String>>,
+    source_memory: &HashSet<String>,
 ) -> Result<(), String> {
-    let Some(source_memory) = source_memory else {
-        return Ok(());
-    };
-    if memory_is_external(memory_state, source_memory) {
-        return Ok(());
+    for source in source_memory {
+        if memory_is_external(memory_state, source)
+            || sink_memory.is_some_and(|sink| sink.contains(source))
+        {
+            continue;
+        }
+        return Err(err_at_code(
+            stmt,
+            SEM_MEMORY_RULE,
+            format!(
+                "memory escape is not allowed: region-owned value from '{}' cannot be stored into a longer-lived owner.",
+                source
+            ),
+        ));
     }
-    if sink_memory == Some(source_memory) {
-        return Ok(());
-    }
-    Err(err_at_code(
-        stmt,
-        SEM_MEMORY_RULE,
-        format!(
-            "memory escape is not allowed: region-owned value from '{}' cannot be stored into a longer-lived owner.",
-            source_memory
-        ),
-    ))
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3645,7 +3740,7 @@ fn analyze_statement(
                         | Expression::MemberAccess { .. }
                         | Expression::Index { .. }
                 ) {
-                memory_state.active_memory.clone()
+                memory_state.active_memory.clone().into_iter().collect()
             } else {
                 infer_expression_memory_provenance(
                     value,
@@ -3656,13 +3751,6 @@ fn analyze_statement(
                     structs,
                     fn_ctx.as_ref(),
                 )?
-                .or_else(|| {
-                    if region_relevant(&final_ty, structs) {
-                        memory_state.active_memory.clone()
-                    } else {
-                        None
-                    }
-                })
             };
             scope.insert(name.clone(), final_ty);
             if *is_constant {
@@ -3814,7 +3902,11 @@ fn analyze_statement(
                 ));
             }
             let source_memory = if matches!(target_ty, ValueType::List(_)) {
-                memory_state.variable_memory.get(target).cloned()
+                memory_state
+                    .variable_memory
+                    .get(target)
+                    .cloned()
+                    .unwrap_or_default()
             } else {
                 infer_expression_memory_provenance(
                     value,
@@ -3829,8 +3921,8 @@ fn analyze_statement(
             ensure_memory_sink_compatible(
                 stmt,
                 memory_state,
-                memory_state.variable_memory.get(target).map(String::as_str),
-                source_memory.as_deref(),
+                memory_state.variable_memory.get(target),
+                &source_memory,
             )?;
             record_task_effects_in_expr(stmt, value, scope, memory_state)?;
             assign_memory_provenance(memory_state, target, &target_ty, source_memory, structs);
@@ -4090,14 +4182,9 @@ fn analyze_statement(
             let sink_memory = if object == "my" {
                 None
             } else {
-                memory_state.variable_memory.get(object).map(String::as_str)
+                memory_state.variable_memory.get(object)
             };
-            ensure_memory_sink_compatible(
-                stmt,
-                memory_state,
-                sink_memory,
-                source_memory.as_deref(),
-            )?;
+            ensure_memory_sink_compatible(stmt, memory_state, sink_memory, &source_memory)?;
             Ok(())
         }
         Statement::FunctionDef {
@@ -4658,6 +4745,15 @@ fn analyze_statement(
                 }
             }
             memory_state.memories = place_memory_state.memories;
+            for name in scope.keys() {
+                if let Some(invalidated) = place_memory_state.invalidated_values.get(name) {
+                    memory_state
+                        .invalidated_values
+                        .insert(name.clone(), invalidated.clone());
+                } else {
+                    memory_state.invalidated_values.remove(name);
+                }
+            }
             if let Some(on_error) = on_error {
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory = memory_state.clone();
@@ -4734,6 +4830,15 @@ fn analyze_statement(
                 }
             }
             for name in cleared {
+                for (value, dependencies) in &memory_state.variable_memory {
+                    if dependencies.contains(&name) {
+                        memory_state
+                            .invalidated_values
+                            .entry(value.clone())
+                            .or_default()
+                            .insert(name.clone());
+                    }
+                }
                 if let Some(binding) = memory_state.memories.get_mut(&name) {
                     binding.is_cleared = true;
                 }
@@ -5594,17 +5699,22 @@ fn analyze_statement(
             ensure_memory_sink_compatible(
                 stmt,
                 memory_state,
-                memory_state.variable_memory.get(target).map(String::as_str),
-                memory_state
+                memory_state.variable_memory.get(target),
+                &memory_state
                     .variable_memory
                     .get(list_name)
-                    .map(String::as_str),
+                    .cloned()
+                    .unwrap_or_default(),
             )?;
             assign_memory_provenance(
                 memory_state,
                 target,
                 &target_ty,
-                memory_state.variable_memory.get(list_name).cloned(),
+                memory_state
+                    .variable_memory
+                    .get(list_name)
+                    .cloned()
+                    .unwrap_or_default(),
                 structs,
             );
             let mut on_error_scope = scope.clone();
@@ -5692,7 +5802,9 @@ fn analyze_statement(
                         ));
                     }
                     if let Some(memory_name) = source_memory
-                        && !memory_is_external(memory_state, &memory_name)
+                        .iter()
+                        .filter(|name| !memory_is_external(memory_state, name))
+                        .min()
                     {
                         return Err(err_at_code(
                             stmt,
@@ -6753,13 +6865,7 @@ fn infer_expression_type(
                 Ok(ty)
             } else {
                 require_owned_resource(memory_state, name)?;
-                if let Some(memory_name) = memory_state.variable_memory.get(name)
-                    && memory_state
-                        .memories
-                        .get(memory_name)
-                        .map(|binding| binding.is_cleared)
-                        .unwrap_or(false)
-                {
+                if let Some(memory_name) = cleared_value_memory(memory_state, name) {
                     return Err(sem_err(
                         SEM_MEMORY_LIFETIME,
                         format!(
@@ -6781,6 +6887,15 @@ fn infer_expression_type(
         }
         Expression::EditBorrow(name) => {
             require_owned_resource(memory_state, name)?;
+            if let Some(region) = cleared_value_memory(memory_state, name) {
+                return Err(sem_err(
+                    SEM_MEMORY_LIFETIME,
+                    format!(
+                        "use-after-clear: '{}' refers to memory '{}' that was cleared.",
+                        name, region
+                    ),
+                ));
+            }
             if let Some(kind) = read_only_binding_kind(memory_state, name) {
                 return Err(sem_err(
                     SEM_INVALID_CONTEXT,
@@ -6802,6 +6917,15 @@ fn infer_expression_type(
         }
         Expression::ViewBorrow(name) => {
             require_owned_resource(memory_state, name)?;
+            if let Some(region) = cleared_value_memory(memory_state, name) {
+                return Err(sem_err(
+                    SEM_MEMORY_LIFETIME,
+                    format!(
+                        "use-after-clear: '{}' refers to memory '{}' that was cleared.",
+                        name, region
+                    ),
+                ));
+            }
             scope.get(name).cloned().ok_or_else(|| {
                 sem_err(
                     SEM_USE_BEFORE_DEF,
@@ -6880,13 +7004,7 @@ fn infer_expression_type(
                 }
             } else {
                 require_owned_resource(memory_state, base)?;
-                if let Some(memory_name) = memory_state.variable_memory.get(base)
-                    && memory_state
-                        .memories
-                        .get(memory_name)
-                        .map(|binding| binding.is_cleared)
-                        .unwrap_or(false)
-                {
+                if let Some(memory_name) = cleared_value_memory(memory_state, base) {
                     return Err(sem_err(
                         SEM_MEMORY_LIFETIME,
                         format!(
@@ -7374,7 +7492,10 @@ fn infer_expression_type(
                                 functions,
                                 structs,
                                 fn_ctx,
-                            )? && !memory_is_external(memory_state, &source_memory)
+                            )?
+                            .iter()
+                            .filter(|name| !memory_is_external(memory_state, name))
+                            .min()
                             {
                                 return Err(sem_err(
                                     SEM_CHANNEL_RULE,
@@ -8455,13 +8576,7 @@ fn infer_expression_type(
                             ));
                         }
                     } else {
-                        if let Some(memory_name) = memory_state.variable_memory.get(base)
-                            && memory_state
-                                .memories
-                                .get(memory_name)
-                                .map(|binding| binding.is_cleared)
-                                .unwrap_or(false)
-                        {
+                        if let Some(memory_name) = cleared_value_memory(memory_state, base) {
                             return Err(sem_err(
                                 SEM_MEMORY_LIFETIME,
                                 format!(
@@ -8656,7 +8771,10 @@ fn infer_expression_type(
                     functions,
                     structs,
                     fn_ctx,
-                )? {
+                )?
+                .into_iter()
+                .min()
+                {
                     return Err(sem_err(
                         SEM_TASK_RULE,
                         format!(
@@ -9034,19 +9152,25 @@ fn infer_expression_memory_provenance(
     functions: &HashMap<String, FunctionSig>,
     structs: &HashMap<String, StructInfo>,
     fn_ctx: Option<&FnContext>,
-) -> Result<Option<String>, String> {
+) -> Result<HashSet<String>, String> {
     if !region_relevant(result_ty, structs) {
-        return Ok(None);
+        return Ok(HashSet::new());
     }
 
     match expr {
         Expression::VariableReference(name)
         | Expression::EditBorrow(name)
         | Expression::ViewBorrow(name)
-        | Expression::Move(name) => Ok(memory_state.variable_memory.get(name).cloned()),
-        Expression::MemberAccess { base, .. } => {
-            Ok(memory_state.variable_memory.get(base).cloned())
-        }
+        | Expression::Move(name) => Ok(memory_state
+            .variable_memory
+            .get(name)
+            .cloned()
+            .unwrap_or_default()),
+        Expression::MemberAccess { base, .. } => Ok(memory_state
+            .variable_memory
+            .get(base)
+            .cloned()
+            .unwrap_or_default()),
         Expression::Index { base, .. } => {
             let base_ty =
                 infer_expression_type(base, scope, memory_state, functions, structs, fn_ctx)?;
@@ -9061,30 +9185,71 @@ fn infer_expression_memory_provenance(
                     fn_ctx,
                 )
             } else {
-                Ok(None)
+                Ok(HashSet::new())
             }
         }
-        Expression::Call { name, .. } => {
-            if let Some((base, _)) = name.split_once('.')
-                && let Some(memory_name) = memory_state.variable_memory.get(base)
-            {
-                return Ok(Some(memory_name.clone()));
+        Expression::Call { name, args } => {
+            if let Some((_, sig)) = resolve_callable(name, scope, functions, structs) {
+                let mut dependencies = HashSet::new();
+                for origin in &sig.return_origins {
+                    match origin {
+                        Origin::Caller => dependencies.extend(memory_state.active_memory.clone()),
+                        Origin::Argument(index) => {
+                            if let Some(arg) = args.get(*index) {
+                                if sig.param_types.get(*index) == Some(&ValueType::Memory) {
+                                    if let Expression::VariableReference(region) = arg {
+                                        dependencies.insert(region.clone());
+                                    }
+                                } else if let Some(ty) = sig.param_types.get(*index) {
+                                    dependencies.extend(infer_expression_memory_provenance(
+                                        arg,
+                                        ty,
+                                        scope,
+                                        memory_state,
+                                        functions,
+                                        structs,
+                                        fn_ctx,
+                                    )?);
+                                }
+                            }
+                        }
+                        Origin::Receiver => {
+                            if let Some((receiver, _)) = name.split_once('.') {
+                                dependencies.extend(
+                                    memory_state
+                                        .variable_memory
+                                        .get(receiver)
+                                        .cloned()
+                                        .unwrap_or_default(),
+                                );
+                            }
+                        }
+                        Origin::Local(region) => {
+                            dependencies.insert(region.clone());
+                        }
+                    }
+                }
+                return Ok(dependencies);
             }
-            Ok(memory_state.active_memory.clone())
+            Ok(memory_state.active_memory.clone().into_iter().collect())
         }
-        Expression::WaitTask { .. } => Ok(None),
-        Expression::RunTask { .. } | Expression::Stopping | Expression::TimedOut => Ok(None),
+        Expression::WaitTask { .. } => Ok(HashSet::new()),
+        Expression::RunTask { .. } | Expression::Stopping | Expression::TimedOut => {
+            Ok(HashSet::new())
+        }
         Expression::LiteralString(_)
         | Expression::ListLiteral(_)
-        | Expression::StructConstruction { .. } => Ok(memory_state.active_memory.clone()),
-        Expression::BinaryOp { .. } => Ok(None),
+        | Expression::StructConstruction { .. } => {
+            Ok(memory_state.active_memory.clone().into_iter().collect())
+        }
+        Expression::BinaryOp { .. } => Ok(HashSet::new()),
         Expression::LiteralInt(_)
         | Expression::LiteralFloat(_)
         | Expression::LiteralBool(_)
         | Expression::LiteralChar(_)
         | Expression::LiteralDuration { .. }
         | Expression::LiteralByteSize { .. }
-        | Expression::LiteralAngle { .. } => Ok(None),
+        | Expression::LiteralAngle { .. } => Ok(HashSet::new()),
     }
 }
 

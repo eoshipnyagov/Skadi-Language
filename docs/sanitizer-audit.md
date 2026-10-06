@@ -256,7 +256,18 @@ KR-023 закрыт; List insertion variant KR-011 исправлен, field ass
 открыт. Новый KR-040 сохраняет frontend reproducer потери Memory provenance
 на factory return. Общий расширенный sanitizer audit не объявляется зелёным.
 
-### Команды
+### Factory provenance checkpoint
+
+2026-10-06: factory_provenance_contracts (16), list_copy_contracts (18) и
+list_lifetime_contracts (21) прошли ASan/UBSan: **55 passed / 0 failed**, с leak
+detection и обязательным native compiler. Недопустимые use-after-clear paths
+отклоняются frontend; они не запускаются как будто это допустимые программы.
+Допустимые heap snapshots и region reuse проходят original/formatted и -O2.
+Полный compiler в WSL: **645 passed / 0 failed / 6 ignored**; Windows targeted:
+**148 passed / 0 failed / 6 ignored**. KR-040 закрыт; известные KR-008/031 и
+прочие runtime ownership дефекты остаются открытыми.
+
+### Запуск
 
 В Linux или терминале WSL, из корня репозитория:
 

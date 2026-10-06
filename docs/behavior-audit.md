@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Реестр содержит 7 открытых классов дефектов
-из 40 найденных, а не 7 различных сломанных программ: дополнительные варианты объединяются
+Рабочая версия `1.2.0-rc.4`. Реестр содержит 6 открытых классов дефектов
+из 40 найденных, а не 6 различных сломанных программ: дополнительные варианты объединяются
 под прежним ID.
 
 Это внутренний документ разработки. Первоначальные проходы меняли тесты и их
@@ -190,7 +190,6 @@ POSIX-вариант namespace collision дополнительно подтве
 | KR-018 | Высокий | Временный `concat` внутри выражения освобождается | Если text runtime уже включён, временная аллокация остаётся потерянной |
 | KR-024 | Критический | Worker отправляет struct с allocated Text через Channel, завершается, consumer читает поле | Поле сообщения содержит освобождённый Text; poisoning выдаёт `XXXXXX` вместо `hello` |
 | KR-031 | Критический | Присваивание Text из внутреннего scope во внешний Text binding сохраняет действительное значение | Inner scope освобождает allocation; обычное `saved = text` оставляет dangling pointer; poisoning выдаёт `XXXXXX` |
-| KR-040 | Критический | Результат factory с аргументом Memory сохраняет dependency на регион; use после clear отклоняется | Frontend принимает make(arena) -> List, arena.clear(), последующее чтение; Call provenance учитывает active Memory, но не переданный аргумент |
 
 ## Закрытые дефекты
 
@@ -233,6 +232,7 @@ KR-010 из группы повреждений памяти. Прежние rep
 | **KR-019** | Локальные List регистрируются в lexical cleanup; ordinary/return/error/loop exits освобождают backing storage и Text snapshots, возвращаемый локальный owner передаёт хранилище вызывающему коду |
 | **KR-039** | Automatic cleanup после Memory.clear не читает освобождённые growth chunks: Text provenance фиксируется до clear, region-owned List не обходит уничтоженный snapshot payload |
 | **KR-023** | Принят и реализован value-copy контракт List: независимые backing storage и Text/Path payload, copy-by-value parameters, allocator-preserving atomic replacement, ownership transfer для return/fresh results |
+| **KR-040** | Контракты происхождения результатов функций/методов проходят через Memory arguments и forwarding; зависимости от нескольких регионов сохраняются, clear инвалидирует прежние значения даже после reuse |
 
 `runtime_dependency_contracts` проверяет три последних исправления отдельно
 и вместе: main/function/method, trailing recovery/when expressions, повторный
@@ -557,3 +557,28 @@ detection: **59 passed / 0 failed**; TSan five-worker copy scenario:
 list_index_assignment; оно заменено проверкой нового copy contract и запрета
 clear активного региона. KR-040 воспроизведён отдельным запуском ignored-теста.
 CLI/TUI workspace и HTML generation не являются частью этой приёмки.
+
+## Factory Memory provenance: KR-040
+
+2026-10-06: KR-040 исправлен. Function/method contracts вычисляют возможное
+происхождение результата до проверки caller: active caller allocator,
+Memory/value argument, receiver или local region. Контракты проходят через
+forwarding и recursive call graph до fixed point, не зависят от порядка функций.
+Зависимости от нескольких регионов сохраняются как множество; unused Memory
+argument не связывает независимый heap result.
+
+Clear инвалидирует прежние bindings, в том числе при последующем reuse региона;
+view/edit проверяют ту же lifetime boundary. Local-region escape через wrapper
+отклоняется. Copy-by-value List parameter и Text receiver snapshot остаются
+независимыми от региона входного значения. Никаких новых syntax forms, lifetime
+annotations или изменений C ABI этим пакетом не добавлено.
+
+`factory_provenance_contracts`: 16 targeted tests, original/formatted,
+ordinary/-O2; representative direct, forwarded, method/danger, multiple-region,
+unused-argument, snapshot, reuse и conditional-clear cases. Исторический
+KR-040 reproducer активен. WSL compiler: **645 passed / 0 failed / 6 ignored**;
+Windows targeted: **148 passed / 0 failed / 6 ignored**; ASan/UBSan lifetime/
+copy/provenance: **55 passed / 0 failed**, leak detection включён. Compiler
+Clippy с -D warnings и format checks прошли. Реестр: 34 закрытых / 6 открытых
+классов из 40. KR-008/031 и остальные payload ownership defects не закрыты
+этим semantic-only checkpoint.

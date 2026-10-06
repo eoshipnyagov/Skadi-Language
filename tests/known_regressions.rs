@@ -13,7 +13,6 @@ mod fault_cases;
 mod support;
 
 #[test]
-#[ignore = "KR-040: factory result loses provenance of the Memory argument"]
 fn kr040_memory_factory_result_cannot_be_used_after_region_clear() {
     let source = r#"
 fn make(Memory arena) returns Text List {

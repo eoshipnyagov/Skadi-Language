@@ -103,10 +103,12 @@ output(copied[0])   // 42
 Large copies cost time and memory proportional to their payload. Use view/edit
 when reading or modifying the original is sufficient.
 
-Known limitation KR-040: frontend provenance does not always carry a Memory
-argument dependency into a factory result. Do not read the original region-owned
-result after clear, even when check accepts it. An independent copy created in
-another live allocator before clear is a separate value.
+Factory results retain dependencies on the regions that may own their payload,
+including forwarding through functions and methods. Clear invalidates the original;
+view/edit do not bypass this rule, and reuse does not revalidate old values.
+If a result may come from several regions, check conservatively tracks every option.
+An independent copy in another live allocator does not depend on its source region.
+An unused Memory argument does not by itself make the result region-owned.
 
 Text reassignment, temporaries, and nested struct payload ownership
 still have open issues; see the [audit registry](../../internal/behavior-audit.md).

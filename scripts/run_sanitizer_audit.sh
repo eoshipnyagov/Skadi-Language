@@ -60,7 +60,8 @@ run_asan() {
         --test known_regressions --test runtime_dependency_contracts \
         --test scalar_fix_contracts --test loop_cleanup_contracts \
         --test indexed_text_failure_contracts --test scalar_namespace_contracts \
-        --test list_lifetime_contracts --test list_copy_contracts -- --nocapture || true
+        --test list_lifetime_contracts --test list_copy_contracts \
+        --test factory_provenance_contracts -- --nocapture || true
 }
 
 run_tsan() {
