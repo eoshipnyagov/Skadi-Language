@@ -176,5 +176,5 @@ fn text_parameter_currently_uses_call_scoped_storage_not_an_eager_copy() {
     );
     assert!(c.contains(" = sk_text_owner(observed, false);"));
     assert!(!c.contains("sk_text_dup(observed)"));
-    assert!(c.contains("inspect(sk_list_text_get(&words, 0), &words)"));
+    assert!(c.contains("inspect(sk_temp_read_text(sk_list_text_get(&words, 0)), &words)"));
 }

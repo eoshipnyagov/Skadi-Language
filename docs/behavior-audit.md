@@ -4,7 +4,7 @@
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
 Рабочая версия `1.2.0-rc.4`. Зарегистрированы 42 класса дефектов:
-41 закрыт, KR-042 открыт (call-scoped Text alias при изменении owner).
+Все 42 зарегистрированных класса закрыты; KR-042 исправлен scoped Text read guards.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
@@ -185,11 +185,14 @@ POSIX-вариант namespace collision дополнительно подтве
 при явном запуске. Ни один из этих дефектов не исправлен в данном аудите.
 
 На предыдущем checkpoint 2026-10-07 открытых зарегистрированных дефектов не было.
-Последующий List reclamation audit выявил KR-042:
+Последующий List reclamation audit выявил KR-042, исправленный следующим проходом:
 
 | ID | Критичность | Подтверждённый сценарий / статус |
 |---|---|---|
-| **KR-042** | Высокая, memory safety | Raw Text argument остаётся активным, но edit-параметр заменяет whole List или standalone heap Text owner; ASan подтверждает use-after-free. Два intended-behavior reproducers ignored до исправления. Runtime в этом исследовании не менялся. |
+| **KR-042** | Закрыт; исходно высокая, memory safety | Scoped read guards сохраняют raw Text argument до безопасной expression boundary при замене whole List/heap Text owner. Оба reproducers активны и проходят ASan/UBSan. |
+
+Открытых зарегистрированных KR сейчас нет. Это не доказательство полной safety;
+ограничения interprocedural Memory.clear и полного borrow alias analysis сохраняются.
 
 Подробности и варианты решения:
 [List snapshot reclamation audit](LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md).
@@ -203,6 +206,7 @@ KR-010 из группы повреждений памяти. Прежние rep
 
 | Закрытый ID | Исправление |
 |---|---|
+| **KR-042** | Text/Path value arguments защищены scoped stack records; heap release переносится на окончание последнего активного чтения. Guards охватывают методы, sibling evaluation, finite struct fields, Text/Path iteration и error unwind; без eager payload-copy и tracing GC |
 | **KR-007** | Copyable struct владеет Text/Path snapshots, включая конечные вложенные struct; return и Task results передают owner, value parameters копируются |
 | **KR-011** | Field assignment использует allocator структуры и сохраняет payload до освобождения старого; copies/pop/iteration не разделяют освобождающий owner |
 | **KR-018** | Owned expression results имеют statement/condition cleanup с stack bookkeeping; nested calls, short-circuit, List/struct results, return и error unwinding сохраняют время жизни |
@@ -748,3 +752,40 @@ Local threshold не заменяет tracking активных обращени
 с immutable содержимым; view/edit явно относятся к оригиналу. Самостоятельность
 значения не требует отдельной heap allocation, но unprotected raw alias нарушает
 контракт. KR-042 остаётся открытым; backend lifetime mechanism не выбран.
+
+## Scoped Text read protection: KR-042
+
+2026-10-07: KR-042 исправлен. Исторические open/ignored claims выше относятся
+к исследованию до фикса. Ordinary Text/Path argument получает stack read record
+в существующем temporary frame до входа в функцию; nested forwarding сохраняет
+внешний record. При попытке освободить heap allocation runtime проверяет активные
+records и передаёт release самому долгоживущему подходящему reader. Его cleanup
+освобождает payload, когда допустимые чтения завершены. Нет history/whole-heap sweep,
+heap metadata allocation для guard или изменения C ABI. Headers читаются только
+у managed allocation владельца, никогда у произвольного reader pointer.
+
+Простое чтение не копирует payload. Без активных readers проверка release имеет
+constant fast path; с readers lookup пропорционален активным temporary records,
+не длине текста/истории списка. Conservative frame capacity учитывает аргументы.
+Это scoped ownership bookkeeping, не threshold collector и не общий refcounted Text.
+
+`text_argument_lifetime_contracts`: 22 теста, original/formatted, O0/O2, cleanup
+observer и баланс readers/frames; nested aliases, whole owner replacement,
+Path/shared slots, методы/struct, return/reassignment, short-circuit/while,
+iteration/break/continue, pre-entry argument evaluation, builtin sibling calls,
+compound literal fields, many args, NULL/literals, allocation refusal, workers,
+file path siblings и Window title lowering. If/while predicate readers освобождаются
+до входа в body; Window проверен по C shape без GUI launch.
+Counters закрепляют 128 reading calls без heap allocation/copy и без дополнительного
+strlen сверх прежней parameter metadata. Two KR-042 reproducers больше не ignored.
+
+Retained List snapshots пока не сокращены: COST-04 отдельный следующий шаг.
+Individual region free, interprocedural Memory.clear analysis и полный alias
+checker этим исправлением не добавляются. Heap release и region reuse не смешаны.
+
+Приёмка KR-042: Windows **80 targeted passed**, sanitizer-enabled WSL suites
+**125 passed** с ASan/UBSan и leak detection, отдельный TSan worker test **1 passed**.
+Числа включают semantic/shape guards внутри наборов; Window проверен только по
+lowering. Clippy -D warnings, owned rustfmt, diff check и sanitizer script syntax
+check прошли. Полный language suite и CLI/HTML build не запускались; установленный
+CLI не переустанавливался. COST-04 остаётся отдельным performance backlog.

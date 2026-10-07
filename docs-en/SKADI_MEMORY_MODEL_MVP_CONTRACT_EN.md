@@ -68,8 +68,8 @@ Channel owns a heap snapshot before enqueue; receive transfers ownership,
 failed send and destruction release payloads. Task snapshots value arguments
 before starting the worker and frees discarded wait results.
 
-KR-042 remains open: a raw Text argument can outlive its owner when another edit
-argument replaces that owner. This remains a bounded model, not a full
+KR-042 is fixed with scoped read guards: a Text value survives source owner
+replacement through edit. This remains a bounded model, not a full
 safety proof. Nested List fields, arbitrary interprocedural Memory.clear effects,
 and allocating interrupt/static ESP-IDF payloads are outside this contract.
 Conservative region boundary guards remain in force.
@@ -83,8 +83,9 @@ lifetime rules. View reads the original, edit replaces the original binding,
 constant prevents rebinding, and Text contents are always immutable.
 The raw parameter lowering described above is implementation history, not
 permission for dangling aliases. The [Text contract](text-contract-v1.en.md) is
-accepted; backend lifetime protection is still undecided. No new keywords,
-tracing GC or threshold collection is introduced. Fix KR-042, then COST-04.
+accepted. KR-042 uses existing temporary frames and scoped deferred heap release
+without eager payload-copy. No new keywords, tracing GC or threshold collection
+is introduced. COST-04 is next; bump-region allocation remains unchanged.
 
 ## List value-copy contract
 

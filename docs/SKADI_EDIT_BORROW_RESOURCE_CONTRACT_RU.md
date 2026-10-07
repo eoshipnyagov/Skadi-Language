@@ -53,8 +53,9 @@ View/edit одного Text binding конфликтуют; value + edit ори�
 Копирование Text из view создаёт самостоятельное значение и не является
 escaping reference. Immutable storage sharing не превращает два разных values
 в один mutable binding. См. [контракт Text](text-contract-v1.md).
-KR-042 показывает, что текущий raw-pointer lowering ещё не полностью обеспечивает
-этот контракт; это не вводит новую форму синтаксиса или blanket payload-copy.
+KR-042 исправлен scoped read protection в existing cleanup. Это не вводит новую
+форму синтаксиса или blanket payload-copy; полный borrow alias analysis остаётся
+отдельным требованием, не доказанным этим bounded runtime исправлением.
 
 На C-границе тот же контракт используется формой `view Buffer(T)` /
 `edit Buffer(T)`: typed `T List` раскрывается в pointer + length только на время

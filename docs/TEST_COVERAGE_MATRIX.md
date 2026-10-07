@@ -8,9 +8,9 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 42 класса дефектов KR-001..KR-042: первые 41 исправлены,
-KR-042 открыт. Его два intended-behavior reproducers пока ignored и явно
-воспроизведены под ASan. Это не означает полноту поиска других ошибок.
+зафиксированы 42 класса дефектов KR-001..KR-042; все исправлены. Два KR-042
+reproducers активны и проходят ASan/UBSan после scoped Text read protection.
+Это не означает полноту поиска других ошибок.
 
 `text_index_conversion_contracts` закрепляет local/inferred Text index lowering,
 cached binding/field length, replacement/edit, index side effects, все checked
@@ -36,7 +36,14 @@ History lookup устранён; удержание заменённых snapsho
 `list_snapshot_lifetime_contracts` проверяет активные Text/Path arguments при
 nested set/pop/OOM, shared slots и independent extraction/return. Исследование
 reclamation обнаружило отдельный use-after-free KR-042 при whole-owner replacement.
-Семь позитивных guards не закрывают этот дефект; отчёт: `LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md`.
+Исходные позитивные guards сами по себе не закрывали этот дефект; исторический
+отчёт: `LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md`. Фикс и новое покрытие описаны ниже.
+
+Последующее исправление KR-042: `text_argument_lifetime_contracts` добавляет 22
+сценариев scoped value lifetime для Text/Path, методов/struct fields, sibling
+arguments/builtins/literals, iteration, return, OOM, NULL, many args и workers.
+Оба reproducers теперь активны. Counter-тест не допускает eager payload-copy/
+heap allocation на простое чтение; ASan/UBSan и отдельный TSan worker guard проверены.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.

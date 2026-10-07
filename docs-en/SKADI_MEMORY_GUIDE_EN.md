@@ -119,10 +119,10 @@ If a result may come from several regions, check conservatively tracks every opt
 An independent copy in another live allocator does not depend on its source region.
 An unused Memory argument does not by itself make the result region-owned.
 
-KR-042 remains open: a Text argument reading a list/heap binding payload can
-become dangling if another edit argument replaces that owner during the call.
-Until fixed, create an independent Text binding before such calls: this is a
-workaround, not a requirement of the accepted value contract. See the
+KR-042 is fixed: a Text argument preserves the original text when another edit
+argument replaces its source owner. A preliminary independent binding is no
+longer required as a workaround. List snapshot-history reclamation remains
+separate COST-04 work. See the
 [audit registry](../../internal/behavior-audit.md). This is not a proof of complete
 memory safety: region checks remain bounded and nested List fields are unsupported.
 
@@ -204,8 +204,9 @@ Under the accepted contract, ordinary Text/Path parameters retain independent
 values even when the caller binding is subsequently replaced. Edit updates the
 original binding/metadata, never other Text values' bytes; view reads the original
 for one call. Independent values need not have separate heap allocations if
-immutable storage is safely shared. Current raw-pointer parameter lowering still
-violates this in KR-042; the fix is not implemented. The [Text contract](../internal/text-contract-v1.en.md)
+immutable storage is safely shared. KR-042 is fixed: scoped read records protect
+the original heap payload during replacement without eager argument copying.
+The [Text contract](../internal/text-contract-v1.en.md)
 separates value guarantees from storage. Constant prevents rebinding; Text contents
 are immutable even without it. Returning borrowed/literal text creates a snapshot; an owned binding
 transfers its owner. Pop snapshots its result and leaves the element in the List

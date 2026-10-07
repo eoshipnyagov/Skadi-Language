@@ -20,6 +20,13 @@ pub(super) fn emit_helpers(out: &mut String, name: &str, fields: &[String]) {
     out.push_str("    return value;\n}\n");
     out.push_str(&format!("static {name} sk_struct_{name}_keep({name} value) {{ sk_struct_{name}_forget(value); return value; }}\n"));
     out.push_str(&format!(
+        "static {name} sk_struct_{name}_read({name} value) {{\n"
+    ));
+    for field in fields {
+        out.push_str(&format!("    sk_temp_read_text(value.{field});\n"));
+    }
+    out.push_str("    return value;\n}\n");
+    out.push_str(&format!(
         "static void sk_struct_{name}_drop({name} *value) {{\n"
     ));
     for index in 0..fields.len() {

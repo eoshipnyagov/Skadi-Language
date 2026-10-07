@@ -649,6 +649,7 @@ static void sk_free_text(void *ptr) {
     sk_temp_forget(ptr);
     SkAllocHeader *header = sk_header_from_ptr(ptr);
     if (!header) return;
+    if (!header->owner_region && sk_temp_defer_text(ptr, header->size)) return;
     if (header->owner_region) return;
     free(header);
 }
@@ -6342,6 +6343,12 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                                 .insert(format!("textedit:{name}:{index}"), "Text".to_string());
                         }
                         if param.borrow == BorrowMode::Value
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types
+                                .insert(format!("textvalue:{name}:{index}"), "Text".to_string());
+                        }
+                        if param.borrow == BorrowMode::Value
                             && param
                                 .param_type
                                 .as_deref()
@@ -6397,11 +6404,25 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                         method.returns.clone().unwrap_or_else(|| "Int".to_string()),
                     );
                     for (index, param) in method.params.iter().enumerate() {
+                        if let Some(ty) = &param.param_type {
+                            call_types.insert(
+                                format!("parameter:{name}.{}:{index}", method.name),
+                                ty.clone(),
+                            );
+                        }
                         if param.borrow == BorrowMode::EditMutable
                             && param.param_type.as_deref().is_some_and(is_text_type)
                         {
                             call_types.insert(
                                 format!("textedit:{name}.{}:{index}", method.name),
+                                "Text".to_string(),
+                            );
+                        }
+                        if param.borrow == BorrowMode::Value
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types.insert(
+                                format!("textvalue:{name}.{}:{index}", method.name),
                                 "Text".to_string(),
                             );
                         }
@@ -6501,6 +6522,24 @@ fn external_buffer_mode<'a>(
         .map(String::as_str)
 }
 
+fn emit_list_array_item(
+    item: &Expression,
+    elem: &str,
+    declared: &HashMap<String, String>,
+    protect: bool,
+) -> String {
+    let value = if let Expression::StructConstruction { fields } = item {
+        emit_struct_literal(fields, Some(elem), declared)
+    } else {
+        emit_text_operand(item, declared, protect && is_text_type(elem))
+    };
+    if let Some(ty) = owned_struct_type(elem, declared).filter(|_| protect) {
+        format!("sk_struct_{ty}_read({value})")
+    } else {
+        value
+    }
+}
+
 fn emit_call_arguments(
     function_name: &str,
     args: &[Expression],
@@ -6519,15 +6558,12 @@ fn emit_call_arguments(
         if let (Some(ty), Expression::ListLiteral(items)) = (copy_type, argument) {
             let elem = list_elem_from_decl(ty).unwrap();
             let (c_type, suffix) = list_meta_dynamic(elem);
+            let protect = items
+                .iter()
+                .any(|item| expression_contains_call(item, |_| true));
             let values = items
                 .iter()
-                .map(|item| {
-                    if let Expression::StructConstruction { fields } = item {
-                        emit_struct_literal(fields, Some(elem), declared)
-                    } else {
-                        emit_expr(item, declared)
-                    }
-                })
+                .map(|item| emit_list_array_item(item, elem, declared, protect))
                 .collect::<Vec<_>>();
             if values.is_empty() {
                 rendered.push(format!("sk_list_{suffix}_new()"));
@@ -6544,7 +6580,33 @@ fn emit_call_arguments(
             rendered.push(format!("{name}.data"));
             rendered.push(format!("{name}.len"));
         } else {
-            rendered.push(emit_expr(argument, declared));
+            let record = if matches!(
+                argument,
+                Expression::ViewBorrow(_) | Expression::EditBorrow(_) | Expression::Move(_)
+            ) {
+                None
+            } else {
+                declared
+                    .get(&format!("\0skadi:parameter:{signature}:{index}"))
+                    .and_then(|ty| owned_struct_type(ty, declared))
+            };
+            let value = if let Some(ty) = record {
+                let value = if let Expression::StructConstruction { fields } = argument {
+                    emit_struct_literal(fields, Some(&ty), declared)
+                } else {
+                    emit_expr(argument, declared)
+                };
+                format!("sk_struct_{ty}_read({value})")
+            } else {
+                emit_expr(argument, declared)
+            };
+            rendered.push(
+                if declared.contains_key(&format!("\0skadi:textvalue:{signature}:{index}")) {
+                    format!("sk_temp_read_text({value})")
+                } else {
+                    value
+                },
+            );
         }
         if copy_type.is_some() {
             // Fresh results already have a sole owner; copying them again would leak the temporary.
@@ -6978,15 +7040,12 @@ fn emit_statement_body(
                 let receiver = emit_binding_address(target, declared);
                 let expr = if let Expression::ListLiteral(items) = value.as_ref() {
                     let c_type = list_meta_dynamic(elem).0;
+                    let protect = items
+                        .iter()
+                        .any(|item| expression_contains_call(item, |_| true));
                     let values = items
                         .iter()
-                        .map(|item| {
-                            if let Expression::StructConstruction { fields } = item {
-                                emit_struct_literal(fields, Some(elem), declared)
-                            } else {
-                                emit_expr(item, declared)
-                            }
-                        })
+                        .map(|item| emit_list_array_item(item, elem, declared, protect))
                         .collect::<Vec<_>>();
                     let array = if values.is_empty() {
                         "NULL".to_string()
@@ -7253,7 +7312,12 @@ fn emit_statement_body(
         } => {
             out.push_str(&pad);
             out.push_str("if (");
-            out.push_str(&emit_expr(condition, declared));
+            let condition = emit_expr(condition, declared);
+            if state.has_memory_runtime && super::temporaries::capacity(stmt, 1) != 0 {
+                out.push_str(&format!("sk_temp_test({condition})"));
+            } else {
+                out.push_str(&condition);
+            }
             out.push_str(") {\n");
             let mut then_decl = declared.clone();
             emit_block(
@@ -7399,6 +7463,8 @@ fn emit_statement_body(
                 let mut inner = declared.clone();
                 if is_text_type(&item_decl_ty) {
                     let slot = format!("__sk_text_iteration_{}", state.next_id());
+                    let frame = format!("{slot}_reads");
+                    out.push_str(&format!("{pad}    SkTempEntry {frame}_entries[1];\n{pad}    SkTempFrame {frame};\n{pad}    sk_temp_begin(&{frame}, {frame}_entries, 1);\n{pad}    sk_temp_read_text({var_name});\n"));
                     out.push_str(&format!(
                         "{pad}    SkTextOwner {slot} = sk_text_owner({var_name}, false);\n"
                     ));
@@ -7406,7 +7472,10 @@ fn emit_statement_body(
                     inner.insert(var_name, item_decl_ty);
                     state.loop_scope_depths.push(state.cleanup_scopes.len());
                     state.cleanup_scopes.push(CleanupScope {
-                        actions: vec![format!("sk_text_drop(&{slot});")],
+                        actions: vec![
+                            format!("sk_temp_end(&{frame});"),
+                            format!("sk_text_drop(&{slot});"),
+                        ],
                         ..Default::default()
                     });
                     emit_block(body, out, indent + 1, &mut inner, fn_ctx, place_ctx, state);
@@ -8637,7 +8706,11 @@ fn emit_statement_body(
                 out.push_str("if (");
                 if call_name == "fs.open" {
                     out.push_str("sk_file_open(");
-                    out.push_str(&emit_expr(&args[0], declared));
+                    out.push_str(&emit_text_operand(
+                        &args[0],
+                        declared,
+                        expression_contains_call(&args[1], |_| true),
+                    ));
                     out.push_str(", ");
                     out.push_str(&emit_expr(&args[1], declared));
                     out.push_str(", &");
@@ -9407,6 +9480,9 @@ fn emit_struct_literal(
         .unwrap_or_default();
     body.push_str(&prefix);
     body.push('{');
+    let protect = fields
+        .values()
+        .any(|value| expression_contains_call(value, |_| true));
     for (i, k) in keys.iter().enumerate() {
         if i > 0 {
             body.push_str(", ");
@@ -9415,7 +9491,11 @@ fn emit_struct_literal(
         body.push_str(k);
         body.push_str(" = ");
         if let Some(v) = fields.get(*k) {
-            body.push_str(&emit_expr(v, declared));
+            body.push_str(&emit_text_operand(
+                v,
+                declared,
+                protect && is_text_expr(v, declared),
+            ));
         } else {
             body.push('0');
         }
@@ -9938,6 +10018,19 @@ fn emit_output_arg(
     }
 }
 
+fn emit_text_operand(
+    expr: &Expression,
+    declared: &HashMap<String, String>,
+    protect: bool,
+) -> String {
+    let value = emit_expr(expr, declared);
+    if protect {
+        format!("sk_temp_read_text({value})")
+    } else {
+        value
+    }
+}
+
 fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
     let rendered = emit_expr_raw(expr, declared);
     if expression_returns_owned_text(expr, declared)
@@ -10108,7 +10201,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 if let Some((binding, owner)) = text_binding_metadata(base, declared) {
                     return format!("sk_text_binding_at({binding}, {owner}, {index_rendered})");
                 }
-                return format!("sk_text_char_at({}, {})", base_rendered, index_rendered);
+                let text =
+                    emit_text_operand(base, declared, expression_contains_call(index, |_| true));
+                return format!("sk_text_char_at({}, {})", text, index_rendered);
             }
             if let Expression::VariableReference(name) = base.as_ref()
                 && let Some(suffix) = declared
@@ -10167,7 +10262,13 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
             if name == "windows.open" && args.len() == 3 {
                 return format!(
                     "sk_window_open({}, {}, {})",
-                    emit_expr(&args[0], declared),
+                    emit_text_operand(
+                        &args[0],
+                        declared,
+                        args[1..]
+                            .iter()
+                            .any(|arg| expression_contains_call(arg, |_| true))
+                    ),
                     emit_expr(&args[1], declared),
                     emit_expr(&args[2], declared)
                 );
@@ -10276,6 +10377,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 }
             }
             if let Some(builtin) = builtin_from_name(name) {
+                let protect_text_arguments = args
+                    .iter()
+                    .any(|arg| expression_contains_call(arg, |_| true));
                 match builtin {
                     Builtin::Len if args.len() == 1 => {
                         let arg_rendered = emit_expr(&args[0], declared);
@@ -10293,8 +10397,8 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         return format!("((int64_t){}.len)", arg_rendered);
                     }
                     Builtin::Contains if args.len() == 2 => {
-                        let hay = emit_expr(&args[0], declared);
-                        let needle = emit_expr(&args[1], declared);
+                        let hay = emit_text_operand(&args[0], declared, protect_text_arguments);
+                        let needle = emit_text_operand(&args[1], declared, protect_text_arguments);
                         if args
                             .iter()
                             .any(|arg| expression_contains_call(arg, |_| true))
@@ -10304,12 +10408,11 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         return format!("(strstr({}, {}) != NULL)", hay, needle);
                     }
                     Builtin::Find if args.len() == 2 => {
-                        let hay = emit_expr(&args[0], declared);
-                        let needle = emit_expr(&args[1], declared);
+                        let hay = emit_text_operand(&args[0], declared, protect_text_arguments);
+                        let needle = emit_text_operand(&args[1], declared, protect_text_arguments);
                         return format!("sk_text_find({}, {})", hay, needle);
                     }
                     Builtin::Slice if args.len() == 3 => {
-                        let text = emit_expr(&args[0], declared);
                         let start = emit_expr(&args[1], declared);
                         let end = emit_expr(&args[2], declared);
                         if let Some((binding, owner)) = text_binding_metadata(&args[0], declared) {
@@ -10317,11 +10420,12 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                                 "sk_text_binding_slice({binding}, {owner}, {start}, {end})"
                             );
                         }
+                        let text = emit_text_operand(&args[0], declared, protect_text_arguments);
                         return format!("sk_text_slice({}, {}, {})", text, start, end);
                     }
                     Builtin::Concat if args.len() == 2 => {
-                        let a = emit_expr(&args[0], declared);
-                        let b = emit_expr(&args[1], declared);
+                        let a = emit_text_operand(&args[0], declared, protect_text_arguments);
+                        let b = emit_text_operand(&args[1], declared, protect_text_arguments);
                         return format!("sk_text_concat({}, {})", a, b);
                     }
                     Builtin::FsList if args.len() == 1 => {
@@ -10333,8 +10437,8 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         return format!("sk_fs_is_dir({})", path);
                     }
                     Builtin::FsJoin if args.len() == 2 => {
-                        let a = emit_expr(&args[0], declared);
-                        let b = emit_expr(&args[1], declared);
+                        let a = emit_text_operand(&args[0], declared, protect_text_arguments);
+                        let b = emit_text_operand(&args[1], declared, protect_text_arguments);
                         return format!("sk_fs_join({}, {})", a, b);
                     }
                     Builtin::Args if args.is_empty() => {
@@ -10360,8 +10464,8 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         return format!("sk_read_file({})", path);
                     }
                     Builtin::Write if args.len() == 2 => {
-                        let path = emit_expr(&args[0], declared);
-                        let data = emit_expr(&args[1], declared);
+                        let path = emit_text_operand(&args[0], declared, protect_text_arguments);
+                        let data = emit_text_operand(&args[1], declared, protect_text_arguments);
                         return format!("sk_write_file({}, {})", path, data);
                     }
                     Builtin::Now if args.is_empty() => {
@@ -10837,6 +10941,10 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     && is_text_expr(left, declared)
                     && is_text_expr(r, declared)
                 {
+                    let protect = expression_contains_call(left, |_| true)
+                        || expression_contains_call(r, |_| true);
+                    let l = emit_text_operand(left, declared, protect);
+                    let rr = emit_text_operand(r, declared, protect);
                     if matches!(left.as_ref(), Expression::Index { .. })
                         || matches!(r.as_ref(), Expression::Index { .. })
                     {

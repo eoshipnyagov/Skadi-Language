@@ -65,6 +65,7 @@ run_asan() {
         --test payload_ownership_contracts --test text_index_conversion_contracts \
         --test slice_length_contracts --test type_cost_contracts \
         --test list_text_cost_contracts --test list_snapshot_lifetime_contracts \
+        --test text_argument_lifetime_contracts \
         -- --nocapture || true
 }
 
@@ -86,6 +87,7 @@ run_tsan() {
     run_suite tsan-text-return --test list_lifetime_contracts text_result_through_task -- --nocapture || true
     run_suite tsan-list-copy --test list_copy_contracts concurrent_workers -- --nocapture || true
     run_suite tsan-text-assignment --test text_assignment_contracts task_wait_and_timed_wait -- --nocapture || true
+    run_suite tsan-text-readers --test text_argument_lifetime_contracts worker_local_guards -- --nocapture || true
     run_suite tsan-payload-ownership --test payload_ownership_contracts -- --nocapture || true
 }
 

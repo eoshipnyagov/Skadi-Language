@@ -57,7 +57,6 @@ fn native(source: &str, expected: &[&str], poison: bool) {
 }
 
 #[test]
-#[ignore = "KR-042: raw Text argument can outlive whole-list storage during edit"]
 fn kr042_text_argument_survives_whole_list_replacement_during_the_call() {
     native(
         r#"
@@ -75,7 +74,6 @@ inspect(words[0], edit words)
 }
 
 #[test]
-#[ignore = "KR-042: raw Text argument can outlive its heap binding during edit"]
 fn kr042_text_argument_survives_edit_of_its_heap_binding_during_the_call() {
     native(
         r#"

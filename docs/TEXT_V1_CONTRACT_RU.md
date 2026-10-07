@@ -2,7 +2,8 @@
 
 Дата байтового контракта: 2026-05-25. Уточнение владения: 2026-10-07.
 Статус: байтовый контракт `v1` сохранён; value/borrow контракт ниже принят
-для текущей модели языка. KR-042 и reclamation ещё не реализуют его полностью.
+для текущей модели языка. KR-042 исправлен; List reclamation и полный borrow
+alias analysis остаются отдельными работами.
 
 ## 1. Модель данных
 
@@ -119,7 +120,9 @@ payload не является разделением mutable состояния 
 Контракт не вводит user-visible retain/release, новые keywords, tracing GC,
 периодическую очистку или threshold-настройки. Local ownership bookkeeping
 допустим как техника backend; его структура и необходимость counters/pins
-ещё не выбраны. Требования: никакого поиска всей истории на get/set и никаких
+для общего Text storage ещё не выбраны. KR-042 использует scoped stack read
+records из существующего cleanup, без heap allocation на guard.
+Требования: никакого поиска всей истории на get/set и никаких
 обязательных строковых copies/allocations на каждом чтении. O(1) передача
 обычного Text-параметра пока не обещается как универсальная стоимость.
 
@@ -127,13 +130,14 @@ payload не является разделением mutable состояния 
 
 - Binding snapshots, allocator-preserving assignment, immutable same-list reuse,
   независимые extraction/pop/return и cached binding length уже реализованы.
-- Обычный Text/Path-параметр сейчас может читать source raw pointer без защиты
-  от изменения другого owner. Это **KR-042**, нарушение принятого value-контракта,
-  а не допустимое исключение. Сам видимый синтаксис менять для исправления не нужно.
+- **KR-042 исправлен:** обычный Text/Path-параметр защищён от heap release source
+  при замене другого owner. Вложенные вызовы, методы, finite struct fields и
+  expression operands используют scoped read records; iteration защищает своё
+  значение до конца итерации. Видимый синтаксис и C ABI не изменились.
 - `List(Text)` пока удерживает replaced/popped snapshots до уничтожения списка.
   **COST-04** требует bounded heap reclamation после защиты допустимых использований;
   это не обещание individual free внутри bump Memory.
-- Сначала исправляется KR-042; затем сокращается retained history без потери
+- Следующий шаг после KR-042: сократить retained history без потери
   same-list reuse, OOM atomicity и линейной стоимости construction/copy.
 
 Приёмка: оба KR-042 reproducers активны и зелёные; independent value + edit
@@ -141,6 +145,10 @@ payload не является разделением mutable состояния 
 shared slots, return/pop и error unwind не оставляют dangling payload; repeated
 replacement не накапливает heap history без ограничения; Memory guards прежние.
 Backend representation и C ABI не меняются одним принятием этого документа.
+
+Heap release без readers имеет fast path; с readers lookup зависит от числа
+активных temporary records, не от длины текста. Interprocedural Memory.clear и
+полный view/edit alias checker этим bounded исправлением не реализованы.
 
 Основания: исследование `LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md` в исходниках,
 [реестр дефектов](behavior-audit.md), [memory guide](../user/memory.md).

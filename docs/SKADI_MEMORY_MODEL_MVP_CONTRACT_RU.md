@@ -93,8 +93,8 @@ Channel сохраняет собственный heap snapshot сообщени
 failed send и destroy освобождают payload. Task захватывает независимые value
 arguments до старта worker и освобождает неиспользованные wait results.
 
-KR-042 остаётся открытым: raw Text argument может пережить освобождение owner
-при его замене через edit. Модель остаётся bounded, а не
+KR-042 исправлен scoped read guards: Text value сохраняется при замене source
+owner через edit. Модель остаётся bounded, а не
 доказательством полной safety. Nested List fields, полный анализ эффектов
 Memory.clear через произвольные calls и allocating interrupt/static ESP-IDF
 payload не входят в этот контракт. Региональные boundary guards сохраняются.
@@ -108,8 +108,9 @@ allocation: безопасный immutable storage reuse допустим при
 constant запрещает rebinding, а содержимое Text неизменяемо само по себе.
 Прежнее описание raw parameter lowering выше фиксирует реализацию, не разрешение
 на dangling alias. Полный [контракт Text](text-contract-v1.md) принят;
-конкретная backend-техника защиты ещё не выбрана. Новых keywords, tracing GC
-или threshold collection не вводится. Порядок работ: KR-042, затем COST-04.
+KR-042 использует existing temporary frames и scoped deferred heap release,
+без eager payload-copy. Новых keywords, tracing GC или threshold collection
+не вводится. Следующий шаг — COST-04; bump-region allocation не перестроена.
 
 ### Value-copy контракт List
 

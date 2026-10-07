@@ -39,9 +39,9 @@ of the same Text binding conflict; a value plus edit of its original binding is
 valid because replacing the binding must preserve the supplied value. Copying
 Text from a view produces a value, not an escaping reference. Shared immutable
 storage does not make independent values into one mutable binding.
-The [Text contract](text-contract-v1.en.md) is accepted; KR-042 shows that current
-raw-pointer parameter lowering does not fully enforce it. No new syntax or
-mandatory blanket payload-copy is introduced.
+The [Text contract](text-contract-v1.en.md) is accepted; scoped read protection
+fixes KR-042 within existing cleanup. No new syntax or mandatory blanket payload-copy
+is introduced. Full borrow alias analysis remains separate from this bounded runtime fix.
 
 `.close()` is not a universal resource interface. It is currently meaningful
 for `Window`, `Channel`, and built-in `File`; future `Port` and `Socket` handles may use

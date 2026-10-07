@@ -7,7 +7,8 @@ Owner: Skadi core
 This RFC records the historical v1 syntax baseline. Current value/borrow and
 lifetime guarantees are specified in [the Text contract](text-contract-v1.md).
 The deferred list below is historical, not a current feature inventory; concat
-is already implemented. KR-042 remains an implementation gap, not a supported alias rule.
+is already implemented. Scoped read protection now fixes KR-042; its former dangling
+alias behavior was never part of the accepted contract.
 
 ## 1. Final syntax (v1)
 

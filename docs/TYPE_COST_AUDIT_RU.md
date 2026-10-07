@@ -148,7 +148,12 @@ snapshots, живущие до уничтожения списка. Память
 [Исследование освобождения snapshots](LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md)
 подтвердило потребность в call-scoped lifetime tracking и обнаружило KR-042:
 whole-owner replacement уже сейчас может освободить активный Text argument.
-Сначала исправляется этот correctness-дефект, затем COST-04. Threshold сам по
+Это наблюдение до фикса. KR-042 теперь закрыт scoped read protection в existing
+temporary frames; строка не копируется на каждое чтение. Heap release с активными
+readers проверяет их records, без readers имеет constant fast path. Lookup зависит
+от активных expressions/call depth, не от длины текста или истории списка.
+Консервативный stack budget теперь учитывает аргументы/compound literals;
+оптимизация frame capacity остаётся COST-02. Следующий шаг — COST-04. Threshold сам по
 себе не делает очистку безопасной; individual free не возвращает bump-region capacity.
 
 ## Следующий порядок работы

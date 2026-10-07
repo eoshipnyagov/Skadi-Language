@@ -2,7 +2,8 @@
 
 Byte baseline: 2026-05-25. Ownership clarification: 2026-10-07.
 Status: the v1 byte contract remains unchanged; the value/borrow contract is
-accepted. KR-042 and reclamation are not fully implemented yet.
+accepted. KR-042 is fixed; List reclamation and full borrow alias analysis
+remain separate work.
 
 ## Byte Operations
 
@@ -75,7 +76,8 @@ successful preparation of a replacement.
 
 No user-visible retain/release, new keywords, tracing GC, periodic collection or
 threshold configuration is introduced. Local ownership bookkeeping is permitted;
-its representation and use of counters/pins remain undecided. Reads/get/set must
+the general storage representation remains undecided. KR-042 uses scoped stack
+read records in existing cleanup, without heap allocation per guard. Reads/get/set must
 not search snapshot history or require a payload allocation/copy on every read.
 Universal O(1) ordinary Text argument passing is not yet a cost guarantee.
 
@@ -83,12 +85,13 @@ Universal O(1) ordinary Text argument passing is not yet a cost guarantee.
 
 - Binding snapshots, allocator-preserving assignment, immutable same-list reuse,
   independent extraction/pop/return and cached binding lengths are implemented.
-- Ordinary Text/Path parameters may currently read unprotected raw source pointers.
-  KR-042 violates the accepted value contract; it is not a supported exception.
+- KR-042 is fixed: ordinary Text/Path arguments survive source heap release during
+  replacement. Nested calls, methods, finite struct fields and expression operands
+  use scoped read records; iteration protects its value until the iteration ends.
 - List(Text) still retains replaced/popped snapshots until destruction. COST-04
   requires bounded heap reclamation after lifetime protection; bump Memory does
   not thereby acquire individual block freeing.
-- Fix KR-042 first, then reduce retained history while preserving same-list reuse,
+- Next, reduce retained history while preserving same-list reuse,
   OOM atomicity and linear construction/copy budgets.
 
 Acceptance: both KR-042 reproducers run by default and pass; independent value +
@@ -96,3 +99,7 @@ edit preserves the original text; view/edit conflicts, nested forwarding, shared
 slots, return/pop and error unwinding remain safe; repeated replacement does not
 retain unbounded heap history; Memory guards remain intact. Accepting this document
 does not change the current backend representation or C ABI.
+
+Heap release has a fast path without readers; with readers, lookup depends on
+active temporary records, not text length. This bounded fix does not implement
+interprocedural Memory.clear analysis or the full view/edit alias checker.
