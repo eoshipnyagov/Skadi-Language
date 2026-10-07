@@ -103,6 +103,15 @@ output(copied[0])   // 42
 Large copies cost time and memory proportional to their payload. Use view/edit
 when reading or modifying the original is sufficient.
 
+For List(Text)/List(Path), direct `words[i] = words[j]` and
+`words.push(words[j])` reuse the same list's immutable snapshot without searching
+history, copying text or allocating another snapshot. Push may still allocate
+when backing storage grows. Values from another list, binding or function are
+independently snapshotted. Construction/value-copy cost O(n + b), where n is
+the element count and b is total text size. Replaced/popped snapshots remain
+alive until list destruction: repeatedly storing new strings can accumulate
+memory even at a constant list length.
+
 Factory results retain dependencies on the regions that may own their payload,
 including forwarding through functions and methods. Clear invalidates the original;
 view/edit do not bypass this rule, and reuse does not revalidate old values.

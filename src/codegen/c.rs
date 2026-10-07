@@ -687,17 +687,21 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     if owns_text {
         // Keep snapshots alive until list destruction, including values saved during a swap.
         out.push_str(&format!(
-            "static char* sk_list_{suffix}_store(SkadiList_{suffix} *xs, const char *value) {{\n"
+            "static char* sk_list_{suffix}_store(SkadiList_{suffix} *xs, const char *value, bool already_stored) {{\n"
         ));
-        out.push_str("    for (SkListTextStorage *node = xs->text_storage; node; node = node->next) {\n        if (node->data == value) return node->data;\n    }\n");
+        // Reuse is proven by the caller; inspecting arbitrary string headers is unsafe.
+        out.push_str("    if (already_stored && value) return (char*)value;\n");
         out.push_str("    const char *src = value ? value : \"\";\n    size_t n = strlen(src);\n");
         out.push_str("    SkListTextStorage *node = (SkListTextStorage*)sk_alloc_bytes_in(xs->owner_region, sizeof(*node) + n + 1);\n    if (!node) return NULL;\n");
         out.push_str("    memcpy(node->data, src, n + 1);\n    node->next = xs->text_storage;\n    xs->text_storage = node;\n    return node->data;\n}\n\n");
     }
-    out.push_str(&format!(
-        "static int sk_list_{}_push(SkadiList_{} *xs, {} v) {{\n",
-        suffix, suffix, c_ty
-    ));
+    if owns_text {
+        out.push_str(&format!("static int sk_list_{suffix}_push_known(SkadiList_{suffix} *xs, {c_ty} v, bool already_stored) {{\n"));
+    } else {
+        out.push_str(&format!(
+            "static int sk_list_{suffix}_push(SkadiList_{suffix} *xs, {c_ty} v) {{\n"
+        ));
+    }
     out.push_str("    if (xs->len == xs->cap) {\n");
     out.push_str("        size_t next = xs->cap == 0 ? 4 : xs->cap * 2;\n");
     out.push_str("        size_t bytes = next * sizeof(*xs->data);\n");
@@ -726,15 +730,18 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     out.push_str("        xs->cap = next;\n");
     out.push_str("    }\n");
     if suffix == "text" {
-        out.push_str("    char *stored = sk_list_text_store(xs, v);\n    if (!stored) return 1;\n    xs->data[xs->len++] = stored;\n");
+        out.push_str("    char *stored = sk_list_text_store(xs, v, already_stored);\n    if (!stored) return 1;\n    xs->data[xs->len++] = stored;\n");
     } else {
         for field in text_fields {
-            out.push_str(&format!("    v.{field} = sk_list_{suffix}_store(xs, v.{field});\n    if (!v.{field}) return 1;\n"));
+            out.push_str(&format!("    v.{field} = sk_list_{suffix}_store(xs, v.{field}, already_stored);\n    if (!v.{field}) return 1;\n"));
         }
         out.push_str("    xs->data[xs->len++] = v;\n");
     }
     out.push_str("    return 0;\n");
     out.push_str("}\n\n");
+    if owns_text {
+        out.push_str(&format!("static int sk_list_{suffix}_push(SkadiList_{suffix} *xs, {c_ty} value) {{ return sk_list_{suffix}_push_known(xs, value, false); }}\n\n"));
+    }
     let pop_type = if suffix == "text" {
         "const char*"
     } else {
@@ -793,30 +800,44 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     out.push_str("    return xs->data[(size_t)idx];\n");
     out.push_str("}\n\n");
     out.push_str(&format!(
-        "static {} sk_list_{}_set(SkadiList_{} *xs, int64_t idx, {} value) {{\n",
+        "static {} sk_list_{}_set{}(SkadiList_{} *xs, int64_t idx, {} value{}) {{\n",
         if owns_text { "int" } else { "void" },
         suffix,
+        if owns_text { "_known" } else { "" },
         suffix,
         if suffix == "text" {
             "const char*"
         } else {
             c_ty
+        },
+        if owns_text {
+            ", bool already_stored"
+        } else {
+            ""
         }
     ));
     out.push_str("    if (!xs || idx < 0 || (uint64_t)idx >= (uint64_t)xs->len) {\n");
     out.push_str("        fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long)idx, (unsigned long long)(xs ? xs->len : 0));\n");
     out.push_str("        exit(1);\n    }\n");
     if suffix == "text" {
-        out.push_str("    char *stored = sk_list_text_store(xs, value);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
+        out.push_str("    char *stored = sk_list_text_store(xs, value, already_stored);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
     } else {
         for field in text_fields {
-            out.push_str(&format!("    value.{field} = sk_list_{suffix}_store(xs, value.{field});\n    if (!value.{field}) {{ sk_mem_clear_failure(xs->owner_region); return 1; }}\n"));
+            out.push_str(&format!("    value.{field} = sk_list_{suffix}_store(xs, value.{field}, already_stored);\n    if (!value.{field}) {{ sk_mem_clear_failure(xs->owner_region); return 1; }}\n"));
         }
         out.push_str("    xs->data[(size_t)idx] = value;\n");
         if owns_text {
             out.push_str("    return 0;\n");
         }
         out.push_str("}\n\n");
+    }
+    if owns_text {
+        let value_type = if suffix == "text" {
+            "const char*"
+        } else {
+            c_ty
+        };
+        out.push_str(&format!("static int sk_list_{suffix}_set(SkadiList_{suffix} *xs, int64_t index, {value_type} value) {{ return sk_list_{suffix}_set_known(xs, index, value, false); }}\n\n"));
     }
     out.push_str(&format!("static void sk_list_{suffix}_forget(SkadiList_{suffix} value) {{ sk_temp_forget(value.data); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_keep(SkadiList_{suffix} value) {{ sk_list_{suffix}_forget(value); return value; }}\nstatic void sk_list_{suffix}_temporary_drop(SkTempEntry *entry) {{ SkadiList_{suffix} value = {{0}}; value.data = ({c_ty}*)entry->value;"));
     if owns_text {
@@ -6802,6 +6823,11 @@ fn statement_kind(statement: &Statement) -> &'static str {
     }
 }
 
+fn expression_borrows_list_storage(expr: &Expression, list_name: &str) -> bool {
+    matches!(expr, Expression::Index { base, .. }
+        if matches!(base.as_ref(), Expression::VariableReference(name) if name == list_name))
+}
+
 fn emit_statement_body(
     stmt: &Statement,
     out: &mut String,
@@ -7039,6 +7065,7 @@ fn emit_statement_body(
                 .and_then(|ty| list_elem_from_decl(ty))
                 .expect("validated indexed assignment requires List");
             let (c_ty, suffix) = list_meta_dynamic(elem);
+            let reuse_storage = expression_borrows_list_storage(value, target);
             let c_ty = if suffix == "text" {
                 "const char*"
             } else {
@@ -7080,7 +7107,9 @@ fn emit_statement_body(
                     .get(&suffix)
                     .is_some_and(|fields| !fields.is_empty())
             {
-                out.push_str(&format!("{pad}    if (sk_list_{suffix}_set({receiver}, {index_temp}, {value_temp}) != 0) {{\n"));
+                let setter = if reuse_storage { "set_known" } else { "set" };
+                let proof = if reuse_storage { ", true" } else { "" };
+                out.push_str(&format!("{pad}    if (sk_list_{suffix}_{setter}({receiver}, {index_temp}, {value_temp}{proof}) != 0) {{\n"));
                 if let Some(place_ctx) = place_ctx {
                     out.push_str(&format!("{pad}        goto {};\n", place_ctx.fail_label));
                 } else if let Some(fn_ctx) = fn_ctx {
@@ -8032,10 +8061,20 @@ fn emit_statement_body(
                 .and_then(|t| list_elem_from_decl(t))
                 .map(|elem| list_meta_dynamic(elem).1)
                 .unwrap_or_else(|| "i64".to_string());
+            let reuse_storage = expression_borrows_list_storage(value, list_name)
+                && (suffix == "text"
+                    || state
+                        .list_text_fields
+                        .get(&suffix)
+                        .is_some_and(|fields| !fields.is_empty()));
             out.push_str(&pad);
             out.push_str("if (sk_list_");
             out.push_str(&suffix);
-            out.push_str("_push(");
+            out.push_str(if reuse_storage {
+                "_push_known("
+            } else {
+                "_push("
+            });
             out.push_str(&emit_binding_address(list_name, declared));
             out.push_str(", ");
             if let (Some(elem), Expression::StructConstruction { fields }) =
@@ -8044,6 +8083,9 @@ fn emit_statement_body(
                 out.push_str(&emit_struct_literal(fields, Some(elem), declared));
             } else {
                 out.push_str(&emit_expr(value, declared));
+            }
+            if reuse_storage {
+                out.push_str(", true");
             }
             out.push_str(") != 0) {\n");
             out.push_str(&"    ".repeat(indent + 1));

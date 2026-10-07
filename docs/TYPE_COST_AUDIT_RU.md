@@ -45,8 +45,8 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 | Text value/view argument | O(b) измерение длины на входе | Нет полной payload-copy при одном чтении; metadata можно передавать отдельно |
 | Int/fixed-size List len/get/set | O(1) | Bounds и mutable receiver; implicit value-copy не нужна |
 | Fixed-size List push | Amortized O(1), рост O(n) | Geometric capacity; malloc/realloc при росте необходимы |
-| List value-copy | O(n+b), но Text storage добавляет O(n²) | Независимость необходима; repeated membership search нет |
-| Text/struct-text List push/set | O(h+b) на сохранение | Snapshot нужен; полный поиск всей истории на каждый store подозрителен |
+| List value-copy | O(n+b) | Независимость необходима; repeated membership search устранён |
+| Text/struct-text List push/set | O(b) на новый snapshot; same-list index reuse без обхода/copy | Push дополнительно имеет geometric growth; для struct обходится фиксированное число полей |
 | Text List pop | Snapshot O(b), данные истории пока удерживаются | Lifetime safety необходима; reclamation требует доказательства отсутствия aliases |
 | Memory allocation | Bump O(1); grow выделяет геометрические chunks | Host allocation при grow; fixed-region steady state без malloc |
 | Memory clear/destroy | O(c), не O(1) | Освобождение growth chunks; root buffer clear сбрасывает offset |
@@ -58,12 +58,12 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 | Task Text/struct capture | Копия до старта, struct затем копируется value-параметром | Изоляция нужна; sole-owner adoption может убрать вторую копию |
 | Duration/ByteSize/Angle/label/tag | Fixed-size O(1), без dynamic payload | Range/overflow checks необходимы |
 | Vec2/3/4 | Fixed-size O(1), без dynamic payload | Размерность фиксирована; scalar arithmetic/helper overhead измерять отдельно |
-| Path/fs.list | Text costs; fs.list ещё dup + store + membership search | Первый dup перед synchronous list snapshot можно устранить отдельно |
+| Path/fs.list | Text costs; fs.list ещё dup + store | Первый dup перед synchronous list snapshot можно устранить отдельно |
 | File | System I/O + O(bytes) read/write, Text result allocation | Нельзя путать syscall latency и асимптотику; path conversion на Windows тоже работа |
 | Canvas/Window | Pixel access O(1), clear/checksum/present O(area) | Touch/copy pixels оправданы; отдельный pixel-budget benchmark ещё нужен |
 | Temp bookkeeping | forget O(t) по frame chain; frames вокруг любых calls | Pure scalar/query calls не должны требовать owned-temp frame |
 
-## Подтверждённые наблюдения
+## Исходные наблюдения до оптимизации List
 
 WSL x86-64, GCC 12.3.0. Это результаты конкретного окружения, не обещание времени.
 
@@ -102,11 +102,54 @@ types также не выделяют dynamic payload, но scalar calls всё
 Это bounded изменения. List storage, обязательные snapshots и Queue/Task lifecycle
 не перепроектировались во время измерений.
 
+## List(Text): устранение поиска истории
+
+Следующий точечный проход убрал membership scan из storage helper. Для явных
+`words[i] = words[j]` и `words.push(words[j])` compiler доказывает общий storage
+по receiver и переиспользует immutable snapshot. Для литералов, bindings,
+результатов функций и элементов другого списка сразу готовится независимая копия.
+Hash table, дополнительная аллокация metadata и чтение allocation headers у
+произвольных строк не нужны. То же lowering действует для Path и конечных
+struct с текстовыми полями. При неизвестной provenance оптимизация не применяется.
+
+| Операция после изменения | n=32 | n=128 | n=512 |
+|---|---:|---:|---:|
+| Text List build/copy: membership visits | 0 | 0 | 0 |
+| Repeated set новым значением: membership visits | 0 | 0 | 0 |
+| Same-list set и push при свободной capacity: snapshot allocations/strlen/copy | 0 | 0 | 0 |
+
+`tests/list_text_cost_contracts.rs` дополнительно проверяет build/copy при
+n=256/1024/4096: не более одной проверки длины и одной payload-copy на новую строку,
+линейный бюджет суммарно запрошенной памяти, ноль history visits. Repeated reuse
+до 4096 операций не выделяет snapshot и не расходует fixed-region budget.
+Проверяются foreign-region copy после clear источника, swap/growth/pop/value-copy,
+nested struct fields, index evaluation order, fail-soft source index и injected OOM.
+При failed foreign copy destination остаётся прежним; same-list reuse не
+потребляет искусственно установленный отказ следующей heap allocation.
+
+Повторный uninstrumented timing, WSL x86-64 / GCC 12.3.0, median internal interval:
+
+| Text List build | n=1024 | n=4096 |
+|---|---:|---:|
+| До, O0 | 0.959 ms | 14.223 ms |
+| После, O0 | 0.113 ms | 0.282 ms |
+| До, O2 | 0.946 ms | 16.094 ms |
+| После, O2 | 0.065 ms | 0.205 ms |
+
+Это отдельные запуски, не точный speedup contract. Counters доказывают устранение
+квадратичной работы независимо от шума времени и optimizer. Таймер заканчивается
+до cleanup, как и в исходном замере. Teardown всё ещё проходит retained history.
+
+**Не устранено:** новые значения при repeated replacement по-прежнему создают
+snapshots, живущие до уничтожения списка. Память пропорциональна всей сохранённой
+истории, а не только текущей длине. Это COST-04, отдельная lifecycle-оптимизация;
+сокращать lifetime без доказательства безопасности aliases нельзя.
+
 ## Следующий порядок работы
 
 | ID | Приоритет | Работа | Приёмка |
 |---|---|---|---|
-| COST-01 | Высокий | Убрать O(h) поиск при заведомо fresh/foreign List payload; затем membership index для reuse | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
+| COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Высокий | Выделять temp frames только для owned results; capacity по реальным типам | Scalar queries без frames, payload cleanup/short-circuit/unwind сохраняются |
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
 | COST-04 | Средний | Сократить retaining history списка без dangling pointers | Peak live bytes на repeated replacement; borrowed-expression lifetime доказан |
@@ -122,6 +165,7 @@ tests, но не требуют навсегда сохранять сегодн
 
 ```text
 cargo test -p skadi-compiler --test type_cost_contracts -- --nocapture
+cargo test -p skadi-compiler --test list_text_cost_contracts -- --nocapture
 ```
 
 Для timing report задать `SKADI_COST_REPORT=1` в окружении и запустить:
@@ -129,6 +173,9 @@ cargo test -p skadi-compiler --test type_cost_contracts -- --nocapture
 ```text
 cargo test -p skadi-compiler --test type_cost_report -- --nocapture
 ```
+
+`SKADI_COST_SCENARIO=text_list_build` ограничивает timing runner только списком;
+без этого фильтра запускаются все три сценария. Неизвестное имя вызывает ошибку.
 
 Sanitizers нужны для проверки safety после оптимизации, но не для сравнения времени.
 O0/O2 counters, uninstrumented timings и compiler/version всегда фиксируются отдельно.
@@ -138,3 +185,10 @@ ASan/UBSan cost/Text/payload/slice suites — 60 passed / 0 failed, leak detecti
 включён; Windows cost probes — 10 passed / 0 failed. Clippy -D warnings, rustfmt,
 diff check и audit-script syntax check прошли. Timing runner выполнен отдельно:
 18 комбинаций scenario/size/optimization. CLI/TUI и HTML build не проверялись.
+
+Приёмка точечного List-прохода: 25 targeted tests на Windows, 82 разных targeted
+tests в WSL под ASan/UBSan с leak detection; все зелёные. Это List copy/lifetime,
+indexed OOM, payload ownership, новые List cost contracts и два List cost probes.
+Shape/e2e guards также проверены. Clippy -D warnings, rustfmt, diff check и syntax
+check sanitizer script прошли. Полный compiler suite повторно не запускался;
+CLI/TUI, HTML build и остальные performance backlog items вне этого прохода.

@@ -47,7 +47,10 @@ static void *cost_memcpy(void *d, const void *s, size_t n) { cost_values[5] += n
 "#;
     let c = c.replacen(seam, &format!("{hooks}\n{seam}"), 1);
     let storage = "if (node->data == value)";
-    assert!(c.contains(storage), "cost probe needs a List runtime");
+    assert!(
+        c.contains(storage) || c.contains("if (already_stored && value)"),
+        "cost probe needs a List runtime"
+    );
     let c = c.replace(storage, "++cost_values[6]; if (node->data == value)");
     let forget = "if (frame->entries[i].value == value)";
     assert!(c.contains(forget));

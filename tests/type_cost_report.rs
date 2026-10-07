@@ -11,6 +11,13 @@ fn report_complete_program_timings() {
         support::audit_sanitizer_mode().is_none(),
         "timings require an uninstrumented build"
     );
+    let selected = std::env::var("SKADI_COST_SCENARIO").ok();
+    assert!(
+        selected
+            .as_deref()
+            .is_none_or(|name| matches!(name, "text_scan" | "text_list_build" | "scalar_pipeline")),
+        "unknown SKADI_COST_SCENARIO"
+    );
     let Some(cc) = support::compiler() else {
         return;
     };
@@ -27,6 +34,9 @@ fn report_complete_program_timings() {
     for flags in [vec![], vec!["-O2"]] {
         for n in [256usize, 1024, 4096] {
             for scenario in ["text_scan", "text_list_build", "scalar_pipeline"] {
+                if selected.as_deref().is_some_and(|name| name != scenario) {
+                    continue;
+                }
                 let body = match scenario {
                     "text_scan" => format!(
                         "new Text text = \"{}\"\nnew Int count = 0\nnew Int repeat = 0\nwhile repeat < 128 {{ new Int i = 0\nwhile i < len(text) {{ if text[i] == 'a' {{ count = count + 1 }}\ni = i + 1 }}\nrepeat = repeat + 1 }}\nif count != {} {{ return 1 }}",

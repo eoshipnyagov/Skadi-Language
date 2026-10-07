@@ -81,7 +81,7 @@ fn required_value_copies_are_distinguished_from_view_access() {
 }
 
 #[test]
-fn text_list_growth_and_copy_expose_storage_membership_work() {
+fn text_list_growth_and_copy_do_not_search_snapshot_history() {
     for flags in [vec![], vec!["-O2"]] {
         for n in SIZES {
             for mode in ["grow", "copy"] {
@@ -98,12 +98,10 @@ fn text_list_growth_and_copy_expose_storage_membership_work() {
                 let Some(s) = measure(mode, n, source, n.to_string(), &flags) else {
                     return;
                 };
-                // Audit observation, not a requirement to retain the quadratic implementation.
-                assert!(
-                    s[6] <= (n * (n - 1) / 2) as i64,
-                    "membership work regressed beyond current upper bound"
-                );
-                assert!(s[0] > 0);
+                assert_eq!(s[6], 0, "snapshot history must not be searched");
+                assert!(s[0] > 0 && s[0] <= (n + 2) as i64);
+                assert!(s[4] <= (4 * n) as i64);
+                assert!(s[5] <= (5 * n) as i64);
             }
         }
     }
@@ -225,8 +223,9 @@ fn repeated_text_list_replacement_reports_retained_history_cost() {
             let Some(s) = measure("list_history", n, source, "1".to_string(), &flags) else {
                 return;
             };
-            assert!(s[6] <= (n * (n + 1) / 2) as i64);
-            assert!(s[1] >= 0);
+            assert_eq!(s[6], 0);
+            assert!(s[0] <= n as i64);
+            assert!(s[4] <= n as i64);
         }
     }
 }

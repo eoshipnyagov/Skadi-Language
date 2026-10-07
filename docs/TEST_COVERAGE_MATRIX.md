@@ -27,6 +27,11 @@ O0/O2. Timing report целых программ запускается отде
 Стоимость, измеренные quadratic paths и performance backlog описаны в
 `TYPE_COST_AUDIT_RU.md`; это не проверка полного покрытия всех операций.
 
+`list_text_cost_contracts` закрепляет linear construction/copy budgets до 4096
+элементов, same-list set/push без snapshot allocation/strlen, Path/nested struct,
+swap/growth/pop/copy, foreign-region lifetime, index evaluation order и OOM.
+History lookup устранён; удержание заменённых snapshots пока не оптимизировано.
+
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
 Целевой ASan/UBSan-прогон с leak detection и отдельный TSan worker-прогон
