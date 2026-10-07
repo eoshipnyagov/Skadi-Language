@@ -16,12 +16,16 @@ typedef struct {
     size_t length;
 } SkTextOwner;
 
-static SkTextOwner sk_text_owner(const char *value, bool managed) {
+static SkTextOwner sk_text_owner_sized(const char *value, bool managed, size_t length) {
     SkAllocHeader *header = managed ? sk_header_from_ptr(value) : NULL;
     SkTextOwner owner = { managed ? value : NULL,
         header ? header->owner_region : sk_mem_current(), header && !header->owner_region,
-        value ? strlen(value) : 0 };
+        length };
     return owner;
+}
+
+static SkTextOwner sk_text_owner(const char *value, bool managed) {
+    return sk_text_owner_sized(value, managed, value ? strlen(value) : 0);
 }
 
 static void sk_text_drop(SkTextOwner *owner) {
@@ -40,17 +44,16 @@ static int sk_text_assign(const char **binding, SkTextOwner *owner,
         return 1;
     }
     const char *replacement = source;
+    size_t length = incoming.length;
     bool managed = !literal;
     if (managed && (!take || incoming.region != owner->region)) {
         const char *text = source ? source : "";
-        size_t length = strlen(text);
         char *copy = (char*)sk_alloc_bytes_in(owner->region, length + 1);
         if (copy) memcpy(copy, text, length + 1);
         replacement = copy;
         if (take) sk_text_drop(&incoming);
     }
     if (managed && !replacement) return 1;
-    size_t length = replacement ? strlen(replacement) : 0;
     sk_text_drop(owner);
     *binding = replacement;
     owner->allocation = managed ? replacement : NULL;
@@ -74,7 +77,8 @@ static void sk_text_detach(SkTextOwner *owner) {
 static void sk_temp_text_drop(SkTempEntry *entry) { sk_free_text(entry->value); }
 static const char *sk_temp_text(const char *value) {
     if (!value && !sk_mem_current()) sk_mem_panic("text allocation failed");
-    if (value && sk_text_owner(value, true).heap) sk_temp_add((void*)value, NULL, sk_temp_text_drop);
+    SkAllocHeader *header = sk_header_from_ptr(value);
+    if (header && !header->owner_region) sk_temp_add((void*)value, NULL, sk_temp_text_drop);
     return value;
 }
 static const char *sk_temp_keep_text(const char *value) { sk_temp_forget(value); return value; }

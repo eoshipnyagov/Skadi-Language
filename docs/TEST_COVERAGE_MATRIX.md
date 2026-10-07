@@ -21,6 +21,12 @@ UTF-8 byte bounds, крайние i64 индексы, edit/замену, bounds 
 256 маленьких срезов из source на 4096 байт проверяются без source strlen при -O0;
 temporaries и контейнерные элементы сохраняют scanning fallback.
 
+`type_cost_contracts` добавляет operation counters для Text, scalar/text Lists,
+Memory, Channel, struct snapshots и fixed-size domain types при 32/128/512,
+O0/O2. Timing report целых программ запускается отдельно через SKADI_COST_REPORT.
+Стоимость, измеренные quadratic paths и performance backlog описаны в
+`TYPE_COST_AUDIT_RU.md`; это не проверка полного покрытия всех операций.
+
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
 Целевой ASan/UBSan-прогон с leak detection и отдельный TSan worker-прогон

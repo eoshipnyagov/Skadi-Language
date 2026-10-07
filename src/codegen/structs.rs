@@ -30,7 +30,7 @@ pub(super) fn emit_helpers(out: &mut String, name: &str, fields: &[String]) {
     out.push_str("}\n");
     out.push_str(&format!("static bool sk_struct_{name}_try_copy({name} source, SkMemoryRegion *region, {name} *out) {{\n    {name} result = source;\n    result.__sk_region = region;\n    memset(result.__sk_owners, 0, sizeof(result.__sk_owners));\n"));
     for (index, field) in fields.iter().enumerate() {
-        out.push_str(&format!("    const char *text_{index} = source.{field} ? source.{field} : \"\";\n    size_t length_{index} = strlen(text_{index});\n    char *copy_{index} = (char*)sk_alloc_bytes_in(region, length_{index} + 1);\n    if (!copy_{index}) {{ sk_struct_{name}_drop(&result); return false; }}\n    memcpy(copy_{index}, text_{index}, length_{index} + 1);\n    result.{field} = copy_{index};\n    result.__sk_owners[{index}] = sk_text_owner(copy_{index}, true);\n"));
+        out.push_str(&format!("    const char *text_{index} = source.{field} ? source.{field} : \"\";\n    size_t length_{index} = strlen(text_{index});\n    char *copy_{index} = (char*)sk_alloc_bytes_in(region, length_{index} + 1);\n    if (!copy_{index}) {{ sk_struct_{name}_drop(&result); return false; }}\n    memcpy(copy_{index}, text_{index}, length_{index} + 1);\n    result.{field} = copy_{index};\n    result.__sk_owners[{index}] = sk_text_owner_sized(copy_{index}, true, length_{index});\n"));
     }
     out.push_str("    *out = result;\n    return true;\n}\n");
     out.push_str(&format!(
