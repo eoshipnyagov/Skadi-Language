@@ -62,7 +62,8 @@ run_asan() {
         --test indexed_text_failure_contracts --test scalar_namespace_contracts \
         --test list_lifetime_contracts --test list_copy_contracts \
         --test factory_provenance_contracts --test text_assignment_contracts \
-        --test payload_ownership_contracts --test text_index_conversion_contracts -- --nocapture || true
+        --test payload_ownership_contracts --test text_index_conversion_contracts \
+        --test slice_length_contracts -- --nocapture || true
 }
 
 run_tsan() {

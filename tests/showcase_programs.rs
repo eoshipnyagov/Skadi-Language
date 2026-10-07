@@ -39,7 +39,10 @@ fn showcase_read_stats_compiles() {
         c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
     );
     assert!(c.contains("sk_read_file("));
-    assert!(c.contains("sk_text_slice(data, start, n)"));
+    assert!(c.lines().any(
+        |line| line.contains("sk_text_binding_slice(&data, &__sk_text_owner_")
+            && line.contains(", start, n)")
+    ));
     assert!(c.contains("sk_text_find("));
     assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_text_concat(\"file: \", path))));"));
 }

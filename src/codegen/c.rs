@@ -870,9 +870,9 @@ fn emit_text_runtime(out: &mut String) {
     out.push_str("    if (!p) return -1;\n");
     out.push_str("    return (int64_t)(p - s);\n");
     out.push_str("}\n\n");
-    out.push_str("static char* sk_text_slice(const char *s, int64_t start, int64_t end) {\n");
+    out.push_str("static char* sk_text_slice_sized(const char *s, size_t length, int64_t start, int64_t end) {\n");
     out.push_str("    if (!s) return NULL;\n");
-    out.push_str("    int64_t n = (int64_t)strlen(s);\n");
+    out.push_str("    int64_t n = (int64_t)length;\n");
     out.push_str("    if (start < 0) start = 0;\n");
     out.push_str("    if (end < start) end = start;\n");
     out.push_str("    if (start > n) start = n;\n");
@@ -886,6 +886,8 @@ fn emit_text_runtime(out: &mut String) {
     out.push_str("    out[len] = '\\0';\n");
     out.push_str("    return out;\n");
     out.push_str("}\n\n");
+    out.push_str("static char* sk_text_slice(const char *s, int64_t start, int64_t end) {\n    return sk_text_slice_sized(s, s ? strlen(s) : 0, start, end);\n}\n\n");
+    out.push_str("static char* sk_text_binding_slice(const char *const *binding, const SkTextOwner *owner, int64_t start, int64_t end) {\n    return sk_text_slice_sized(*binding, owner->length, start, end);\n}\n\n");
     out.push_str("static char* sk_text_concat(const char *a, const char *b) {\n");
     out.push_str("    const char *left = a ? a : \"\";\n");
     out.push_str("    const char *right = b ? b : \"\";\n");
@@ -10268,6 +10270,11 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         let text = emit_expr(&args[0], declared);
                         let start = emit_expr(&args[1], declared);
                         let end = emit_expr(&args[2], declared);
+                        if let Some((binding, owner)) = text_binding_metadata(&args[0], declared) {
+                            return format!(
+                                "sk_text_binding_slice({binding}, {owner}, {start}, {end})"
+                            );
+                        }
                         return format!("sk_text_slice({}, {}, {})", text, start, end);
                     }
                     Builtin::Concat if args.len() == 2 => {

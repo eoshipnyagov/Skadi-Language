@@ -531,7 +531,11 @@ new Text tail = slice(t, 3, 7)
     let c = transpile_program_to_c(&program);
     assert!(c.contains("bool has = (strstr(t, \"station\") != NULL);"));
     assert!(c.contains("SkInt idx = sk_text_find(t, \"ther\");"));
-    assert!(c.contains("const char* tail = sk_temp_text(sk_text_slice(t, 3, 7));"));
+    assert!(
+        c.lines().any(|line| line.contains(
+            "const char* tail = sk_temp_text(sk_text_binding_slice(&t, &__sk_text_owner_"
+        ) && line.ends_with(", 3, 7));"))
+    );
 }
 
 #[test]

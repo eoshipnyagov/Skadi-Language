@@ -699,3 +699,14 @@ binding scan делает 0 strlen calls, view parameter scan — 1, включ�
 **53 passed / 0 failed**, leak detection включён. Clippy -D warnings, owned-file
 rustfmt, diff check и audit script syntax check прошли. Установленный CLI и
 соседняя tooling worktree не переустанавливались; HTML build не запускался.
+
+## Slice length follow-up, 2026-10-07
+
+Slice действительно сканировал весь source на каждом вызове. Binding/field
+lowering теперь передаёт metadata в отдельный helper; границы вычисляются до
+чтения актуального binding, нормализация и UTF-8 byte semantics не меняются.
+Стоимость O(k) для k байтов результата; unbound source сохраняет O(n + k)
+fallback. `slice_length_contracts`: 5 tests, O0/O2, formatted source, extreme
+bounds, edit/field replacement, side effects и OOM. 256 коротких slices из
+4096-байтного source делают 0 source strlen. Compiler baseline: 709 passed /
+0 failed / 0 ignored; focused ASan/UBSan: 34 passed, Windows: 88 passed.

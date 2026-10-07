@@ -75,8 +75,16 @@ new Text s1 = slice(t, 10, 2)
         |line| line.contains("char c1 = sk_text_binding_at(&t, &__sk_text_owner_")
             && line.ends_with(", 99);")
     ));
-    assert!(c.contains("const char* s0 = sk_temp_text(sk_text_slice(t, -100, 100));"));
-    assert!(c.contains("const char* s1 = sk_temp_text(sk_text_slice(t, 10, 2));"));
+    assert!(
+        c.lines().any(|line| line
+            .contains("const char* s0 = sk_temp_text(sk_text_binding_slice(&t, &__sk_text_owner_")
+            && line.ends_with(", -100, 100));"))
+    );
+    assert!(
+        c.lines().any(|line| line
+            .contains("const char* s1 = sk_temp_text(sk_text_binding_slice(&t, &__sk_text_owner_")
+            && line.ends_with(", 10, 2));"))
+    );
 }
 
 #[test]
@@ -96,7 +104,10 @@ new Text s = slice(t, 0, 2)
         |line| line.contains("char b0 = sk_text_binding_at(&t, &__sk_text_owner_")
             && line.ends_with(", 0);")
     ));
-    assert!(c.contains("const char* s = sk_temp_text(sk_text_slice(t, 0, 2));"));
+    assert!(c.lines().any(|line| {
+        line.contains("const char* s = sk_temp_text(sk_text_binding_slice(&t, &__sk_text_owner_")
+            && line.ends_with(", 0, 2));")
+    }));
 }
 
 #[test]

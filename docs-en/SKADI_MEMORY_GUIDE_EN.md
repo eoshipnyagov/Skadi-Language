@@ -159,6 +159,11 @@ binding and struct-field indexing/len are O(1), without repeated strlen scans.
 Value/view parameters compute the length on entry; edit uses the owner's current
 metadata. Unbound temporaries and container elements may use a scanning fallback.
 
+Slice also uses cached length for bindings/fields. It owns a new Text and copies
+the selected k bytes in O(k), without rescanning the entire n-byte source.
+Negative, reversed and out-of-range bounds keep their normalization rules;
+an unbound source may still use an O(n + k) fallback.
+
 Assignment to an existing binding retains an independent value:
 
 ```skadi

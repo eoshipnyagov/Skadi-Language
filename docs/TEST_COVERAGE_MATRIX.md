@@ -16,6 +16,11 @@ cached binding/field length, replacement/edit, index side effects, все checke
 conversion targets в fallible declarations и negative guards. Строковый проход
 проверяется счётчиком strlen без зависимости от оптимизатора. KR-041 закрыт.
 
+`slice_length_contracts` закрепляет cached-length slice для bindings/полей,
+UTF-8 byte bounds, крайние i64 индексы, edit/замену, bounds side effects и OOM.
+256 маленьких срезов из source на 4096 байт проверяются без source strlen при -O0;
+temporaries и контейнерные элементы сохраняют scanning fallback.
+
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.
 Целевой ASan/UBSan-прогон с leak detection и отдельный TSan worker-прогон
