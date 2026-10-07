@@ -66,6 +66,7 @@ run_asan() {
         --test slice_length_contracts --test type_cost_contracts \
         --test list_text_cost_contracts --test list_snapshot_lifetime_contracts \
         --test text_argument_lifetime_contracts \
+        --test list_reclamation_contracts \
         -- --nocapture || true
 }
 

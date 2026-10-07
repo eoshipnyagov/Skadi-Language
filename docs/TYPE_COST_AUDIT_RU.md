@@ -140,7 +140,7 @@ nested struct fields, index evaluation order, fail-soft source index и injected
 квадратичной работы независимо от шума времени и optimizer. Таймер заканчивается
 до cleanup, как и в исходном замере. Teardown всё ещё проходит retained history.
 
-**Не устранено:** новые значения при repeated replacement по-прежнему создают
+**Состояние до COST-04:** новые значения при repeated replacement создавали
 snapshots, живущие до уничтожения списка. Память пропорциональна всей сохранённой
 истории, а не только текущей длине. Это COST-04, отдельная lifecycle-оптимизация;
 сокращать lifetime без доказательства безопасности aliases нельзя.
@@ -158,12 +158,18 @@ readers проверяет их records, без readers имеет constant fast
 
 ## Следующий порядок работы
 
+2026-10-08: COST-04 heap slice реализован. Heap chain заменена slot ownership;
+prefix node снова 8 байт на x86-64, как в baseline. Region layout/budget прежние.
+Подробные before/after measurements и tradeoffs:
+[отчёт хранения List](LIST_STORAGE_COST_REPORT_RU.md). Same-list reuse немного
+дороже по CPU из-за счётчика; build/copy не получили дополнительного heap overhead.
+
 | ID | Приоритет | Работа | Приёмка |
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Высокий | Выделять temp frames только для owned results; capacity по реальным типам | Scalar queries без frames, payload cleanup/short-circuit/unwind сохраняются |
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
-| COST-04 | Средний | Сократить retaining history списка без dangling pointers | Peak live bytes на repeated replacement; borrowed-expression lifetime доказан |
+| COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Средний | Fresh struct/Task adoption и narrow nested-field replacement | Независимость, partial-copy OOM, TSan не ослаблены |
 | COST-06 | Средний | fs.list лишний dup и заранее отказавшие sends | Copy/alloc counters; platform/I/O error behavior и close races прежние |
 | COST-07 | Следующий проход | Canvas/Window, File/Path, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions |

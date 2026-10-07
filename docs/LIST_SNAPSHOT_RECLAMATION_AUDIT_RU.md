@@ -6,7 +6,9 @@ Runtime/compiler в этом проходе не изменены. Threshold GC 
 
 Это описание checkpoint до исправления, а не текущих дефектов. KR-042 теперь
 закрыт scoped read records в existing temporary frames; оба reproducers активны
-и проходят ASan/UBSan. COST-04 (retained List history) остаётся открытым.
+и проходят ASan/UBSan. Обновление 2026-10-08: COST-04 heap history закрыта
+slot ownership; region reuse остаётся отдельным. См.
+[отчёт хранения](LIST_STORAGE_COST_REPORT_RU.md). Ниже сохранено исходное исследование.
 Подробности реализации и приёмки: [реестр](behavior-audit.md).
 
 Последующее решение: принят [Text value/borrow контракт](TEXT_V1_CONTRACT_RU.md).

@@ -789,3 +789,27 @@ checker этим исправлением не добавляются. Heap rele
 lowering. Clippy -D warnings, owned rustfmt, diff check и sanitizer script syntax
 check прошли. Полный language suite и CLI/HTML build не запускались; установленный
 CLI не переустанавливался. COST-04 остаётся отдельным performance backlog.
+
+## COST-04: heap slot ownership, 2026-10-08
+
+Heap snapshot chain заменена владением через slots/prepared values. Snapshot
+имеет size_t usage counter, а не next/previous links. Last slot release удаляет
+payload через KR-042 protection; shared slots сохраняют его до последнего owner.
+Reads не обновляют counter. Partial struct push/set rollback освобождает подготовленные
+heap fields; pop сначала создаёт independent result, затем освобождает slot.
+Temporary List cleanup сохраняет len в существующем entry без отдельной metadata
+allocation. Destructor проходит текущие slots, не историю замен.
+
+Первый 24-byte linked-node вариант отклонён после замеров metadata overhead.
+Итоговый node на этом x86-64 снова 8 bytes; region prefix/chain и bump budget
+остались прежними. Region capacity recovery не является частью этого исправления.
+
+См. [полный before/after отчёт](LIST_STORAGE_COST_REPORT_RU.md): replacement heap
+при 65536 записях 64-byte Text уменьшен с 7930057 до 201 bytes, peak — 322.
+Reuse имеет дополнительную CPU цену; её данные приведены без замалчивания.
+Это performance change, не новый KR ID и не новая syntax/GC surface.
+
+Приёмка: Windows 74 selected passed; ASan/UBSan-enabled suites 136 distinct passed
+с leak detection, TSan worker 1 passed. Полный language suite не запускался.
+Отдельный paired report сравнил 40 baseline и 40 final конфигураций с различными
+размерами/optimizations; counter сборки отделены от timings. CLI/HTML не обновлялись.

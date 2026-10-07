@@ -85,7 +85,8 @@ The raw parameter lowering described above is implementation history, not
 permission for dangling aliases. The [Text contract](text-contract-v1.en.md) is
 accepted. KR-042 uses existing temporary frames and scoped deferred heap release
 without eager payload-copy. No new keywords, tracing GC or threshold collection
-is introduced. COST-04 is next; bump-region allocation remains unchanged.
+is introduced. COST-04 heap slot ownership removes snapshot history.
+Region snapshot layout and bump-region allocation remain unchanged.
 
 ## List value-copy contract
 

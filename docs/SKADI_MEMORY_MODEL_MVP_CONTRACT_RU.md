@@ -110,7 +110,8 @@ constant запрещает rebinding, а содержимое Text неизме
 на dangling alias. Полный [контракт Text](text-contract-v1.md) принят;
 KR-042 использует existing temporary frames и scoped deferred heap release,
 без eager payload-copy. Новых keywords, tracing GC или threshold collection
-не вводится. Следующий шаг — COST-04; bump-region allocation не перестроена.
+не вводится. COST-04 для heap реализован через slot ownership, без history chain.
+Region snapshot layout и bump-region allocation не перестроены.
 
 ### Value-copy контракт List
 

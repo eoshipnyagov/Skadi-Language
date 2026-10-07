@@ -686,15 +686,27 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     out.push_str("    return xs;\n");
     out.push_str("}\n\n");
     if owns_text {
-        // Keep snapshots alive until list destruction, including values saved during a swap.
+        // Heap snapshots are owned by slots; region snapshots retain the bump-lifetime layout.
         out.push_str(&format!(
             "static char* sk_list_{suffix}_store(SkadiList_{suffix} *xs, const char *value, bool already_stored) {{\n"
         ));
         // Reuse is proven by the caller; inspecting arbitrary string headers is unsafe.
-        out.push_str("    if (already_stored && value) return (char*)value;\n");
+        out.push_str("    if (already_stored && value) {\n        if (!xs->owner_region) ++sk_list_heap_node(value)->references;\n        return (char*)value;\n    }\n");
         out.push_str("    const char *src = value ? value : \"\";\n    size_t n = strlen(src);\n");
-        out.push_str("    SkListTextStorage *node = (SkListTextStorage*)sk_alloc_bytes_in(xs->owner_region, sizeof(*node) + n + 1);\n    if (!node) return NULL;\n");
-        out.push_str("    memcpy(node->data, src, n + 1);\n    node->next = xs->text_storage;\n    xs->text_storage = node;\n    return node->data;\n}\n\n");
+        out.push_str("    if (xs->owner_region) {\n        SkListTextStorage *node = (SkListTextStorage*)sk_alloc_bytes_in(xs->owner_region, sizeof(*node) + n + 1);\n        if (!node) return NULL;\n        memcpy(node->data, src, n + 1);\n        node->next = xs->text_storage;\n        xs->text_storage = node;\n        return node->data;\n    }\n");
+        out.push_str("    SkListHeapTextStorage *node = (SkListHeapTextStorage*)sk_alloc_bytes_in(NULL, sizeof(*node) + n + 1);\n    if (!node) return NULL;\n    memcpy(node->data, src, n + 1);\n    node->references = 1;\n    return node->data;\n}\n\n");
+        out.push_str(&format!("static void sk_list_{suffix}_release(SkadiList_{suffix} *xs, const char *value) {{\n    if (!xs->owner_region) sk_list_heap_release(value);\n}}\n\n"));
+        out.push_str(&format!("static void sk_list_{suffix}_discard_last(SkadiList_{suffix} *xs) {{\n    if (!xs->len) return;\n"));
+        if suffix == "text" {
+            out.push_str("    sk_list_text_release(xs, xs->data[xs->len - 1]);\n");
+        } else {
+            for field in text_fields {
+                out.push_str(&format!(
+                    "    sk_list_{suffix}_release(xs, xs->data[xs->len - 1].{field});\n"
+                ));
+            }
+        }
+        out.push_str("    --xs->len;\n}\n\n");
     }
     if owns_text {
         out.push_str(&format!("static int sk_list_{suffix}_push_known(SkadiList_{suffix} *xs, {c_ty} v, bool already_stored) {{\n"));
@@ -733,8 +745,14 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     if suffix == "text" {
         out.push_str("    char *stored = sk_list_text_store(xs, v, already_stored);\n    if (!stored) return 1;\n    xs->data[xs->len++] = stored;\n");
     } else {
-        for field in text_fields {
-            out.push_str(&format!("    v.{field} = sk_list_{suffix}_store(xs, v.{field}, already_stored);\n    if (!v.{field}) return 1;\n"));
+        for (index, field) in text_fields.iter().enumerate() {
+            out.push_str(&format!("    v.{field} = sk_list_{suffix}_store(xs, v.{field}, already_stored);\n    if (!v.{field}) {{\n"));
+            for previous in &text_fields[..index] {
+                out.push_str(&format!(
+                    "        sk_list_{suffix}_release(xs, v.{previous});\n"
+                ));
+            }
+            out.push_str("        return 1;\n    }\n");
         }
         out.push_str("    xs->data[xs->len++] = v;\n");
     }
@@ -743,20 +761,17 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     if owns_text {
         out.push_str(&format!("static int sk_list_{suffix}_push(SkadiList_{suffix} *xs, {c_ty} value) {{ return sk_list_{suffix}_push_known(xs, value, false); }}\n\n"));
     }
-    let pop_type = if suffix == "text" {
-        "const char*"
-    } else {
-        c_ty
-    };
-    out.push_str(&format!(
-        "static int sk_list_{}_pop(SkadiList_{} *xs, {} *out) {{\n",
-        suffix, suffix, pop_type
-    ));
-    out.push_str("    if (xs->len == 0) return 1;\n");
-    out.push_str("    *out = xs->data[xs->len - 1];\n");
-    out.push_str("    xs->len -= 1;\n");
-    out.push_str("    return 0;\n");
-    out.push_str("}\n\n");
+    if !owns_text {
+        out.push_str(&format!(
+            "static int sk_list_{}_pop(SkadiList_{} *xs, {} *out) {{\n",
+            suffix, suffix, c_ty
+        ));
+        out.push_str("    if (xs->len == 0) return 1;\n");
+        out.push_str("    *out = xs->data[xs->len - 1];\n");
+        out.push_str("    xs->len -= 1;\n");
+        out.push_str("    return 0;\n");
+        out.push_str("}\n\n");
+    }
     out.push_str(&format!(
         "static void sk_list_{}_free(SkadiList_{} *xs) {{\n",
         suffix, suffix
@@ -764,7 +779,19 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     out.push_str("    if (!xs) return;\n");
     out.push_str("    sk_temp_forget(xs->data);\n");
     if owns_text {
-        out.push_str("    if (!xs->owner_region) {\n        SkListTextStorage *node = xs->text_storage;\n        while (node) {\n            SkListTextStorage *next = node->next;\n            sk_free_text(node);\n            node = next;\n        }\n    }\n    xs->text_storage = NULL;\n");
+        out.push_str(
+            "    if (!xs->owner_region) {\n        for (size_t i = xs->len; i > 0; --i) {\n",
+        );
+        if suffix == "text" {
+            out.push_str("            sk_list_text_release(xs, xs->data[i - 1]);\n");
+        } else {
+            for field in text_fields.iter().rev() {
+                out.push_str(&format!(
+                    "            sk_list_{suffix}_release(xs, xs->data[i - 1].{field});\n"
+                ));
+            }
+        }
+        out.push_str("        }\n    }\n    xs->text_storage = NULL;\n");
     }
     out.push_str("    if (!xs->owner_region) {\n");
     out.push_str("        SkAllocHeader *header = sk_header_from_ptr(xs->data);\n");
@@ -821,10 +848,21 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     out.push_str("        fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long)idx, (unsigned long long)(xs ? xs->len : 0));\n");
     out.push_str("        exit(1);\n    }\n");
     if suffix == "text" {
-        out.push_str("    char *stored = sk_list_text_store(xs, value, already_stored);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
+        out.push_str("    if (already_stored && value == xs->data[(size_t)idx]) return 0;\n    char *stored = sk_list_text_store(xs, value, already_stored);\n    if (!stored) {\n        sk_mem_clear_failure(xs->owner_region);\n        return 1;\n    }\n    sk_list_text_release(xs, xs->data[(size_t)idx]);\n    xs->data[(size_t)idx] = stored;\n    return 0;\n}\n\n");
     } else {
+        for (index, field) in text_fields.iter().enumerate() {
+            out.push_str(&format!("    value.{field} = sk_list_{suffix}_store(xs, value.{field}, already_stored);\n    if (!value.{field}) {{\n"));
+            for previous in &text_fields[..index] {
+                out.push_str(&format!(
+                    "        sk_list_{suffix}_release(xs, value.{previous});\n"
+                ));
+            }
+            out.push_str("        sk_mem_clear_failure(xs->owner_region); return 1;\n    }\n");
+        }
         for field in text_fields {
-            out.push_str(&format!("    value.{field} = sk_list_{suffix}_store(xs, value.{field}, already_stored);\n    if (!value.{field}) {{ sk_mem_clear_failure(xs->owner_region); return 1; }}\n"));
+            out.push_str(&format!(
+                "    sk_list_{suffix}_release(xs, xs->data[(size_t)idx].{field});\n"
+            ));
         }
         out.push_str("    xs->data[(size_t)idx] = value;\n");
         if owns_text {
@@ -842,9 +880,9 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     }
     out.push_str(&format!("static void sk_list_{suffix}_forget(SkadiList_{suffix} value) {{ sk_temp_forget(value.data); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_keep(SkadiList_{suffix} value) {{ sk_list_{suffix}_forget(value); return value; }}\nstatic void sk_list_{suffix}_temporary_drop(SkTempEntry *entry) {{ SkadiList_{suffix} value = {{0}}; value.data = ({c_ty}*)entry->value;"));
     if owns_text {
-        out.push_str(" value.text_storage = (SkListTextStorage*)entry->auxiliary;");
+        out.push_str(" value.len = (size_t)(uintptr_t)entry->auxiliary;");
     }
-    out.push_str(&format!(" sk_list_{suffix}_free(&value); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_temporary(SkadiList_{suffix} value) {{ if (!value.owner_region) sk_temp_add(value.data, {}, sk_list_{suffix}_temporary_drop); return value; }}\n", if owns_text { "value.text_storage" } else { "NULL" }));
+    out.push_str(&format!(" sk_list_{suffix}_free(&value); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_temporary(SkadiList_{suffix} value) {{ if (!value.owner_region) sk_temp_add(value.data, {}, sk_list_{suffix}_temporary_drop); return value; }}\n", if owns_text { "(void*)(uintptr_t)value.len" } else { "NULL" }));
     super::lists::emit_copy_helpers(out, suffix, c_ty);
 }
 
@@ -855,6 +893,23 @@ fn emit_list_runtime(
     text_fields: &HashMap<String, Vec<String>>,
 ) {
     out.push_str("typedef struct SkListTextStorage {\n    struct SkListTextStorage *next;\n    char data[];\n} SkListTextStorage;\n\n");
+    out.push_str(
+        r#"
+typedef struct SkListHeapTextStorage {
+    size_t references;
+    char data[];
+} SkListHeapTextStorage;
+static SkListHeapTextStorage *sk_list_heap_node(const char *value) {
+    return (SkListHeapTextStorage*)((unsigned char*)value - offsetof(SkListHeapTextStorage, data));
+}
+static void sk_list_heap_release(const char *value) {
+    if (!value) return;
+    SkListHeapTextStorage *node = sk_list_heap_node(value);
+    if (--node->references) return;
+    sk_free_text(node);
+}
+"#,
+    );
     let mut emitted_suffixes: HashSet<String> = HashSet::new();
     for (_, c_ty, suffix) in LIST_TYPE_MAP {
         if !include_vectors && matches!(c_ty, "Vec2" | "Vec3" | "Vec4") {
@@ -8192,7 +8247,7 @@ fn emit_statement_body(
                     place_ctx,
                     state,
                 );
-                out.push_str(&format!("{pad}}} else {{\n{pad}    sk_struct_{ty}_assign({destination}, __sk_pop_copy_{id}, true);\n{pad}    ({source})->len -= 1;\n{pad}}}\n"));
+                out.push_str(&format!("{pad}}} else {{\n{pad}    sk_struct_{ty}_assign({destination}, __sk_pop_copy_{id}, true);\n{pad}    sk_list_{ty}_discard_last({source});\n{pad}}}\n"));
                 return;
             }
             if declared.get(target).is_some_and(|ty| is_text_type(ty)) {
@@ -9263,7 +9318,7 @@ fn emit_fallible_text_assignment(
             let ok = format!("__sk_text_pop_ready_{id}");
             // Keep the element in the source until its independent snapshot is ready.
             out.push_str(&format!("{pad}bool {ok} = ({list})->len != 0;\n{pad}if ({ok}) {temporary} = sk_list_text_get({list}, ({list})->len - 1);\n"));
-            pop_commit = Some(format!("({list})->len -= 1;"));
+            pop_commit = Some(format!("sk_list_text_discard_last({list});"));
             ok
         } else if channel_elem_from_decl(receiver_type).is_some() {
             take = true;

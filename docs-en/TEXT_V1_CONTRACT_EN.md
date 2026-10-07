@@ -2,8 +2,8 @@
 
 Byte baseline: 2026-05-25. Ownership clarification: 2026-10-07.
 Status: the v1 byte contract remains unchanged; the value/borrow contract is
-accepted. KR-042 is fixed; List reclamation and full borrow alias analysis
-remain separate work.
+accepted. KR-042 and heap List reclamation are fixed; region reuse and full
+borrow alias analysis remain separate work.
 
 ## Byte Operations
 
@@ -88,11 +88,10 @@ Universal O(1) ordinary Text argument passing is not yet a cost guarantee.
 - KR-042 is fixed: ordinary Text/Path arguments survive source heap release during
   replacement. Nested calls, methods, finite struct fields and expression operands
   use scoped read records; iteration protects its value until the iteration ends.
-- List(Text) still retains replaced/popped snapshots until destruction. COST-04
-  requires bounded heap reclamation after lifetime protection; bump Memory does
-  not thereby acquire individual block freeing.
-- Next, reduce retained history while preserving same-list reuse,
-  OOM atomicity and linear construction/copy budgets.
+- COST-04 is closed for heap: slots own snapshots and the last slot releases
+  storage through KR-042 guards. There is no heap history chain. Same-list reuse,
+  OOM atomicity and linear construction/copy budgets remain intact.
+  Region layout/bump lifetime is unchanged; Memory gains no individual freeing.
 
 Acceptance: both KR-042 reproducers run by default and pass; independent value +
 edit preserves the original text; view/edit conflicts, nested forwarding, shared

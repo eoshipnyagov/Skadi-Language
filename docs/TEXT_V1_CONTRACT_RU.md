@@ -2,8 +2,8 @@
 
 Дата байтового контракта: 2026-05-25. Уточнение владения: 2026-10-07.
 Статус: байтовый контракт `v1` сохранён; value/borrow контракт ниже принят
-для текущей модели языка. KR-042 исправлен; List reclamation и полный borrow
-alias analysis остаются отдельными работами.
+для текущей модели языка. KR-042 и heap List reclamation исправлены; region reuse
+и полный borrow alias analysis остаются отдельными работами.
 
 ## 1. Модель данных
 
@@ -134,11 +134,10 @@ records из существующего cleanup, без heap allocation на gua
   при замене другого owner. Вложенные вызовы, методы, finite struct fields и
   expression operands используют scoped read records; iteration защищает своё
   значение до конца итерации. Видимый синтаксис и C ABI не изменились.
-- `List(Text)` пока удерживает replaced/popped snapshots до уничтожения списка.
-  **COST-04** требует bounded heap reclamation после защиты допустимых использований;
-  это не обещание individual free внутри bump Memory.
-- Следующий шаг после KR-042: сократить retained history без потери
-  same-list reuse, OOM atomicity и линейной стоимости construction/copy.
+- **COST-04 для heap закрыт:** slots владеют snapshots; последний slot release
+  освобождает storage через KR-042 guards. Heap history chain удалена, same-list
+  reuse, OOM atomicity и линейная construction/copy стоимость сохраняются.
+  Region layout/bump lifetime прежние; individual free внутри Memory не добавлен.
 
 Приёмка: оба KR-042 reproducers активны и зелёные; independent value + edit
 сохраняют старый текст; view/edit conflicts и nested forwarding корректны;

@@ -214,7 +214,7 @@ fn growing_memory_uses_geometric_chunks_not_one_host_allocation_per_value() {
 }
 
 #[test]
-fn repeated_text_list_replacement_reports_retained_history_cost() {
+fn repeated_text_list_replacement_has_linear_operation_cost() {
     for flags in [vec![], vec!["-O2"]] {
         for n in SIZES {
             let source = format!(

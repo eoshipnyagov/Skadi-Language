@@ -33,6 +33,13 @@ O0/O2. Timing report целых программ запускается отде
 swap/growth/pop/copy, foreign-region lifetime, index evaluation order и OOM.
 History lookup устранён; удержание заменённых snapshots пока не оптимизировано.
 
+Уточнение 2026-10-08: heap history устранена в COST-04. Восемь
+`list_reclamation_contracts` закрепляют bounded live/peak allocation count,
+shared slots, reader deferral, Text/Path/struct pop/set, partial OOM rollback
+и прежний region budget. `list_storage_report` сравнивает 40 конфигураций до/после
+с отдельными counters и uninstrumented operation/total timings. Region reclaim
+не заявляется; полный language suite не запускался.
+
 `list_snapshot_lifetime_contracts` проверяет активные Text/Path arguments при
 nested set/pop/OOM, shared slots и independent extraction/return. Исследование
 reclamation обнаружило отдельный use-after-free KR-042 при whole-owner replacement.

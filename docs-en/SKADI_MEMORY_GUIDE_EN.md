@@ -108,9 +108,10 @@ For List(Text)/List(Path), direct `words[i] = words[j]` and
 history, copying text or allocating another snapshot. Push may still allocate
 when backing storage grows. Values from another list, binding or function are
 independently snapshotted. Construction/value-copy cost O(n + b), where n is
-the element count and b is total text size. Replaced/popped snapshots remain
-alive until list destruction: repeatedly storing new strings can accumulate
-memory even at a constant list length.
+the element count and b is total text size. Heap snapshots release after their
+last slot; active function/iteration reads protect them until cleanup. The list
+no longer retains replacement history. Memory retains its bump lifetime: new
+strings consume region capacity until clear/destroy, without individual freeing.
 
 Factory results retain dependencies on the regions that may own their payload,
 including forwarding through functions and methods. Clear invalidates the original;
@@ -121,8 +122,8 @@ An unused Memory argument does not by itself make the result region-owned.
 
 KR-042 is fixed: a Text argument preserves the original text when another edit
 argument replaces its source owner. A preliminary independent binding is no
-longer required as a workaround. List snapshot-history reclamation remains
-separate COST-04 work. See the
+longer required as a workaround. COST-04 removes heap snapshot history; region
+block reuse remains separate work. See the
 [audit registry](../../internal/behavior-audit.md). This is not a proof of complete
 memory safety: region checks remain bounded and nested List fields are unsupported.
 
