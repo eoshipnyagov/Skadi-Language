@@ -3,7 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Все 41 зарегистрированный класс дефектов закрыт.
+Рабочая версия `1.2.0-rc.4`. Зарегистрированы 42 класса дефектов:
+41 закрыт, KR-042 открыт (call-scoped Text alias при изменении owner).
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
@@ -178,12 +179,21 @@ Text/Path pop (бывший KR-014), включён в активный набо
 
 ## Реестр открытых дефектов
 
-Базовые симптомы подтверждены локально на Windows/GCC 15.2;
+Исторические базовые симптомы подтверждены локально на Windows/GCC 15.2;
 POSIX-вариант namespace collision дополнительно подтверждён в WSL/GCC 12.
 Тесты KR используют ожидаемое корректное поведение и намеренно падают
 при явном запуске. Ни один из этих дефектов не исправлен в данном аудите.
 
-На checkpoint 2026-10-07 открытых зарегистрированных дефектов нет.
+На предыдущем checkpoint 2026-10-07 открытых зарегистрированных дефектов не было.
+Последующий List reclamation audit выявил KR-042:
+
+| ID | Критичность | Подтверждённый сценарий / статус |
+|---|---|---|
+| **KR-042** | Высокая, memory safety | Raw Text argument остаётся активным, но edit-параметр заменяет whole List или standalone heap Text owner; ASan подтверждает use-after-free. Два intended-behavior reproducers ignored до исправления. Runtime в этом исследовании не менялся. |
+
+Подробности и варианты решения:
+[List snapshot reclamation audit](LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md).
+Это correctness-дефект, не только стоимость retained history COST-04.
 
 ## Закрытые дефекты
 
@@ -710,3 +720,26 @@ fallback. `slice_length_contracts`: 5 tests, O0/O2, formatted source, extreme
 bounds, edit/field replacement, side effects и OOM. 256 коротких slices из
 4096-байтного source делают 0 source strlen. Compiler baseline: 709 passed /
 0 failed / 0 ignored; focused ASan/UBSan: 34 passed, Windows: 88 passed.
+
+## List snapshot lifetime investigation, 2026-10-07
+
+Семь `list_snapshot_lifetime_contracts` закрепляют nested call-scoped reading,
+Text/Path set/pop, shared slots, independent bindings/returned values, whole-list
+replacement после независимой extraction и caught OOM. Original/formatted и
+O0/O2 проверяются с cleanup observer; ASan/UBSan с leak detection включены.
+Runtime не изменён. Предыдущие zero-open claims выше относятся к прежним checkpoints.
+
+При прямом вызове двух новых KR-042 reproducers ASan подтвердил heap-use-after-free:
+whole List assignment освобождает old storage через sk_list_text_free, standalone
+Text edit — через sk_text_drop. Reads проходят через raw value parameter. Оба
+сценария приняты текущим frontend; compiler не запрещает это пересечение aliases.
+Reproducers требуют корректного output и по политике открытых KR пока ignored.
+Общий green run с ними ignored не является подтверждением memory safety.
+
+Приёмка исследования: Windows **7 passed**, WSL ASan/UBSan **7 passed**;
+два KR-042 reproducers отдельно явно запущены и ожидаемо упали. Poison hooks
+в них не включены. Полный compiler suite, CLI/TUI и HTML build не запускались.
+
+Рекомендованный порядок: lifetime-защита KR-042, затем bounded reclamation COST-04.
+Local threshold не заменяет tracking активных обращений, текущие temp frames не
+образуют полный root set. Heap reclamation и fixed-region block reuse — разные задачи.

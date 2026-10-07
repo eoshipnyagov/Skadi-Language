@@ -8,8 +8,9 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксирован 41 найденный класс дефектов KR-001..KR-041; все исправлены
-и проверяются активными reproducers. Это не означает отсутствие новых ошибок.
+зафиксированы 42 класса дефектов KR-001..KR-042: первые 41 исправлены,
+KR-042 открыт. Его два intended-behavior reproducers пока ignored и явно
+воспроизведены под ASan. Это не означает полноту поиска других ошибок.
 
 `text_index_conversion_contracts` закрепляет local/inferred Text index lowering,
 cached binding/field length, replacement/edit, index side effects, все checked
@@ -31,6 +32,11 @@ O0/O2. Timing report целых программ запускается отде
 элементов, same-list set/push без snapshot allocation/strlen, Path/nested struct,
 swap/growth/pop/copy, foreign-region lifetime, index evaluation order и OOM.
 History lookup устранён; удержание заменённых snapshots пока не оптимизировано.
+
+`list_snapshot_lifetime_contracts` проверяет активные Text/Path arguments при
+nested set/pop/OOM, shared slots и independent extraction/return. Исследование
+reclamation обнаружило отдельный use-after-free KR-042 при whole-owner replacement.
+Семь позитивных guards не закрывают этот дефект; отчёт: `LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md`.
 
 `loop_cleanup_contracts` закрепляет cleanup при break/continue, сохранение
 внешних owners и активного региона, вложенные place и worker-local regions.

@@ -145,6 +145,12 @@ snapshots, живущие до уничтожения списка. Память
 истории, а не только текущей длине. Это COST-04, отдельная lifecycle-оптимизация;
 сокращать lifetime без доказательства безопасности aliases нельзя.
 
+[Исследование освобождения snapshots](LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md)
+подтвердило потребность в call-scoped lifetime tracking и обнаружило KR-042:
+whole-owner replacement уже сейчас может освободить активный Text argument.
+Сначала исправляется этот correctness-дефект, затем COST-04. Threshold сам по
+себе не делает очистку безопасной; individual free не возвращает bump-region capacity.
+
 ## Следующий порядок работы
 
 | ID | Приоритет | Работа | Приёмка |

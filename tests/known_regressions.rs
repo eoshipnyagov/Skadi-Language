@@ -57,6 +57,42 @@ fn native(source: &str, expected: &[&str], poison: bool) {
 }
 
 #[test]
+#[ignore = "KR-042: raw Text argument can outlive whole-list storage during edit"]
+fn kr042_text_argument_survives_whole_list_replacement_during_the_call() {
+    native(
+        r#"
+fn inspect(Text observed, edit Text List words) {
+    words = ["dog"]
+    output(observed)
+    output(words[0])
+}
+new Text List words = ["cat"]
+inspect(words[0], edit words)
+"#,
+        &["cat", "dog"],
+        false,
+    );
+}
+
+#[test]
+#[ignore = "KR-042: raw Text argument can outlive its heap binding during edit"]
+fn kr042_text_argument_survives_edit_of_its_heap_binding_during_the_call() {
+    native(
+        r#"
+fn inspect(Text observed, edit Text current) {
+    current = "dog"
+    output(observed)
+    output(current)
+}
+new Text text = concat("ca", "t")
+inspect(text, edit text)
+"#,
+        &["cat", "dog"],
+        false,
+    );
+}
+
+#[test]
 fn kr001_nested_filesystem_calls_compile_and_run() {
     native(
         "output(fs.is_dir(\"missing\"))\noutput(fs.join(\"\", \"x\"))\n",

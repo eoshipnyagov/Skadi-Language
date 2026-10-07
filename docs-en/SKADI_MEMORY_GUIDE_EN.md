@@ -119,7 +119,9 @@ If a result may come from several regions, check conservatively tracks every opt
 An independent copy in another live allocator does not depend on its source region.
 An unused Memory argument does not by itself make the result region-owned.
 
-All registered ownership defects are closed; see the
+KR-042 remains open: a Text argument reading a list/heap binding payload can
+become dangling if another edit argument replaces that owner during the call.
+Until fixed, create an independent Text binding before such calls. See the
 [audit registry](../../internal/behavior-audit.md). This is not a proof of complete
 memory safety: region checks remain bounded and nested List fields are unsupported.
 
