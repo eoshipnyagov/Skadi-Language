@@ -47,6 +47,15 @@ damage(edit player, 10)
 - borrow нельзя передать через `run`;
 - lifetime-аннотации в source не нужны.
 
+Для обычного Text-параметра действует самостоятельное value, не скрытый borrow.
+View/edit одного Text binding конфликтуют; value + edit оригинала допустимы,
+поскольку значение должно сохранять свой текст независимо от замены binding.
+Копирование Text из view создаёт самостоятельное значение и не является
+escaping reference. Immutable storage sharing не превращает два разных values
+в один mutable binding. См. [контракт Text](text-contract-v1.md).
+KR-042 показывает, что текущий raw-pointer lowering ещё не полностью обеспечивает
+этот контракт; это не вводит новую форму синтаксиса или blanket payload-copy.
+
 На C-границе тот же контракт используется формой `view Buffer(T)` /
 `edit Buffer(T)`: typed `T List` раскрывается в pointer + length только на время
 синхронного `external fn` вызова. Сам `Buffer(T)` не является storable type.

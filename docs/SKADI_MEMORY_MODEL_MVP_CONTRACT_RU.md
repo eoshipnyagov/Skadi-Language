@@ -93,10 +93,23 @@ Channel сохраняет собственный heap snapshot сообщени
 failed send и destroy освобождают payload. Task захватывает независимые value
 arguments до старта worker и освобождает неиспользованные wait results.
 
-Все зарегистрированные defects закрыты, но модель остаётся bounded, а не
+KR-042 остаётся открытым: raw Text argument может пережить освобождение owner
+при его замене через edit. Модель остаётся bounded, а не
 доказательством полной safety. Nested List fields, полный анализ эффектов
 Memory.clear через произвольные calls и allocating interrupt/static ESP-IDF
 payload не входят в этот контракт. Региональные boundary guards сохраняются.
+
+### Уточнение Text value-контракта, 2026-10-07
+
+Обычный Text/Path-параметр должен сохранять самостоятельное значение даже при
+замене source owner внутри вызова. Value semantics не требует отдельной heap
+allocation: безопасный immutable storage reuse допустим при сохранении allocator
+и lifetime правил. View читает оригинал, edit заменяет original binding;
+constant запрещает rebinding, а содержимое Text неизменяемо само по себе.
+Прежнее описание raw parameter lowering выше фиксирует реализацию, не разрешение
+на dangling alias. Полный [контракт Text](text-contract-v1.md) принят;
+конкретная backend-техника защиты ещё не выбрана. Новых keywords, tracing GC
+или threshold collection не вводится. Порядок работ: KR-042, затем COST-04.
 
 ### Value-copy контракт List
 

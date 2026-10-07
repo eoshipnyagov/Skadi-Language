@@ -743,3 +743,8 @@ Reproducers требуют корректного output и по политик�
 Рекомендованный порядок: lifetime-защита KR-042, затем bounded reclamation COST-04.
 Local threshold не заменяет tracking активных обращений, текущие temp frames не
 образуют полный root set. Heap reclamation и fixed-region block reuse — разные задачи.
+
+Последующее решение: [контракт Text](text-contract-v1.md) уточнён как value
+с immutable содержимым; view/edit явно относятся к оригиналу. Самостоятельность
+значения не требует отдельной heap allocation, но unprotected raw alias нарушает
+контракт. KR-042 остаётся открытым; backend lifetime mechanism не выбран.

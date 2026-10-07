@@ -153,6 +153,23 @@ inspect(words[0], edit words)
 }
 
 #[test]
+fn text_value_contract_examples_preserve_the_callers_value() {
+    for document in [
+        include_str!("../docs/TEXT_V1_CONTRACT_RU.md"),
+        include_str!("../docs-en/TEXT_V1_CONTRACT_EN.md"),
+    ] {
+        let document = document.replace("\r\n", "\n");
+        let mut examples = 0;
+        for block in document.split("```skadi\n").skip(1) {
+            let source = block.split_once("```").expect("closed code fence").0;
+            run(source, &["cat", "cat!"]);
+            examples += 1;
+        }
+        assert_eq!(examples, 1, "the contract must contain its value example");
+    }
+}
+
+#[test]
 fn text_parameter_currently_uses_call_scoped_storage_not_an_eager_copy() {
     let c = support::generate(
         "fn inspect(Text observed, edit Text List words) { words[0] = \"dog\"\noutput(observed) }\nnew Text List words = [\"cat\"]\ninspect(words[0], edit words)",

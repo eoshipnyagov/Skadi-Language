@@ -68,10 +68,23 @@ Channel owns a heap snapshot before enqueue; receive transfers ownership,
 failed send and destruction release payloads. Task snapshots value arguments
 before starting the worker and frees discarded wait results.
 
-All registered defects are closed, but this remains a bounded model, not a full
+KR-042 remains open: a raw Text argument can outlive its owner when another edit
+argument replaces that owner. This remains a bounded model, not a full
 safety proof. Nested List fields, arbitrary interprocedural Memory.clear effects,
 and allocating interrupt/static ESP-IDF payloads are outside this contract.
 Conservative region boundary guards remain in force.
+
+## Text Value Contract Clarification, 2026-10-07
+
+Ordinary Text/Path parameters must retain independent values even when their
+source owner is replaced during a call. Value semantics need not require separate
+heap allocations: safe immutable storage reuse is allowed within allocator and
+lifetime rules. View reads the original, edit replaces the original binding,
+constant prevents rebinding, and Text contents are always immutable.
+The raw parameter lowering described above is implementation history, not
+permission for dangling aliases. The [Text contract](text-contract-v1.en.md) is
+accepted; backend lifetime protection is still undecided. No new keywords,
+tracing GC or threshold collection is introduced. Fix KR-042, then COST-04.
 
 ## List value-copy contract
 

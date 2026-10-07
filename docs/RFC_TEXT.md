@@ -4,6 +4,11 @@ Status: Accepted (v1 baseline)
 Date: 2026-05-22
 Owner: Skadi core
 
+This RFC records the historical v1 syntax baseline. Current value/borrow and
+lifetime guarantees are specified in [the Text contract](text-contract-v1.md).
+The deferred list below is historical, not a current feature inventory; concat
+is already implemented. KR-042 remains an implementation gap, not a supported alias rule.
+
 ## 1. Final syntax (v1)
 
 - Declaration:
