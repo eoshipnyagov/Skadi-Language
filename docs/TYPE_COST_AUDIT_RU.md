@@ -174,7 +174,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Средний | Fresh struct/Task adoption и narrow nested-field replacement | Независимость, partial-copy OOM, TSan не ослаблены |
-| COST-06 | Частично закрыт | fs.list/args — один snapshot; заранее отказавшие Channel sends остаются | Copy/alloc counters закреплены для I/O; Channel locking/close races предстоят |
+| COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
 | COST-07 | Следующий проход | Canvas/Window, File/Path, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
@@ -393,4 +393,23 @@ canvas_geometry_contracts и io_snapshot_cost_contracts, не пороги по 
 Остаются COST-06 Channel fast reject, COST-05 narrow subtree/Task adoption,
 COST-03 metadata passing и неохваченные части COST-07. В дополнительных
 комбинациях найден отдельный KR-046: method call через view-параметр struct
-генерирует некорректный C. Он зарегистрирован в behavior-audit и пока не закрыт.
+генерировал некорректный C. Это исторический статус этого checkpoint;
+следующий receiver/Channel checkpoint закрыл KR-046 и native try_send fast reject.
+
+## Receiver/Channel checkpoint 2026-10-08
+
+KR-046 закрыт без cast-away const или скрытого копирования receiver.
+Native try_send(Text/struct) перед snapshot делает nonblocking lock-protected
+проверку closed/full. Enqueue повторяет проверку: preflight не резервирует slot.
+Конкурентная смена состояния после preflight может по-прежнему потребовать copy
+и последующий release. Успешные sends имеют дополнительную попытку lock;
+универсальный CPU speedup этим изменением не заявляется.
+
+При 512 заведомо отказавших sends Text длиной 512: allocations 512 -> 0,
+scanned bytes 262144 -> 0, copied bytes 262656 -> 0. Для text-bearing struct
+также закреплён zero snapshot-work budget. Scalar sends и blocking/timed sends
+не менялись. ESP-IDF preflight проверяет только closed; fast full-queue reject
+до allocation остаётся отдельным платформенным пунктом, без новой RTOS API.
+
+Подробности: [receiver и Channel contract](RECEIVER_CHANNEL_FIXES_RU.md).
+Следующие работы: COST-05 narrow subtree/Task ownership, затем COST-03 metadata.

@@ -4,9 +4,9 @@
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
 Рабочая версия `1.2.0-rc.4`. Зарегистрированы 46 классов дефектов:
-KR-001..KR-045 закрыты; KR-042 исправлен scoped Text read guards.
+KR-001..KR-046 закрыты; KR-042 исправлен scoped Text read guards.
 Расширенный type-cost проход 2026-10-08 зарегистрировал KR-043..KR-045;
-последующий fix checkpoint закрыл их и выявил открытый KR-046.
+последующий fix checkpoint закрыл их и выявил KR-046, затем исправленный.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
@@ -195,9 +195,9 @@ POSIX-вариант namespace collision дополнительно подтве
 | **KR-043** | Закрыт; исходно средняя, build failure | Expected-type lowering типизирует struct field/function/method и Canvas Vec2 literals. Repro: `repros/struct-field-literal.skd`, `repros/canvas-inline-vector.skd`; оба входят в активные contract tests. |
 | **KR-044** | Закрыт; исходно средняя, rendering correctness | Rect corners/degenerate edges и circle axes/diagonals смешиваются один раз. Repro: `repros/canvas-alpha-overdraw.skd`; проверяются RGB, coverage и O0/O2. |
 | **KR-045** | Закрыт; исходно высокая, undefined behavior | Consumed raster coordinates/radii ограничены finite диапазоном -2147483647..2147483647 до casts. Geometry arithmetic помещается в int64_t. Оба reproducers дают SC-RT-330, без sanitizer UB. |
-| **KR-046** | Открыт; средняя, build failure | User method через view struct parameter проходит frontend, но C вызывает метод до его объявления и передаёт address pointer вместо receiver pointer. MinGW GCC15: implicit declaration of Item_value. Repro: `repros/borrowed-struct-method.skd`. |
+| **KR-046** | Закрыт; исходно средняя, build failure | Method prototypes предшествуют вызовам, borrowed receiver передаётся напрямую. Shared receiver effects обеспечивают const-correct signatures и отклоняют mutable methods через view/constant. Repro: `repros/borrowed-struct-method.skd` активен в borrowed_method_contracts. |
 
-Открыт KR-046. Подробная методика, counters и compiler/version:
+Открытых зарегистрированных KR сейчас нет. Подробная методика, counters и compiler/version:
 [расширенный аудит стоимости типов](TYPE_COST_AUDIT_RU.md#расширенный-проход-2026-10-08).
 В измерительном проходе исправления не делались; последующий fix checkpoint
 описан в конце документа.
@@ -868,3 +868,25 @@ Channel fast reject, narrow struct replacement и Text metadata ещё пред�
 отдельный TSan args worker 1 passed. Clippy -D warnings, owned rustfmt,
 diff check и sanitizer script syntax check прошли. Полный compiler suite,
 CLI reinstall, HTML build и GUI manual acceptance не запускались.
+
+## KR-046 и COST-06 native Channel, 2026-10-08
+
+KR-046 закрыт: method prototypes предшествуют calls; borrowed receiver не
+получает лишний address-of. Shared receiver-effect summary поддерживает
+const-correct method signatures. View/constant отвергают изменение receiver,
+в том числе транзитивное и через danger method. Протокол Text/List параметров
+не изменён; нет hidden receiver copy или cast-away const.
+
+COST-06: native Text/struct try_send делает nonblocking locked preflight
+до snapshot. Raw enqueue recheck сохраняет close/full races и cleanup.
+Rejected steady state при n=32/128/512 имеет 0 payload allocations/scans/copies.
+Accepted path сохраняет snapshot и имеет дополнительную try-lock попытку.
+ESP-IDF closed preflight добавлен без новой RTOS API; full-queue preflight
+до allocation пока не реализован. Scalar/blocking/timed sends не менялись.
+
+Приёмка: Windows 201 distinct selected passed; ASan/UBSan-enabled suites
+52 distinct passed с leak detection; TSan 2 selected passed. Новые contracts
+включают C warnings-as-errors, recursive receiver effects, constant guards,
+Windows/POSIX contention и injected close/full transition cleanup.
+Полный compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
+См. [контракт и результаты](RECEIVER_CHANNEL_FIXES_RU.md).

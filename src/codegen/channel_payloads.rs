@@ -20,6 +20,7 @@ static void sk_channel_send_or_panic_{suffix}(SkChannel *channel, {c_type} value
     if (status != SK_CHANNEL_OK) sk_channel_panic(status == SK_CHANNEL_NO_MEMORY ? "SC-RT-311" : "SC-RT-314", "channel send failed; use 'on error' for recovery");
 }}
 static bool sk_channel_try_send_{suffix}(SkChannel *channel, {c_type} value) {{
+    if (!sk_channel_payload_can_try_send(channel)) return false;
     {c_type} copy = {{0}};
     if (!sk_channel_{suffix}_copy(value, &copy)) return false;
     bool sent = sk_channel_try_send_raw(channel, &copy);

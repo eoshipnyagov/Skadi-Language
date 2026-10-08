@@ -5,6 +5,8 @@ struct Counter {
     Int value
     hide Int limit
 
+    fn current() returns Int { return my.value }
+
     fn bump(Int step) returns Int {
         my.value = my.value + step
         return my.value
@@ -16,6 +18,14 @@ new Counter counter = {value = 0, limit = 10}
 
 `hide` restricts field access to methods of the same struct. Struct literals
 support field punning: `{x, y}`.
+
+A `view Counter` parameter or `constant` binding can call the read-only
+`current()` method, but not the mutating `bump()` method. The compiler derives
+receiver mutation from the method body and calls to other `my` methods;
+getters need no new marker. Mutating methods require a mutable owning binding or
+`edit` access. This also applies to `danger` methods: `on error` does not
+override read-only access. Calling a method through a borrowed receiver does
+not copy the struct.
 
 `label` is a numeric nominal type with explicit unique discriminants. `tag` is
 a symbolic nominal type without a user-visible numeric contract.

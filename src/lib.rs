@@ -8,4 +8,5 @@ pub mod codegen;
 pub mod diagnostics;
 pub mod formatter;
 pub mod parser;
+mod receiver_effects;
 pub mod semantic_analysis;

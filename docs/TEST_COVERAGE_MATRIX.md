@@ -8,7 +8,7 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 46 классов: KR-001..KR-045 исправлены, KR-046 открыт.
+зафиксированы 46 классов: KR-001..KR-046 исправлены.
 Два KR-042
 reproducers активны и проходят ASan/UBSan после scoped Text read protection.
 Это не означает полноту поиска других ошибок.
@@ -19,7 +19,12 @@ reproducers активны и проходят ASan/UBSan после scoped Text
 reference coverage и viewport-bounded budgets, включая большие radius/endpoints.
 `io_snapshot_cost_contracts` проверяет one-snapshot fs.list/args при n=32/128/512
 и независимость List от изменяемого argv storage. Эти budgets не являются
-timing thresholds. Отдельный KR-046 reproducer не входит в green acceptance.
+timing thresholds. В предыдущем checkpoint KR-046 был отдельным failing repro.
+KR-046 теперь активен в `borrowed_method_contracts`: prototypes, view/edit/my
+forwarding, recursive effects, constant guards и fallible signatures.
+`channel_reject_cost_contracts` закрепляет native rejected/accepted costs,
+lock contention и close/full transition cleanup. Historical green acceptance
+предыдущего checkpoint не включала KR-046; текущие tests его проверяют.
 
 `temporary_frame_contracts` закрепляет отсутствие scalar/query frames,
 одну запись Text reader, четыре для nested concat, три для small owning struct,

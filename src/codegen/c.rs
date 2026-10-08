@@ -30,6 +30,7 @@ struct CodegenState {
     call_types: HashMap<String, String>,
     nominal_types: HashSet<String>,
     external_resources: HashSet<String>,
+    read_only_methods: HashSet<String>,
     interrupt_handler_index: usize,
     statement_collisions: HashMap<(u32, u32), usize>,
     source_map: Vec<CodegenSourceMapEntry>,
@@ -3086,6 +3087,12 @@ static bool sk_channel_is_closed(SkChannel *channel) {
     return closed;
 }
 
+static bool sk_channel_payload_can_try_send(SkChannel *channel) {
+    if (!channel || xPortInIsrContext()) return false;
+    // Queue capacity is rechecked by xQueueSend; no new RTOS queue API here.
+    return !sk_channel_is_closed(channel);
+}
+
 static SkChannelStatus sk_channel_send_raw(SkChannel *channel, const void *value, int64_t timeout_ns) {
     if (!channel || !value) sk_channel_panic("SC-RT-313", "invalid channel send state");
     TickType_t timeout = sk_channel_timeout_ticks(timeout_ns);
@@ -3365,6 +3372,26 @@ fn emit_desktop_channel_runtime(out: &mut String) {
     out.push_str("#endif\n");
     out.push_str("    return SK_CHANNEL_OK;\n");
     out.push_str("}\n\n");
+    out.push_str(
+        r#"
+static bool sk_channel_payload_can_try_send(SkChannel *channel) {
+    if (!channel) return false;
+#if defined(_WIN32)
+    if (!TryEnterCriticalSection(&channel->lock)) return false;
+#else
+    if (pthread_mutex_trylock(&channel->lock) != 0) return false;
+#endif
+    bool allowed = !channel->closed && channel->count < channel->capacity;
+#if defined(_WIN32)
+    LeaveCriticalSection(&channel->lock);
+#else
+    pthread_mutex_unlock(&channel->lock);
+#endif
+    return allowed;
+}
+
+"#,
+    );
     out.push_str("static bool sk_channel_try_send_raw(SkChannel *channel, const void *value) {\n");
     out.push_str("    if (!channel || !value) return false;\n");
     out.push_str("#if defined(_WIN32)\n");
@@ -3709,6 +3736,7 @@ pub fn transpile_program_to_c_with_options(
             })
             .collect(),
         call_types: collect_call_types(program),
+        read_only_methods: crate::receiver_effects::read_only_methods(program),
         nominal_types: program
             .statements
             .iter()
@@ -3982,6 +4010,7 @@ pub fn transpile_program_to_c_with_options(
             &codegen_state.list_text_fields,
         );
     }
+    emit_struct_method_prototypes(program, &mut out, &codegen_state);
     if needs_interrupt_runtime {
         emit_interrupt_handlers(program, &mut out, &mut codegen_state);
     }
@@ -4269,63 +4298,89 @@ fn emit_struct_declarations(program: &Program, out: &mut String) {
     }
 }
 
+fn emit_struct_method_signature(
+    name: &str,
+    method: &crate::ast_nodes::StructMethod,
+    out: &mut String,
+    state: &CodegenState,
+) {
+    if method.is_danger {
+        out.push_str("int ");
+    } else {
+        out.push_str(&map_skadi_type_to_c(method.returns.as_deref()));
+        out.push(' ');
+    }
+    out.push_str(name);
+    out.push('_');
+    out.push_str(&method.name);
+    out.push('(');
+    if state
+        .read_only_methods
+        .contains(&format!("{name}.{}", method.name))
+    {
+        out.push_str("const ");
+    }
+    out.push_str(name);
+    out.push_str(" *my");
+    for p in &method.params {
+        out.push_str(", ");
+        let c_type = map_skadi_type_to_c(p.param_type.as_deref());
+        let opaque = p.param_type.as_deref().is_some_and(|ty| {
+            state
+                .external_resources
+                .contains(ty.rsplit('.').next().unwrap_or(ty))
+        });
+        match p.borrow {
+            BorrowMode::View if opaque => out.push_str("const void *"),
+            BorrowMode::EditMutable | BorrowMode::Move if opaque => out.push_str("void *"),
+            BorrowMode::View => out.push_str(&format!("const {c_type} *")),
+            BorrowMode::EditMutable => out.push_str(&format!("{c_type} *")),
+            BorrowMode::Value | BorrowMode::Move => out.push_str(&c_type),
+        }
+        out.push(' ');
+        out.push_str(&p.name);
+        if p.borrow == BorrowMode::EditMutable && p.param_type.as_deref().is_some_and(is_text_type)
+        {
+            out.push_str(&format!(", SkTextOwner *__sk_text_owner_{}", p.name));
+        }
+        if p.borrow == BorrowMode::Value
+            && p.param_type
+                .as_deref()
+                .and_then(list_elem_from_decl)
+                .is_some()
+        {
+            out.push_str(&format!(", bool __sk_take_{}", p.name));
+        }
+    }
+    if method.is_danger
+        && let Some(ret_ty) = method.returns.as_deref()
+    {
+        out.push_str(", ");
+        out.push_str(&map_skadi_type_to_c(Some(ret_ty)));
+        out.push_str(" *out");
+    }
+    out.push(')');
+}
+
+fn emit_struct_method_prototypes(program: &Program, out: &mut String, state: &CodegenState) {
+    for statement in &program.statements {
+        if let Statement::StructDecl { name, methods, .. } = statement {
+            for method in methods {
+                emit_struct_method_signature(name, method, out, state);
+                out.push_str(";\n");
+            }
+        }
+    }
+}
+
 fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenState) {
     for stmt in &program.statements {
         let Statement::StructDecl { name, methods, .. } = stmt else {
             continue;
         };
         for method in methods {
-            if method.is_danger {
-                out.push_str("int ");
-            } else {
-                out.push_str(&map_skadi_type_to_c(method.returns.as_deref()));
-                out.push(' ');
-            }
-            out.push_str(name);
-            out.push('_');
-            out.push_str(&method.name);
-            out.push('(');
-            out.push_str(name);
-            out.push_str(" *my");
-            for p in &method.params {
-                out.push_str(", ");
-                let c_type = map_skadi_type_to_c(p.param_type.as_deref());
-                let opaque = p.param_type.as_deref().is_some_and(|ty| {
-                    state
-                        .external_resources
-                        .contains(ty.rsplit('.').next().unwrap_or(ty))
-                });
-                match p.borrow {
-                    BorrowMode::View if opaque => out.push_str("const void *"),
-                    BorrowMode::EditMutable | BorrowMode::Move if opaque => out.push_str("void *"),
-                    BorrowMode::View => out.push_str(&format!("const {c_type} *")),
-                    BorrowMode::EditMutable => out.push_str(&format!("{c_type} *")),
-                    BorrowMode::Value | BorrowMode::Move => out.push_str(&c_type),
-                }
-                out.push(' ');
-                out.push_str(&p.name);
-                if p.borrow == BorrowMode::EditMutable
-                    && p.param_type.as_deref().is_some_and(is_text_type)
-                {
-                    out.push_str(&format!(", SkTextOwner *__sk_text_owner_{}", p.name));
-                }
-                if p.borrow == BorrowMode::Value
-                    && p.param_type
-                        .as_deref()
-                        .and_then(list_elem_from_decl)
-                        .is_some()
-                {
-                    out.push_str(&format!(", bool __sk_take_{}", p.name));
-                }
-            }
-            if method.is_danger
-                && let Some(ret_ty) = method.returns.as_deref()
-            {
-                out.push_str(", ");
-                out.push_str(&map_skadi_type_to_c(Some(ret_ty)));
-                out.push_str(" *out");
-            }
-            out.push_str(") {\n");
+            emit_struct_method_signature(name, method, out, state);
+            out.push_str(" {\n");
             let mut declared = HashMap::new();
             seed_call_types(&mut declared, state);
             declared.insert("my".to_string(), format!("{name}@borrow"));
@@ -11250,11 +11305,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 && !obj_ty_norm.ends_with(" List")
             {
                 let mut rendered: Vec<String> = Vec::new();
-                if obj == "my" {
-                    rendered.push("my".to_string());
-                } else {
-                    rendered.push(format!("&{}", obj));
-                }
+                rendered.push(emit_binding_address(obj, declared));
                 rendered.extend(emit_call_arguments(name, args, declared));
                 return format!("{}_{}({})", obj_ty_norm, method, rendered.join(", "));
             }

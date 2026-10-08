@@ -7,6 +7,8 @@ struct Counter {
     Int value
     hide Int limit
 
+    fn current() returns Int { return my.value }
+
     fn bump(Int step) returns Int {
         my.value = my.value + step
         return my.value
@@ -19,6 +21,13 @@ new Int current = counter.bump(2)
 
 `hide` запрещает внешний доступ к полю, но методы того же struct используют его
 через `my`. `local struct` не экспортируется из файла.
+
+Через `view Counter` и `constant` можно вызвать читающий `current()`,
+но нельзя вызвать изменяющий `bump()`. Compiler определяет изменения `my`
+по телу метода и цепочке вызовов других методов `my`; отдельный маркер
+для getter не нужен. Изменяющий метод требует изменяемый owning binding или `edit`-доступ.
+Это работает и для `danger`-методов: `on error` не отменяет запрет изменения
+через `view`. Вызов метода через borrowed receiver не создаёт копию struct.
 
 ## Label и tag
 

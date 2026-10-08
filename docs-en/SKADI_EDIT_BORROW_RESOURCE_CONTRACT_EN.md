@@ -43,6 +43,14 @@ The [Text contract](text-contract-v1.en.md) is accepted; scoped read protection
 fixes KR-042 within existing cleanup. No new syntax or mandatory blanket payload-copy
 is introduced. Full borrow alias analysis remains separate from this bounded runtime fix.
 
+User struct methods have a shared receiver-effect summary. Writes to `my`,
+mutable forwarding, and calls to mutating `my.method` methods propagate mutation,
+including recursive cycles and conditional branches. Pure recursive methods stay
+read-only. Legacy raw for clauses are conservatively treated as mutable.
+`view` and `constant` receivers may call only read-only methods, including
+fallible ones. Generated C uses const-correct receiver signatures and passes the
+borrowed pointer directly, without a const-removing cast or hidden struct copy.
+
 `.close()` is not a universal resource interface. It is currently meaningful
 for `Window`, `Channel`, and built-in `File`; future `Port` and `Socket` handles may use
 the same lifecycle engine. `Task`, `Interrupt`, `Memory`, and `Canvas` retain

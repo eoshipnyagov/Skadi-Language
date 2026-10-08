@@ -570,6 +570,7 @@ struct StructInfo {
     fields: HashMap<String, ValueType>,
     hidden_fields: std::collections::HashSet<String>,
     methods: HashMap<String, FunctionSig>,
+    read_only_methods: HashSet<String>,
     is_external_resource: bool,
 }
 
@@ -1199,12 +1200,20 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
                     fields: fmap,
                     hidden_fields: hidden,
                     methods: mmap,
+                    read_only_methods: HashSet::new(),
                     is_external_resource: *is_resource,
                 },
             );
         }
     }
 
+    for signature in crate::receiver_effects::read_only_methods(program) {
+        if let Some((owner, method)) = signature.rsplit_once('.')
+            && let Some(info) = structs.get_mut(owner)
+        {
+            info.read_only_methods.insert(method.to_string());
+        }
+    }
     let nominal_types: HashMap<String, ValueType> = labels
         .keys()
         .map(|name| (name.clone(), ValueType::Label(name.clone())))
@@ -2670,6 +2679,29 @@ fn infer_literal_type(expr: &Expression) -> Option<ValueType> {
     }
 }
 
+fn validate_method_receiver(
+    name: &str,
+    scope: &HashMap<String, ValueType>,
+    memory_state: &MemoryState,
+    structs: &HashMap<String, StructInfo>,
+) -> Result<(), String> {
+    if let Some((receiver, method)) = name.split_once('.')
+        && let Some(kind) = read_only_binding_kind(memory_state, receiver)
+        && let Some(ValueType::Struct(owner)) = scope.get(receiver)
+        && let Some(info) = structs.get(owner)
+        && !info.read_only_methods.contains(method)
+    {
+        return Err(sem_err(
+            SEM_INVALID_CONTEXT,
+            format!(
+                "{} '{}' cannot call mutating method '{}'.",
+                kind, receiver, method
+            ),
+        ));
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn validate_call_args(
     name: &str,
@@ -2692,6 +2724,7 @@ fn validate_call_args(
             ),
         ));
     }
+    validate_method_receiver(name, scope, memory_state, structs)?;
     for ((arg, expected_ty), borrow) in args
         .iter()
         .zip(sig.param_types.iter().cloned())
@@ -5953,6 +5986,12 @@ fn analyze_statement(
                     ..MemoryState::default()
                 };
                 method_scope.insert("my".to_string(), ValueType::Struct(name.clone()));
+                if structs
+                    .get(name)
+                    .is_some_and(|info| info.read_only_methods.contains(&m.name))
+                {
+                    method_memory_state.views.insert("my".to_string());
+                }
                 for (index, p) in m.params.iter().enumerate() {
                     let pty = method_sig
                         .and_then(|sig| sig.param_types.get(index))
@@ -8660,6 +8699,7 @@ fn infer_expression_type(
                             format!("unknown method '{}.{}'.", owner, method),
                         ));
                     };
+                    validate_method_receiver(name, scope, memory_state, structs)?;
                     if args.len() != sig.param_types.len() {
                         return Err(sem_err(
                             SEM_ARG_COUNT,

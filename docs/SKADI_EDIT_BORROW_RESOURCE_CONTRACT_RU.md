@@ -61,6 +61,21 @@ KR-042 исправлен scoped read protection в existing cleanup. Это н�
 `edit Buffer(T)`: typed `T List` раскрывается в pointer + length только на время
 синхронного `external fn` вызова. Сам `Buffer(T)` не является storable type.
 
+## 3.1. Методы struct
+
+Для пользовательских struct receiver-effect summary определяет, может ли метод
+изменять `my`. Прямая запись, передача mutable receiver и транзитивный вызов
+изменяющего `my.method` делают метод изменяющим. Recursive pure methods остаются
+читающими; cycles с записью распространяют mutation на всю зависимую цепочку.
+Условные записи считаются возможными. Legacy raw for clauses классифицируются
+консервативно как mutable, без анализа текстового C.
+
+`view`/`constant` разрешают только читающие методы, включая fallible calls.
+C declarations и definitions используют один signature emitter: const receiver
+для чтения, mutable receiver для изменения. Borrowed receiver передаётся как
+pointer, не pointer-to-pointer; const не снимается cast и нет скрытой struct-copy.
+Это bounded receiver summary, не завершение общего borrow alias analysis.
+
 ## 4. Resource handles
 
 Реализованные `File` и `Window`, а также будущие `Port`/`Display`, являются linear owning
