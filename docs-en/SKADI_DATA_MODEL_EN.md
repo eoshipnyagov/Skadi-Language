@@ -27,6 +27,12 @@ getters need no new marker. Mutating methods require a mutable owning binding or
 override read-only access. Calling a method through a borrowed receiver does
 not copy the struct.
 
+An ordinary value parameter remains independent: changing it does not modify
+the original binding. The compiler may adopt a fresh owning function result
+without another copy when allocators match. Assigning a nested struct prepares
+and replaces only that subtree, without copying unrelated parent fields.
+If preparation fails due to OOM, the old subtree remains valid.
+
 `label` is a numeric nominal type with explicit unique discriminants. `tag` is
 a symbolic nominal type without a user-visible numeric contract.
 

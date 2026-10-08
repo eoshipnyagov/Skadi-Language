@@ -65,6 +65,82 @@ static int sk_struct_{name}_assign({name} *target, {name} source, bool take) {{
     *target = result;
     return 0;
 }}
+static {name} sk_struct_{name}_parameter({name} source, bool take, SkMemoryRegion *region) {{
+    if (!take) return sk_struct_{name}_copy(source, region);
+    sk_struct_{name}_forget(source);
+    if (source.__sk_region == region) return source;
+    {name} result = {{0}};
+    result.__sk_region = region;
+    bool copied = sk_struct_{name}_try_copy(source, region, &result);
+    sk_struct_{name}_drop(&source);
+    if (!copied) {{
+        if (!region) sk_mem_panic("struct parameter allocation failed");
+        region->failed = true;
+    }}
+    return result;
+}}
 "#
     ));
+}
+
+pub(super) fn emit_nested_assign_helpers(
+    out: &mut String,
+    program: &crate::ast_nodes::Program,
+    text_fields: &std::collections::HashMap<String, Vec<String>>,
+) {
+    for statement in &program.statements {
+        let crate::ast_nodes::Statement::StructDecl { name, fields, .. } = statement else {
+            continue;
+        };
+        let parent_fields = &text_fields[name];
+        for field in fields {
+            let child = field
+                .field_type
+                .rsplit('.')
+                .next()
+                .unwrap_or(&field.field_type);
+            let Some(child_fields) = text_fields.get(child).filter(|fields| !fields.is_empty())
+            else {
+                continue;
+            };
+            out.push_str(&format!(
+                r#"
+static int sk_struct_{name}_set_{field_name}({name} *target, {child} source, bool take) {{
+    if (take) sk_struct_{child}_forget(source);
+    {child} result = {{0}};
+    if (take && source.__sk_region == target->__sk_region) {{
+        result = source;
+    }} else {{
+        bool copied = sk_struct_{child}_try_copy(source, target->__sk_region, &result);
+        if (take) sk_struct_{child}_drop(&source);
+        if (!copied) return 1;
+    }}
+"#,
+                field_name = field.name
+            ));
+            // Root descriptors own flattened paths; commit only after child preparation.
+            for child_field in child_fields {
+                let path = format!("{}.{}", field.name, child_field);
+                let parent = parent_fields
+                    .iter()
+                    .position(|field| field == &path)
+                    .expect("nested owner path");
+                out.push_str(&format!(
+                    "    sk_text_drop(&target->__sk_owners[{parent}]);\n"
+                ));
+            }
+            out.push_str(&format!("    target->{} = result;\n", field.name));
+            for (index, child_field) in child_fields.iter().enumerate() {
+                let path = format!("{}.{}", field.name, child_field);
+                let parent = parent_fields
+                    .iter()
+                    .position(|field| field == &path)
+                    .unwrap();
+                out.push_str(&format!(
+                    "    target->__sk_owners[{parent}] = result.__sk_owners[{index}];\n"
+                ));
+            }
+            out.push_str("    return 0;\n}\n");
+        }
+    }
 }

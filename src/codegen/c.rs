@@ -3641,18 +3641,29 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
         out.push_str(" *context = (SkTaskContext_");
         out.push_str(name);
         out.push_str("*)raw_context;\n");
+        // The worker owns the captured struct; context cleanup must not drop it twice.
+        for (index, param) in params.iter().enumerate() {
+            if has_owned_struct_fields(param.param_type.as_deref(), &struct_fields) {
+                let ty = map_skadi_type_to_c(param.param_type.as_deref());
+                out.push_str(&format!("    {ty} __sk_task_arg_{index} = context->arg_{index};\n    memset(context->arg_{index}.__sk_owners, 0, sizeof(context->arg_{index}.__sk_owners));\n"));
+            }
+        }
         out.push_str("    ");
         if returns.is_some() {
             out.push_str("context->result = ");
         }
         out.push_str(&map_function_name(name));
         out.push('(');
-        for (index, _) in params.iter().enumerate() {
+        for (index, param) in params.iter().enumerate() {
             if index > 0 {
                 out.push_str(", ");
             }
-            out.push_str("context->arg_");
-            out.push_str(&index.to_string());
+            if has_owned_struct_fields(param.param_type.as_deref(), &struct_fields) {
+                out.push_str(&format!("__sk_task_arg_{index}, true"));
+            } else {
+                out.push_str("context->arg_");
+                out.push_str(&index.to_string());
+            }
         }
         out.push_str(");\n");
         out.push_str(&format!("    sk_task_arguments_drop_{name}(context);\n"));
@@ -3673,6 +3684,7 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
 }
 
 fn emit_task_entry_prototypes(program: &Program, entries: &HashSet<String>, out: &mut String) {
+    let struct_fields = super::lists::text_fields(program);
     for stmt in &program.statements {
         let Statement::FunctionDef {
             name,
@@ -3697,6 +3709,9 @@ fn emit_task_entry_prototypes(program: &Program, entries: &HashSet<String>, out:
             out.push_str(&map_skadi_type_to_c(param.param_type.as_deref()));
             out.push(' ');
             out.push_str(&param.name);
+            if has_owned_struct_fields(param.param_type.as_deref(), &struct_fields) {
+                out.push_str(&format!(", bool __sk_take_{}", param.name));
+            }
         }
         out.push_str(");\n");
     }
@@ -3985,6 +4000,7 @@ pub fn transpile_program_to_c_with_options(
     for name in &struct_names {
         super::structs::emit_helpers(&mut out, name, &codegen_state.list_text_fields[name]);
     }
+    super::structs::emit_nested_assign_helpers(&mut out, program, &codegen_state.list_text_fields);
     if needs_list_runtime {
         emit_list_runtime(
             &mut out,
@@ -4344,10 +4360,12 @@ fn emit_struct_method_signature(
             out.push_str(&format!(", SkTextOwner *__sk_text_owner_{}", p.name));
         }
         if p.borrow == BorrowMode::Value
-            && p.param_type
+            && (p
+                .param_type
                 .as_deref()
                 .and_then(list_elem_from_decl)
                 .is_some()
+                || has_owned_struct_fields(p.param_type.as_deref(), &state.list_text_fields))
         {
             out.push_str(&format!(", bool __sk_take_{}", p.name));
         }
@@ -6019,10 +6037,12 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             }
             if !*is_external
                 && p.borrow == BorrowMode::Value
-                && p.param_type
+                && (p
+                    .param_type
                     .as_deref()
                     .and_then(list_elem_from_decl)
                     .is_some()
+                    || has_owned_struct_fields(p.param_type.as_deref(), &state.list_text_fields))
             {
                 out.push_str(&format!(", bool __sk_take_{}", p.name));
             }
@@ -6100,8 +6120,8 @@ fn emit_list_parameter_copies(
             continue;
         };
         out.push_str(&format!(
-            "    {} = sk_struct_{name}_copy({}, sk_mem_current());\n",
-            param.name, param.name
+            "    {} = sk_struct_{name}_parameter({}, __sk_take_{}, sk_mem_current());\n",
+            param.name, param.name, param.name
         ));
         let slot = format!("__sk_struct_parameter_{}", state.next_id());
         out.push_str(&format!("    {name} *{slot} = &{};\n", param.name));
@@ -6637,6 +6657,11 @@ fn seed_call_types(declared: &mut HashMap<String, String>, state: &CodegenState)
     }
 }
 
+fn has_owned_struct_fields(ty: Option<&str>, fields: &HashMap<String, Vec<String>>) -> bool {
+    ty.and_then(|ty| fields.get(&normalize_type_token(ty)))
+        .is_some_and(|fields| !fields.is_empty())
+}
+
 fn owned_struct_type(ty: &str, declared: &HashMap<String, String>) -> Option<String> {
     let name = normalize_type_token(ty);
     declared
@@ -6773,6 +6798,7 @@ fn emit_call_arguments(
                     .get(&format!("\0skadi:parameter:{signature}:{index}"))
                     .and_then(|ty| owned_struct_type(ty, declared))
             };
+            let takes_struct = record.is_some();
             let value = if let Some(ty) = record {
                 let value = if let Expression::StructConstruction { fields } = argument {
                     emit_struct_literal(fields, Some(&ty), declared)
@@ -6795,6 +6821,9 @@ fn emit_call_arguments(
                     value
                 },
             );
+            if takes_struct {
+                rendered.push(expression_returns_owned_struct(argument, declared).to_string());
+            }
         }
         if copy_type.is_some() {
             // Fresh results already have a sole owner; copying them again would leak the temporary.
@@ -7662,7 +7691,6 @@ fn emit_statement_body(
                     .iter()
                     .any(|path| path.starts_with(&format!("{field}.")))
                 {
-                    let id = state.next_id();
                     let rendered = if let Expression::StructConstruction { fields } = value.as_ref()
                     {
                         let field_ty = contextual_field_type(&ty, field, declared);
@@ -7670,7 +7698,8 @@ fn emit_statement_body(
                     } else {
                         emit_expr(value, declared)
                     };
-                    out.push_str(&format!("{pad}{ty} __sk_field_source_{id} = *({receiver});\n{pad}__sk_field_source_{id}.{field} = {rendered};\n{pad}if (sk_struct_{ty}_assign({receiver}, __sk_field_source_{id}, false) != 0) {{\n"));
+                    let take = expression_returns_owned_struct(value, declared);
+                    out.push_str(&format!("{pad}if (sk_struct_{ty}_set_{field}({receiver}, {rendered}, {take}) != 0) {{\n"));
                     emit_list_allocation_failure(
                         out,
                         indent + 1,
@@ -9348,8 +9377,9 @@ fn emit_statement_body(
                             ty.as_deref().and_then(|ty| owned_struct_type(ty, declared))
                         {
                             out.push_str(&format!(
-                                "sk_struct_{ty}_copy({}, NULL)",
-                                emit_expr(arg, declared)
+                                "sk_struct_{ty}_parameter({}, {}, NULL)",
+                                emit_expr(arg, declared),
+                                expression_returns_owned_struct(arg, declared)
                             ));
                         } else {
                             out.push_str(&emit_expr(arg, declared));

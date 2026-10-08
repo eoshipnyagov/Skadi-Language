@@ -52,11 +52,11 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 | Memory allocation | Bump O(1); grow выделяет геометрические chunks | Host allocation при grow; fixed-region steady state без malloc |
 | Memory clear/destroy | O(c), не O(1) | Освобождение growth chunks; root buffer clear сбрасывает offset |
 | Struct ordinary copy | O(b + число текстовых полей) | Independent value semantics; лишние repeated scans устранены в этом проходе |
-| Struct nested field replacement | Для text-bearing subtree копирует payload всей root struct | Scalar-only subtree в новом probe не копирует Text; narrow ownership не должно ломать partial-copy OOM atomicity |
+| Struct nested field replacement | Copy/adoption только заменяемого subtree | Неизменённые parent fields сохраняют storage/owners; prepare-before-commit сохраняет partial-copy OOM atomicity |
 | Channel scalar send/receive | O(sizeof(T)) + synchronization/wait | Два memcpy через очередь необходимы; blocking latency не ограничена n |
-| Channel Text/struct send | Snapshot O(b), heap allocation | Ownership нужен; failed/full/closed try_send сначала тоже готовит копию |
+| Channel Text/struct send | Snapshot O(b), heap allocation | Native steady-state closed/full try_send имеет fast reject; race после preflight ещё может потребовать copy/release |
 | Channel receive/destroy | Transfer; unread backlog drop O(messages+b) | Не второй snapshot, если allocator подходит; drain необходим |
-| Task Text/struct capture | Копия до старта, struct затем копируется value-параметром | Изоляция нужна; sole-owner adoption может убрать вторую копию |
+| Task Text/struct capture | Независимое значение до старта; struct capture передаётся worker без второй payload-copy | Named/region struct копируется в heap, fresh compatible heap result может быть принят; Text capture не менялся |
 | Duration/ByteSize/Angle/label/tag | Fixed-size O(1), без dynamic payload | Range/overflow checks необходимы |
 | Vec2/3/4 | Fixed-size O(1), без dynamic payload | Размерность фиксирована; scalar arithmetic/helper overhead измерять отдельно |
 | Path/fs.list/args | Text costs; один snapshot на имя/аргумент | Промежуточный dup удалён; syscall/libc overhead вне счётчиков |
@@ -173,7 +173,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-02 | Закрыт для текущего planner | Frames для owned results/read guards, capacity по реальным типам | Scalar/query frames = 0, KR-042/COST-04 cleanup и unwind сохранены |
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
-| COST-05 | Средний | Fresh struct/Task adoption и narrow nested-field replacement | Независимость, partial-copy OOM, TSan не ослаблены |
+| COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
 | COST-07 | Следующий проход | Canvas/Window, File/Path, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
@@ -413,3 +413,21 @@ scanned bytes 262144 -> 0, copied bytes 262656 -> 0. Для text-bearing struct
 
 Подробности: [receiver и Channel contract](RECEIVER_CHANNEL_FIXES_RU.md).
 Следующие работы: COST-05 narrow subtree/Task ownership, затем COST-03 metadata.
+
+## Struct checkpoint 2026-10-09
+
+COST-05 реализован: setters готовят только заменяемый subtree и после успешной
+подготовки обновляют соответствующие root owner slots. Fresh compatible owned
+результаты принимаются без копии; named values сохраняют independent snapshot.
+Worker принимает sole-owner capture без повторного копирования; context owner
+slots очищаются до вызова worker, чтобы cleanup не освобождал переданное значение.
+
+При 512 заменах Leaf с одним коротким Text и неизменённым parent Text на 512 bytes:
+allocations 1024 -> 512, copied bytes 263680 -> 1024. При одном Task с Item(Text)
+на 512 bytes worker allocation/copy 1/513 -> 0/0; parent capture budget прежний.
+Это operation counters, не универсальный CPU speedup или новый heap profiler.
+Task counters thread-local, без races общего измерителя.
+
+См. [paired report и контракт](STRUCT_COST_REPORT_RU.md). Сохранены partial-copy OOM,
+region placement и KR-042 scoped readers. Region budget поэлементно не возвращается.
+Следующий пункт — COST-03 internal/container Text metadata.

@@ -71,6 +71,7 @@ run_asan() {
         --test canvas_geometry_contracts --test contextual_literal_contracts \
         --test io_snapshot_cost_contracts \
         --test borrowed_method_contracts --test channel_reject_cost_contracts \
+        --test struct_cost_contracts \
         -- --nocapture || true
 }
 

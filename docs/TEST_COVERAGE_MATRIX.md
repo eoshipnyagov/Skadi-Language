@@ -26,6 +26,13 @@ forwarding, recursive effects, constant guards и fallible signatures.
 lock contention и close/full transition cleanup. Historical green acceptance
 предыдущего checkpoint не включала KR-046; текущие tests его проверяют.
 
+`struct_cost_contracts` закрепляет subtree-only allocations/scans/copies при
+n=32/128/512, fresh parameter/Task adoption, named-value independence, partial
+OOM, region budgets, deep siblings, Task return/discard и активный Text reader.
+Task counters thread-local; TLS worker budgets не являются общими racy counters.
+Opt-in `struct_cost_report` сохраняет paired C/source/counters отдельно от
+постоянных correctness/cost tests. Полный compiler suite этим не заменяется.
+
 `temporary_frame_contracts` закрепляет отсутствие scalar/query frames,
 одну запись Text reader, четыре для nested concat, три для small owning struct,
 array/constructor budgets и отсутствие зависимости от несвязанной структуры

@@ -890,3 +890,24 @@ ESP-IDF closed preflight добавлен без новой RTOS API; full-queue
 Windows/POSIX contention и injected close/full transition cleanup.
 Полный compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
 См. [контракт и результаты](RECEIVER_CHANNEL_FIXES_RU.md).
+
+## COST-05 struct ownership checkpoint, 2026-10-09
+
+Nested struct assignment готовит только child payload, затем обновляет root
+owner slots этого поддерева. Соседние fields/storage не копируются и не
+освобождаются. Partial OOM оставляет старый child и parent metadata действительными;
+KR-042 guards сохраняют активный reader старого Text. Region bump budget не
+возвращается поэлементно, включая отказавшую подготовку.
+
+Fresh compatible struct results принимаются value parameters/Task capture без
+повторного snapshot. Named values и allocator mismatch по-прежнему копируются.
+Task worker получает sole-owner capture с предварительно очищенными context
+owner slots; mutation, return и discarded results не дают двойного release.
+Source syntax, Text capture и external C ABI не менялись.
+
+Приёмка: Windows 118 distinct selected passed; ASan/UBSan-enabled suites
+51 distinct passed с leak detection; TSan 3 selected passed. Paired report
+сравнил 12 before и 12 after configurations без общих racy Task counters.
+Полный compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
+Clippy -D warnings, owned rustfmt, diff check и bash syntax check прошли.
+См. [измерения и границы](STRUCT_COST_REPORT_RU.md).
