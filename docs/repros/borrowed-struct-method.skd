@@ -1,0 +1,6 @@
+struct Item {
+    fn value(Int number) returns Int { return number }
+}
+fn query(view Item item) returns Int { return item.value(29) }
+new Item item = {}
+output(query(view item))

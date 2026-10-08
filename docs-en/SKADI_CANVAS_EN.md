@@ -73,6 +73,14 @@ Drawing uses source-over alpha blending. Coordinates are rounded
 deterministically and out-of-bounds pixels are clipped safely. A negative radius
 is a runtime error; a rectangle with a non-positive size draws nothing.
 
+Raster coordinates, rectangle endpoints, and radii must be finite and within
+`-2147483647..2147483647` before rounding. Invalid values terminate with
+`SC-RT-330`, rather than overflowing or performing an invalid conversion.
+Halfway values round away from zero. Each outline blends a covered pixel once,
+including corners and a zero-radius circle. Shapes skip invisible sections
+before traversal; work is bounded by the Canvas size rather than huge shape
+extents.
+
 ## Colors
 
 Short aliases such as `Color.red`, `Color.green`, and `Color.blue` use soft,

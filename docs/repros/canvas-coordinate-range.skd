@@ -1,0 +1,4 @@
+Canvas frame = canvas(1, 1)
+new Vec2 outside = {x = 1000000000000000000000000000000.0, y = 0.0}
+frame.pixel(outside, Color.terminal_white)
+output(frame.checksum())

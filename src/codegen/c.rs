@@ -997,10 +997,7 @@ fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_jo
         out.push_str("    struct dirent *ent;\n");
         out.push_str("    while ((ent = readdir(dir)) != NULL) {\n");
         out.push_str("        if (strcmp(ent->d_name, \".\") == 0 || strcmp(ent->d_name, \"..\") == 0) continue;\n");
-        out.push_str("        char *name = sk_text_dup(ent->d_name);\n");
-        out.push_str("        if (!name) continue;\n");
-        out.push_str("        (void)sk_list_text_push(&out, name);\n");
-        out.push_str("        sk_free_text(name);\n");
+        out.push_str("        (void)sk_list_text_push(&out, ent->d_name);\n");
         out.push_str("    }\n");
         out.push_str("    closedir(dir);\n");
         out.push_str("    return out;\n");
@@ -1151,10 +1148,7 @@ static FILE *sk_fopen_utf8(const char *path, const char *mode) {
         out.push_str("static SkadiList_text sk_args(int argc, char **argv) {\n");
         out.push_str("    SkadiList_text out = sk_list_text_new();\n");
         out.push_str("    for (int i = 1; i < argc; ++i) {\n");
-        out.push_str("        char *v = sk_text_dup(argv[i] ? argv[i] : \"\");\n");
-        out.push_str("        if (!v) continue;\n");
-        out.push_str("        (void)sk_list_text_push(&out, v);\n");
-        out.push_str("        sk_free_text(v);\n");
+        out.push_str("        (void)sk_list_text_push(&out, argv[i] ? argv[i] : \"\");\n");
         out.push_str("    }\n");
         out.push_str("    return out;\n");
         out.push_str("}\n\n");
@@ -5114,7 +5108,10 @@ static SkRect sk_rect(float x, float y, float width, float height) {
     return (SkRect){x, y, width, height};
 }
 
-static int64_t sk_visual_round(float value) {
+static int64_t sk_visual_round(double value) {
+    // Bounds keep endpoint differences and sums of two squared radii in int64_t.
+    if (!(value >= -2147483647.0 && value <= 2147483647.0))
+        sk_visual_panic("rounded geometry must be in -2147483647..2147483647");
     return (int64_t)(value >= 0.0 ? value + 0.5 : value - 0.5);
 }
 
@@ -5201,16 +5198,30 @@ static int64_t sk_canvas_line(SkCanvas *canvas, Vec2 from, Vec2 to, SkColor colo
     int64_t x1 = sk_visual_round(to.x), y1 = sk_visual_round(to.y);
     int64_t dx = x1 >= x0 ? x1 - x0 : x0 - x1;
     int64_t sx = x0 < x1 ? 1 : -1;
-    int64_t dy_abs = y1 >= y0 ? y1 - y0 : y0 - y1;
-    int64_t dy = -dy_abs;
+    int64_t dy = y1 >= y0 ? y1 - y0 : y0 - y1;
     int64_t sy = y0 < y1 ? 1 : -1;
-    int64_t error = dx + dy;
-    for (;;) {
-        sk_canvas_blend_pixel(canvas, x0, y0, color);
-        if (x0 == x1 && y0 == y1) break;
-        int64_t doubled = 2 * error;
-        if (doubled >= dy) { error += dy; x0 += sx; }
-        if (doubled <= dx) { error += dx; y0 += sy; }
+    if ((x0 < 0 && x1 < 0) || (y0 < 0 && y1 < 0)
+        || (x0 >= canvas->width && x1 >= canvas->width)
+        || (y0 >= canvas->height && y1 >= canvas->height)) return 0;
+    bool horizontal = dx >= dy;
+    int64_t major = horizontal ? dx : dy, minor = horizontal ? dy : dx;
+    int64_t origin = horizontal ? x0 : y0, direction = horizontal ? sx : sy;
+    int64_t limit = horizontal ? canvas->width : canvas->height;
+    if (major == 0) { sk_canvas_blend_pixel(canvas, x0, y0, color); return 0; }
+    int64_t begin = direction > 0 ? -origin : origin - (limit - 1);
+    int64_t end = direction > 0 ? limit - 1 - origin : origin;
+    if (begin < 0) begin = 0;
+    if (end > major) end = major;
+    if (begin > end) return 0;
+    // Keep the original Bresenham phase instead of restarting at a clipped endpoint.
+    uint64_t numerator = (uint64_t)minor * (uint64_t)begin + (uint64_t)major / 2;
+    uint64_t offset = numerator / (uint64_t)major, remainder = numerator % (uint64_t)major;
+    for (int64_t step = begin; step <= end; ++step) {
+        int64_t x = x0 + sx * (horizontal ? step : (int64_t)offset);
+        int64_t y = y0 + sy * (horizontal ? (int64_t)offset : step);
+        sk_canvas_blend_pixel(canvas, x, y, color);
+        remainder += (uint64_t)minor;
+        if (remainder >= (uint64_t)major) { remainder -= (uint64_t)major; ++offset; }
     }
     return 0;
 }
@@ -5221,6 +5232,11 @@ static int64_t sk_canvas_fill_rect(SkCanvas *canvas, SkRect area, SkColor color)
     int64_t top = sk_visual_round(area.y);
     int64_t right = sk_visual_round(area.x + area.width) - 1;
     int64_t bottom = sk_visual_round(area.y + area.height) - 1;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right >= canvas->width) right = canvas->width - 1;
+    if (bottom >= canvas->height) bottom = canvas->height - 1;
+    if (right < left || bottom < top) return 0;
     for (int64_t y = top; y <= bottom; ++y)
         for (int64_t x = left; x <= right; ++x)
             sk_canvas_blend_pixel(canvas, x, y, color);
@@ -5233,32 +5249,78 @@ static int64_t sk_canvas_rect(SkCanvas *canvas, SkRect area, SkColor color) {
     int64_t top = sk_visual_round(area.y);
     int64_t right = sk_visual_round(area.x + area.width) - 1;
     int64_t bottom = sk_visual_round(area.y + area.height) - 1;
-    for (int64_t x = left; x <= right; ++x) {
-        sk_canvas_blend_pixel(canvas, x, top, color);
-        sk_canvas_blend_pixel(canvas, x, bottom, color);
-    }
-    for (int64_t y = top; y <= bottom; ++y) {
-        sk_canvas_blend_pixel(canvas, left, y, color);
-        sk_canvas_blend_pixel(canvas, right, y, color);
+    if (right < left || bottom < top) return 0;
+    int64_t start_x = left < 0 ? 0 : left;
+    int64_t end_x = right >= canvas->width ? canvas->width - 1 : right;
+    if ((top >= 0 && top < canvas->height) || (bottom >= 0 && bottom < canvas->height))
+        for (int64_t x = start_x; x <= end_x; ++x) {
+            if (top >= 0 && top < canvas->height) sk_canvas_blend_pixel(canvas, x, top, color);
+            if (bottom != top && bottom >= 0 && bottom < canvas->height)
+                sk_canvas_blend_pixel(canvas, x, bottom, color);
+        }
+    int64_t start_y = top + 1 < 0 ? 0 : top + 1;
+    int64_t end_y = bottom - 1 >= canvas->height ? canvas->height - 1 : bottom - 1;
+    if ((left >= 0 && left < canvas->width) || (right >= 0 && right < canvas->width))
+        for (int64_t y = start_y; y <= end_y; ++y) {
+            if (left >= 0 && left < canvas->width) sk_canvas_blend_pixel(canvas, left, y, color);
+            if (right != left && right >= 0 && right < canvas->width)
+                sk_canvas_blend_pixel(canvas, right, y, color);
     }
     return 0;
 }
 
 static void sk_canvas_circle_octants(SkCanvas *canvas, int64_t cx, int64_t cy, int64_t x, int64_t y, SkColor color) {
     sk_canvas_blend_pixel(canvas, cx + x, cy + y, color);
+    if (x != 0) sk_canvas_blend_pixel(canvas, cx - x, cy + y, color);
+    if (y != 0) sk_canvas_blend_pixel(canvas, cx + x, cy - y, color);
+    if (x != 0 && y != 0) sk_canvas_blend_pixel(canvas, cx - x, cy - y, color);
+    if (x == y) return;
     sk_canvas_blend_pixel(canvas, cx + y, cy + x, color);
-    sk_canvas_blend_pixel(canvas, cx - y, cy + x, color);
-    sk_canvas_blend_pixel(canvas, cx - x, cy + y, color);
-    sk_canvas_blend_pixel(canvas, cx - x, cy - y, color);
-    sk_canvas_blend_pixel(canvas, cx - y, cy - x, color);
-    sk_canvas_blend_pixel(canvas, cx + y, cy - x, color);
-    sk_canvas_blend_pixel(canvas, cx + x, cy - y, color);
+    if (y != 0) sk_canvas_blend_pixel(canvas, cx - y, cy + x, color);
+    if (x != 0) sk_canvas_blend_pixel(canvas, cx + y, cy - x, color);
+    if (x != 0 && y != 0) sk_canvas_blend_pixel(canvas, cx - y, cy - x, color);
+}
+
+static int64_t sk_canvas_circle_x(int64_t radius, int64_t y) {
+    int64_t target = radius * radius - y * y;
+    int64_t low = 0, high = radius;
+    while (low < high) {
+        int64_t middle = low + (high - low + 1) / 2;
+        if (middle * middle <= target) low = middle;
+        else high = middle - 1;
+    }
+    return low + (target > low * low + low);
 }
 
 static int64_t sk_canvas_circle(SkCanvas *canvas, Vec2 center, float radius, SkColor color) {
     if (radius < 0.0) sk_visual_panic("circle radius cannot be negative");
     int64_t cx = sk_visual_round(center.x), cy = sk_visual_round(center.y);
     int64_t x = sk_visual_round(radius), y = 0, error = 1 - x;
+    if (cx + x < 0 || cy + x < 0 || cx - x >= canvas->width || cy - x >= canvas->height) return 0;
+    if (x > canvas->width && x > canvas->height) {
+        int64_t starts[4] = {-cx, cx - (canvas->width - 1), -cy, cy - (canvas->height - 1)};
+        int64_t ends[4] = {canvas->width - 1 - cx, cx, canvas->height - 1 - cy, cy};
+        for (int i = 0; i < 4; ++i) {
+            if (starts[i] < 0) starts[i] = 0;
+            if (ends[i] > x) ends[i] = x;
+            for (int j = i; j > 0 && starts[j] < starts[j - 1]; --j) {
+                int64_t swap = starts[j]; starts[j] = starts[j - 1]; starts[j - 1] = swap;
+                swap = ends[j]; ends[j] = ends[j - 1]; ends[j - 1] = swap;
+            }
+        }
+        int64_t previous = -1;
+        // Only minor-axis offsets of potentially visible octants are visited.
+        for (int i = 0; i < 4; ++i) {
+            int64_t begin = starts[i] > previous ? starts[i] : previous + 1;
+            for (y = begin; y <= ends[i]; ++y) {
+                int64_t horizontal = sk_canvas_circle_x(x, y);
+                if (horizontal < y) return 0;
+                sk_canvas_circle_octants(canvas, cx, cy, horizontal, y, color);
+            }
+            if (ends[i] > previous) previous = ends[i];
+        }
+        return 0;
+    }
     while (x >= y) {
         sk_canvas_circle_octants(canvas, cx, cy, x, y, color);
         ++y;
@@ -5273,10 +5335,17 @@ static int64_t sk_canvas_fill_circle(SkCanvas *canvas, Vec2 center, float radius
     int64_t cx = sk_visual_round(center.x), cy = sk_visual_round(center.y);
     int64_t r = sk_visual_round(radius);
     int64_t radius_squared = r * r;
-    for (int64_t y = -r; y <= r; ++y)
-        for (int64_t x = -r; x <= r; ++x)
-            if (x * x + y * y <= radius_squared)
+    if (cx + r < 0 || cy + r < 0 || cx - r >= canvas->width || cy - r >= canvas->height) return 0;
+    int64_t left = cx - r < 0 ? -cx : -r;
+    int64_t right = cx + r >= canvas->width ? canvas->width - 1 - cx : r;
+    int64_t top = cy - r < 0 ? -cy : -r;
+    int64_t bottom = cy + r >= canvas->height ? canvas->height - 1 - cy : r;
+    for (int64_t y = top; y <= bottom; ++y) {
+        int64_t row_squared = radius_squared - y * y;
+        for (int64_t x = left; x <= right; ++x)
+            if (x * x <= row_squared)
                 sk_canvas_blend_pixel(canvas, cx + x, cy + y, color);
+    }
     return 0;
 }
 
@@ -6656,6 +6725,11 @@ fn emit_call_arguments(
                     emit_expr(argument, declared)
                 };
                 format!("sk_struct_{ty}_read({value})")
+            } else if let Expression::StructConstruction { fields } = argument {
+                let ty = declared
+                    .get(&format!("\0skadi:parameter:{signature}:{index}"))
+                    .map(String::as_str);
+                emit_struct_literal(fields, ty, declared)
             } else {
                 emit_expr(argument, declared)
             };
@@ -7536,9 +7610,7 @@ fn emit_statement_body(
                     let id = state.next_id();
                     let rendered = if let Expression::StructConstruction { fields } = value.as_ref()
                     {
-                        let field_ty = declared
-                            .get(&format!("\0skadi:field:{ty}.{field}"))
-                            .map(String::as_str);
+                        let field_ty = contextual_field_type(&ty, field, declared);
                         emit_struct_literal(fields, field_ty, declared)
                     } else {
                         emit_expr(value, declared)
@@ -7572,7 +7644,14 @@ fn emit_statement_body(
             }
             out.push_str(field);
             out.push_str(" = ");
-            out.push_str(&emit_expr(value, declared));
+            if let Expression::StructConstruction { fields } = value.as_ref() {
+                let ty = declared
+                    .get(object)
+                    .and_then(|ty| contextual_field_type(ty, field, declared));
+                out.push_str(&emit_struct_literal(fields, ty, declared));
+            } else {
+                out.push_str(&emit_expr(value, declared));
+            }
             out.push_str(";\n");
         }
         Statement::IfStatement {
@@ -9738,6 +9817,25 @@ fn normalize_type_token(raw: &str) -> String {
     raw.rsplit('.').next().unwrap_or(raw).to_string()
 }
 
+fn contextual_field_type<'a>(
+    owner: &str,
+    path: &str,
+    declared: &'a HashMap<String, String>,
+) -> Option<&'a str> {
+    let mut ty = owner.strip_suffix("@borrow").unwrap_or(owner);
+    let mut result = None;
+    for field in path.split('.') {
+        let field_ty = declared.get(&format!(
+            "\0skadi:field:{}.{}",
+            normalize_type_token(ty),
+            field
+        ))?;
+        result = Some(field_ty.as_str());
+        ty = field_ty;
+    }
+    result
+}
+
 fn emit_struct_literal(
     fields: &std::collections::HashMap<String, Box<Expression>>,
     type_name: Option<&str>,
@@ -9747,7 +9845,7 @@ fn emit_struct_literal(
     keys.sort();
     let mut body = String::new();
     let prefix = type_name
-        .map(|t| format!("({})", normalize_type_token(t)))
+        .map(|t| format!("({})", map_skadi_type_to_c(Some(t))))
         .unwrap_or_default();
     body.push_str(&prefix);
     body.push('{');
@@ -10584,7 +10682,24 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 };
                 let rendered_args = args
                     .iter()
-                    .map(|arg| emit_expr(arg, declared))
+                    .enumerate()
+                    .map(|(index, arg)| {
+                        let expected = match (method, index) {
+                            ("pixel" | "line" | "circle" | "fill_circle", 0) | ("line", 1) => {
+                                Some("Vec2")
+                            }
+                            ("rect" | "fill_rect", 0) => Some("Rect"),
+                            ("clear", 0)
+                            | ("pixel" | "rect" | "fill_rect", 1)
+                            | ("line" | "circle" | "fill_circle", 2) => Some("Color"),
+                            _ => None,
+                        };
+                        if let Expression::StructConstruction { fields } = arg {
+                            emit_struct_literal(fields, expected, declared)
+                        } else {
+                            emit_expr(arg, declared)
+                        }
+                    })
                     .collect::<Vec<_>>();
                 let function = match method {
                     "clear" => "sk_canvas_clear",

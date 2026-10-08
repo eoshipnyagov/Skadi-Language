@@ -3,8 +3,10 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Зарегистрированы 42 класса дефектов:
-Все 42 зарегистрированных класса закрыты; KR-042 исправлен scoped Text read guards.
+Рабочая версия `1.2.0-rc.4`. Зарегистрированы 46 классов дефектов:
+KR-001..KR-045 закрыты; KR-042 исправлен scoped Text read guards.
+Расширенный type-cost проход 2026-10-08 зарегистрировал KR-043..KR-045;
+последующий fix checkpoint закрыл их и выявил открытый KR-046.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
 под прежним ID.
 
@@ -190,8 +192,16 @@ POSIX-вариант namespace collision дополнительно подтве
 | ID | Критичность | Подтверждённый сценарий / статус |
 |---|---|---|
 | **KR-042** | Закрыт; исходно высокая, memory safety | Scoped read guards сохраняют raw Text argument до безопасной expression boundary при замене whole List/heap Text owner. Оба reproducers активны и проходят ASan/UBSan. |
+| **KR-043** | Закрыт; исходно средняя, build failure | Expected-type lowering типизирует struct field/function/method и Canvas Vec2 literals. Repro: `repros/struct-field-literal.skd`, `repros/canvas-inline-vector.skd`; оба входят в активные contract tests. |
+| **KR-044** | Закрыт; исходно средняя, rendering correctness | Rect corners/degenerate edges и circle axes/diagonals смешиваются один раз. Repro: `repros/canvas-alpha-overdraw.skd`; проверяются RGB, coverage и O0/O2. |
+| **KR-045** | Закрыт; исходно высокая, undefined behavior | Consumed raster coordinates/radii ограничены finite диапазоном -2147483647..2147483647 до casts. Geometry arithmetic помещается в int64_t. Оба reproducers дают SC-RT-330, без sanitizer UB. |
+| **KR-046** | Открыт; средняя, build failure | User method через view struct parameter проходит frontend, но C вызывает метод до его объявления и передаёт address pointer вместо receiver pointer. MinGW GCC15: implicit declaration of Item_value. Repro: `repros/borrowed-struct-method.skd`. |
 
-Открытых зарегистрированных KR сейчас нет. Это не доказательство полной safety;
+Открыт KR-046. Подробная методика, counters и compiler/version:
+[расширенный аудит стоимости типов](TYPE_COST_AUDIT_RU.md#расширенный-проход-2026-10-08).
+В измерительном проходе исправления не делались; последующий fix checkpoint
+описан в конце документа.
+Это не доказательство полноты поиска ошибок;
 ограничения interprocedural Memory.clear и полного borrow alias analysis сохраняются.
 
 Подробности и варианты решения:
@@ -834,3 +844,27 @@ call-chain stack high-water. Timings отделены от counters; reader O2 �
 guards. KR-042 и COST-04 regression coverage зелёная. Clippy -D warnings, owned
 rustfmt, diff check и sanitizer script syntax check прошли. Полный language suite,
 CLI reinstall и HTML build не запускались.
+
+## Canvas и I/O cost checkpoint, 2026-10-08
+
+KR-043..KR-045 закрыты активными native contracts. Canvas geometry проверяет
+числовые границы до casts; прозрачные outlines не дублируют coverage.
+COST-08: fill loops ограничены viewport; line сохраняет Bresenham phase после
+пропуска невидимых steps; large circle посещает только minor-axis intervals,
+которые могут попасть в viewport. Pixel reference comparisons включают оба
+направления line и все octants, без GUI launch.
+
+COST-06 fs.list/args: synchronous snapshot берётся прямо из readdir/argv,
+до следующего readdir и без передачи raw pointer в List. One-snapshot бюджеты
+проверены при n=32/128/512, O0/O2; ownership и OOM policy прежние.
+Channel fast reject, narrow struct replacement и Text metadata ещё предстоят.
+
+Дополнительная комбинация выявила KR-046, не спрятанный в green acceptance:
+его frontend проходит, но отдельный GCC build repro ожидаемо отклоняется.
+См. [результаты и границы](CANVAS_IO_COST_FIXES_RU.md).
+
+Приёмка: Windows 145 distinct selected passed; ASan/UBSan-enabled suites
+40 distinct passed с leak detection и float-cast-overflow для geometry;
+отдельный TSan args worker 1 passed. Clippy -D warnings, owned rustfmt,
+diff check и sanitizer script syntax check прошли. Полный compiler suite,
+CLI reinstall, HTML build и GUI manual acceptance не запускались.

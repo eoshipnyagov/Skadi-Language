@@ -8,9 +8,18 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 42 класса дефектов KR-001..KR-042; все исправлены. Два KR-042
+зафиксированы 46 классов: KR-001..KR-045 исправлены, KR-046 открыт.
+Два KR-042
 reproducers активны и проходят ASan/UBSan после scoped Text read protection.
 Это не означает полноту поиска других ошибок.
+
+`contextual_literal_contracts` закрепляет типизированные field/function/method
+и Canvas vector literals, original/formatted reproducer sources и O0/O2 native C.
+`canvas_geometry_contracts` закрепляет checked geometry, single-blend outlines,
+reference coverage и viewport-bounded budgets, включая большие radius/endpoints.
+`io_snapshot_cost_contracts` проверяет one-snapshot fs.list/args при n=32/128/512
+и независимость List от изменяемого argv storage. Эти budgets не являются
+timing thresholds. Отдельный KR-046 reproducer не входит в green acceptance.
 
 `temporary_frame_contracts` закрепляет отсутствие scalar/query frames,
 одну запись Text reader, четыре для nested concat, три для small owning struct,
@@ -33,6 +42,13 @@ Memory, Channel, struct snapshots и fixed-size domain types при 32/128/512,
 O0/O2. Timing report целых программ запускается отдельно через SKADI_COST_REPORT.
 Стоимость, измеренные quadratic paths и performance backlog описаны в
 `TYPE_COST_AUDIT_RU.md`; это не проверка полного покрытия всех операций.
+
+`type_cost_extended_report` (opt-in `SKADI_TYPE_AUDIT_REPORT=1`) расширяет
+cost probes на Text argument/container queries, отказавшие Text sends,
+nested field replacement, File.read_all, fs.list, Vec2 math и offscreen Canvas.
+Task launch/wait измеряется отдельно без thread-unsafe counters. Пять
+tracked reproducers в `docs/repros` выявляют KR-043..KR-045; это известные
+открытые дефекты, не зелёные regression tests.
 
 `list_text_cost_contracts` закрепляет linear construction/copy budgets до 4096
 элементов, same-list set/push без snapshot allocation/strlen, Path/nested struct,

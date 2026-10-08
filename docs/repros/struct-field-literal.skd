@@ -1,0 +1,6 @@
+struct Leaf { Int value }
+struct Container { Leaf leaf }
+new Container item = {leaf = {value = 0}}
+item.leaf = {value = 42}
+new Leaf result = item.leaf
+output(result.value)

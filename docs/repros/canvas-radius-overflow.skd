@@ -1,0 +1,4 @@
+Canvas frame = canvas(1, 1)
+new Vec2 origin = {x = 0.0, y = 0.0}
+frame.fill_circle(origin, 4000000000.0, Color.terminal_white)
+output(frame.checksum())

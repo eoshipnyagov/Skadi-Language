@@ -1,6 +1,7 @@
 # Аудит стоимости типов и операций
 
-Дата: 2026-10-07. Внутренний документ; первый статический и измерительный проход.
+Дата первого прохода: 2026-10-07. Расширенный проход: 2026-10-08.
+Внутренний документ разработки.
 Приоритет: убрать лишнюю работу, не ослабляя владение, lifetime, bounds и OOM safety.
 
 ## Методика
@@ -47,21 +48,21 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 | Fixed-size List push | Amortized O(1), рост O(n) | Geometric capacity; malloc/realloc при росте необходимы |
 | List value-copy | O(n+b) | Независимость необходима; repeated membership search устранён |
 | Text/struct-text List push/set | O(b) на новый snapshot; same-list index reuse без обхода/copy | Push дополнительно имеет geometric growth; для struct обходится фиксированное число полей |
-| Text List pop | Snapshot O(b), данные истории пока удерживаются | Lifetime safety необходима; reclamation требует доказательства отсутствия aliases |
+| Text List pop | Snapshot O(b), heap slot release после snapshot | Heap history закрыта COST-04; region storage сохраняет bump lifetime |
 | Memory allocation | Bump O(1); grow выделяет геометрические chunks | Host allocation при grow; fixed-region steady state без malloc |
 | Memory clear/destroy | O(c), не O(1) | Освобождение growth chunks; root buffer clear сбрасывает offset |
 | Struct ordinary copy | O(b + число текстовых полей) | Independent value semantics; лишние repeated scans устранены в этом проходе |
-| Struct nested field replacement | Копирует текстовый payload всей root struct | Можно точнее владеть поддеревом; нельзя ломать partial-copy OOM atomicity |
+| Struct nested field replacement | Для text-bearing subtree копирует payload всей root struct | Scalar-only subtree в новом probe не копирует Text; narrow ownership не должно ломать partial-copy OOM atomicity |
 | Channel scalar send/receive | O(sizeof(T)) + synchronization/wait | Два memcpy через очередь необходимы; blocking latency не ограничена n |
 | Channel Text/struct send | Snapshot O(b), heap allocation | Ownership нужен; failed/full/closed try_send сначала тоже готовит копию |
 | Channel receive/destroy | Transfer; unread backlog drop O(messages+b) | Не второй snapshot, если allocator подходит; drain необходим |
 | Task Text/struct capture | Копия до старта, struct затем копируется value-параметром | Изоляция нужна; sole-owner adoption может убрать вторую копию |
 | Duration/ByteSize/Angle/label/tag | Fixed-size O(1), без dynamic payload | Range/overflow checks необходимы |
 | Vec2/3/4 | Fixed-size O(1), без dynamic payload | Размерность фиксирована; scalar arithmetic/helper overhead измерять отдельно |
-| Path/fs.list | Text costs; fs.list ещё dup + store | Первый dup перед synchronous list snapshot можно устранить отдельно |
+| Path/fs.list/args | Text costs; один snapshot на имя/аргумент | Промежуточный dup удалён; syscall/libc overhead вне счётчиков |
 | File | System I/O + O(bytes) read/write, Text result allocation | Нельзя путать syscall latency и асимптотику; path conversion на Windows тоже работа |
-| Canvas/Window | Pixel access O(1), clear/checksum/present O(area) | Touch/copy pixels оправданы; отдельный pixel-budget benchmark ещё нужен |
-| Temp bookkeeping | forget O(t) по frame chain; frames вокруг любых calls | Pure scalar/query calls не должны требовать owned-temp frame |
+| Canvas/Window | Pixel O(1), clear/checksum/present O(area); fills ограничены viewport, line — major axis viewport, large circle — O((width+height) log radius) | COST-08 реализован; bounds и KR-044/045 guards сохранены. Window presentation отдельно не измерялся |
+| Temp bookkeeping | forget O(t) по frame chain; frames для owned results/read guards | Pure scalar/query frames закрыты COST-02; Text argument всё ещё требует reader record |
 
 ## Исходные наблюдения до оптимизации List
 
@@ -89,8 +90,8 @@ Membership visits совпадают с n(n-1)/2: это реальная O(n²)
 Text scan: 1.230 -> 4.996 ms при 1024 -> 4096 и O0: нет прежнего hidden strlen
 на символ. Cached Text/List reads не делают payload allocation/copy. Fixed Memory
 allocation loop не вызывает host allocator после создания. Fixed-size domain
-types также не выделяют dynamic payload, но scalar calls всё ещё создают temp frames
-в программе, использующей Memory runtime.
+types также не выделяют dynamic payload. В этом историческом замере scalar calls
+ещё создавали temp frames при Memory runtime; позднее COST-02 устранил эти frames.
 
 ## Устранено в первом проходе
 
@@ -152,9 +153,11 @@ whole-owner replacement уже сейчас может освободить ак
 temporary frames; строка не копируется на каждое чтение. Heap release с активными
 readers проверяет их records, без readers имеет constant fast path. Lookup зависит
 от активных expressions/call depth, не от длины текста или истории списка.
-Консервативный stack budget теперь учитывает аргументы/compound literals;
-оптимизация frame capacity остаётся COST-02. Следующий шаг — COST-04. Threshold сам по
-себе не делает очистку безопасной; individual free не возвращает bump-region capacity.
+Консервативный stack budget учитывал аргументы/compound literals.
+В этом историческом checkpoint оптимизация frame capacity (COST-02) и heap
+reclamation (COST-04) ещё предстояли. Оба изменения теперь реализованы; текущие
+статусы приведены ниже. Threshold сам по себе не делает очистку безопасной;
+individual free не возвращает bump-region capacity.
 
 ## Следующий порядок работы
 
@@ -171,8 +174,9 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Средний | Fresh struct/Task adoption и narrow nested-field replacement | Независимость, partial-copy OOM, TSan не ослаблены |
-| COST-06 | Средний | fs.list лишний dup и заранее отказавшие sends | Copy/alloc counters; platform/I/O error behavior и close races прежние |
+| COST-06 | Частично закрыт | fs.list/args — один snapshot; заранее отказавшие Channel sends остаются | Copy/alloc counters закреплены для I/O; Channel locking/close races предстоят |
 | COST-07 | Следующий проход | Canvas/Window, File/Path, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions |
+| COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
 проход не объявляет аудит всех операций завершённым. Measurements остаются активными
@@ -213,3 +217,180 @@ indexed OOM, payload ownership, новые List cost contracts и два List co
 Shape/e2e guards также проверены. Clippy -D warnings, rustfmt, diff check и syntax
 check sanitizer script прошли. Полный compiler suite повторно не запускался;
 CLI/TUI, HTML build и остальные performance backlog items вне этого прохода.
+
+## Расширенный проход 2026-10-08
+
+База: `7a5be63d0ccf5e4be18193b933232c2f544a9a3a`, Windows x86-64,
+MinGW GCC 15.2.0. Compiler/runtime не изменялись. Здесь измеряется стоимость
+операций и масштабирование, не процент CPU из sampling profiler. Для этого
+использованы существующие operation counters, дополнительные probes и отдельно
+неинструментированные программы. Инструментированное время не сравнивается с
+обычным временем; O0/O2 counters специально наблюдаемы и могут мешать optimizer
+устранять лишнюю работу. Время Task зависит от OS scheduler.
+
+`tests/type_cost_extended_report.rs` включается через
+`SKADI_TYPE_AUDIT_REPORT=1`: 10 operation scenarios × 3 размера × O0/O2 =
+60 комбинаций. Счётчики не применяются к concurrent Task: для Task отдельный
+timing probe без hooks. Compiler/library/syscall-internal allocation counters
+не являются полным heap profiler.
+
+### Подтверждённые расходы до исправлений этого прохода
+
+В таблице b=n — длина строки, q=n — число операций; размеры 32/128/512.
+Показанные счётчики одинаковы на O0/O2. Это фиксирует Q×b работу, а не
+утверждает, что любой вызов имеет квадратичную сложность по одному аргументу.
+
+| Операция / метрика | n=32 | n=128 | n=512 | Вывод |
+|---|---:|---:|---:|---|
+| `query(Text)` возвращает len: strlen scanned bytes | 1024 | 16384 | 262144 | COST-03: metadata параметра пересчитывается q раз; copies/allocations=0 |
+| `len(words[0])`: scanned bytes одного элемента Text List | 1024 | 16384 | 262144 | COST-03: cache binding не распространяется на элемент контейнера |
+| Закрытый/полный `Channel(Text).try_send`: allocations | 32 | 128 | 512 | COST-06: payload создаётся до заведомо отказавшего enqueue |
+| Те же отказавшие sends: copied bytes | 1056 | 16512 | 262656 | q×(b+1), хотя ни одно сообщение не принято |
+| Замена `item.leaf` с одним Text: copied bytes | 1120 | 16768 | 263680 | COST-05: q×(b+3), копируется неизменённый большой payload родителя |
+| Та же замена: allocations | 64 | 256 | 1024 | Два snapshots на операцию; живой peak этим probe не измерен |
+| `fs.list`: allocations при n именах по 10 байт | 65 | 257 | 1025 | COST-06: 2n snapshots + allocation массива; growth realloc отдельно |
+| `fs.list`: copied bytes | 672 | 2688 | 10752 | Два копирования каждого имени, 21n bytes |
+| Невидимый `fill_rect` n×n на Canvas 8×8: attempted pixels | 1024 | 16384 | 262144 | COST-08: результат неизменён, обходится вся requested geometry |
+
+Для Canvas `storage_visits` slot probe намеренно переиспользован под число
+вызовов `sk_canvas_blend_pixel`; это не поиск snapshots. Bounds rejection внутри
+pixel недостаточен для большого offscreen primitive. Константные параметры
+неинструментированного кода optimizer иногда может упростить; цифры не обещают
+столько же CPU-инструкций в каждом release binary. Для runtime-параметров
+отсутствие clipping остаётся алгоритмическим риском. `line`, `circle`,
+`fill_circle` имеют аналогичную статическую проблему; количественно здесь
+проверен только `fill_rect`.
+
+`fs.list` hooks считают Skadi allocations/copies, не внутреннюю память
+`opendir/readdir`. Closed/full channel probes однопоточные, без изменений
+состояния очереди. При будущей оптимизации fast reject нельзя терять locking,
+close races и ответственность за payload. Для struct narrowing необходима
+OOM atomicity, а не простое удаление copy helper.
+
+### Контрольные случаи без обнаруженного лишнего расхода
+
+- Cached Text binding reads, scalar List reads/len, fixed Memory steady state
+  и Duration/ByteSize/Angle/Vec2 metadata сохранили существующие budgets.
+- Изменение scalar-only `Leaf` внутри Container с большим Text: **0**
+  allocations, strlen и memcpy в каждом размере. Это важное отличие от
+  text-bearing subtree; всю работу с nested struct нельзя объявлять дорогой.
+- `normalize(Vec2)`/`length(Vec2)` в цикле: **0** heap allocations, strlen,
+  copies и temp frames. Это проверка allocation/bookkeeping, не сравнение
+  стоимости floating arithmetic с C/SIMD.
+- File.read_all одного файла: один payload allocation и один strlen;
+  scanned bytes = 32/128/512, без explicit memcpy. Нужная загрузка linear;
+  скрытые libc/kernel copies не входят в счётчик. Сквозной syscall профиль
+  отдельно не снимался.
+- Growing Memory host allocations остаются геометрическими: 10/12/16
+  при 32/128/512 allocations тестовых строк, а не по одному host malloc
+  на каждое значение.
+
+### Неинструментированные измерения
+
+Повторён `type_cost_report`: warmup=1, median 3 runs, отдельно O0/O2.
+Здесь O2 median внутреннего интервала в ms; teardown за пределами интервала.
+
+| Сценарий | n=256 | n=1024 | n=4096 |
+|---|---:|---:|---:|
+| Text scan, 128 проходов | 0.0131 | 0.0493 | 0.1960 |
+| Text List construction | 0.0273 | 0.0733 | 0.2464 |
+| Int List + scalar Channel | 0.0191 | 0.0410 | 0.1329 |
+
+Task probe: последовательные launch/wait, warmup=1, median 5 runs, без
+потоконебезопасных counters. Это стоимость создания новых OS threads для
+очень маленьких jobs, не throughput worker pool и не параллельное ускорение.
+
+| Сценарий, O2 median ms | n=32 | n=128 | n=512 |
+|---|---:|---:|---:|
+| Task(Int), worker возвращает 1 | 4.134 | 14.581 | 54.192 |
+| Task с text-bearing struct, worker возвращает len | 3.476 | 14.246 | 53.823 |
+
+Длина payload второго сценария равна n. Малое отличие между рядами нельзя
+использовать как доказательство бесплатной capture/copy: OS launch/wait и шум
+доминируют в этом workload. Статически capture + value-parameter struct copy
+остаётся COST-05. В эту таблицу не включены TSan и instrumented timings.
+
+### Найденные correctness-дефекты
+
+Полное описание, severity и reproducer paths находятся в
+[реестре поведения](behavior-audit.md#реестр-открытых-дефектов).
+
+- **KR-043**: contextual struct literal в field assignment / Canvas Vec2
+  argument проходит frontend, но генерирует bare `{.field=...}` вместо typed
+  C compound literal. GCC отклоняет код. Workaround — отдельный typed binding.
+- **KR-044**: outline Canvas повторно смешивает один pixel: `circle` radius=0
+  рисует 8 раз, `rect` 1×1 — 4. На непрозрачном чёрном фоне белый alpha=128
+  даёт RGB 128 для `pixel`, 255 для `circle`, 240 для `rect`. Это не только
+  checksum difference: значения framebuffer подтверждены диагностическим C.
+- **KR-045**: UBSan подтвердил unchecked geometry: `fill_circle` radius=4e9
+  переполняет signed `r*r`; pixel coordinate=1e30 вызывает out-of-range
+  float→int64 conversion. Backend не возвращает coded runtime failure до UB.
+
+UBSan: WSL/GCC 12.3, `-O1 -g -fsanitize=undefined,float-cast-overflow
+-fno-sanitize-recover=all`. Оба process exit=1 с конкретным sanitizer report.
+В измерительном проходе эти дефекты не исправлялись; регистрация не означает
+появления ошибки в последнем commit. Последующий fix checkpoint ниже закрывает
+KR-043..KR-045 и часть performance backlog.
+
+### Приоритет и границы прохода
+
+1. KR-045 — диапазоны координат и checked geometry arithmetic до raster loops.
+2. KR-043 — expected-type lowering literals в field/method argument contexts.
+3. KR-044 — каждый покрытый pixel смешивается один раз на primitive.
+4. COST-08: clipping до raster loops, совместимый с coverage и alpha blending.
+5. COST-06: сначала fs.list/args, затем fast reject Channel с сохранением locking.
+6. COST-05: narrow subtree ownership и fresh struct/Task adoption с OOM atomicity.
+7. COST-03: metadata для internal Text parameters/container elements.
+
+`args()` статически использует тот же dup-then-store путь, что `fs.list`.
+Отдельные counters для args в расширенном проходе не снимались: это кандидат,
+а не ещё один измеренный сценарий. Стоимость OS thread launch сама по себе
+не считается дефектом и не обосновывает добавление worker pool в ядро языка.
+
+Новые opt-in reports проверяют результат и собирают показатели, но не закрепляют
+желаемые оптимизированные budgets. После каждого исправления нужны постоянные
+contract tests по числу scans/copies/allocations/attempted pixels, вместе с
+lifetime, bounds, OOM и concurrency guards. Timing остаётся отчётом, не CI threshold.
+
+Это расширенный проход основных типов, а не завершение всего аудита языка.
+Window/presentation/input, Interrupt/RTOS, arbitrary nesting и inter-thread
+contention здесь не измерялись. Sampling CPU percentages и peak/live allocation
+timeline также не снимались. Наличие helpers само по себе не объявлено дефектом.
+
+Проверено: 26 существующих cost/List/frame contract tests; 2 новых opt-in
+report tests; 1 whole-program timing test. Все 29 успешны. Новые reports
+покрывают 60 operation combinations, 12 Task timing combinations и 18
+whole-program combinations. Пять repro-программ демонстрируют три **открытых**
+KR-класса; они не входят в утверждение «29 tests прошли». Полный compiler,
+CLI/TUI, документационный сайт и все sanitizers повторно не прогонялись.
+
+```powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_TYPE_AUDIT_REPORT = "1"
+cargo test -p skadi-compiler --test type_cost_extended_report -- --nocapture --test-threads=1
+```
+
+Evidence: `target/type-cost-audit-20261008/extended-counters.csv`,
+`task-timings.csv`, `program-timings.csv`, `environment.json`, `repros.json`,
+`alpha-pixels.txt`, `canvas-ubsan.json` и logs. Эти target artifacts игнорируются
+Git; в документации сохранены сводные числа и tracked reproducers в
+`docs/repros/`. Repro sources можно компилировать `skadi-compiler --emit-c`,
+затем GCC с обычными флагами; KR-045 запускать с указанным sanitizer и timeout.
+
+## Fix checkpoint 2026-10-08
+
+KR-043..KR-045 исправлены; COST-08 закрыт для headless rasterization.
+fs.list/args больше не создают промежуточный Text перед List snapshot.
+См. [контракт и результаты](CANVAS_IO_COST_FIXES_RU.md).
+
+Baseline CSV в target/type-cost-audit-20261008 описывает прежнюю реализацию,
+а не расходы после исправлений. Для текущих budgets используются постоянные
+canvas_geometry_contracts и io_snapshot_cost_contracts, не пороги по времени.
+При 512 directory entries аллокации уменьшились с 1025 до 513, copied bytes
+с 10752 до 5632. Невидимый fill_rect 512×512 делает 0 attempted pixels вместо
+262144. Args имеет тот же проверенный one-snapshot budget.
+
+Остаются COST-06 Channel fast reject, COST-05 narrow subtree/Task adoption,
+COST-03 metadata passing и неохваченные части COST-07. В дополнительных
+комбинациях найден отдельный KR-046: method call через view-параметр struct
+генерирует некорректный C. Он зарегистрирован в behavior-audit и пока не закрыт.

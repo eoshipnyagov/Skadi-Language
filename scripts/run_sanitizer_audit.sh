@@ -68,6 +68,8 @@ run_asan() {
         --test text_argument_lifetime_contracts \
         --test list_reclamation_contracts \
         --test temporary_frame_contracts \
+        --test canvas_geometry_contracts --test contextual_literal_contracts \
+        --test io_snapshot_cost_contracts \
         -- --nocapture || true
 }
 
