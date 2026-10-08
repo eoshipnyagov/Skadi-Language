@@ -6595,19 +6595,23 @@ fn emit_list_array_item(
     }
 }
 
+fn call_signature(function_name: &str, declared: &HashMap<String, String>) -> String {
+    if let Some((receiver, method)) = function_name.split_once('.')
+        && let Some(ty) = declared.get(receiver)
+    {
+        format!("{}.{}", normalize_type_token(ty), method)
+    } else {
+        super::names::display_name(function_name.rsplit('.').next().unwrap_or(function_name))
+    }
+}
+
 fn emit_call_arguments(
     function_name: &str,
     args: &[Expression],
     declared: &HashMap<String, String>,
 ) -> Vec<String> {
     let mut rendered = Vec::new();
-    let signature = if let Some((receiver, method)) = function_name.split_once('.')
-        && let Some(ty) = declared.get(receiver)
-    {
-        format!("{}.{}", normalize_type_token(ty), method)
-    } else {
-        super::names::display_name(function_name.rsplit('.').next().unwrap_or(function_name))
-    };
+    let signature = call_signature(function_name, declared);
     for (index, argument) in args.iter().enumerate() {
         let copy_type = declared.get(&format!("\0skadi:copy:{signature}:{index}"));
         if let (Some(ty), Expression::ListLiteral(items)) = (copy_type, argument) {
@@ -6766,6 +6770,226 @@ fn infer_scalar_declaration_type(
     }
 }
 
+fn temporary_struct_entries(ty: &str, declared: &HashMap<String, String>) -> usize {
+    declared
+        .get(&format!("\0skadi:struct:{}", normalize_type_token(ty)))
+        .map(|fields| fields.split('|').count())
+        .unwrap_or(0)
+}
+
+fn temporary_record_entries(expr: &Expression, declared: &HashMap<String, String>) -> usize {
+    match expr {
+        Expression::VariableReference(name) => declared
+            .get(name)
+            .map(|ty| temporary_struct_entries(ty, declared))
+            .unwrap_or(0),
+        Expression::Call { name, .. } => call_return_type(name, declared)
+            .map(|ty| temporary_struct_entries(ty, declared))
+            .unwrap_or_else(|| {
+                name.split_once('.')
+                    .and_then(|(receiver, _)| {
+                        declared
+                            .get(receiver)
+                            .and_then(|ty| channel_elem_from_decl(ty))
+                    })
+                    .map(|ty| temporary_struct_entries(ty, declared))
+                    .unwrap_or(0)
+            }),
+        Expression::WaitTask { task_name, .. } => task_result_type(task_name, declared)
+            .map(|ty| temporary_struct_entries(ty, declared))
+            .unwrap_or(0),
+        Expression::Index { base, .. } => list_expression_type(base, declared)
+            .and_then(list_elem_from_decl)
+            .map(|ty| temporary_struct_entries(ty, declared))
+            .unwrap_or(0),
+        Expression::MemberAccess { base, field } => declared
+            .get(base)
+            .and_then(|ty| {
+                declared.get(&format!(
+                    "\0skadi:field:{}.{}",
+                    normalize_type_token(ty),
+                    field
+                ))
+            })
+            .map(|ty| temporary_struct_entries(ty, declared))
+            .unwrap_or(0),
+        Expression::StructConstruction { fields } => fields
+            .values()
+            .map(|value| {
+                if is_text_expr(value, declared) {
+                    1
+                } else {
+                    temporary_record_entries(value, declared)
+                }
+            })
+            .sum(),
+        _ => 0,
+    }
+}
+
+fn temporary_call_entries(
+    name: &str,
+    args: &[Expression],
+    declared: &HashMap<String, String>,
+) -> usize {
+    let mut entries: usize = args
+        .iter()
+        .map(|arg| temporary_expression_entries(arg, declared))
+        .sum();
+    let protect = args
+        .iter()
+        .any(|arg| expression_contains_call(arg, |_| true));
+    // Mirror only explicit read registration, not arbitrary scalar/runtime calls.
+    match name {
+        "contains" | "find" | "concat" | "fs.join" | "write" if protect => entries += args.len(),
+        "slice"
+            if protect
+                && args
+                    .first()
+                    .is_some_and(|arg| text_binding_metadata(arg, declared).is_none()) =>
+        {
+            entries += 1
+        }
+        "windows.open"
+            if args[1..]
+                .iter()
+                .any(|arg| expression_contains_call(arg, |_| true)) =>
+        {
+            entries += 1
+        }
+        "fs.open"
+            if args
+                .get(1)
+                .is_some_and(|arg| expression_contains_call(arg, |_| true)) =>
+        {
+            entries += 1
+        }
+        _ => {}
+    }
+    let signature = call_signature(name, declared);
+    for (index, arg) in args.iter().enumerate() {
+        if declared.contains_key(&format!("\0skadi:textvalue:{signature}:{index}")) {
+            entries += 1;
+        }
+        if !matches!(
+            arg,
+            Expression::ViewBorrow(_) | Expression::EditBorrow(_) | Expression::Move(_)
+        ) {
+            entries += declared
+                .get(&format!("\0skadi:parameter:{signature}:{index}"))
+                .map(|ty| temporary_struct_entries(ty, declared))
+                .unwrap_or(0);
+        }
+        if let Expression::ListLiteral(items) = arg
+            && let Some(ty) = declared.get(&format!("\0skadi:copy:{signature}:{index}"))
+            && let Some(elem) = list_elem_from_decl(ty)
+            && items
+                .iter()
+                .any(|item| expression_contains_call(item, |_| true))
+        {
+            entries += items.len()
+                * if is_text_type(elem) {
+                    1
+                } else {
+                    temporary_struct_entries(elem, declared)
+                };
+        }
+    }
+    entries
+}
+
+fn temporary_expression_entries(expr: &Expression, declared: &HashMap<String, String>) -> usize {
+    let owned = if expression_returns_owned_text(expr, declared)
+        || expression_returns_owned_list(expr, declared)
+        || matches!(expr, Expression::WaitTask { task_name, .. } if task_result_type(task_name, declared).is_some_and(is_text_type))
+    {
+        1
+    } else if expression_returns_owned_struct(expr, declared) {
+        temporary_record_entries(expr, declared)
+    } else {
+        0
+    };
+    owned
+        + match expr {
+            Expression::Call { name, args } => temporary_call_entries(name, args, declared),
+            Expression::RunTask { args, .. } | Expression::ListLiteral(args) => args
+                .iter()
+                .map(|arg| temporary_expression_entries(arg, declared))
+                .sum(),
+            Expression::WaitTask { timeout, .. } => timeout
+                .as_deref()
+                .map(|expr| temporary_expression_entries(expr, declared))
+                .unwrap_or(0),
+            Expression::StructConstruction { fields } => {
+                let protect = fields
+                    .values()
+                    .any(|value| expression_contains_call(value, |_| true));
+                fields
+                    .values()
+                    .map(|value| {
+                        temporary_expression_entries(value, declared)
+                            + usize::from(protect && is_text_expr(value, declared))
+                    })
+                    .sum()
+            }
+            Expression::Index { base, index } => {
+                temporary_expression_entries(base, declared)
+                    + temporary_expression_entries(index, declared)
+                    + usize::from(
+                        expr_kind(base, declared) == ExprKind::Text
+                            && !is_text_list_expr(base, declared)
+                            && text_binding_metadata(base, declared).is_none()
+                            && expression_contains_call(index, |_| true),
+                    )
+            }
+            Expression::BinaryOp { left, right, op } => {
+                temporary_expression_entries(left, declared)
+                    + right
+                        .as_deref()
+                        .map(|expr| temporary_expression_entries(expr, declared))
+                        .unwrap_or(0)
+                    + if matches!(op.as_str(), "==" | "!=")
+                        && is_text_expr(left, declared)
+                        && right
+                            .as_deref()
+                            .is_some_and(|expr| is_text_expr(expr, declared))
+                        && (expression_contains_call(left, |_| true)
+                            || right
+                                .as_deref()
+                                .is_some_and(|expr| expression_contains_call(expr, |_| true)))
+                    {
+                        2
+                    } else {
+                        0
+                    }
+            }
+            _ => 0,
+        }
+}
+
+fn statement_temporary_capacity(stmt: &Statement, declared: &HashMap<String, String>) -> usize {
+    let mut entries = super::temporaries::capacity_typed(
+        stmt,
+        |expr| temporary_expression_entries(expr, declared),
+        |name, args| temporary_call_entries(name, args, declared),
+    );
+    if let Statement::Assignment { target, value, .. } = stmt
+        && let Expression::ListLiteral(items) = value.as_ref()
+        && items
+            .iter()
+            .any(|item| expression_contains_call(item, |_| true))
+        && let Some(elem) = declared.get(target).and_then(|ty| list_elem_from_decl(ty))
+    {
+        entries += items.len()
+            * if is_text_type(elem) {
+                1
+            } else {
+                temporary_struct_entries(elem, declared)
+            };
+    }
+    entries
+}
+
 fn emit_statement(
     stmt: &Statement,
     out: &mut String,
@@ -6796,15 +7020,7 @@ fn emit_statement(
     }
 
     let capacity = if state.has_memory_runtime {
-        super::temporaries::capacity(
-            stmt,
-            state
-                .list_text_fields
-                .values()
-                .map(Vec::len)
-                .max()
-                .unwrap_or(1),
-        )
+        statement_temporary_capacity(stmt, declared)
     } else {
         0
     };
@@ -7368,7 +7584,7 @@ fn emit_statement_body(
             out.push_str(&pad);
             out.push_str("if (");
             let condition = emit_expr(condition, declared);
-            if state.has_memory_runtime && super::temporaries::capacity(stmt, 1) != 0 {
+            if state.has_memory_runtime && statement_temporary_capacity(stmt, declared) != 0 {
                 out.push_str(&format!("sk_temp_test({condition})"));
             } else {
                 out.push_str(&condition);
@@ -7409,7 +7625,7 @@ fn emit_statement_body(
             out.push_str(&pad);
             out.push_str("while (");
             let condition = emit_expr(condition, declared);
-            if state.has_memory_runtime && super::temporaries::capacity(stmt, 1) != 0 {
+            if state.has_memory_runtime && statement_temporary_capacity(stmt, declared) != 0 {
                 out.push_str(&format!("sk_temp_test({condition})"));
             } else {
                 out.push_str(&condition);

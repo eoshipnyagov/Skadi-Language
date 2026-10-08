@@ -12,6 +12,12 @@
 reproducers активны и проходят ASan/UBSan после scoped Text read protection.
 Это не означает полноту поиска других ошибок.
 
+`temporary_frame_contracts` закрепляет отсутствие scalar/query frames,
+одну запись Text reader, четыре для nested concat, три для small owning struct,
+array/constructor budgets и отсутствие зависимости от несвязанной структуры
+или текста, похожего на имя runtime helper. Report с GCC -fstack-usage и
+отдельными counters/timings: `TEMPORARY_FRAME_COST_REPORT_RU.md`.
+
 `text_index_conversion_contracts` закрепляет local/inferred Text index lowering,
 cached binding/field length, replacement/edit, index side effects, все checked
 conversion targets в fallible declarations и negative guards. Строковый проход

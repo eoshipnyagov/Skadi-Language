@@ -813,3 +813,24 @@ Reuse имеет дополнительную CPU цену; её данные п
 с leak detection, TSan worker 1 passed. Полный language suite не запускался.
 Отдельный paired report сравнил 40 baseline и 40 final конфигураций с различными
 размерами/optimizations; counter сборки отделены от timings. CLI/HTML не обновлялись.
+
+## COST-02: typed temporary frame budgets, 2026-10-08
+
+Синтаксический подсчёт calls с глобальным множителем максимального числа Text
+fields заменён планированием по AST, типам результатов и реально защищаемым
+аргументам. Scalar/query statements не создают temporary frames. Owned results
+и read guards сохраняют прежний cleanup protocol; runtime и C ABI не изменены.
+Short-circuit branches дают консервативную верхнюю границу. Text iteration
+по-прежнему защищена отдельным scoped read record.
+
+См. [before/after отчёт](TEMPORARY_FRAME_COST_REPORT_RU.md): в тесте queries
+GCC work-frame при O2 уменьшился с 14048 до 160 bytes; scalar — с 10816 до 16.
+Text reader резервирует один entry, nested concat — четыре. Это не замер полного
+call-chain stack high-water. Timings отделены от counters; reader O2 оказался
+немного медленнее, поэтому универсальный CPU-speedup не заявляется.
+
+Приёмка: Windows 86 selected passed; ASan/UBSan-enabled suites 142 distinct passed
+с leak detection; отдельный TSan worker 1 passed. Числа включают semantic/shape
+guards. KR-042 и COST-04 regression coverage зелёная. Clippy -D warnings, owned
+rustfmt, diff check и sanitizer script syntax check прошли. Полный language suite,
+CLI reinstall и HTML build не запускались.

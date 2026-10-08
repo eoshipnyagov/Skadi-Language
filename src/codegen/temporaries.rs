@@ -1,56 +1,43 @@
 use crate::ast_nodes::{Expression, Statement};
 
-pub(super) fn capacity(statement: &Statement, fields: usize) -> usize {
-    fn count(expr: &Expression) -> usize {
-        match expr {
-            Expression::Call { args, .. } => 1 + args.len() + args.iter().map(count).sum::<usize>(),
-            Expression::RunTask { args, .. } => 1 + args.iter().map(count).sum::<usize>(),
-            Expression::WaitTask { timeout, .. } => 1 + timeout.as_deref().map(count).unwrap_or(0),
-            Expression::ListLiteral(items) => {
-                let children = items.iter().map(count).sum::<usize>();
-                1 + children + if children != 0 { items.len() } else { 0 }
-            }
-            Expression::StructConstruction { fields } => {
-                fields.values().map(|value| count(value)).sum()
-            }
-            Expression::Index { base, index } => count(base) + count(index),
-            Expression::BinaryOp { left, right, .. } => {
-                count(left) + right.as_deref().map(count).unwrap_or(0)
-            }
-            _ => 0,
-        }
-    }
-    let n = match statement {
+pub(super) fn capacity_typed(
+    statement: &Statement,
+    expression: impl Fn(&Expression) -> usize,
+    call_arguments: impl Fn(&str, &[Expression]) -> usize,
+) -> usize {
+    match statement {
         Statement::VarDecl { value, .. }
         | Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
-        | Statement::ListPush { value, .. } => count(value),
-        Statement::IndexAssignment { index, value, .. } => count(index) + count(value),
-        Statement::ExpressionStatement { expr, .. } => count(expr),
-        Statement::ReturnStatement { value, .. } => value.as_deref().map(count).unwrap_or(0),
+        | Statement::ListPush { value, .. } => expression(value),
+        Statement::IndexAssignment { index, value, .. } => expression(index) + expression(value),
+        Statement::ExpressionStatement { expr, .. } => expression(expr),
+        Statement::ReturnStatement { value, .. } => value.as_deref().map(expression).unwrap_or(0),
         Statement::WhileLoop { condition, .. } | Statement::IfStatement { condition, .. } => {
-            count(condition)
+            expression(condition)
         }
-        Statement::ForLoop { condition, .. } => condition.as_deref().map(count).unwrap_or(0),
+        Statement::ForLoop { condition, .. } => condition.as_deref().map(expression).unwrap_or(0),
         Statement::WhenBlock {
             when_expression,
             cases,
             ..
         } => {
-            count(when_expression)
+            expression(when_expression)
                 + cases
                     .iter()
                     .flat_map(|(values, _)| values)
-                    .map(count)
+                    .map(&expression)
                     .sum::<usize>()
         }
-        Statement::DangerAssignOnError { args, .. } | Statement::DangerCallOnError { args, .. } => {
-            1 + args.len() + args.iter().map(count).sum::<usize>()
+        Statement::DangerAssignOnError {
+            call_name, args, ..
         }
-        Statement::MemoryDecl { size, .. } => count(size),
+        | Statement::DangerCallOnError {
+            call_name, args, ..
+        } => call_arguments(call_name, args),
+        Statement::MemoryDecl { size, .. } => expression(size),
         _ => 0,
-    };
-    if n == 0 { 0 } else { (n + 2) * fields.max(1) }
+    }
 }
 
 pub(super) const RUNTIME: &str = r#"

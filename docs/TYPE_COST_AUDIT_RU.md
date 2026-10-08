@@ -167,7 +167,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | ID | Приоритет | Работа | Приёмка |
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
-| COST-02 | Высокий | Выделять temp frames только для owned results; capacity по реальным типам | Scalar queries без frames, payload cleanup/short-circuit/unwind сохраняются |
+| COST-02 | Закрыт для текущего planner | Frames для owned results/read guards, capacity по реальным типам | Scalar/query frames = 0, KR-042/COST-04 cleanup и unwind сохранены |
 | COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Средний | Fresh struct/Task adoption и narrow nested-field replacement | Независимость, partial-copy OOM, TSan не ослаблены |
@@ -179,6 +179,10 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 tests, но не требуют навсегда сохранять сегодняшнюю квадратичную реализацию.
 
 ## Повторение
+
+2026-10-08: typed temporary budgets реализованы; before/after и ограничения:
+[temporary frame cost report](TEMPORARY_FRAME_COST_REPORT_RU.md). Global
+max-fields multiplier удалён, explicit Text iteration guards сохранены.
 
 ```text
 cargo test -p skadi-compiler --test type_cost_contracts -- --nocapture
