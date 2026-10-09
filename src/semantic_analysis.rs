@@ -26,6 +26,7 @@ enum ValueType {
     F64,
     Bool,
     Char,
+    Symbol,
     Text,
     Time,
     Duration,
@@ -716,6 +717,14 @@ pub fn semantic_analyze(program: &Program) -> Result<(), String> {
     let task_context_functions = collect_task_context_functions(&program.statements);
 
     for stmt in &program.statements {
+        if matches!(stmt, Statement::StructDecl { name, .. } | Statement::LabelDecl { name, .. } | Statement::TagDecl { name, .. } if name == "Symbol")
+        {
+            return Err(err_at_code(
+                stmt,
+                SEM_INVALID_CONTEXT,
+                "type name 'Symbol' is reserved for the built-in Unicode scalar type.".to_string(),
+            ));
+        }
         if let Statement::FunctionDef {
             name,
             is_danger,
@@ -1386,6 +1395,7 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                 | "Interrupt"
                 | "Bool"
                 | "Char"
+                | "Symbol"
                 | "bool"
                 | "char"
                 | "i8"
@@ -1919,6 +1929,7 @@ fn parse_primitive_type_name(name: &str) -> ValueType {
         "f64" => ValueType::F64,
         "bool" | "Bool" => ValueType::Bool,
         "char" | "Char" => ValueType::Char,
+        "Symbol" => ValueType::Symbol,
         "Memory" => ValueType::Memory,
         "Interrupt" => ValueType::Interrupt,
         "Text" | "Path" => ValueType::Text,
@@ -2513,6 +2524,11 @@ fn validate_expression_for_target(
     structs: &HashMap<String, StructInfo>,
     fn_ctx: Option<&FnContext>,
 ) -> Result<(), String> {
+    if *target == ValueType::Symbol
+        && let Expression::LiteralString(raw) = expr
+    {
+        validate_symbol_literal(raw)?;
+    }
     if *target == ValueType::Float
         && let Expression::LiteralFloat(value) = expr
         && value.abs() > f32::MAX as f64
@@ -2536,6 +2552,45 @@ fn validate_expression_for_target(
                 value, target
             ),
         ));
+    }
+    if let (ValueType::Struct(name), Expression::StructConstruction { fields }) = (target, expr)
+        && let Some(info) = structs.get(name)
+    {
+        for (field, value) in fields {
+            if let Some(expected) = info.fields.get(field)
+                && (matches!(expected, ValueType::Symbol | ValueType::Struct(_))
+                    || matches!(expected, ValueType::List(inner) if **inner == ValueType::Symbol))
+            {
+                validate_expression_for_target(
+                    expected,
+                    value,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                )?;
+                if *expected == ValueType::Symbol {
+                    let actual = infer_expression_type(
+                        value,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx,
+                    )?;
+                    if !can_assign_expression(expected, &actual, value) {
+                        return Err(sem_err(
+                            SEM_TYPE_MISMATCH,
+                            format!(
+                                "field '{}.{}' requires Symbol or a one-scalar literal, got {:?}.",
+                                name, field, actual
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
     }
     if let Some(dimension) = vector_dimension(target) {
         if let Expression::StructConstruction { fields } = expr {
@@ -2625,6 +2680,9 @@ fn numeric_result_type(arg_tys: &[ValueType], preserve_int: bool) -> ValueType {
 }
 
 fn can_assign(target: &ValueType, source: &ValueType) -> bool {
+    if *target == ValueType::Symbol || *source == ValueType::Symbol {
+        return target == source;
+    }
     if *source == ValueType::Unknown || *target == ValueType::Unknown {
         return true;
     }
@@ -2645,6 +2703,11 @@ fn can_assign(target: &ValueType, source: &ValueType) -> bool {
 }
 
 fn can_assign_expression(target: &ValueType, source: &ValueType, expr: &Expression) -> bool {
+    if *target == ValueType::Symbol
+        && let Expression::LiteralString(raw) = expr
+    {
+        return crate::unicode::scalar_literal(raw).is_ok();
+    }
     if can_assign(target, source) {
         return true;
     }
@@ -2660,6 +2723,26 @@ fn can_assign_expression(target: &ValueType, source: &ValueType, expr: &Expressi
         });
     }
     false
+}
+
+fn validate_symbol_literal(raw: &str) -> Result<(), String> {
+    crate::unicode::scalar_literal(raw)
+        .map(|_| ())
+        .map_err(|error| {
+            let message = match error {
+                crate::unicode::ScalarLiteralError::ScalarCount(count) => format!(
+                    "Symbol literal must contain exactly one Unicode scalar value, got {}.",
+                    count
+                ),
+                crate::unicode::ScalarLiteralError::InvalidEscape => {
+                    "invalid escape in Symbol literal.".to_string()
+                }
+                crate::unicode::ScalarLiteralError::InvalidUtf8 => {
+                    "Symbol literal must encode a valid Unicode scalar value.".to_string()
+                }
+            };
+            sem_err(SEM_TYPE_MISMATCH, message)
+        })
 }
 
 fn infer_literal_type(expr: &Expression) -> Option<ValueType> {
@@ -2777,6 +2860,15 @@ fn validate_call_args(
         }
         let actual_ty =
             infer_expression_type(arg, scope, memory_state, functions, structs, fn_ctx)?;
+        validate_expression_for_target(
+            &expected_ty,
+            arg,
+            scope,
+            memory_state,
+            functions,
+            structs,
+            fn_ctx,
+        )?;
         if let ValueType::Buffer(expected_element) = &expected_ty {
             let ValueType::List(actual_element) = actual_ty else {
                 return Err(sem_err(
@@ -2993,6 +3085,7 @@ fn is_task_safe_boundary_type(
         | ValueType::F64
         | ValueType::Bool
         | ValueType::Char
+        | ValueType::Symbol
         | ValueType::Text
         | ValueType::Time
         | ValueType::Duration
@@ -4615,7 +4708,18 @@ fn analyze_statement(
                             fn_ctx.as_ref(),
                         )?,
                     };
-                    if !can_assign(&when_ty, &case_ty) && !can_assign(&case_ty, &when_ty) {
+                    validate_expression_for_target(
+                        &when_ty,
+                        expr,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?;
+                    if !can_assign_expression(&when_ty, &case_ty, expr)
+                        && !can_assign(&case_ty, &when_ty)
+                    {
                         return Err(err_at_code(
                             stmt,
                             SEM_TYPE_MISMATCH,
@@ -6924,16 +7028,39 @@ fn infer_expression_type(
             if items.is_empty() {
                 return Ok(ValueType::List(Box::new(ValueType::Unknown)));
             }
-            let mut elem_ty =
-                infer_expression_type(&items[0], scope, memory_state, functions, structs, fn_ctx)?;
-            for item in &items[1..] {
-                let item_ty =
-                    infer_expression_type(item, scope, memory_state, functions, structs, fn_ctx)?;
-                if can_assign(&elem_ty, &item_ty) {
+            let item_types = items
+                .iter()
+                .map(|item| {
+                    infer_expression_type(item, scope, memory_state, functions, structs, fn_ctx)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if item_types.contains(&ValueType::Symbol) {
+                for (item, ty) in items.iter().zip(&item_types) {
+                    validate_expression_for_target(
+                        &ValueType::Symbol,
+                        item,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx,
+                    )?;
+                    if !can_assign_expression(&ValueType::Symbol, ty, item) {
+                        return Err(sem_err(
+                            SEM_TYPE_MISMATCH,
+                            "Symbol list literal cannot mix Text/Char/numeric values.".to_string(),
+                        ));
+                    }
+                }
+                return Ok(ValueType::List(Box::new(ValueType::Symbol)));
+            }
+            let mut elem_ty = item_types[0].clone();
+            for item_ty in &item_types[1..] {
+                if can_assign(&elem_ty, item_ty) {
                     continue;
                 }
-                if can_assign(&item_ty, &elem_ty) {
-                    elem_ty = item_ty;
+                if can_assign(item_ty, &elem_ty) {
+                    elem_ty = item_ty.clone();
                     continue;
                 }
                 return Err(sem_err(
@@ -7904,7 +8031,10 @@ fn infer_expression_type(
                             if !(is_numeric_type(&ty)
                                 || matches!(
                                     ty,
-                                    ValueType::Bool | ValueType::Char | ValueType::Text
+                                    ValueType::Bool
+                                        | ValueType::Char
+                                        | ValueType::Symbol
+                                        | ValueType::Text
                                 ))
                             {
                                 return Err(sem_err(
@@ -9017,6 +9147,47 @@ fn infer_expression_type(
             } else {
                 ValueType::Unknown
             };
+            if lt == ValueType::Symbol || rt == ValueType::Symbol {
+                let Some(rhs) = right.as_deref() else {
+                    return Err(sem_err(
+                        SEM_TYPE_MISMATCH,
+                        "Symbol operator requires two operands.".to_string(),
+                    ));
+                };
+                if !matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
+                    return Err(sem_err(
+                        SEM_TYPE_MISMATCH,
+                        format!(
+                            "operator '{}' is not defined for Symbol; use explicit code conversion for numeric operations.",
+                            op
+                        ),
+                    ));
+                }
+                validate_expression_for_target(
+                    &ValueType::Symbol,
+                    left,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                )?;
+                validate_expression_for_target(
+                    &ValueType::Symbol,
+                    rhs,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                )?;
+                if !can_assign_expression(&ValueType::Symbol, &lt, left)
+                    || !can_assign_expression(&ValueType::Symbol, &rt, rhs)
+                {
+                    return Err(sem_err(SEM_TYPE_MISMATCH, "Symbol comparisons require Symbol values or one-scalar literals; Text/Char/numbers are not implicitly converted.".to_string()));
+                }
+                return Ok(ValueType::Bool);
+            }
             if matches!(op.as_str(), "/" | "div" | "mod" | "%")
                 && is_integer_type(&lt)
                 && is_integer_type(&rt)

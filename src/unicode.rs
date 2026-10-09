@@ -34,6 +34,85 @@ pub(crate) struct BoundsError {
     pub scalar_count: usize,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ScalarLiteralError {
+    InvalidEscape,
+    InvalidUtf8,
+    ScalarCount(usize),
+}
+
+// Parse the C-compatible string escapes currently carried by LiteralString.
+// Literal conversion is compile-time only; Text values are never coerced here.
+pub(crate) fn scalar_literal(raw: &str) -> Result<UnicodeScalar, ScalarLiteralError> {
+    let body = raw
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .ok_or(ScalarLiteralError::InvalidEscape)?;
+    let mut bytes = Vec::with_capacity(body.len());
+    let mut chars = body.chars().peekable();
+    while let Some(cp) = chars.next() {
+        if cp != '\\' {
+            let mut buffer = [0; 4];
+            bytes.extend_from_slice(cp.encode_utf8(&mut buffer).as_bytes());
+            continue;
+        }
+        let escaped = chars.next().ok_or(ScalarLiteralError::InvalidEscape)?;
+        let simple = match escaped {
+            'a' => Some(7),
+            'b' => Some(8),
+            't' => Some(9),
+            'n' => Some(10),
+            'v' => Some(11),
+            'f' => Some(12),
+            'r' => Some(13),
+            '\\' => Some(92),
+            '\'' => Some(39),
+            '"' => Some(34),
+            '?' => Some(63),
+            _ => None,
+        };
+        if let Some(byte) = simple {
+            bytes.push(byte);
+            continue;
+        }
+        let (radix, limit, mut value, mut digits) = match escaped {
+            '0'..='7' => (8, 3, escaped.to_digit(8).unwrap(), 1),
+            'x' => (16, usize::MAX, 0, 0),
+            'u' => (16, 4, 0, 0),
+            'U' => (16, 8, 0, 0),
+            _ => return Err(ScalarLiteralError::InvalidEscape),
+        };
+        while digits < limit {
+            let Some(digit) = chars.peek().and_then(|cp| cp.to_digit(radix)) else {
+                break;
+            };
+            value = value
+                .checked_mul(radix)
+                .and_then(|v| v.checked_add(digit))
+                .ok_or(ScalarLiteralError::InvalidEscape)?;
+            chars.next();
+            digits += 1;
+        }
+        if digits == 0 || (matches!(escaped, 'u' | 'U') && digits != limit) {
+            return Err(ScalarLiteralError::InvalidEscape);
+        }
+        if matches!(escaped, 'u' | 'U') {
+            let scalar = UnicodeScalar::from_code(value).ok_or(ScalarLiteralError::InvalidUtf8)?;
+            let mut buffer = [0; 4];
+            let n = scalar.encode(&mut buffer);
+            bytes.extend_from_slice(&buffer[..n]);
+        } else {
+            bytes.push(u8::try_from(value).map_err(|_| ScalarLiteralError::InvalidEscape)?);
+        }
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
+    let count = text.chars().count();
+    if count != 1 {
+        return Err(ScalarLiteralError::ScalarCount(count));
+    }
+    Ok(UnicodeScalar(text.chars().next().unwrap()))
+}
+
 #[derive(Debug)]
 pub(crate) struct ValidatedText<'a> {
     text: &'a str,
@@ -176,6 +255,35 @@ impl<'a> ValidatedText<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contextual_scalar_literals_decode_escapes_before_counting() {
+        for (literal, expected) in [
+            ("\"\u{42f}\"", 0x42f),
+            (r#""\u042f""#, 0x42f),
+            (r#""\U00010348""#, 0x10348),
+            (r#""\xD0\xAF""#, 0x42f),
+            (r#""\303\251""#, 0xe9),
+            (r#""\0""#, 0),
+            (r#""\n""#, 10),
+            (r#""\\""#, 92),
+        ] {
+            assert_eq!(scalar_literal(literal).unwrap().code(), expected);
+        }
+        for literal in [
+            r#""""#,
+            r#""ab""#,
+            r#""e\u0301""#,
+            r#""\uD800""#,
+            r#""\U00110000""#,
+            r#""\x80""#,
+            r#""\x100""#,
+            r#""\q""#,
+            r#""\u12""#,
+        ] {
+            assert!(scalar_literal(literal).is_err(), "{literal}");
+        }
+    }
 
     #[test]
     fn scalar_domain_and_encoding_match_rust_chars() {

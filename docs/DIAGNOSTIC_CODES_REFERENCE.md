@@ -133,6 +133,16 @@ Wrapper/stage codes used by CLI pipeline:
     zero, invalid negation, or a negative integer exponent
   - contract: execution terminates instead of reaching C undefined behavior
 
+- `SC-RT-352`
+  - stage: generated Symbol runtime
+  - meaning: a native value violates the Unicode scalar invariant during Symbol output
+  - contract: execution terminates before emitting invalid UTF-8
+- `SC-RT-353`
+  - stage: generated Symbol List runtime
+  - meaning: a read index is negative or outside the list length
+  - contract: execution terminates instead of returning a NUL/default sentinel;
+    signed and unsigned diagnostics preserve the original index domain
+
 ## 5. Output Format Contract
 
 Canonical formatting is defined in [Diagnostics Style Guide](diagnostics-style.md):

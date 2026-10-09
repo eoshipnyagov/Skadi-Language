@@ -1,6 +1,7 @@
 # Миграция Unicode Text: технический checkpoint
 
-Дата: 2026-10-09. Статус: внутренний фундамент реализован, публичный API прежний.
+Первый checkpoint: 2026-10-09. Обновление: 2026-10-10.
+Статус: Unicode-фундамент и минимальный Symbol реализованы; Text API прежний.
 Контракт: [проект Text/Symbol](../TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
 
 ## Выполненный первый slice
@@ -18,9 +19,9 @@
 - Ошибки представлены внутренними structs/enums, не строками; commit результатов
   выполняется после успеха. Это еще не каталог пользовательских SC diagnostics.
 
-Rust-модуль private и пока не вызывается основной компиляцией. C source не
-включен в emitted runtime. Этот slice не добавил keyword Symbol, новый public
-литерал, новый type/ABI или поведение существующих программ Skadi.
+На первом checkpoint Rust-модуль был private и не вызывался основной компиляцией,
+а C source не включался в emitted runtime. Сам этот первый slice не добавлял
+public тип или новое поведение. Ниже описано последующее подключение Symbol.
 `ValidatedText` является внутренним borrowed Rust view, не обещанием публичных
 substring views. `sk_utf8_bind_validated` принимает только metadata того же
 валидированного неизменяемого буфера; native caller отвечает за эту предпосылку.
@@ -56,10 +57,52 @@ Linux/WSL: Rust unit checks и native C test прошли; C дополните�
 Это проверки внутреннего фундамента, не полный frontend/CLI/Skadi e2e gate.
 Полный тест языка и CLI suite в этом slice не запускались.
 
+## Минимальный Symbol: checkpoint 2026-10-10
+
+Поддержаны declarations/assignment/constant, value/view/edit параметры,
+returns и fallible calls, comparisons и UTF-8 output, обычный Symbol List,
+struct fields/методы/вложенные constructors, when, Task(Symbol) и Channel(Symbol).
+Элемент занимает 32 бита; нет Text snapshot на каждый символ. List использует
+скалярное u32 хранение внутри, но семантически остается отдельным Symbol List.
+
+Контекстный литерал проверяется после разбора escapes: только один scalar value.
+Сам литерал по умолчанию остается Text; Symbol-контекст получает compile-time
+UINT32_C, без создания runtime строки. Text variable, Char и числа не приводятся
+автоматически. Empty/multi-scalar, surrogate и неверные UTF-8 byte escapes
+отклоняются с SC-SEM-020. Symbol не становится числовым типом для arithmetic/bitwise.
+Имя типа нельзя затенить struct/label/tag; это type namespace rule, не новый
+полностью зарезервированный lexer keyword. Форматирование сохраняет литералы.
+
+```skadi
+fn echo(Symbol value) returns Symbol { return value }
+new Symbol letter = "Я"
+new Symbol copied = echo("中")
+output(letter, copied)
+```
+
+Output кодирует скаляр в локальные четыре байта и пишет известную длину,
+включая NUL, без промежуточного Text. Подготовленные Unicode C helpers теперь
+эмитятся только для программ с Symbol; старый Text ими пока не обрабатывается.
+Неверный native Symbol диагностируется SC-RT-352; чтение Symbol List вне границ
+дает SC-RT-353, не NUL-заглушку. Старые List/read/Text boundaries не переключены
+этим slice; общий rollout выполняется вместе с Text migration.
+Public C ABI Symbol не расширен: используйте уже существующие ABI fixed types.
+
+Проверки: 13 Symbol tests, включая кодген и native execution на Windows/GCC,
+Linux/GCC с ASan/UBSan; 7 Unicode unit tests; 153 parser/semantic/codegen smoke
+и native Unicode foundation test. Clippy без warnings. Full language suite
+не запускался. Нативные тесты проверяют точные UTF-8/NUL bytes, independent
+copy, checked index domain, failed danger call без commit и formatter roundtrip.
+
+Не включены Symbol conversion builtins из полного draft: symbol_code,
+symbol_from_code, symbol_from_text, symbol_text. Не включены whole-text
+conversions symbols/text_from_symbols, новый byte_len и символьные Text операции.
+Это source checkpoint, не новая установленная версия skadi-cli/VS Code extension.
+
 ## Дальше
 
-1. Подключить минимальный public Symbol, literal/type rules и полноценное C
-   lowering скалярных операций; поддержанные формы не должны падать в C compiler.
+1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
+   после проектирования Text carrier.
 2. Разделить правила Path/Text и спроектировать единый Text carrier для всех
    bindings/parameters/results/slots/fields. Сохранить текущие ownership/Memory guards.
 3. Перенести Text runtime и I/O producers до публичного переключения

@@ -3,6 +3,7 @@ mod channel_payloads;
 mod lists;
 mod names;
 mod structs;
+mod symbols;
 mod temporaries;
 mod texts;
 

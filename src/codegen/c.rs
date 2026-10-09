@@ -136,11 +136,12 @@ enum ExprKind {
     F64,
     Bool,
     Char,
+    Symbol,
     Text,
     Unknown,
 }
 
-const LIST_TYPE_MAP: [(&str, &str, &str); 21] = [
+const LIST_TYPE_MAP: [(&str, &str, &str); 22] = [
     ("Int", "SkInt", "int"),
     ("i8", "int8_t", "i8"),
     ("i16", "int16_t", "i16"),
@@ -149,6 +150,7 @@ const LIST_TYPE_MAP: [(&str, &str, &str); 21] = [
     ("u8", "uint8_t", "u8"),
     ("u16", "uint16_t", "u16"),
     ("u32", "uint32_t", "u32"),
+    ("Symbol", "uint32_t", "u32"),
     ("u64", "uint64_t", "u64"),
     ("f32", "float", "f32"),
     ("f64", "double", "f64"),
@@ -3549,10 +3551,10 @@ fn emit_channel_typed_wrappers(
     include_vectors: bool,
     fields: &HashMap<String, Vec<String>>,
 ) {
-    const BUILTIN_CHANNEL_TYPES: [&str; 25] = [
+    const BUILTIN_CHANNEL_TYPES: [&str; 26] = [
         "i8", "i16", "i32", "i64", "Int", "u8", "u16", "u32", "u64", "f32", "f64", "Float", "bool",
         "Bool", "char", "Char", "Text", "Path", "Time", "Duration", "ByteSize", "Angle", "Vec2",
-        "Vec3", "Vec4",
+        "Vec3", "Vec4", "Symbol",
     ];
     for skadi_type in BUILTIN_CHANNEL_TYPES {
         if !include_vectors && matches!(skadi_type, "Vec2" | "Vec3" | "Vec4") {
@@ -3841,6 +3843,7 @@ pub fn transpile_program_to_c_with_options(
     let needs_wrapping_runtime = program_uses_wrapping_runtime(program);
     let needs_visual_runtime = program_uses_visual_runtime(program);
     let needs_window_runtime = program_uses_window_runtime(program);
+    let needs_symbol_runtime = super::symbols::needed(program);
     let needs_vector_runtime = statements_use_vector(&program.statements) || needs_visual_runtime;
     let needs_time_runtime = program_uses_time_runtime(program);
     let needs_interrupt_runtime = program_uses_interrupt_runtime(program);
@@ -4020,6 +4023,10 @@ pub fn transpile_program_to_c_with_options(
         out.push_str(super::temporaries::RUNTIME);
         emit_memory_runtime(&mut out);
     }
+    if needs_symbol_runtime {
+        out.push_str("#include <stdlib.h>\n");
+        super::symbols::emit(&mut out);
+    }
     emit_nominal_enums(program, &mut out);
     emit_struct_declarations(program, &mut out);
     for name in &struct_names {
@@ -4033,6 +4040,9 @@ pub fn transpile_program_to_c_with_options(
             needs_vector_runtime,
             &codegen_state.list_text_fields,
         );
+        if needs_symbol_runtime {
+            super::symbols::emit_list_access(&mut out);
+        }
     }
     if needs_text_runtime {
         emit_text_runtime(&mut out);
@@ -6816,6 +6826,8 @@ fn emit_list_array_item(
 ) -> String {
     let value = if let Expression::StructConstruction { fields } = item {
         emit_struct_literal(fields, Some(elem), declared)
+    } else if normalize_type_token(elem) == "Symbol" {
+        emit_contextual_expr(item, Some(elem), declared)
     } else {
         emit_text_operand(item, declared, protect && is_text_type(elem))
     };
@@ -6894,7 +6906,13 @@ fn emit_call_arguments(
                     .map(String::as_str);
                 emit_struct_literal(fields, ty, declared)
             } else {
-                emit_expr(argument, declared)
+                emit_contextual_expr(
+                    argument,
+                    declared
+                        .get(&format!("\0skadi:parameter:{signature}:{index}"))
+                        .map(String::as_str),
+                    declared,
+                )
             };
             rendered.push(
                 if declared.contains_key(&format!("\0skadi:textvalue:{signature}:{index}")) {
@@ -7011,6 +7029,7 @@ fn infer_scalar_declaration_type(
         ExprKind::F64 => Some("f64".to_string()),
         ExprKind::Bool => Some("Bool".to_string()),
         ExprKind::Char => Some("Char".to_string()),
+        ExprKind::Symbol => Some("Symbol".to_string()),
         ExprKind::Text => Some("Text".to_string()),
         ExprKind::Unknown => None,
     }
@@ -7346,6 +7365,7 @@ fn emit_debug_named_local_with_type(out: &mut String, indent: usize, name: &str,
         "Float" | "f32" | "f64" | "Angle" => "sk_debug_local_f64",
         "Bool" | "bool" => "sk_debug_local_bool",
         "Char" | "char" => "sk_debug_local_char",
+        "Symbol" => "sk_debug_local_i64",
         "Text" | "Path" => "sk_debug_local_text",
         "Int" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "Time"
         | "Duration" | "ByteSize" => "sk_debug_local_i64",
@@ -7612,7 +7632,7 @@ fn emit_statement_body(
             let expr = if let Expression::StructConstruction { fields } = value.as_ref() {
                 emit_struct_literal(fields, declared.get(target).map(String::as_str), declared)
             } else {
-                emit_expr(value, declared)
+                emit_contextual_expr(value, declared.get(target).map(String::as_str), declared)
             };
             out.push_str(&pad);
             if declared
@@ -7658,7 +7678,7 @@ fn emit_statement_body(
             let value = if let Expression::StructConstruction { fields } = value.as_ref() {
                 emit_struct_literal(fields, Some(elem), declared)
             } else {
-                emit_expr(value, declared)
+                emit_contextual_expr(value, Some(elem), declared)
             };
             let mut index_temp = "__sk_index".to_string();
             let mut value_temp = "__sk_value".to_string();
@@ -7822,7 +7842,10 @@ fn emit_statement_body(
                     .and_then(|ty| contextual_field_type(ty, field, declared));
                 out.push_str(&emit_struct_literal(fields, ty, declared));
             } else {
-                out.push_str(&emit_expr(value, declared));
+                let ty = declared
+                    .get(object)
+                    .and_then(|ty| contextual_field_type(ty, field, declared));
+                out.push_str(&emit_contextual_expr(value, ty, declared));
             }
             out.push_str(";\n");
         }
@@ -8497,7 +8520,7 @@ fn emit_statement_body(
             {
                 let id = state.next_id();
                 out.push_str(&pad);
-                out.push_str(&format!("SkChannelStatus sk_channel_status_{id} = (SkChannelStatus)sk_channel_send_for_{}({}, {}, {});\n", channel_type_suffix(element), channel, emit_expr(&args[0], declared), emit_expr(&args[1], declared)));
+                out.push_str(&format!("SkChannelStatus sk_channel_status_{id} = (SkChannelStatus)sk_channel_send_for_{}({}, {}, {});\n", channel_type_suffix(element), channel, emit_contextual_expr(&args[0], Some(element), declared), emit_expr(&args[1], declared)));
                 out.push_str(&pad);
                 out.push_str(&format!(
                     "if (sk_channel_status_{id} != SK_CHANNEL_OK) {{\n"
@@ -8603,7 +8626,7 @@ fn emit_statement_body(
                 out.push('(');
                 out.push_str(channel);
                 out.push_str(", ");
-                out.push_str(&emit_expr(&args[0], declared));
+                out.push_str(&emit_contextual_expr(&args[0], Some(element), declared));
                 out.push_str(") != 0) {\n");
                 let mut inner = declared.clone();
                 emit_block(
@@ -8673,7 +8696,7 @@ fn emit_statement_body(
             {
                 out.push_str(&emit_struct_literal(fields, Some(elem), declared));
             } else {
-                out.push_str(&emit_expr(value, declared));
+                out.push_str(&emit_contextual_expr(value, elem_type.as_deref(), declared));
             }
             if reuse_storage {
                 out.push_str(", true");
@@ -9075,13 +9098,17 @@ fn emit_statement_body(
             let when_nominal_type = infer_scalar_declaration_type(when_expression, declared, state)
                 .filter(|name| state.nominal_types.contains(name));
             let when_tmp = format!("__when_tmp_{}", state.next_id());
-            let when_is_text = is_text_expr(when_expression, declared)
-                || cases
-                    .iter()
-                    .any(|(case_exprs, _)| case_exprs.iter().any(|e| is_text_expr(e, declared)));
+            let when_is_symbol = expr_kind(when_expression, declared) == ExprKind::Symbol;
+            let when_is_text = !when_is_symbol
+                && (is_text_expr(when_expression, declared)
+                    || cases.iter().any(|(case_exprs, _)| {
+                        case_exprs.iter().any(|e| is_text_expr(e, declared))
+                    }));
             out.push_str(&pad);
             if when_is_text {
                 out.push_str("const char* ");
+            } else if when_is_symbol {
+                out.push_str("uint32_t ");
             } else if expr_kind(when_expression, declared) == ExprKind::F64 {
                 out.push_str("double ");
             } else if expr_kind(when_expression, declared) == ExprKind::Float {
@@ -9124,11 +9151,15 @@ fn emit_statement_body(
                             out.push('(');
                             out.push_str(&when_tmp);
                             out.push_str(" == ");
-                            out.push_str(&emit_when_case_expr(
-                                expr,
-                                when_nominal_type.as_deref(),
-                                declared,
-                            ));
+                            if when_is_symbol {
+                                out.push_str(&emit_contextual_expr(expr, Some("Symbol"), declared));
+                            } else {
+                                out.push_str(&emit_when_case_expr(
+                                    expr,
+                                    when_nominal_type.as_deref(),
+                                    declared,
+                                ));
+                            }
                             out.push(')');
                         }
                     }
@@ -9470,7 +9501,7 @@ fn emit_statement_body(
                                 expression_returns_owned_struct(arg, declared)
                             ));
                         } else {
-                            out.push_str(&emit_expr(arg, declared));
+                            out.push_str(&emit_contextual_expr(arg, ty.as_deref(), declared));
                         }
                         out.push_str(";\n");
                     }
@@ -9519,7 +9550,7 @@ fn emit_statement_body(
                         let value = if let Expression::StructConstruction { fields } = item {
                             emit_struct_literal(fields, Some(elem), declared)
                         } else {
-                            emit_expr(item, declared)
+                            emit_contextual_expr(item, Some(elem), declared)
                         };
                         out.push_str(&format!("{pad}if (sk_list_{suffix}_push(&{name}, {value}) != 0) {{\n{pad}    sk_list_{suffix}_free(&{name});\n"));
                         emit_list_allocation_failure(
@@ -9579,7 +9610,7 @@ fn emit_statement_body(
                 .is_some_and(|ty| matches!(ty, "Text" | "Path"))
                 && !matches!(value.as_ref(), Expression::LiteralString(_))
                 && !expression_returns_owned_text(value, declared);
-            let rendered = emit_expr(value, declared);
+            let rendered = emit_contextual_expr(value, effective_type.as_deref(), declared);
             let struct_type = effective_type
                 .as_deref()
                 .and_then(|ty| owned_struct_type(ty, declared));
@@ -9934,6 +9965,7 @@ fn map_skadi_type_to_c(skadi_type: Option<&str>) -> String {
         "FileMode" => "SkFileMode".to_string(),
         "bool" | "Bool" => "bool".to_string(),
         "char" | "Char" => "char".to_string(),
+        "Symbol" => "uint32_t".to_string(),
         "Memory" => "SkMemoryRegion*".to_string(),
         "Interrupt" => "SkInterrupt*".to_string(),
         "Text" | "Path" => "const char*".to_string(),
@@ -9996,7 +10028,7 @@ fn emit_return_expr_raw(
     if let (Some(ret_ty), Expression::StructConstruction { fields }) = (return_type, expr) {
         return emit_struct_literal(fields, Some(&normalize_type_token(ret_ty)), declared);
     }
-    emit_expr(expr, declared)
+    emit_contextual_expr(expr, return_type, declared)
 }
 
 fn normalize_type_token(raw: &str) -> String {
@@ -10068,11 +10100,19 @@ fn emit_struct_literal(
         body.push_str(k);
         body.push_str(" = ");
         if let Some(v) = fields.get(*k) {
-            body.push_str(&emit_text_operand(
-                v,
-                declared,
-                protect && is_text_expr(v, declared),
-            ));
+            let target = type_name.and_then(|ty| contextual_field_type(ty, k, declared));
+            if let (Some(target), Expression::StructConstruction { fields }) = (target, v.as_ref())
+            {
+                body.push_str(&emit_struct_literal(fields, Some(target), declared));
+            } else if target.is_some_and(|ty| normalize_type_token(ty) == "Symbol") {
+                body.push_str(&emit_contextual_expr(v, target, declared));
+            } else {
+                body.push_str(&emit_text_operand(
+                    v,
+                    declared,
+                    protect && is_text_expr(v, declared),
+                ));
+            }
         } else {
             body.push('0');
         }
@@ -10151,6 +10191,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
             {
                 Some("Bool" | "bool") => ExprKind::Bool,
                 Some("Char" | "char") => ExprKind::Char,
+                Some("Symbol") => ExprKind::Symbol,
                 Some("Text" | "Path") => ExprKind::Text,
                 Some("f64") => ExprKind::F64,
                 Some("Float" | "f32" | "Angle") => ExprKind::Float,
@@ -10173,6 +10214,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                     "Float" | "f32" | "Angle" => ExprKind::Float,
                     "bool" | "Bool" => ExprKind::Bool,
                     "char" | "Char" => ExprKind::Char,
+                    "Symbol" => ExprKind::Symbol,
                     "Text" | "Path" => ExprKind::Text,
                     _ => ExprKind::Int,
                 },
@@ -10224,6 +10266,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                         "Float" | "f32" | "Angle" => ExprKind::Float,
                         "Bool" | "bool" => ExprKind::Bool,
                         "Char" | "char" => ExprKind::Char,
+                        "Symbol" => ExprKind::Symbol,
                         "Text" | "Path" => ExprKind::Text,
                         "Int" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
                         | "Time" | "Duration" | "ByteSize" => ExprKind::Int,
@@ -10252,6 +10295,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                     "Float" | "f32" | "Angle" => ExprKind::Float,
                     "bool" | "Bool" => ExprKind::Bool,
                     "char" | "Char" => ExprKind::Char,
+                    "Symbol" => ExprKind::Symbol,
                     "Text" | "Path" => ExprKind::Text,
                     "Int" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
                     | "Time" | "Duration" | "ByteSize" => ExprKind::Int,
@@ -10268,6 +10312,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                     "Float" | "f32" | "Angle" => ExprKind::Float,
                     "bool" | "Bool" => ExprKind::Bool,
                     "char" | "Char" => ExprKind::Char,
+                    "Symbol" => ExprKind::Symbol,
                     "Text" | "Path" => ExprKind::Text,
                     _ => ExprKind::Int,
                 };
@@ -10589,6 +10634,7 @@ fn emit_output_arg(
         ExprKind::Float | ExprKind::F64 => format!("sk_output_float{suffix}({rendered})"),
         ExprKind::Bool => format!("sk_output_bool{suffix}({rendered})"),
         ExprKind::Char => format!("sk_output_char{suffix}({rendered})"),
+        ExprKind::Symbol => format!("sk_output_symbol{suffix}({rendered})"),
         ExprKind::Text => format!("sk_output_text{suffix}({rendered})"),
         ExprKind::Unknown => format!("sk_output_int{suffix}({rendered})"),
         _ => format!("sk_output_int{suffix}({rendered})"),
@@ -10652,6 +10698,20 @@ fn emit_expr(expr: &Expression, declared: &HashMap<String, String>) -> String {
     } else {
         rendered
     }
+}
+
+fn emit_contextual_expr(
+    expr: &Expression,
+    target: Option<&str>,
+    declared: &HashMap<String, String>,
+) -> String {
+    if target.is_some_and(|ty| normalize_type_token(ty) == "Symbol")
+        && let Expression::LiteralString(raw) = expr
+    {
+        let value = crate::unicode::scalar_literal(raw).expect("validated Symbol literal");
+        return format!("UINT32_C({})", value.code());
+    }
+    emit_expr(expr, declared)
 }
 
 fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> String {
@@ -10792,6 +10852,24 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     );
                 }
                 return format!("sk_text_char_at({}, {})", text, index_rendered);
+            }
+            if let Some(element) =
+                list_expression_type(base, declared).and_then(list_elem_from_decl)
+                && normalize_type_token(element) == "Symbol"
+            {
+                let suffix = if fixed_integer_expr_suffix(index, declared)
+                    .is_some_and(|ty| ty.starts_with('u'))
+                {
+                    "u"
+                } else {
+                    "s"
+                };
+                if matches!(base.as_ref(), Expression::VariableReference(_)) {
+                    return format!(
+                        "sk_symbol_list_get_{suffix}(&{base_rendered}, {index_rendered})"
+                    );
+                }
+                return format!("sk_symbol_list_at_{suffix}({base_rendered}, {index_rendered})");
             }
             if let Expression::VariableReference(name) = base.as_ref()
                 && let Some(suffix) = declared
@@ -10963,7 +11041,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         "(sk_channel_send_or_panic_{}({}, {}), 0)",
                         suffix,
                         channel_name,
-                        emit_expr(&args[0], declared)
+                        emit_contextual_expr(&args[0], Some(channel_element), declared)
                     );
                 }
                 if method == "try_send" && args.len() == 1 {
@@ -10971,7 +11049,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         "sk_channel_try_send_{}({}, {})",
                         suffix,
                         channel_name,
-                        emit_expr(&args[0], declared)
+                        emit_contextual_expr(&args[0], Some(channel_element), declared)
                     );
                 }
                 if method == "receive" && args.is_empty() {
@@ -11530,6 +11608,15 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
             }
             let l = emit_expr(left, declared);
             if let Some(r) = right {
+                if expr_kind(left, declared) == ExprKind::Symbol
+                    || expr_kind(r, declared) == ExprKind::Symbol
+                {
+                    return format!(
+                        "({} {op} {})",
+                        emit_contextual_expr(left, Some("Symbol"), declared),
+                        emit_contextual_expr(r, Some("Symbol"), declared)
+                    );
+                }
                 let rr = emit_expr(r, declared);
                 let left_vector = vector_expr_type(left, declared);
                 let right_vector = vector_expr_type(r, declared);
