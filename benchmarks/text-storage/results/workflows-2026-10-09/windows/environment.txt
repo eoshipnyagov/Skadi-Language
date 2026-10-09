@@ -1,0 +1,17 @@
+compiler=gcc
+gcc (x86_64-win32-seh-rev0, Built by MinGW-Builds project) 15.2.0
+Copyright (C) 2025 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+
+os=windows
+arch=x86_64
+model_fnv1a64=280ade963d5d3bb3
+optimization=O2
+warmup=1
+measured_runs=5
+seed=0x9e3779b9
+allocation_tracking_not_timed=true
+one_native_process_per_operation=true
+model_only=true
