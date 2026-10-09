@@ -72,6 +72,7 @@ run_asan() {
         --test io_snapshot_cost_contracts \
         --test borrowed_method_contracts --test channel_reject_cost_contracts \
         --test struct_cost_contracts \
+        --test text_metadata_contracts \
         -- --nocapture || true
 }
 

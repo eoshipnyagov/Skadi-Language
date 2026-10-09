@@ -218,7 +218,7 @@ int64_t length_calls(void) {{ return counted_lengths; }}
         let exe = support::build(&cc, &c, &workspace.0, &flags).unwrap();
         support::assert_lines(
             &support::execute(&exe, &workspace.0, &[], ""),
-            &["4096", "0", "4096", "1"],
+            &["4096", "0", "4096", "0"],
         );
     }
 }

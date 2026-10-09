@@ -885,6 +885,22 @@ fn emit_list_helpers_for(out: &mut String, c_ty: &str, suffix: &str, text_fields
     }
     out.push_str(&format!(" sk_list_{suffix}_free(&value); }}\nstatic SkadiList_{suffix} sk_list_{suffix}_temporary(SkadiList_{suffix} value) {{ if (!value.owner_region) sk_temp_add(value.data, {}, sk_list_{suffix}_temporary_drop); return value; }}\n", if owns_text { "(void*)(uintptr_t)value.len" } else { "NULL" }));
     super::lists::emit_copy_helpers(out, suffix, c_ty);
+    if suffix == "text" {
+        out.push_str(r#"
+static SkTextArgument sk_list_text_argument(const SkadiList_text *xs, int64_t index) {
+    const char *value = sk_list_text_get(xs, index);
+    if (!value) return sk_text_argument_sized(NULL, 0);
+    // Only a proven stored slot is inspected; arbitrary Text pointers never enter here.
+    size_t prefix = xs->owner_region ? sizeof(SkListTextStorage) : sizeof(SkListHeapTextStorage);
+    size_t offset = xs->owner_region ? offsetof(SkListTextStorage, data) : offsetof(SkListHeapTextStorage, data);
+    SkAllocHeader *header = sk_header_from_ptr((const unsigned char*)value - offset);
+    return sk_text_argument_sized(value, header->size - prefix - 1);
+}
+static SkTextArgument sk_list_text_value_argument(SkadiList_text xs, int64_t index) {
+    return sk_list_text_argument(&xs, index);
+}
+"#);
+    }
 }
 
 fn emit_list_runtime(
@@ -966,11 +982,12 @@ fn emit_text_runtime(out: &mut String) {
     out.push_str("}\n\n");
     out.push_str("static char* sk_text_slice(const char *s, int64_t start, int64_t end) {\n    return sk_text_slice_sized(s, s ? strlen(s) : 0, start, end);\n}\n\n");
     out.push_str("static char* sk_text_binding_slice(const char *const *binding, const SkTextOwner *owner, int64_t start, int64_t end) {\n    return sk_text_slice_sized(*binding, owner->length, start, end);\n}\n\n");
-    out.push_str("static char* sk_text_concat(const char *a, const char *b) {\n");
-    out.push_str("    const char *left = a ? a : \"\";\n");
-    out.push_str("    const char *right = b ? b : \"\";\n");
-    out.push_str("    size_t alen = strlen(left);\n");
-    out.push_str("    size_t blen = strlen(right);\n");
+    out.push_str("static char* sk_text_argument_slice(SkTextArgument value, int64_t start, int64_t end) { return sk_text_slice_sized(value.data, value.length, start, end); }\n");
+    out.push_str("static char* sk_text_argument_concat(SkTextArgument a, SkTextArgument b) {\n");
+    out.push_str("    const char *left = a.data ? a.data : \"\";\n");
+    out.push_str("    const char *right = b.data ? b.data : \"\";\n");
+    out.push_str("    size_t alen = a.length;\n");
+    out.push_str("    size_t blen = b.length;\n");
     out.push_str("    char *out = sk_text_alloc(alen + blen);\n");
     out.push_str("    if (!out) return NULL;\n");
     out.push_str("    memcpy(out, left, alen);\n");
@@ -978,6 +995,7 @@ fn emit_text_runtime(out: &mut String) {
     out.push_str("    out[alen + blen] = '\\0';\n");
     out.push_str("    return out;\n");
     out.push_str("}\n\n");
+    out.push_str("static char* sk_text_concat(const char *a, const char *b) { return sk_text_argument_concat(sk_text_argument_raw(a), sk_text_argument_raw(b)); }\n");
 }
 
 fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_join: bool) {
@@ -1005,11 +1023,11 @@ fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_jo
         out.push_str("}\n\n");
     }
     if need_join {
-        out.push_str("static char* sk_fs_join(const char *a, const char *b) {\n");
-        out.push_str("    const char *left = a ? a : \"\";\n");
-        out.push_str("    const char *right = b ? b : \"\";\n");
-        out.push_str("    size_t alen = strlen(left);\n");
-        out.push_str("    size_t blen = strlen(right);\n");
+        out.push_str("static char* sk_fs_argument_join(SkTextArgument a, SkTextArgument b) {\n");
+        out.push_str("    const char *left = a.data ? a.data : \"\";\n");
+        out.push_str("    const char *right = b.data ? b.data : \"\";\n");
+        out.push_str("    size_t alen = a.length;\n");
+        out.push_str("    size_t blen = b.length;\n");
         out.push_str(
             "    bool need_sep = alen > 0 && left[alen - 1] != '/' && left[alen - 1] != '\\\\';\n",
         );
@@ -1023,6 +1041,7 @@ fn emit_fs_runtime(out: &mut String, need_list: bool, need_is_dir: bool, need_jo
         out.push_str("    outp[n] = '\\0';\n");
         out.push_str("    return outp;\n");
         out.push_str("}\n\n");
+        out.push_str("static char* sk_fs_join(const char *a, const char *b) { return sk_fs_argument_join(sk_text_argument_raw(a), sk_text_argument_raw(b)); }\n");
     }
 }
 
@@ -3660,6 +3679,8 @@ fn emit_task_trampolines(program: &Program, entries: &HashSet<String>, out: &mut
             }
             if has_owned_struct_fields(param.param_type.as_deref(), &struct_fields) {
                 out.push_str(&format!("__sk_task_arg_{index}, true"));
+            } else if param.param_type.as_deref().is_some_and(is_text_type) {
+                out.push_str(&format!("sk_text_argument_sized(context->arg_{index}, sk_header_from_ptr(context->arg_{index})->size - 1)"));
             } else {
                 out.push_str("context->arg_");
                 out.push_str(&index.to_string());
@@ -3705,6 +3726,10 @@ fn emit_task_entry_prototypes(program: &Program, entries: &HashSet<String>, out:
         for (index, param) in params.iter().enumerate() {
             if index > 0 {
                 out.push_str(", ");
+            }
+            if let Some(signature) = text_parameter_signature(param) {
+                out.push_str(&signature);
+                continue;
             }
             out.push_str(&map_skadi_type_to_c(param.param_type.as_deref()));
             out.push(' ');
@@ -4340,6 +4365,10 @@ fn emit_struct_method_signature(
     out.push_str(" *my");
     for p in &method.params {
         out.push_str(", ");
+        if let Some(signature) = text_parameter_signature(p) {
+            out.push_str(&signature);
+            continue;
+        }
         let c_type = map_skadi_type_to_c(p.param_type.as_deref());
         let opaque = p.param_type.as_deref().is_some_and(|ty| {
             state
@@ -4399,6 +4428,7 @@ fn emit_struct_methods(program: &Program, out: &mut String, state: &mut CodegenS
         for method in methods {
             emit_struct_method_signature(name, method, out, state);
             out.push_str(" {\n");
+            emit_text_parameter_bindings(&method.params, out);
             let mut declared = HashMap::new();
             seed_call_types(&mut declared, state);
             declared.insert("my".to_string(), format!("{name}@borrow"));
@@ -5992,6 +6022,10 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             if i > 0 {
                 out.push_str(", ");
             }
+            if !*is_external && let Some(signature) = text_parameter_signature(p) {
+                out.push_str(&signature);
+                continue;
+            }
             if let Some(element) = p.param_type.as_deref().and_then(buffer_element_from_decl) {
                 if p.borrow == BorrowMode::View {
                     out.push_str("const ");
@@ -6059,6 +6093,7 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
             return;
         }
         out.push_str(") {\n");
+        emit_text_parameter_bindings(params, out);
         let mut declared: HashMap<String, String> = params
             .iter()
             .map(|p| {
@@ -6098,6 +6133,31 @@ fn emit_function(stmt: &Statement, out: &mut String, state: &mut CodegenState) {
         emit_move_parameter_cleanup(out, 1, params);
         emit_default_return_tail(out, 1, returns.as_deref(), *is_danger, state.debug_probes);
         out.push_str("}\n");
+    }
+}
+
+fn text_parameter_signature(p: &crate::ast_nodes::FunctionParam) -> Option<String> {
+    if !p.param_type.as_deref().is_some_and(is_text_type) {
+        return None;
+    }
+    match p.borrow {
+        BorrowMode::Value => Some(format!("SkTextArgument __sk_text_argument_{}", p.name)),
+        BorrowMode::View => Some(format!(
+            "const char *const *{}, const SkTextOwner *__sk_text_view_{}",
+            p.name, p.name
+        )),
+        _ => None,
+    }
+}
+
+fn emit_text_parameter_bindings(params: &[crate::ast_nodes::FunctionParam], out: &mut String) {
+    for p in params {
+        if p.borrow == BorrowMode::Value && p.param_type.as_deref().is_some_and(is_text_type) {
+            out.push_str(&format!(
+                "    const char *{} = __sk_text_argument_{}.data;\n",
+                p.name, p.name
+            ));
+        }
     }
 }
 
@@ -6150,7 +6210,7 @@ fn emit_list_parameter_copies(
         } else if param.borrow == BorrowMode::Value {
             let slot = format!("__sk_text_parameter_{}", state.next_id());
             out.push_str(&format!(
-                "    SkTextOwner {slot} = sk_text_owner({name}, false);\n"
+                "    SkTextOwner {slot} = sk_text_owner_sized({name}, false, __sk_text_argument_{name}.length);\n"
             ));
             declared.insert(super::texts::owner_key(name), format!("&{slot}"));
             state
@@ -6160,11 +6220,10 @@ fn emit_list_parameter_copies(
                 .actions
                 .push(format!("sk_text_drop(&{slot});"));
         } else if param.borrow == BorrowMode::View {
-            let slot = format!("__sk_text_view_{}", state.next_id());
-            out.push_str(&format!(
-                "    SkTextOwner {slot} = sk_text_owner(*{name}, false);\n"
-            ));
-            declared.insert(super::texts::owner_key(name), format!("&{slot}"));
+            declared.insert(
+                super::texts::owner_key(name),
+                format!("__sk_text_view_{name}"),
+            );
         }
     }
     for param in params
@@ -6255,11 +6314,20 @@ fn declaration_cleanup_action(
     let ty = declared.get(name)?.clone();
     if matches!(normalize_type_token(&ty).as_str(), "Text" | "Path") {
         let slot = format!("__sk_text_owner_{}", state.next_id());
-        out.push_str(&format!(
-            "{}SkTextOwner {slot} = sk_text_owner({name}, {});\n",
-            "    ".repeat(indent),
-            ty.ends_with("@owned")
-        ));
+        if ty.ends_with("@owned")
+            && matches!(stmt, Statement::VarDecl { value, .. } if matches!(value.as_ref(), Expression::Call { name, args } if matches!((name.as_str(), args.len()), ("concat" | "fs.join", 2) | ("slice", 3))))
+        {
+            out.push_str(&format!(
+                "{}SkTextOwner {slot} = sk_text_owner_exact({name});\n",
+                "    ".repeat(indent)
+            ));
+        } else {
+            out.push_str(&format!(
+                "{}SkTextOwner {slot} = sk_text_owner({name}, {});\n",
+                "    ".repeat(indent),
+                ty.ends_with("@owned")
+            ));
+        }
         declared.insert(super::texts::owner_key(name), format!("&{slot}"));
         if ty.ends_with("@owned") {
             out.push_str(&format!(
@@ -6547,6 +6615,12 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                             call_types
                                 .insert(format!("textvalue:{name}:{index}"), "Text".to_string());
                         }
+                        if param.borrow == BorrowMode::View
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types
+                                .insert(format!("textview:{name}:{index}"), "Text".to_string());
+                        }
                         if param.borrow == BorrowMode::Value
                             && param
                                 .param_type
@@ -6622,6 +6696,14 @@ fn collect_call_types(program: &Program) -> HashMap<String, String> {
                         {
                             call_types.insert(
                                 format!("textvalue:{name}.{}:{index}", method.name),
+                                "Text".to_string(),
+                            );
+                        }
+                        if param.borrow == BorrowMode::View
+                            && param.param_type.as_deref().is_some_and(is_text_type)
+                        {
+                            call_types.insert(
+                                format!("textview:{name}.{}:{index}", method.name),
                                 "Text".to_string(),
                             );
                         }
@@ -6816,7 +6898,7 @@ fn emit_call_arguments(
             };
             rendered.push(
                 if declared.contains_key(&format!("\0skadi:textvalue:{signature}:{index}")) {
-                    format!("sk_temp_read_text({value})")
+                    emit_text_argument(argument, declared, true)
                 } else {
                     value
                 },
@@ -6843,6 +6925,12 @@ fn emit_call_arguments(
                     .expect("edit Text binding owner")
                     .clone(),
             );
+        }
+        if declared.contains_key(&format!("\0skadi:textview:{signature}:{index}")) {
+            let Expression::ViewBorrow(name) = argument else {
+                unreachable!("validated view Text argument")
+            };
+            rendered.push(declared[&super::texts::owner_key(name)].clone());
         }
     }
     rendered
@@ -7900,7 +7988,7 @@ fn emit_statement_body(
                     let frame = format!("{slot}_reads");
                     out.push_str(&format!("{pad}    SkTempEntry {frame}_entries[1];\n{pad}    SkTempFrame {frame};\n{pad}    sk_temp_begin(&{frame}, {frame}_entries, 1);\n{pad}    sk_temp_read_text({var_name});\n"));
                     out.push_str(&format!(
-                        "{pad}    SkTextOwner {slot} = sk_text_owner({var_name}, false);\n"
+                        "{pad}    SkTextOwner {slot} = sk_text_owner_sized({var_name}, false, sk_list_text_argument(&{coll_expr}, __i).length);\n"
                     ));
                     inner.insert(super::texts::owner_key(&var_name), format!("&{slot}"));
                     inner.insert(var_name, item_decl_ty);
@@ -9577,6 +9665,38 @@ fn text_binding_metadata(
     }
 }
 
+fn emit_text_argument(
+    expr: &Expression,
+    declared: &HashMap<String, String>,
+    protect: bool,
+) -> String {
+    let value = if let Some((binding, owner)) = text_binding_metadata(expr, declared) {
+        format!("sk_text_argument_binding({binding}, {owner})")
+    } else if let Expression::Index { base, index } = expr
+        && is_text_list_expr(base, declared)
+    {
+        let index = emit_expr(index, declared);
+        if let Expression::VariableReference(name) = base.as_ref() {
+            format!(
+                "sk_list_text_argument({}, {index})",
+                emit_binding_address(name, declared)
+            )
+        } else {
+            format!(
+                "sk_list_text_value_argument({}, {index})",
+                emit_expr(base, declared)
+            )
+        }
+    } else {
+        format!("sk_text_argument_raw({})", emit_expr(expr, declared))
+    };
+    if protect {
+        format!("sk_text_argument_guard({value})")
+    } else {
+        value
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_fallible_struct_assignment(
     target: &str,
@@ -9868,6 +9988,9 @@ fn emit_return_expr_raw(
             return format!("sk_text_return({}, {owner})", emit_expr(expr, declared));
         }
         // A returned value must survive destruction of local bindings and containers.
+        if let Some((binding, owner)) = text_binding_metadata(expr, declared) {
+            return format!("sk_text_copy_binding({binding}, {owner})");
+        }
         return format!("sk_text_dup({})", emit_expr(expr, declared));
     }
     if let (Some(ret_ty), Expression::StructConstruction { fields }) = (return_type, expr) {
@@ -10657,6 +10780,17 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 }
                 let text =
                     emit_text_operand(base, declared, expression_contains_call(index, |_| true));
+                if matches!(base.as_ref(), Expression::Index { base: list, .. } if is_text_list_expr(list, declared))
+                {
+                    return format!(
+                        "sk_text_argument_at({}, {index_rendered})",
+                        emit_text_argument(
+                            base,
+                            declared,
+                            expression_contains_call(index, |_| true)
+                        )
+                    );
+                }
                 return format!("sk_text_char_at({}, {})", text, index_rendered);
             }
             if let Expression::VariableReference(name) = base.as_ref()
@@ -10860,23 +10994,21 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                             if let Some((_, owner)) = text_binding_metadata(&args[0], declared) {
                                 return format!("((int64_t)({owner})->length)");
                             }
-                            if expression_contains_call(&args[0], |_| true) {
-                                return format!("sk_text_length({arg_rendered})");
+                            if matches!(&args[0], Expression::Index { base, .. } if is_text_list_expr(base, declared))
+                            {
+                                return format!(
+                                    "((int64_t)({}).length)",
+                                    emit_text_argument(&args[0], declared, false)
+                                );
                             }
-                            return format!("((int64_t)strlen({}))", arg_rendered);
+                            return format!("sk_text_length({arg_rendered})");
                         }
                         return format!("((int64_t){}.len)", arg_rendered);
                     }
                     Builtin::Contains if args.len() == 2 => {
                         let hay = emit_text_operand(&args[0], declared, protect_text_arguments);
                         let needle = emit_text_operand(&args[1], declared, protect_text_arguments);
-                        if args
-                            .iter()
-                            .any(|arg| expression_contains_call(arg, |_| true))
-                        {
-                            return format!("sk_text_contains({hay}, {needle})");
-                        }
-                        return format!("(strstr({}, {}) != NULL)", hay, needle);
+                        return format!("sk_text_contains({hay}, {needle})");
                     }
                     Builtin::Find if args.len() == 2 => {
                         let hay = emit_text_operand(&args[0], declared, protect_text_arguments);
@@ -10891,13 +11023,20 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                                 "sk_text_binding_slice({binding}, {owner}, {start}, {end})"
                             );
                         }
+                        if matches!(&args[0], Expression::Index { base, .. } if is_text_list_expr(base, declared))
+                        {
+                            return format!(
+                                "sk_text_argument_slice({}, {start}, {end})",
+                                emit_text_argument(&args[0], declared, protect_text_arguments)
+                            );
+                        }
                         let text = emit_text_operand(&args[0], declared, protect_text_arguments);
                         return format!("sk_text_slice({}, {}, {})", text, start, end);
                     }
                     Builtin::Concat if args.len() == 2 => {
-                        let a = emit_text_operand(&args[0], declared, protect_text_arguments);
-                        let b = emit_text_operand(&args[1], declared, protect_text_arguments);
-                        return format!("sk_text_concat({}, {})", a, b);
+                        let a = emit_text_argument(&args[0], declared, protect_text_arguments);
+                        let b = emit_text_argument(&args[1], declared, protect_text_arguments);
+                        return format!("sk_text_argument_concat({a}, {b})");
                     }
                     Builtin::FsList if args.len() == 1 => {
                         let path = emit_expr(&args[0], declared);
@@ -10908,9 +11047,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         return format!("sk_fs_is_dir({})", path);
                     }
                     Builtin::FsJoin if args.len() == 2 => {
-                        let a = emit_text_operand(&args[0], declared, protect_text_arguments);
-                        let b = emit_text_operand(&args[1], declared, protect_text_arguments);
-                        return format!("sk_fs_join({}, {})", a, b);
+                        let a = emit_text_argument(&args[0], declared, protect_text_arguments);
+                        let b = emit_text_argument(&args[1], declared, protect_text_arguments);
+                        return format!("sk_fs_argument_join({a}, {b})");
                     }
                     Builtin::Args if args.is_empty() => {
                         return "sk_args(sk_process_argc, sk_process_argv)".to_string();

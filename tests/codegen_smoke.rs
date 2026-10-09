@@ -529,7 +529,7 @@ new Text tail = slice(t, 3, 7)
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("bool has = (strstr(t, \"station\") != NULL);"));
+    assert!(c.contains("bool has = sk_text_contains(t, \"station\");"));
     assert!(c.contains("SkInt idx = sk_text_find(t, \"ther\");"));
     assert!(
         c.lines().any(|line| line.contains(
@@ -602,7 +602,7 @@ new Text p = fs.join(".", "src")
     assert!(
         c.contains("cli_args = sk_list_text_temporary(sk_args(sk_process_argc, sk_process_argv));")
     );
-    assert!(c.contains("const char* p = sk_temp_text(sk_fs_join(\".\", \"src\"));"));
+    assert!(c.contains("const char* p = sk_temp_text(sk_fs_argument_join(sk_text_argument_raw(\".\"), sk_text_argument_raw(\"src\")));"));
 }
 
 #[test]
@@ -619,7 +619,7 @@ if c == "abcd" {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("const char* c = sk_temp_text(sk_text_concat(a, b));"));
+    assert!(c.contains("const char* c = sk_temp_text(sk_text_argument_concat(sk_text_argument_binding(&a, &__sk_text_owner_0), sk_text_argument_binding(&b, &__sk_text_owner_1)));"));
     assert!(c.contains("if ((strcmp(c, \"abcd\") == 0)) {"));
 }
 
@@ -936,7 +936,7 @@ output(read("in.txt"))
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_text_concat(a, b))));"));
+    assert!(c.contains("sk_output_text(sk_temp_text(sk_text_argument_concat("));
     assert!(c.contains("(void)(sk_output_text(sk_temp_text(sk_read_file(\"in.txt\"))));"));
 }
 

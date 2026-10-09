@@ -16,6 +16,25 @@ typedef struct {
     size_t length;
 } SkTextOwner;
 
+typedef struct { const char *data; size_t length; } SkTextArgument;
+static SkTextArgument sk_text_argument_sized(const char *value, size_t length) {
+    return (SkTextArgument){value, value ? length : 0};
+}
+static SkTextArgument sk_text_argument_raw(const char *value) {
+    return sk_text_argument_sized(value, value ? strlen(value) : 0);
+}
+static SkTextArgument sk_text_argument_binding(const char *const *binding, const SkTextOwner *owner) {
+    return sk_text_argument_sized(*binding, owner->length);
+}
+static SkTextArgument sk_text_argument_guard(SkTextArgument value) {
+    sk_temp_read_text(value.data);
+    return value;
+}
+static char sk_text_argument_at(SkTextArgument value, int64_t index) {
+    if (!value.data || index < 0 || (uint64_t)index >= value.length) return '\0';
+    return value.data[(size_t)index];
+}
+
 static SkTextOwner sk_text_owner_sized(const char *value, bool managed, size_t length) {
     SkAllocHeader *header = managed ? sk_header_from_ptr(value) : NULL;
     SkTextOwner owner = { managed ? value : NULL,
@@ -26,6 +45,13 @@ static SkTextOwner sk_text_owner_sized(const char *value, bool managed, size_t l
 
 static SkTextOwner sk_text_owner(const char *value, bool managed) {
     return sk_text_owner_sized(value, managed, value ? strlen(value) : 0);
+}
+
+// Only exact-sized, NUL-free concat/join/slice results use capacity as length.
+static SkTextOwner sk_text_owner_exact(const char *value) {
+    if (!value) return sk_text_owner_sized(NULL, true, 0);
+    SkAllocHeader *header = sk_header_from_ptr(value);
+    return (SkTextOwner){value, header->owner_region, !header->owner_region, header->size - 1};
 }
 
 static void sk_text_drop(SkTextOwner *owner) {
@@ -62,11 +88,20 @@ static int sk_text_assign(const char **binding, SkTextOwner *owner,
     return 0;
 }
 
+static char *sk_text_copy_sized(const char *value, size_t length) {
+    if (!value) length = 0;
+    char *copy = sk_text_alloc(length);
+    if (!copy) return NULL;
+    if (length) memcpy(copy, value, length);
+    copy[length] = '\0';
+    return copy;
+}
 static const char *sk_text_return(const char *value, SkTextOwner *owner) {
-    if (owner->allocation == value && value) {
-        return value;
-    }
-    return sk_text_dup(value);
+    if (owner->allocation == value && value) return value;
+    return sk_text_copy_sized(value, owner->length);
+}
+static char *sk_text_copy_binding(const char *const *binding, const SkTextOwner *owner) {
+    return sk_text_copy_sized(*binding, owner->length);
 }
 
 static void sk_text_detach(SkTextOwner *owner) {

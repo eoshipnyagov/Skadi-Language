@@ -1,0 +1,2 @@
+new Text List words = ["cat"]
+output(len(words[99]))

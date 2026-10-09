@@ -41,9 +41,9 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 |---|---|---|
 | Text binding len/index | O(1), без heap allocation | Cached length; bounds check необходим |
 | Text binding slice | O(k) | Независимый результат необходим; full-source strlen уже удалён |
-| Text unbound len/index/slice | O(b), O(b), O(b+k) | Нет привязанной metadata; отдельный кандидат для общего representation |
+| Text unbound len/index/slice | Unknown raw C string: O(b), O(b), O(b+k); Text/Path List slots: O(1), O(1), O(k) | Stored-slot length берётся из существующего header, без поиска или новой metadata allocation |
 | Text concat / join / input / read | O(b), новый payload | Копирование результата необходимо; повторные scans bookkeeping лишние |
-| Text value/view argument | O(b) измерение длины на входе | Нет полной payload-copy при одном чтении; metadata можно передавать отдельно |
+| Text value/view argument | O(1) при известной metadata; fallback O(b) для opaque/literal inputs | Value использует private pointer/length pair с прежним reader guard; view передаёт live owner metadata |
 | Int/fixed-size List len/get/set | O(1) | Bounds и mutable receiver; implicit value-copy не нужна |
 | Fixed-size List push | Amortized O(1), рост O(n) | Geometric capacity; malloc/realloc при росте необходимы |
 | List value-copy | O(n+b) | Независимость необходима; repeated membership search устранён |
@@ -171,7 +171,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Закрыт для текущего planner | Frames для owned results/read guards, capacity по реальным типам | Scalar/query frames = 0, KR-042/COST-04 cleanup и unwind сохранены |
-| COST-03 | Средний | Доработать Text metadata passing и оставшиеся concat/join scans | Без scanning large source на мелких queries; ABI и side effects прежние |
+| COST-03 | Known-input slice закрыт; opaque producers отдельно | Internal parameters, container reads/iteration, concat/join/slice reuse metadata | Zero query scans; exact-result cache только при proof, binary/NUL fallback и KR-042 сохранены |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
@@ -431,3 +431,22 @@ Task counters thread-local, без races общего измерителя.
 См. [paired report и контракт](STRUCT_COST_REPORT_RU.md). Сохранены partial-copy OOM,
 region placement и KR-042 scoped readers. Region budget поэлементно не возвращается.
 Следующий пункт — COST-03 internal/container Text metadata.
+
+## Text metadata checkpoint 2026-10-09
+
+Known-input COST-03 slice реализован: private Text/Path value parameters передают
+pointer и length одной парой; view использует metadata caller binding. List slots
+имеют O(1) length через proven managed allocation header; storage layout/budget
+не менялся. Len/index/slice и iteration не обходят payload ради длины.
+Concat/join используют известные operand lengths; exact-sized concat/join/slice
+initializers не сканируют собственный результат повторно.
+
+При 512 queries по Text длиной 512 scanned bytes 262144 -> 0 для value/view/slot len.
+512 slices по одному byte: scanned bytes 262656 -> 0, необходимые copied bytes
+остались 512. Binary file capacity не подменяет first-NUL logical length.
+Opaque returns/literals и legacy C helpers сохраняют scan fallback; общая
+representation/producer-metadata работа не объявлена завершённой.
+
+KR-047 обнаружен и закрыт: direct len отсутствующего Text List element вызывал
+strlen(NULL), подтверждённый UBSan. Query helpers теперь NULL-safe, как прежние
+safe function/temporary paths. См. [контракт и paired report](TEXT_METADATA_COST_REPORT_RU.md).

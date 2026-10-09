@@ -405,7 +405,10 @@ fn pure_text_argument_reads_do_not_allocate_or_copy_the_payload() {
             return;
         };
         assert_eq!((s[0], s[2], s[5], s[6]), (0, 0, 0, 0));
-        assert_eq!(s[3], 128, "guards must not add scans to parameter metadata");
+        assert_eq!(
+            s[3], 0,
+            "known parameter length must pass without rescanning"
+        );
     }
 }
 

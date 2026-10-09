@@ -8,7 +8,7 @@
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 46 классов: KR-001..KR-046 исправлены.
+зафиксированы 47 классов: KR-001..KR-047 исправлены.
 Два KR-042
 reproducers активны и проходят ASan/UBSan после scoped Text read protection.
 Это не означает полноту поиска других ошибок.
@@ -32,6 +32,13 @@ OOM, region budgets, deep siblings, Task return/discard и активный Text
 Task counters thread-local; TLS worker budgets не являются общими racy counters.
 Opt-in `struct_cost_report` сохраняет paired C/source/counters отдельно от
 постоянных correctness/cost tests. Полный compiler suite этим не заменяется.
+
+`text_metadata_contracts` закрепляет known value/view parameter и List slot
+query budgets, iteration, guarded sibling mutation, independent view return,
+first-NUL/binary capacity distinction, UTF-8 bytes и region/Path reuse.
+Concat/join/slice known-input budgets оставляют только необходимые output copies.
+KR-047 missing-element queries активны; paired `text_metadata_report` opt-in
+хранит 24 configurations на фазу, не используется как timing threshold.
 
 `temporary_frame_contracts` закрепляет отсутствие scalar/query frames,
 одну запись Text reader, четыре для nested concat, три для small owning struct,

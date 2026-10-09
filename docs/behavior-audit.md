@@ -3,8 +3,8 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Зарегистрированы 46 классов дефектов:
-KR-001..KR-046 закрыты; KR-042 исправлен scoped Text read guards.
+Рабочая версия `1.2.0-rc.4`. Зарегистрированы 47 классов дефектов:
+KR-001..KR-047 закрыты; KR-042 исправлен scoped Text read guards.
 Расширенный type-cost проход 2026-10-08 зарегистрировал KR-043..KR-045;
 последующий fix checkpoint закрыл их и выявил KR-046, затем исправленный.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
@@ -196,6 +196,7 @@ POSIX-вариант namespace collision дополнительно подтве
 | **KR-044** | Закрыт; исходно средняя, rendering correctness | Rect corners/degenerate edges и circle axes/diagonals смешиваются один раз. Repro: `repros/canvas-alpha-overdraw.skd`; проверяются RGB, coverage и O0/O2. |
 | **KR-045** | Закрыт; исходно высокая, undefined behavior | Consumed raster coordinates/radii ограничены finite диапазоном -2147483647..2147483647 до casts. Geometry arithmetic помещается в int64_t. Оба reproducers дают SC-RT-330, без sanitizer UB. |
 | **KR-046** | Закрыт; исходно средняя, build failure | Method prototypes предшествуют вызовам, borrowed receiver передаётся напрямую. Shared receiver effects обеспечивают const-correct signatures и отклоняют mutable methods через view/constant. Repro: `repros/borrowed-struct-method.skd` активен в borrowed_method_contracts. |
+| **KR-047** | Закрыт; исходно высокая, undefined behavior | Direct len default NULL element Text List вызывал strlen(NULL), подтверждённый GCC12 UBSan. Len и contains теперь используют safe query helpers; invalid slot metadata даёт 0 без header probe. Repro: `repros/text-list-missing-length.skd` активен в text_metadata_contracts. |
 
 Открытых зарегистрированных KR сейчас нет. Подробная методика, counters и compiler/version:
 [расширенный аудит стоимости типов](TYPE_COST_AUDIT_RU.md#расширенный-проход-2026-10-08).
@@ -911,3 +912,27 @@ Source syntax, Text capture и external C ABI не менялись.
 Полный compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
 Clippy -D warnings, owned rustfmt, diff check и bash syntax check прошли.
 См. [измерения и границы](STRUCT_COST_REPORT_RU.md).
+
+## COST-03 known metadata и KR-047, 2026-10-09
+
+Text value parameters получают private pointer/length pair в одном evaluation,
+с прежним scoped reader guard. View forwards live owner metadata; return view
+по-прежнему создаёт independent snapshot. Task Text entry читает длину только
+из proven exact capture, не произвольного char pointer. Public C ABI не менялся.
+
+Text/Path List len/index/slice и iteration используют managed slot header
+без новых arrays/allocations. Exact-result cache ограничен concat/join/slice;
+file capacity и unknown C strings не используются как logical length.
+Sibling mutation, OOM, first NUL, UTF-8 bytes и region/reuse покрыты contracts.
+
+KR-047 before C принят frontend; UBSan остановил strlen(NULL). Active after
+repro возвращает 0; contains missing element безопасно false. Это correction
+прежнего unsafe lowering, не новая error model. Полный alias analysis и metadata
+unknown producer returns не добавлялись. Подробности в
+[paired report](TEXT_METADATA_COST_REPORT_RU.md).
+
+Приёмка: Windows 184 distinct selected passed; ASan/UBSan-enabled suites
+88 distinct passed с leak detection; TSan 1 worker-local contract passed.
+Paired reports — 24 before и 24 after configurations. Clippy -D warnings,
+owned rustfmt, diff check и sanitizer script syntax check прошли.
+Full compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
