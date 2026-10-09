@@ -10,3 +10,6 @@ pub mod formatter;
 pub mod parser;
 mod receiver_effects;
 pub mod semantic_analysis;
+// Staged foundation; current Text lowering remains byte-oriented.
+#[allow(dead_code)]
+mod unicode;

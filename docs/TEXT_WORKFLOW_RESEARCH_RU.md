@@ -4,6 +4,10 @@
 Продолжает [сравнение способов хранения](TEXT_STORAGE_RESEARCH_RU.md).
 Исходники компилятора, runtime и публичная семантика `Text` не изменены.
 
+Следующий шаг: [проект контракта Text/Symbol на утверждение](TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
+Минимальный scalar Symbol предложен для Text; дополнительные массовые
+конверсии рабочего Symbol List отложены в [backlog](internal/LANGUAGE_BACKLOG_RU.md).
+
 ## 1. Как понимать типы
 
 В предлагаемой модели:
