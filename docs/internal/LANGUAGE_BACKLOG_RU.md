@@ -7,8 +7,10 @@
 
 Статус: **поэтапная реализация начата**; Unicode-слой и минимальный Symbol
 подключены. На checkpoint 2026-10-10 отделена semantic identity Path и подготовлен
-owned Unicode Text carrier с одним выделением для metadata/index/data;
-carrier еще не подключен в lowering, публичная семантика Text пока прежняя.
+owned Unicode Text carrier с одним выделением для metadata/index/data.
+Следующий checkpoint подключает его к реальному Memory runtime и эмиссии C,
+добавляет carrier helpers для parameters/slots/payloads и length-aware I/O.
+AST lowering публичного Text пока прежний; весь переезд не считается завершенным.
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).
 
 Изначально Symbol предлагалось отложить. Уточнение пользователя: если без него

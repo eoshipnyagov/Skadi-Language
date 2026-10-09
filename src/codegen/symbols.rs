@@ -82,7 +82,6 @@ pub(super) fn needed(program: &Program) -> bool {
 }
 
 pub(super) fn emit(out: &mut String) {
-    out.push_str(include_str!("unicode_runtime.c"));
     out.push_str(
         r#"
 static int sk_output_symbol_part(uint32_t value) {

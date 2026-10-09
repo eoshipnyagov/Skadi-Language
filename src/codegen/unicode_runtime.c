@@ -1,4 +1,4 @@
-/* Staged, allocator-independent UTF-8 helpers; not emitted by codegen yet. */
+/* Allocator-independent UTF-8 helpers shared by Symbol and Unicode Text. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

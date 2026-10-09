@@ -2,7 +2,8 @@
 
 Первый checkpoint: 2026-10-09. Обновление: 2026-10-10.
 Статус: Unicode-фундамент и минимальный Symbol реализованы; отделена semantic
-identity Path и подготовлен owned Text carrier. Публичный Text API прежний.
+identity Path. Owned Text carrier подключен к Memory runtime и эмитится вместе
+с внутренними carrier helpers. Lowering публичного Text API пока прежний.
 Контракт: [проект Text/Symbol](../TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
 
 ## Выполненный первый slice
@@ -115,8 +116,8 @@ Path явно. Проверка фабрики Path с последующим Me
 UTF-8 при преобразовании Path в строгий Text. OS-имена и Path по-прежнему
 не объявляются Unicode-текстом автоматически.
 
-Подготовлен `src/codegen/unicode_text_runtime.c`; он пока **не эмитится**
-компилятором и проверяется отдельным native harness. Модель хранения:
+На этом этапе был подготовлен `src/codegen/unicode_text_runtime.c`: тогда он
+еще не эмитился компилятором и проверялся отдельным native harness. Модель хранения:
 
 - handle содержит один указатель, metadata принадлежит backing block;
 - одно выделение содержит header, native-sized sparse checkpoints, UTF-8 bytes
@@ -162,12 +163,86 @@ memory model frontend, Text argument lifetime и Text assignment contracts.
 Clippy без warnings. Full language/CLI suite не запускался; эти проверки
 не заменяют будущий gate после подключения carrier и замеры whole-program cost.
 
+## Подключение Memory и carrier plumbing: следующий checkpoint 2026-10-10
+
+Codegen теперь включает общий Unicode codec ровно один раз для Symbol/Memory
+и эмитит owned carrier с адаптерами к настоящим `sk_alloc_bytes_in`/`sk_free_text`.
+Чистый скалярный код без этих runtime не получает Unicode Text helpers.
+Новый слой находится в `src/codegen/unicode_text_memory.c`,
+`unicode_text_operations.c`, `unicode_text_channel.c`; точка эмиссии —
+`src/codegen/unicode_texts.rs`.
+
+**Граница готовности:** это подключенный внутренний runtime, не завершенный
+переезд Skadi Text. Старые AST lowering, signatures, Text List/struct layout,
+Task trampolines, builtin dispatch и I/O producers еще используют прежние
+представления. Native harness берет настоящий generated runtime и вызывает
+новые helpers напрямую. Он не подменяет Skadi e2e после будущего переключения.
+Пользовательские len/index/slice/I/O пока сохраняют байтовый контракт.
+
+Реализовано и проверено:
+
+- `SkUnicodeTextBinding` отдельно хранит allocator/region, включая пустое значение;
+  смена региона не происходит скрытно при adoption;
+- same-region fresh result переносится без копии; cross-region transfer сначала
+  создает самостоятельный payload, затем освобождает source;
+- региональная cleanup не читает backing block, даже после clear/destroy и
+  освобождения growth chunks; отдельный drop не возвращает место bump allocator;
+- временный reader guard привязан к backing allocation; освобождение heap block
+  откладывается существующим lexical guard до последнего читателя, без нового GC;
+- value parameter читает guarded immutable snapshot без allocation до rebinding;
+  возврат borrowed параметра копирует значение, не отдает чужого владельца;
+- внутренний List хранит pointer-sized Text slots; push/set/copy/pop сохраняют
+  metadata и атомарность target, включая отказ reserve после успешной копии payload;
+- проверена transactional копия нескольких полей с очисткой частичного результата;
+  генератор Skadi struct helpers еще не перенесен;
+- Task capture/result и Channel payload используют самостоятельные heap snapshots,
+  не зависящие от срока жизни исходного Memory;
+- try_send на уже полном/закрытом канале не создает snapshot; ошибка публикации
+  освобождает копию, destroy освобождает оставшиеся queued значения;
+- concat использует metadata входов и одно result allocation, slice строит
+  самостоятельный payload с собственными checkpoints, без полного обхода префикса;
+- iteration идет последовательным UTF-8 cursor; compare учитывает NUL;
+  подготовлены внутренние Symbol/Text conversions, но не public builtin dispatch;
+- length-aware read/write сохраняют NUL и валидируют входной UTF-8;
+  streaming read не зависит от seek и прежнего ограничения строки 4096 байт;
+- byte length ограничивается положительным диапазоном выбранного Int профиля
+  (8/16/32/64) и size_t, а не только шириной host allocator.
+
+Для read ошибка сохраняет target, но не откатывает уже прочитанный поток и bump
+allocations. Для receive сообщение уже извлечено из очереди до переноса в регион:
+если эта копия отказывает, snapshot освобождается, target сохранен, сообщение не
+возвращается в очередь. Timeout/closed без сообщения target не меняют.
+Это явные внутренние cleanup правила; переход public I/O на fallible API впереди.
+
+Стоимость перед rollout еще требует сравнения с действующим backend:
+внутренняя List copy сейчас создает независимые payloads, не использует прежнее
+immutable slot sharing. Нельзя объявлять ее равноценной по числу allocation или
+стоимости копии большого списка. Profile bounds, header/checkpoint overhead,
+scratch growth и whole-program cost должны войти в последующий gate.
+Streaming scratch в этом слое имеет блок 4096 байт на стеке; embedded stack
+policy следует согласовать с профилем перед включением соответствующего I/O.
+
+Проверки: 13 focused tests в `tests/unicode_text_memory.rs`, Windows/GCC O0/O2;
+Linux/WSL GCC с ASan/UBSan и leak detection. Они включают пять настоящих потоков,
+канал, guard nesting, Memory growth/clear, injection OOM, частичные копии,
+UTF-8 символ на границе I/O chunk и все Int widths. На размерах
+0/1/63/64/65/127/128/129/4096/65536 проверены одно result allocation,
+нулевые read allocations, <=64 decoding steps на индекс и независимость slice.
+Heap allocations проверяются на нулевой остаток после cleanup.
+
+Также прошли Unicode foundation/carrier native tests, Clippy без warnings
+и 212 existing regression tests: semantic/codegen smoke, Path separation,
+Symbol core, payload ownership, List Text cost, Text assignment/argument lifetime.
+Full language/CLI suite не запускался. Счетчики/параметризованные размеры —
+correctness/cost shape checks, не before/after timing benchmark готового языка.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Подключить подготовленный Text carrier для всех bindings/parameters/results/
-   slots/fields, Memory allocation и ownership guards. Завершить отделение Path
+2. Перевести AST lowering и signatures на подготовленные bindings/parameters/
+   results/slots/fields, включая cleanup/unwind, Task trampolines и Channel dispatch.
+   Memory adapter и read guards уже подключены на runtime уровне. Завершить отделение Path
    в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.

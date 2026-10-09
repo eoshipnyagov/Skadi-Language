@@ -6,6 +6,7 @@ mod structs;
 mod symbols;
 mod temporaries;
 mod texts;
+mod unicode_texts;
 
 pub use c::{
     CTarget, CodegenOptions, CodegenOutput, CodegenSourceMapEntry, EmbeddedCodegenOptions,

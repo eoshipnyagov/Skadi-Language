@@ -4019,9 +4019,16 @@ pub fn transpile_program_to_c_with_options(
         out.push_str("#include <dirent.h>\n");
         out.push_str("#include <sys/stat.h>\n\n");
     }
+    if needs_memory_runtime || needs_symbol_runtime {
+        super::unicode_texts::emit_codec(&mut out);
+    }
     if needs_memory_runtime {
         out.push_str(super::temporaries::RUNTIME);
         emit_memory_runtime(&mut out);
+        super::unicode_texts::emit_memory_bridge(&mut out);
+        if needs_channel_runtime {
+            super::unicode_texts::emit_channel_bridge(&mut out);
+        }
     }
     if needs_symbol_runtime {
         out.push_str("#include <stdlib.h>\n");

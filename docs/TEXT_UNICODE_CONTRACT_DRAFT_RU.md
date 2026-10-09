@@ -13,6 +13,8 @@
 Микротесты прототипов не являются проверкой готового runtime.
 Checkpoint 2026-10-10: минимальный Symbol уже подключен в frontend/C lowering;
 Path имеет отдельную semantic identity, подготовлен owned Unicode Text carrier.
+Carrier теперь эмитится с Memory/guard adapters и внутренними helpers для
+parameters/slots/payloads/I/O; public Text lowering еще не переключен.
 Границы готовых slices и неготовые API перечислены в журнале миграции.
 
 ## 1. Решения для утверждения

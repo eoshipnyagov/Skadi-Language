@@ -1,4 +1,4 @@
-/* Staged owned carrier. Include unicode_runtime.c first; not emitted yet.
+/* Owned carrier. Include unicode_runtime.c first.
    Handles have one owner: use clone/move, not raw C struct copies. Views borrow
    immutable storage. Allocator callbacks must outlive their allocations. */
 #include <string.h>
@@ -16,7 +16,8 @@ typedef struct { const SkUnicodeTextBlock *block; } SkUnicodeText;
 typedef enum {
     SK_UNICODE_TEXT_OK, SK_UNICODE_TEXT_INVALID_UTF8,
     SK_UNICODE_TEXT_LENGTH_LIMIT, SK_UNICODE_TEXT_NO_MEMORY,
-    SK_UNICODE_TEXT_SIZE_OVERFLOW, SK_UNICODE_TEXT_ALLOCATOR_MISMATCH
+    SK_UNICODE_TEXT_SIZE_OVERFLOW, SK_UNICODE_TEXT_ALLOCATOR_MISMATCH,
+    SK_UNICODE_TEXT_BOUNDS, SK_UNICODE_TEXT_IO_ERROR
 } SkUnicodeTextErrorKind;
 typedef struct { SkUnicodeTextErrorKind kind; size_t byte_offset; } SkUnicodeTextError;
 
