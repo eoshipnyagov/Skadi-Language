@@ -1,7 +1,8 @@
 # Миграция Unicode Text: технический checkpoint
 
 Первый checkpoint: 2026-10-09. Обновление: 2026-10-10.
-Статус: Unicode-фундамент и минимальный Symbol реализованы; Text API прежний.
+Статус: Unicode-фундамент и минимальный Symbol реализованы; отделена semantic
+identity Path и подготовлен owned Text carrier. Публичный Text API прежний.
 Контракт: [проект Text/Symbol](../TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
 
 ## Выполненный первый slice
@@ -99,12 +100,75 @@ symbol_from_code, symbol_from_text, symbol_text. Не включены whole-tex
 conversions symbols/text_from_symbols, новый byte_len и символьные Text операции.
 Это source checkpoint, не новая установленная версия skadi-cli/VS Code extension.
 
+## Path identity и owned Text carrier: checkpoint 2026-10-10
+
+Semantic analysis теперь различает `ValueType::Path` и `ValueType::Text`.
+Правила provenance, регионов, view/edit, Task payload и List элементов учитывают
+Path явно. Проверка фабрики Path с последующим Memory.clear подтверждает,
+что разделение не потеряло защиту от использования после очистки региона.
+
+Это еще не полный переход Path на независимое физическое представление:
+существующий C lowering и Path List остаются на byte-string helpers.
+В semantic analysis оставлен явный временный мост совместимости Text/Path,
+включая присваивания и существующие byte-string builtins. Он сохраняет текущие
+программы до общего rollout; не является разрешением обходить будущую проверку
+UTF-8 при преобразовании Path в строгий Text. OS-имена и Path по-прежнему
+не объявляются Unicode-текстом автоматически.
+
+Подготовлен `src/codegen/unicode_text_runtime.c`; он пока **не эмитится**
+компилятором и проверяется отдельным native harness. Модель хранения:
+
+- handle содержит один указатель, metadata принадлежит backing block;
+- одно выделение содержит header, native-sized sparse checkpoints, UTF-8 bytes
+  и служебный терминатор; встроенный NUL не обрезает значение;
+- пустое значение не выделяет память; внутренний immutable view не копирует данные;
+- создание проверяет UTF-8 и строит metadata/index; clone копирует сохраненные
+  metadata/index/data без повторной валидации;
+- clone и move явные; повторный drop безопасен, tracing GC/refcount не добавлены;
+- неверный UTF-8, overflow, OOM и смена allocator при замене не меняют target;
+  старый block освобождается только после успешного создания нового.
+
+Внутренний C handle имеет одного владельца: raw struct copy вместо clone/move
+недопустим. Это правило backend, не замена пользовательской семантики копирования
+Text на линейную. Allocator callbacks и context должны жить дольше выделенных
+блоков; allocate должен обеспечивать необходимое выравнивание. Проверки
+allocator compatibility сравнивают context и callbacks непустого target.
+Пустой handle не хранит allocator binding: его регион и допустимость adoption
+должен обеспечить вызывающий lowering, в том числе при move.
+
+Связь этих callbacks с реальным Memory runtime, reader guards, escape/adoption
+и error unwind еще не подключена. Старые Text bindings, arguments, returns,
+List/struct slots, Task/Channel и I/O продолжают использовать прежний carrier.
+Нельзя применять к ним символьный API лишь потому, что внутренний block готов.
+
+Проверки этого checkpoint:
+
+```sh
+cargo test -p skadi-compiler --lib path_identity_tests
+cargo test -p skadi-compiler --test path_separation --test unicode_text_carrier
+cargo clippy -p skadi-compiler --lib --test path_separation --test unicode_text_carrier -- -D warnings
+```
+
+Один unit test, два Path e2e и один параметризованный carrier test прошли.
+Carrier проверяется при O0/O2 с `-Wall -Wextra -Werror`, инъекцией OOM,
+счетчиками allocation/live bytes, independent clone, self-copy/move,
+allocator mismatch, invalid UTF-8 и overflow. Проверены NUL и checkpoint edges
+на размерах 0..130: одно выделение на непустое значение, ноль при чтении,
+нулевые live allocations после освобождения. Path/carrier native tests также
+прошли Linux/WSL ASan/UBSan с leak detection.
+
+Отдельно прошел 201 regression test: semantic/codegen smoke, Symbol core,
+memory model frontend, Text argument lifetime и Text assignment contracts.
+Clippy без warnings. Full language/CLI suite не запускался; эти проверки
+не заменяют будущий gate после подключения carrier и замеры whole-program cost.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Разделить правила Path/Text и спроектировать единый Text carrier для всех
-   bindings/parameters/results/slots/fields. Сохранить текущие ownership/Memory guards.
+2. Подключить подготовленный Text carrier для всех bindings/parameters/results/
+   slots/fields, Memory allocation и ownership guards. Завершить отделение Path
+   в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.
 4. Добавить split/join/replace и checked conversions; выполнить combined

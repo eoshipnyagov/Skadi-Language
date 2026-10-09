@@ -28,6 +28,7 @@ enum ValueType {
     Char,
     Symbol,
     Text,
+    Path,
     Time,
     Duration,
     ByteSize,
@@ -421,7 +422,7 @@ fn validate_file_open_call(
         ));
     }
     let path_ty = infer_expression_type(&args[0], scope, memory_state, functions, structs, fn_ctx)?;
-    if !matches!(path_ty, ValueType::Text) {
+    if !is_legacy_byte_string(&path_ty) {
         return Err(sem_err(
             SEM_ARG_TYPE,
             format!("fs.open path expects Text or Path, got {:?}.", path_ty),
@@ -486,7 +487,7 @@ fn validate_file_method_call(
             }
             let data_ty =
                 infer_expression_type(&args[0], scope, memory_state, functions, structs, fn_ctx)?;
-            if data_ty != ValueType::Text {
+            if !is_legacy_byte_string(&data_ty) {
                 return Err(sem_err(
                     SEM_ARG_TYPE,
                     format!("File.write expects Text, got {:?}.", data_ty),
@@ -1914,6 +1915,30 @@ fn validate_nominal_sets(
     Ok(())
 }
 
+// Temporary compatibility until the new Text carrier replaces byte-string lowering.
+// Path identity must survive analysis even while legacy conversions remain allowed.
+fn is_legacy_byte_string(ty: &ValueType) -> bool {
+    matches!(ty, ValueType::Text | ValueType::Path)
+}
+
+#[cfg(test)]
+mod path_identity_tests {
+    use super::*;
+
+    #[test]
+    fn path_is_distinct_but_legacy_byte_bridge_is_explicit() {
+        assert_eq!(parse_primitive_type_name("Path"), ValueType::Path);
+        assert_ne!(
+            parse_primitive_type_name("Path"),
+            parse_primitive_type_name("Text")
+        );
+        assert!(region_relevant(&ValueType::Path, &HashMap::new()));
+        assert!(can_assign(&ValueType::Path, &ValueType::Text));
+        assert!(can_assign(&ValueType::Text, &ValueType::Path));
+        assert!(!can_assign(&ValueType::Path, &ValueType::Symbol));
+    }
+}
+
 fn parse_primitive_type_name(name: &str) -> ValueType {
     match name {
         "Int" => ValueType::Int,
@@ -1932,7 +1957,8 @@ fn parse_primitive_type_name(name: &str) -> ValueType {
         "Symbol" => ValueType::Symbol,
         "Memory" => ValueType::Memory,
         "Interrupt" => ValueType::Interrupt,
-        "Text" | "Path" => ValueType::Text,
+        "Text" => ValueType::Text,
+        "Path" => ValueType::Path,
         "Time" => ValueType::Time,
         "Duration" => ValueType::Duration,
         "ByteSize" => ValueType::ByteSize,
@@ -2683,6 +2709,9 @@ fn can_assign(target: &ValueType, source: &ValueType) -> bool {
     if *target == ValueType::Symbol || *source == ValueType::Symbol {
         return target == source;
     }
+    if is_legacy_byte_string(target) && is_legacy_byte_string(source) {
+        return true;
+    }
     if *source == ValueType::Unknown || *target == ValueType::Unknown {
         return true;
     }
@@ -3087,6 +3116,7 @@ fn is_task_safe_boundary_type(
         | ValueType::Char
         | ValueType::Symbol
         | ValueType::Text
+        | ValueType::Path
         | ValueType::Time
         | ValueType::Duration
         | ValueType::ByteSize
@@ -3233,7 +3263,7 @@ fn is_region_relevant_type(
     visiting: &mut Vec<String>,
 ) -> bool {
     match ty {
-        ValueType::Text | ValueType::List(_) => true,
+        ValueType::Text | ValueType::Path | ValueType::List(_) => true,
         ValueType::Struct(name) => {
             if visiting.iter().any(|item| item == name) {
                 return false;
@@ -3899,7 +3929,7 @@ fn analyze_statement(
             }
             let source_memory = if matches!(
                 final_ty,
-                ValueType::List(_) | ValueType::Text | ValueType::Struct(_)
+                ValueType::List(_) | ValueType::Text | ValueType::Path | ValueType::Struct(_)
             ) && matches!(
                 value.as_ref(),
                 Expression::VariableReference(_)
@@ -4070,7 +4100,7 @@ fn analyze_statement(
             }
             let source_memory = if matches!(
                 target_ty,
-                ValueType::List(_) | ValueType::Text | ValueType::Struct(_)
+                ValueType::List(_) | ValueType::Text | ValueType::Path | ValueType::Struct(_)
             ) {
                 memory_state
                     .variable_memory
@@ -4340,7 +4370,10 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(field_ty, ValueType::Text | ValueType::Struct(_)) {
+            let source_memory = if matches!(
+                field_ty,
+                ValueType::Text | ValueType::Path | ValueType::Struct(_)
+            ) {
                 memory_state
                     .variable_memory
                     .get(object)
@@ -4576,7 +4609,7 @@ fn analyze_statement(
                             fn_ctx.as_ref(),
                         )? {
                             ValueType::List(elem_ty) => (*elem_ty).clone(),
-                            ValueType::Text => ValueType::Char,
+                            ValueType::Text | ValueType::Path => ValueType::Char,
                             other => {
                                 return Err(err_at_code(
                                     stmt,
@@ -5887,7 +5920,7 @@ fn analyze_statement(
             }
             let dependencies = memory_state
                 .variable_memory
-                .get(if target_ty == ValueType::Text {
+                .get(if is_legacy_byte_string(&target_ty) {
                     target
                 } else {
                     list_name
@@ -7313,7 +7346,7 @@ fn infer_expression_type(
             }
             match base_ty {
                 ValueType::List(elem_ty) => Ok((*elem_ty).clone()),
-                ValueType::Text => Ok(ValueType::Char),
+                ValueType::Text | ValueType::Path => Ok(ValueType::Char),
                 other => Err(sem_err(
                     SEM_TYPE_MISMATCH,
                     format!(
@@ -7825,7 +7858,9 @@ fn infer_expression_type(
                             fn_ctx,
                         )?;
                         match arg_ty {
-                            ValueType::List(_) | ValueType::Text => Ok(ValueType::Int),
+                            ValueType::List(_) | ValueType::Text | ValueType::Path => {
+                                Ok(ValueType::Int)
+                            }
                             _ => Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!("builtin 'len' expects List or Text, got {:?}.", arg_ty),
@@ -7849,7 +7884,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if hay_ty != ValueType::Text || needle_ty != ValueType::Text {
+                        if !is_legacy_byte_string(&hay_ty) || !is_legacy_byte_string(&needle_ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -7877,7 +7912,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if hay_ty != ValueType::Text || needle_ty != ValueType::Text {
+                        if !is_legacy_byte_string(&hay_ty) || !is_legacy_byte_string(&needle_ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -7913,7 +7948,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if text_ty != ValueType::Text
+                        if !is_legacy_byte_string(&text_ty)
                             || !is_integer_type(&start_ty)
                             || !is_integer_type(&end_ty)
                         {
@@ -7944,7 +7979,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if a != ValueType::Text || b != ValueType::Text {
+                        if !is_legacy_byte_string(&a) || !is_legacy_byte_string(&b) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -7964,7 +7999,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if path_ty != ValueType::Text {
+                        if !is_legacy_byte_string(&path_ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!("builtin 'fs.list' expects (Text), got ({:?}).", path_ty),
@@ -7981,7 +8016,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if path_ty != ValueType::Text {
+                        if !is_legacy_byte_string(&path_ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!("builtin 'fs.is_dir' expects (Text), got ({:?}).", path_ty),
@@ -8006,7 +8041,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if a != ValueType::Text || b != ValueType::Text {
+                        if !is_legacy_byte_string(&a) || !is_legacy_byte_string(&b) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -8035,6 +8070,7 @@ fn infer_expression_type(
                                         | ValueType::Char
                                         | ValueType::Symbol
                                         | ValueType::Text
+                                        | ValueType::Path
                                 ))
                             {
                                 return Err(sem_err(
@@ -8058,7 +8094,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if ty != ValueType::Text {
+                        if !is_legacy_byte_string(&ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!("builtin 'input' expects (Text), got ({:?}).", ty),
@@ -8075,7 +8111,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if ty != ValueType::Text {
+                        if !is_legacy_byte_string(&ty) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!("builtin 'read' expects (Text), got ({:?}).", ty),
@@ -8100,7 +8136,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if p != ValueType::Text || d != ValueType::Text {
+                        if !is_legacy_byte_string(&p) || !is_legacy_byte_string(&d) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(

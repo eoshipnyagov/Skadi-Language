@@ -52,7 +52,7 @@ impl Flow {
                 .unwrap_or(ValueType::Int);
             flow.types.insert(param.name.clone(), ty.clone());
             let origins = HashSet::from([Origin::Argument(index)]);
-            if ty == ValueType::Text {
+            if is_legacy_byte_string(&ty) {
                 flow.text_allocators.insert(
                     param.name.clone(),
                     if param.borrow == BorrowMode::Value {
@@ -62,7 +62,7 @@ impl Flow {
                     },
                 );
             }
-            if matches!(ty, ValueType::Text | ValueType::Struct(_))
+            if matches!(ty, ValueType::Text | ValueType::Path | ValueType::Struct(_))
                 && matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
             {
                 flow.borrowed_text.insert(param.name.clone());
@@ -179,7 +179,7 @@ impl Contracts<'_> {
         {
             return flow.active.clone();
         }
-        if matches!(ty, ValueType::Text) {
+        if is_legacy_byte_string(ty) {
             match expr {
                 Expression::VariableReference(name)
                     if flow.owned_text.contains(name) && !flow.borrowed_text.contains(name) =>
@@ -237,7 +237,7 @@ impl Contracts<'_> {
                     {
                         origins = flow.active.clone();
                     }
-                    if value_ty == ValueType::Text
+                    if is_legacy_byte_string(&value_ty)
                         && !matches!(value.as_ref(), Expression::LiteralString(_))
                     {
                         flow.owned_text.insert(name.clone());
@@ -245,7 +245,7 @@ impl Contracts<'_> {
                             origins = flow.active.clone();
                         }
                     }
-                    if value_ty == ValueType::Text {
+                    if is_legacy_byte_string(&value_ty) {
                         flow.text_allocators.insert(
                             name.clone(),
                             if matches!(value.as_ref(), Expression::LiteralString(_)) {
