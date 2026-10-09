@@ -1,0 +1,16 @@
+compiler=gcc-12
+gcc-12 (Ubuntu 12.3.0-1ubuntu1~22.04.2) 12.3.0
+Copyright (C) 2022 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+
+os=linux
+arch=x86_64
+model_fnv1a64=a140668fc7b1d104
+warmup=1
+measured_runs=5
+seed=0x9e3779b9
+random_queries=512
+sparse_stride=64
+model_only=true
