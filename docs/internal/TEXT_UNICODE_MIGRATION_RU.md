@@ -214,10 +214,10 @@ allocations. Для receive сообщение уже извлечено из о
 возвращается в очередь. Timeout/closed без сообщения target не меняют.
 Это явные внутренние cleanup правила; переход public I/O на fallible API впереди.
 
-Стоимость перед rollout еще требует сравнения с действующим backend:
-внутренняя List copy сейчас создает независимые payloads, не использует прежнее
-immutable slot sharing. Нельзя объявлять ее равноценной по числу allocation или
-стоимости копии большого списка. Profile bounds, header/checkpoint overhead,
+На этом checkpoint внутренняя List copy создавала независимые payloads.
+Следующий cost pass ниже устраняет повторное копирование внутри одного allocator.
+Уточнение: прежний byte-string List copy тоже копирует данные; старый sharing
+работает в отдельных known-slot операциях. Profile bounds, header/checkpoint overhead,
 scratch growth и whole-program cost должны войти в последующий gate.
 Streaming scratch в этом слое имеет блок 4096 байт на стеке; embedded stack
 policy следует согласовать с профилем перед включением соответствующего I/O.
@@ -235,6 +235,26 @@ Heap allocations проверяются на нулевой остаток по�
 Symbol core, payload ownership, List Text cost, Text assignment/argument lifetime.
 Full language/CLI suite не запускался. Счетчики/параметризованные размеры —
 correctness/cost shape checks, не before/after timing benchmark готового языка.
+
+## Immutable List storage reuse: cost checkpoint 2026-10-10
+
+Добавлен `src/codegen/unicode_text_slots.c`: heap slots удерживают immutable
+backing со scoped owning references, атомарными при task/interrupt runtime.
+Обычная Text clone остается самостоятельной копией. В одном Memory region
+immutable payload переиспользуется без refcount; cross-region/heap перенос
+сохраняет копирование. Массив слотов каждого List остается самостоятельным.
+Cleanup корректна при pop/adoption, guard nesting, reserve OOM и retired/saturated
+refcount; нет возрождения block, которому уже назначена deferred free.
+
+Сопоставление с `8874280`: восемь копий 1024 строк по 4096 UTF-8 байт теперь
+дают 8 allocation requests вместо 8200; memcpy bytes снижаются с 35594240 до 0.
+Это счетчики clone/free цикла, не обещание нулевой стоимости и не скорость всего
+языка. В первоначальном heap slot появился native counter; весь overhead и
+методика описаны в [cost report](TEXT_UNICODE_LIST_COST_RU.md).
+
+Прошли 18 focused tests Windows O0/O2 и Linux ASan/UBSan, отдельный TSan с пятью
+tasks, before/after reports на Windows/Linux и Clippy. Existing frontend lowering
+не переключен: тесты новых carriers используют настоящий runtime через C harness.
 
 ## Дальше
 

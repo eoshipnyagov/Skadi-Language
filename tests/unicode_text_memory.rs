@@ -23,8 +23,8 @@ fn run_runtime(runtime: String, helpers: &str, case: &str) {
         "if (!sk_test_unicode_budget) { if (region) region->failed = true; return NULL; }\n    if (sk_test_unicode_budget != SIZE_MAX) --sk_test_unicode_budget;\n    void *allocation = sk_alloc_bytes_in(region, bytes);\n    if (allocation) ++sk_test_unicode_calls;",
     );
     let c = c.replace(
-        "static void *sk_unicode_memory_allocate(",
-        "static size_t sk_test_unicode_budget = SIZE_MAX;\nstatic _Atomic size_t sk_test_unicode_calls = 0;\nstatic void *sk_unicode_memory_allocate(",
+        "static void *sk_unicode_memory_allocate(void *context, size_t bytes) {",
+        "static size_t sk_test_unicode_budget = SIZE_MAX;\nstatic _Atomic size_t sk_test_unicode_calls = 0;\nstatic void *sk_unicode_memory_allocate(void *context, size_t bytes) {",
     );
     let c = format!(
         "#include <stdatomic.h>\n{c}\n#define CHECK(expr) do {{ if (!(expr)) {{ fprintf(stderr, \"check failed at line %d: %s\\n\", __LINE__, #expr); return 1; }} }} while (0)\n{helpers}\nint main(void) {{\n{case}\nputs(\"ok\"); return 0;\n}}\n"
@@ -357,7 +357,7 @@ fn carrier_and_memory_bridge_are_emitted_once_with_symbol_codec() {
         support::generate("Memory arena = memory(1kb)\nnew Symbol letter = \"A\"\noutput(letter)");
     assert_eq!(c.matches("static bool sk_utf8_measure(").count(), 1);
     assert_eq!(
-        c.matches("static void *sk_unicode_memory_allocate(")
+        c.matches("static void *sk_unicode_memory_allocate(void *context, size_t bytes) {")
             .count(),
         1
     );
@@ -451,7 +451,7 @@ CHECK(sk_unicode_binding_assign_utf8(&value, input, sizeof(input), SIZE_MAX, &er
 for (size_t i = 0; i < 65; ++i) CHECK(sk_unicode_list_push(&list, value.value, &error));
 CHECK(list.length == 65 && list.capacity >= 65);
 CHECK(sk_unicode_list_copy(&copy, &list, &error));
-CHECK(copy.data[0].block != list.data[0].block);
+CHECK(copy.data != list.data && copy.data[0].block == list.data[0].block);
 CHECK(sk_unicode_list_set(&list, 1, list.data[0], &error));
 size_t before = sk_test_unicode_calls;
 for (size_t i = 0; i < list.length; ++i) {
@@ -482,6 +482,185 @@ sk_unicode_binding_drop(&popped); sk_unicode_binding_drop(&value);
 }
 
 #[test]
+fn shared_slots_keep_guarded_reads_and_sorting_value_semantics() {
+    run(r#"
+SkUnicodeTextList words = sk_unicode_list_empty(NULL), original = sk_unicode_list_empty(NULL);
+SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL); SkUnicodeTextError error;
+const char *inputs[] = {"cat","dog","a","ox"}, *sorted[] = {"a","ox","cat","dog"};
+for (size_t i = 0; i < 4; ++i) {
+    CHECK(sk_unicode_binding_assign_utf8(&value, (const unsigned char*)inputs[i], strlen(inputs[i]), SIZE_MAX, &error));
+    CHECK(sk_unicode_list_push(&words, value.value, &error));
+}
+size_t before = sk_test_unicode_calls;
+CHECK(sk_unicode_list_copy(&original, &words, &error) && sk_test_unicode_calls == before + 1);
+before = sk_test_unicode_calls;
+for (size_t i = 1; i < words.length; ++i) {
+    size_t j = i;
+    while (j) {
+        SkTempFrame frame; SkTempEntry entries[2]; sk_temp_begin(&frame, entries, 2);
+        SkUnicodeTextArgument left = sk_unicode_argument_guard(sk_unicode_argument(words.data[j - 1]));
+        SkUnicodeTextArgument right = sk_unicode_argument_guard(sk_unicode_argument(words.data[j]));
+        int order = left.view.info.scalars > right.view.info.scalars ? 1 :
+            left.view.info.scalars < right.view.info.scalars ? -1 : sk_unicode_compare(left, right);
+        if (order <= 0) { sk_temp_end(&frame); break; }
+        SkUnicodeText saved = words.data[j - 1];
+        CHECK(sk_unicode_list_set(&words, j - 1, words.data[j], &error));
+        CHECK(sk_unicode_list_set(&words, j, saved, &error));
+        sk_temp_end(&frame); --j;
+    }
+}
+CHECK(sk_test_unicode_calls == before);
+for (size_t i = 0; i < 4; ++i) {
+    CHECK(strcmp((const char*)sk_unicode_text_view(words.data[i]).data, sorted[i]) == 0);
+    CHECK(strcmp((const char*)sk_unicode_text_view(original.data[i]).data, inputs[i]) == 0);
+}
+sk_unicode_list_drop(&original);
+SkTempFrame outer, inner; SkTempEntry outer_entries[2], inner_entries[2];
+sk_temp_begin(&outer, outer_entries, 2);
+SkUnicodeTextArgument outer_arg = sk_unicode_argument_guard(sk_unicode_argument(words.data[0]));
+sk_temp_begin(&inner, inner_entries, 2);
+SkUnicodeTextArgument inner_arg = sk_unicode_argument_guard(sk_unicode_argument(words.data[0]));
+CHECK(sk_unicode_list_set(&words, 0, words.data[1], &error));
+sk_unicode_list_drop(&words);
+CHECK(inner_arg.view.data[0] == 'a'); sk_temp_end(&inner);
+CHECK(outer_arg.view.data[0] == 'a'); sk_temp_end(&outer);
+CHECK(!sk_text_readers);
+sk_unicode_binding_drop(&value);
+"#);
+}
+
+#[test]
+fn retired_and_saturated_slot_references_clone_instead_of_being_revived_or_wrapped() {
+    run(r#"
+SkUnicodeTextList source = sk_unicode_list_empty(NULL), target = sk_unicode_list_empty(NULL);
+SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL); SkUnicodeTextError error;
+CHECK(sk_unicode_binding_assign_utf8(&value, (const unsigned char*)"word", 4, SIZE_MAX, &error));
+CHECK(sk_unicode_list_push(&source, value.value, &error));
+SkUnicodeText borrowed = source.data[0]; SkUnicodeTextSlot *slot = sk_unicode_slot_owner(borrowed);
+CHECK(slot != NULL);
+slot->references = SIZE_MAX;
+CHECK(sk_unicode_list_push(&target, borrowed, &error));
+CHECK(target.data[0].block != borrowed.block && slot->references == SIZE_MAX);
+slot->references = 1; sk_unicode_list_drop(&target);
+SkTempFrame frame; SkTempEntry entries[2]; sk_temp_begin(&frame, entries, 2);
+sk_temp_read_text((const char*)borrowed.block);
+sk_unicode_list_drop(&source);
+CHECK(slot->references == 0);
+CHECK(sk_unicode_list_push(&target, borrowed, &error));
+CHECK(target.data[0].block != borrowed.block);
+sk_temp_end(&frame);
+CHECK(sk_unicode_text_view(target.data[0]).info.bytes == 4);
+CHECK(memcmp(sk_unicode_text_view(target.data[0]).data, "word", 4) == 0);
+sk_unicode_list_drop(&target); sk_unicode_binding_drop(&value);
+"#);
+}
+
+#[test]
+fn retained_slot_is_released_on_failed_growth_and_pop_ownership_can_be_reinserted() {
+    run(r#"
+SkUnicodeTextList list = sk_unicode_list_empty(NULL);
+SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL), popped = sk_unicode_binding_empty(NULL);
+SkUnicodeTextError error;
+CHECK(sk_unicode_binding_assign_utf8(&value, (const unsigned char*)"word", 4, SIZE_MAX, &error));
+for (size_t i = 0; i < 4; ++i) CHECK(sk_unicode_list_push(&list, value.value, &error));
+SkUnicodeTextSlot *slot = sk_unicode_slot_owner(list.data[0]); CHECK(slot && slot->references == 1);
+SkUnicodeText *array = list.data; sk_test_unicode_budget = 0;
+CHECK(!sk_unicode_list_push(&list, list.data[0], &error));
+CHECK(error.kind == SK_UNICODE_TEXT_NO_MEMORY && list.data == array && list.length == 4 && slot->references == 1);
+sk_test_unicode_budget = SIZE_MAX;
+size_t before = sk_test_unicode_calls;
+CHECK(sk_unicode_list_pop(&list, &popped, &error));
+CHECK(sk_unicode_list_push(&list, popped.value, &error));
+CHECK(sk_test_unicode_calls == before);
+sk_unicode_binding_drop(&popped);
+CHECK(memcmp(sk_unicode_text_view(list.data[3]).data, "word", 4) == 0);
+CHECK(sk_unicode_binding_assign_utf8(&popped, (const unsigned char*)"changed", 7, SIZE_MAX, &error));
+CHECK(sk_unicode_list_pop(&list, &popped, &error));
+CHECK(sk_unicode_binding_assign_utf8(&popped, (const unsigned char*)"next", 4, SIZE_MAX, &error));
+sk_unicode_binding_drop(&popped); sk_unicode_list_drop(&list); sk_unicode_binding_drop(&value);
+"#);
+}
+
+#[test]
+fn region_reuse_keeps_cross_region_copies_independent() {
+    run(r#"
+SkMemoryRegion first, second;
+CHECK(sk_mem_region_init(&first, 4096, false, false) && sk_mem_region_init(&second, 4096, false, false));
+SkUnicodeTextBinding value = sk_unicode_binding_empty(&first);
+SkUnicodeTextList source = sk_unicode_list_empty(&first), same = sk_unicode_list_empty(&first);
+SkUnicodeTextList other = sk_unicode_list_empty(&second), heap = sk_unicode_list_empty(NULL);
+SkUnicodeTextError error; const unsigned char bytes[] = {0xd0,0xaf,0,'x'};
+CHECK(sk_unicode_binding_assign_utf8(&value, bytes, sizeof(bytes), SIZE_MAX, &error));
+size_t before = sk_test_unicode_calls;
+CHECK(sk_unicode_list_push(&source, value.value, &error));
+CHECK(source.data[0].block == value.value.block && sk_test_unicode_calls == before + 1);
+before = sk_test_unicode_calls;
+CHECK(sk_unicode_list_copy(&same, &source, &error) && same.data != source.data);
+CHECK(same.data[0].block == source.data[0].block && sk_test_unicode_calls == before + 1);
+first.failed = true;
+CHECK(!sk_unicode_list_set(&same, 0, same.data[0], &error) && error.kind == SK_UNICODE_TEXT_NO_MEMORY);
+CHECK(!sk_unicode_list_copy(&same, &same, &error) && error.kind == SK_UNICODE_TEXT_NO_MEMORY);
+sk_mem_clear_failure(&first);
+CHECK(sk_unicode_list_copy(&other, &source, &error));
+CHECK(other.data[0].block != source.data[0].block && other.data[0].block->allocator.context == &second);
+CHECK(sk_unicode_list_copy(&heap, &source, &error));
+sk_mem_region_clear(&first); sk_unicode_list_drop(&same); sk_unicode_list_drop(&source);
+sk_unicode_binding_drop(&value); sk_mem_region_destroy(&first);
+CHECK(memcmp(sk_unicode_text_view(other.data[0]).data, bytes, sizeof(bytes)) == 0);
+sk_mem_region_destroy(&second); sk_unicode_list_drop(&other);
+CHECK(sk_unicode_text_view(heap.data[0]).info.scalars == 3);
+sk_unicode_list_drop(&heap);
+"#);
+}
+
+#[test]
+fn shared_slot_references_are_safe_across_five_real_tasks() {
+    run_using(
+        "Channel(Text) messages = channel(1)\nmessages.close()",
+        r#"
+typedef struct { SkUnicodeTextList source; int status; } SharedContext;
+static int share_loop(SharedContext *context) {
+    for (size_t i = 0; i < 500; ++i) {
+        SkUnicodeTextList copy = sk_unicode_list_empty(NULL);
+        CHECK(sk_unicode_list_copy(&copy, &context->source, NULL));
+        SkTempFrame frame; SkTempEntry entries[2]; sk_temp_begin(&frame, entries, 2);
+        SkUnicodeText first = copy.data[0];
+        SkUnicodeTextArgument held = sk_unicode_argument_guard(sk_unicode_argument(first));
+        CHECK(sk_unicode_list_set(&copy, 0, copy.data[1], NULL));
+        CHECK(sk_unicode_list_set(&copy, 1, first, NULL));
+        sk_unicode_list_drop(&copy);
+        CHECK(held.view.info.bytes == 3 && held.view.data[0] == 'a' && held.view.data[1] == 0 && held.view.data[2] == 'b');
+        sk_temp_end(&frame);
+    }
+    return 0;
+}
+static void share_worker(SkTask *task, void *opaque) {
+    (void)task; SharedContext *context = opaque;
+    context->status = share_loop(context); sk_unicode_list_drop(&context->source);
+}
+"#,
+        r#"
+CHECK(SK_UNICODE_SHARED_THREADS == 1);
+SkUnicodeTextList source = sk_unicode_list_empty(NULL);
+SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL); SkUnicodeTextError error;
+const unsigned char bytes[] = {'a',0,'b'};
+CHECK(sk_unicode_binding_assign_utf8(&value, bytes, sizeof(bytes), SIZE_MAX, &error));
+CHECK(sk_unicode_list_push(&source, value.value, &error));
+CHECK(sk_unicode_list_push(&source, value.value, &error));
+sk_unicode_binding_drop(&value);
+SharedContext contexts[5] = {0}; SkTask tasks[5] = {0};
+for (size_t i = 0; i < 5; ++i) {
+    contexts[i].source = sk_unicode_list_empty(NULL);
+    CHECK(sk_unicode_list_copy(&contexts[i].source, &source, &error));
+}
+sk_unicode_list_drop(&source);
+for (size_t i = 0; i < 5; ++i) CHECK(sk_task_start(&tasks[i], share_worker, &contexts[i]));
+for (size_t i = 0; i < 5; ++i) { sk_task_join(&tasks[i]); CHECK(contexts[i].status == 0); }
+"#,
+    );
+}
+
+#[test]
 fn injected_failures_do_not_commit_bindings_lists_or_payloads() {
     run(r#"
 SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL), destination = sk_unicode_binding_empty(NULL);
@@ -507,8 +686,17 @@ CHECK(!sk_unicode_payload_copy(value.value, &payload, &error) && !payload.block)
 sk_test_unicode_budget = SIZE_MAX;
 CHECK(sk_unicode_list_push(&list, value.value, &error));
 sk_test_unicode_budget = 1;
-CHECK(!sk_unicode_list_copy(&copy, &list, &error));
-CHECK(copy.length == 1 && copy.data[0].block == copy_slot);
+CHECK(sk_unicode_list_copy(&copy, &list, &error));
+CHECK(copy.length == 2 && copy.data[0].block == list.data[0].block);
+sk_test_unicode_budget = SIZE_MAX;
+CHECK(sk_mem_region_init(&region, 4096, false, false));
+SkUnicodeTextList partial = sk_unicode_list_empty(&region);
+CHECK(sk_unicode_list_push(&partial, destination.value, &error));
+const SkUnicodeTextBlock *partial_slot = partial.data[0].block;
+sk_test_unicode_budget = 2;
+CHECK(!sk_unicode_list_copy(&partial, &list, &error));
+CHECK(partial.length == 1 && partial.data[0].block == partial_slot && region.failed);
+sk_unicode_list_drop(&partial); sk_mem_region_destroy(&region);
 sk_test_unicode_budget = SIZE_MAX;
 const unsigned char invalid[] = {0x80};
 size_t before = sk_test_unicode_calls;

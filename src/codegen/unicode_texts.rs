@@ -2,8 +2,13 @@ pub(super) fn emit_codec(out: &mut String) {
     out.push_str(include_str!("unicode_runtime.c"));
 }
 
-pub(super) fn emit_memory_bridge(out: &mut String) {
+pub(super) fn emit_memory_bridge(out: &mut String, shared_threads: bool) {
     out.push_str(include_str!("unicode_text_runtime.c"));
+    out.push_str(&format!(
+        "\n#define SK_UNICODE_SHARED_THREADS {}\n",
+        usize::from(shared_threads)
+    ));
+    out.push_str(include_str!("unicode_text_slots.c"));
     out.push_str(include_str!("unicode_text_memory.c"));
     out.push_str(include_str!("unicode_text_operations.c"));
 }

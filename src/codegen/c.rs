@@ -4025,7 +4025,10 @@ pub fn transpile_program_to_c_with_options(
     if needs_memory_runtime {
         out.push_str(super::temporaries::RUNTIME);
         emit_memory_runtime(&mut out);
-        super::unicode_texts::emit_memory_bridge(&mut out);
+        super::unicode_texts::emit_memory_bridge(
+            &mut out,
+            needs_task_runtime || needs_interrupt_runtime,
+        );
         if needs_channel_runtime {
             super::unicode_texts::emit_channel_bridge(&mut out);
         }

@@ -40,7 +40,7 @@ static SkUnicodeTextBinding sk_unicode_binding_empty(SkMemoryRegion *region) {
 static void sk_unicode_value_release(SkUnicodeText *value, SkMemoryRegion *region) {
     const SkUnicodeTextBlock *block = value->block;
     value->block = NULL;
-    if (block && !region) sk_free_text((void*)block);
+    if (block && !region) block->allocator.release(block->allocator.context, (void*)block);
 }
 static void sk_unicode_binding_drop(SkUnicodeTextBinding *binding) {
     if (!binding->borrowed) sk_unicode_value_release(&binding->value, binding->region);
@@ -55,7 +55,10 @@ static SkUnicodeTextArgument sk_unicode_argument(SkUnicodeText value) {
     return (SkUnicodeTextArgument){sk_unicode_text_view(value), value.block};
 }
 static SkUnicodeTextArgument sk_unicode_argument_guard(SkUnicodeTextArgument value) {
-    if (value.block) sk_temp_read_text((const char*)value.block);
+    SkUnicodeTextSlot *slot = sk_unicode_slot_owner((SkUnicodeText){value.block});
+    if (slot && sk_temp_current && sk_unicode_slot_retain(slot))
+        sk_temp_add(slot, NULL, sk_unicode_slot_reader_drop);
+    else if (value.block) sk_temp_read_text((const char*)value.block);
     return value;
 }
 /* A value parameter borrows the caller's immutable guarded snapshot until rebound.
@@ -136,7 +139,7 @@ static bool sk_unicode_list_reserve(SkUnicodeTextList *list, size_t wanted, SkUn
         capacity *= 2;
     }
     if (capacity > maximum) capacity = wanted;
-    SkUnicodeText *data = sk_alloc_bytes_in(list->region, capacity * sizeof(*data));
+    SkUnicodeText *data = sk_unicode_memory_allocate(list->region, capacity * sizeof(*data));
     if (!data) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
     if (list->length) memcpy(data, list->data, list->length * sizeof(*data));
     sk_unicode_memory_release(list->region, list->data);
@@ -147,22 +150,28 @@ static bool sk_unicode_list_push(SkUnicodeTextList *list, SkUnicodeText value, S
     if (list->length == SIZE_MAX) return sk_unicode_text_error(error, SK_UNICODE_TEXT_SIZE_OVERFLOW, 0);
     if (list->length >= sk_unicode_profile_limit(SIZE_MAX))
         return sk_unicode_text_error(error, SK_UNICODE_TEXT_LENGTH_LIMIT, 0);
-    SkUnicodeTextBinding fresh = sk_unicode_binding_empty(list->region);
-    if (!sk_unicode_binding_copy(&fresh, value, error)) return false;
+    SkUnicodeText fresh = {0};
+    if (!sk_unicode_list_store(list->region, value, &fresh, error)) return false;
     if (!sk_unicode_list_reserve(list, list->length + 1, error)) {
-        sk_unicode_binding_drop(&fresh);
+        sk_unicode_value_release(&fresh, list->region);
         return false;
     }
-    list->data[list->length++] = fresh.value;
+    list->data[list->length++] = fresh;
     if (error) *error = (SkUnicodeTextError){0};
     return true;
 }
 static bool sk_unicode_list_set(SkUnicodeTextList *list, size_t index,
                                 SkUnicodeText source, SkUnicodeTextError *error) {
+    if (sk_mem_failed(list->region)) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
     if (index >= list->length) return sk_unicode_text_error(error, SK_UNICODE_TEXT_BOUNDS, 0);
-    SkUnicodeTextBinding slot = {list->data[index], list->region, false};
-    if (!sk_unicode_binding_copy(&slot, source, error)) return false;
-    list->data[index] = slot.value;
+    if (list->data[index].block == source.block) {
+        if (error) *error = (SkUnicodeTextError){0};
+        return true;
+    }
+    SkUnicodeText fresh = {0};
+    if (!sk_unicode_list_store(list->region, source, &fresh, error)) return false;
+    sk_unicode_value_release(&list->data[index], list->region);
+    list->data[index] = fresh;
     return true;
 }
 static bool sk_unicode_list_pop(SkUnicodeTextList *list, SkUnicodeTextBinding *out,
@@ -175,6 +184,7 @@ static bool sk_unicode_list_pop(SkUnicodeTextList *list, SkUnicodeTextBinding *o
 }
 static bool sk_unicode_list_copy(SkUnicodeTextList *target, const SkUnicodeTextList *source,
                                  SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
     if (target == source) { if (error) *error = (SkUnicodeTextError){0}; return true; }
     SkUnicodeTextList fresh = sk_unicode_list_empty(target->region);
     if (!sk_unicode_list_reserve(&fresh, source->length, error)) return false;

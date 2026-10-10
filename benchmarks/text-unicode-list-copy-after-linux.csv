@@ -1,0 +1,9 @@
+backend,elements,payload_bytes,iterations,allocation_requests,requested_bytes,memcpy_bytes,cpu_ms
+legacy,32,16,64,2304,192512,34816,0.070
+unicode,32,16,64,64,19456,0,0.016
+legacy,32,4096,8,288,1068544,1048832,0.302
+unicode,32,4096,8,8,2432,0,0.003
+legacy,1024,16,64,66112,5858304,1114112,1.556
+unicode,1024,16,64,64,527360,0,0.463
+legacy,1024,4096,8,8264,34155648,33562624,42.735
+unicode,1024,4096,8,8,65920,0,0.105
