@@ -5,8 +5,10 @@ use super::{CTarget, CodegenOptions};
 use crate::ast_nodes::{BorrowMode, Expression, FunctionParam, MemoryKind, Program, Statement};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Type {
+pub(super) enum Type {
     Text,
+    TextList,
+    Record(usize),
     Int,
     Bool,
     Memory,
@@ -14,12 +16,10 @@ enum Type {
 }
 
 impl Type {
-    fn parameter(name: Option<&str>) -> Result<Self, String> {
-        Self::parse(Some(name.unwrap_or("Int")))
-    }
-    fn parse(name: Option<&str>) -> Result<Self, String> {
+    pub(super) fn parse(name: Option<&str>) -> Result<Self, String> {
         match name {
             Some("Text") => Ok(Self::Text),
+            Some("Text List") => Ok(Self::TextList),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -27,15 +27,43 @@ impl Type {
             Some(name) => Err(format!("type '{name}'")),
         }
     }
-    fn c(self) -> &'static str {
+    pub(super) fn c(self) -> String {
         match self {
-            Self::Text => "SkUnicodeTextBinding",
-            Self::Int => "SkInt",
-            Self::Bool => "bool",
-            Self::Memory => "SkMemoryRegion *",
-            Self::Unit => "void",
+            Self::Text => "SkUnicodeTextBinding".into(),
+            Self::TextList => "SkUnicodeTextList".into(),
+            Self::Record(id) => format!("SkUnicodeRecord_{id}"),
+            Self::Int => "SkInt".into(),
+            Self::Bool => "bool".into(),
+            Self::Memory => "SkMemoryRegion *".into(),
+            Self::Unit => "void".into(),
         }
     }
+    pub(super) fn managed(self) -> bool {
+        matches!(self, Self::Text | Self::TextList | Self::Record(_))
+    }
+    pub(super) fn helper(self, operation: &str) -> String {
+        match self {
+            Self::Text => format!("sk_unicode_binding_{operation}"),
+            Self::TextList => format!("sk_unicode_list_{operation}"),
+            Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
+            _ => unreachable!("managed helper"),
+        }
+    }
+    fn region(self, code: &str) -> String {
+        format!(
+            "({code}).{}",
+            if matches!(self, Self::Record(_)) {
+                "__sku_region"
+            } else {
+                "region"
+            }
+        )
+    }
+}
+
+pub(super) struct Record {
+    pub name: String,
+    pub fields: Vec<(String, Type)>,
 }
 
 #[derive(Clone)]
@@ -62,6 +90,7 @@ struct Lowerer {
     literals: String,
     next: usize,
     functions: HashMap<String, Function>,
+    records: Vec<Record>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     temps: Vec<String>,
@@ -74,6 +103,82 @@ struct Lowerer {
 }
 
 impl Lowerer {
+    fn parse_type(&self, name: Option<&str>) -> Result<Type, String> {
+        Type::parse(name).or_else(|form| {
+            self.records
+                .iter()
+                .position(|record| Some(record.name.as_str()) == name)
+                .map(Type::Record)
+                .ok_or_else(|| self.error(form))
+        })
+    }
+    fn parameter_type(&self, name: Option<&str>) -> Result<Type, String> {
+        self.parse_type(Some(name.unwrap_or("Int")))
+    }
+    fn member(&self, base: &str, field: &str) -> Result<Variable, String> {
+        let mut variable = self.variable(base)?;
+        for part in field.split('.') {
+            let Type::Record(id) = variable.ty else {
+                return Err(self.error("non-record member access"));
+            };
+            let ty = self.records[id]
+                .fields
+                .iter()
+                .find(|(name, _)| name == part)
+                .map(|(_, ty)| *ty)
+                .ok_or_else(|| self.error(format!("field '{part}'")))?;
+            variable.code = format!("({}).{part}", variable.code);
+            variable.ty = ty;
+        }
+        Ok(variable)
+    }
+    fn place(&self, name: &str) -> Result<Variable, String> {
+        if let Some((base, field)) = name.split_once('.') {
+            self.member(base, field)
+        } else {
+            self.variable(name)
+        }
+    }
+    fn temporary_type(&mut self, ty: Type, region: &str) -> String {
+        let name = self.id();
+        self.write(format!(
+            "{} {name} = {}({region});",
+            ty.c(),
+            ty.helper("empty")
+        ));
+        self.temps.push(format!("{}(&{name});", ty.helper("drop")));
+        name
+    }
+    fn assign_managed(&mut self, target: &str, value: &Value, take: bool) {
+        let source = if take {
+            format!("&({})", value.code)
+        } else if value.ty == Type::Text {
+            format!("({}).value", value.code)
+        } else {
+            format!("&({})", value.code)
+        };
+        let tail = if matches!(value.ty, Type::Record(_)) {
+            ""
+        } else {
+            ", NULL"
+        };
+        self.require(format!(
+            "{}(&({target}), {source}{tail})",
+            value.ty.helper(if take { "take" } else { "copy" })
+        ));
+    }
+    fn list_bounds(&mut self, list: &str, index: &str) {
+        self.write(format!(
+            "if ({index} < 0 || (uint64_t){index} >= ({list}).length) {{"
+        ));
+        self.write(format!("fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long){index}, (unsigned long long)({list}).length);"));
+        self.cleanup_all();
+        self.write(if self.main {
+            "return 1;\n}"
+        } else {
+            "return false;\n}"
+        });
+    }
     fn id(&mut self) -> String {
         let n = self.next;
         self.next += 1;
@@ -133,13 +238,7 @@ impl Lowerer {
         });
     }
     fn temporary(&mut self) -> String {
-        let name = self.id();
-        self.write(format!(
-            "SkUnicodeTextBinding {name} = sk_unicode_binding_empty(sk_mem_current());"
-        ));
-        self.temps
-            .push(format!("sk_unicode_binding_drop(&{name});"));
-        name
+        self.temporary_type(Type::Text, "sk_mem_current()")
     }
     fn argument(&mut self, value: &Value) -> String {
         let name = self.id();
@@ -210,6 +309,13 @@ impl Lowerer {
         })
     }
     fn expression(&mut self, expression: &Expression) -> Result<Value, String> {
+        self.expression_as(expression, None)
+    }
+    fn expression_as(
+        &mut self,
+        expression: &Expression,
+        expected: Option<Type>,
+    ) -> Result<Value, String> {
         match expression {
             Expression::LiteralString(raw) => self.literal(raw),
             Expression::LiteralInt(value) => {
@@ -218,7 +324,7 @@ impl Lowerer {
             Expression::LiteralBool(value) => Ok(self.scalar(Type::Bool, value.to_string())),
             Expression::VariableReference(name) => {
                 let variable = self.variable(name)?;
-                if variable.ty == Type::Text {
+                if variable.ty.managed() {
                     Ok(Value {
                         ty: variable.ty,
                         code: variable.code,
@@ -228,6 +334,108 @@ impl Lowerer {
                 } else {
                     Ok(self.scalar(variable.ty, variable.code))
                 }
+            }
+            Expression::MemberAccess { base, field } => {
+                let variable = self.member(base, field)?;
+                if variable.ty.managed() {
+                    Ok(Value {
+                        ty: variable.ty,
+                        code: variable.code,
+                        owned: false,
+                        literal: false,
+                    })
+                } else {
+                    Ok(self.scalar(variable.ty, variable.code))
+                }
+            }
+            Expression::ListLiteral(items) => {
+                if expected.is_some_and(|ty| ty != Type::TextList) {
+                    return Err(self.error("non-Text List literal"));
+                }
+                let result = self.temporary_type(Type::TextList, "sk_mem_current()");
+                self.require(format!(
+                    "sk_unicode_list_reserve(&{result}, {}, NULL)",
+                    items.len()
+                ));
+                for item in items {
+                    let value = self.expression_as(item, Some(Type::Text))?;
+                    if value.ty != Type::Text {
+                        return Err(self.error("non-Text List element"));
+                    }
+                    self.require(format!(
+                        "sk_unicode_list_push(&{result}, ({}).value, NULL)",
+                        value.code
+                    ));
+                }
+                Ok(Value {
+                    ty: Type::TextList,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::StructConstruction { fields } => {
+                let Some(Type::Record(id)) = expected else {
+                    return Err(self.error("record constructor without expected type"));
+                };
+                let result = self.temporary_type(Type::Record(id), "sk_mem_current()");
+                let mut keys = fields.keys().collect::<Vec<_>>();
+                keys.sort();
+                for field in keys {
+                    let ty = self.records[id]
+                        .fields
+                        .iter()
+                        .find(|(name, _)| name == field)
+                        .map(|(_, ty)| *ty)
+                        .ok_or_else(|| self.error("unknown constructor field"))?;
+                    let value = self.expression_as(&fields[field], Some(ty))?;
+                    if value.ty != ty {
+                        return Err(self.error("constructor field type"));
+                    }
+                    let target = format!("{result}.{field}");
+                    if value.literal && ty == Type::Text {
+                        self.write(format!(
+                            "{target} = {}; ({}).value.block = NULL; ({}).borrowed = false;",
+                            value.code, value.code, value.code
+                        ));
+                    } else if ty.managed() {
+                        self.assign_managed(&target, &value, value.owned);
+                    } else {
+                        self.write(format!("{target} = {};", value.code));
+                    }
+                }
+                Ok(Value {
+                    ty: Type::Record(id),
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Index { base, index } => {
+                let base = self.expression(base)?;
+                if base.ty != Type::TextList {
+                    return Err(self.error("non-Text List index"));
+                }
+                let index = self.expression(index)?;
+                if index.ty != Type::Int {
+                    return Err(self.error("non-Int List index"));
+                }
+                self.list_bounds(&base.code, &index.code);
+                let result = self.id();
+                self.write(format!(
+                    "SkUnicodeTextBinding {result} = {{{{({}).data[{}].block}},({}).region,true}};",
+                    base.code, index.code, base.code
+                ));
+                self.temps
+                    .push(format!("sk_unicode_binding_drop(&{result});"));
+                let value = Value {
+                    ty: Type::Text,
+                    code: result,
+                    owned: false,
+                    literal: false,
+                };
+                self.argument(&value);
+                Ok(value)
             }
             Expression::Call { name, args } if name == "concat" && args.len() == 2 => {
                 let left = self.expression(&args[0])?;
@@ -253,6 +461,9 @@ impl Lowerer {
             }
             Expression::Call { name, args } if name == "len" && args.len() == 1 => {
                 let value = self.expression(&args[0])?;
+                if value.ty == Type::TextList {
+                    return Ok(self.scalar(Type::Int, format!("(SkInt)({}).length", value.code)));
+                }
                 if value.ty != Type::Text {
                     return Err(self.error("non-Text len operand"));
                 }
@@ -301,26 +512,32 @@ impl Lowerer {
                     return Err(self.error("call arity mismatch"));
                 }
                 let mut lowered = Vec::new();
+                let mut transfers = Vec::new();
                 for (param, arg) in function.params.iter().zip(args) {
-                    let ty = Type::parameter(param.param_type.as_deref())
-                        .map_err(|form| self.error(form))?;
+                    let ty = self.parameter_type(param.param_type.as_deref())?;
                     if matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable) {
                         let name = match arg {
                             Expression::ViewBorrow(name) | Expression::EditBorrow(name) => name,
                             _ => return Err(self.error("non-binding borrowed argument")),
                         };
-                        let variable = self.variable(name)?;
+                        let variable = self.place(name)?;
                         if variable.ty != ty {
                             return Err(self.error("borrowed argument type"));
                         }
                         lowered.push(format!("&({})", variable.code));
                     } else if param.borrow == BorrowMode::Value {
-                        let value = self.expression(arg)?;
+                        let value = self.expression_as(arg, Some(ty))?;
                         if value.ty != ty {
                             return Err(self.error("value argument type"));
                         }
                         lowered.push(if ty == Type::Text {
                             self.argument(&value)
+                        } else if ty.managed() {
+                            let snapshot = self.temporary_type(ty, "sk_mem_current()");
+                            self.assign_managed(&snapshot, &value, value.owned);
+                            let argument = self.id();
+                            transfers.push((ty, snapshot, argument.clone()));
+                            argument
                         } else {
                             value.code
                         });
@@ -328,9 +545,18 @@ impl Lowerer {
                         return Err(self.error("move parameter"));
                     }
                 }
+                // Caller owns snapshots until every argument has been evaluated.
+                for (ty, snapshot, argument) in transfers {
+                    self.write(format!(
+                        "{} {argument} = {snapshot}; {snapshot} = {}({});",
+                        ty.c(),
+                        ty.helper("empty"),
+                        ty.region(&snapshot)
+                    ));
+                }
                 let call = format!("{}({})", function.code, lowered.join(","));
-                if function.result == Type::Text {
-                    let result = self.temporary();
+                if function.result.managed() {
+                    let result = self.temporary_type(function.result, "sk_mem_current()");
                     let comma = if lowered.is_empty() { "" } else { "," };
                     self.require(format!(
                         "{}({}{comma}&{result})",
@@ -338,7 +564,7 @@ impl Lowerer {
                         lowered.join(",")
                     ));
                     Ok(Value {
-                        ty: Type::Text,
+                        ty: function.result,
                         code: result,
                         owned: true,
                         literal: false,
@@ -369,6 +595,19 @@ impl Lowerer {
                 }
             }
             Expression::BinaryOp { op, left, right } => {
+                if matches!(op.as_str(), "neg" | "not") {
+                    // Parser unary nodes carry their operand on the right.
+                    let value = self.expression(right.as_deref().unwrap_or(left))?;
+                    return match (op.as_str(), value.ty) {
+                        ("neg", Type::Int) => {
+                            Ok(self.scalar(Type::Int, format!("sk_num_neg_int({})", value.code)))
+                        }
+                        ("not", Type::Bool) => {
+                            Ok(self.scalar(Type::Bool, format!("!{}", value.code)))
+                        }
+                        _ => Err(self.error(format!("unary operator '{op}'"))),
+                    };
+                }
                 let left = self.expression(left)?;
                 let text_left = if left.ty == Type::Text {
                     Some(self.argument(&left))
@@ -411,15 +650,7 @@ impl Lowerer {
                     };
                     Ok(self.scalar(Type::Bool, code))
                 } else {
-                    match op.as_str() {
-                        "neg" if left.ty == Type::Int => {
-                            Ok(self.scalar(Type::Int, format!("sk_num_neg_int({})", left.code)))
-                        }
-                        "not" if left.ty == Type::Bool => {
-                            Ok(self.scalar(Type::Bool, format!("!{}", left.code)))
-                        }
-                        _ => Err(self.error(format!("unary operator '{op}'"))),
-                    }
+                    Err(self.error(format!("operator '{op}' without right operand")))
                 }
             }
             _ => Err(self.error("this expression form")),
@@ -538,44 +769,38 @@ impl Lowerer {
                 on_error: None,
                 ..
             } => {
-                let value = self.expression(value)?;
-                let ty = if let Some(name) = declared_type {
-                    Type::parse(Some(name)).map_err(|form| self.error(form))?
-                } else {
-                    value.ty
-                };
+                let expected = declared_type
+                    .as_deref()
+                    .map(|name| self.parse_type(Some(name)))
+                    .transpose()?;
+                let value = self.expression_as(value, expected)?;
+                let ty = expected.unwrap_or(value.ty);
                 if ty != value.ty || ty == Type::Unit {
                     return Err(self.error("declaration type"));
                 }
                 let local = self.id();
-                if ty == Type::Text {
+                if ty.managed() {
                     let region = if value.owned {
-                        format!("({}).region", value.code)
+                        ty.region(&value.code)
                     } else {
                         "sk_mem_current()".into()
                     };
                     self.write(format!(
-                        "SkUnicodeTextBinding {local} = sk_unicode_binding_empty({region});"
+                        "{} {local} = {}({region});",
+                        ty.c(),
+                        ty.helper("empty")
                     ));
                     self.cleanup
                         .last_mut()
                         .unwrap()
-                        .push(format!("sk_unicode_binding_drop(&{local});"));
-                    if value.literal {
+                        .push(format!("{}(&{local});", ty.helper("drop")));
+                    if value.literal && ty == Type::Text {
                         self.write(format!(
                             "{local} = {}; ({}).value.block = NULL; ({}).borrowed = false;",
                             value.code, value.code, value.code
                         ));
-                    } else if value.owned {
-                        self.require(format!(
-                            "sk_unicode_binding_take(&{local}, &({}), NULL)",
-                            value.code
-                        ));
                     } else {
-                        self.require(format!(
-                            "sk_unicode_binding_copy(&{local}, ({}).value, NULL)",
-                            value.code
-                        ));
+                        self.assign_managed(&local, &value, value.owned);
                     }
                 } else {
                     self.write(format!("{} {local} = {};", ty.c(), value.code));
@@ -590,50 +815,91 @@ impl Lowerer {
                 );
             }
             Statement::Assignment { target, value, .. } => {
-                let target = self.variable(target)?;
-                let value = self.expression(value)?;
+                let target = self.place(target)?;
+                let value = self.expression_as(value, Some(target.ty))?;
                 if target.ty != value.ty {
                     return Err(self.error("assignment type"));
                 }
-                if target.ty == Type::Text {
-                    let operation = if value.owned {
-                        format!(
-                            "sk_unicode_binding_take(&({}), &({}), NULL)",
-                            target.code, value.code
-                        )
-                    } else {
-                        format!(
-                            "sk_unicode_binding_copy(&({}), ({}).value, NULL)",
-                            target.code, value.code
-                        )
-                    };
-                    self.require(operation);
+                if target.ty.managed() {
+                    self.assign_managed(&target.code, &value, value.owned);
                 } else {
                     self.write(format!("{} = {};", target.code, value.code));
                 }
             }
+            Statement::FieldAssignment {
+                object,
+                field,
+                value,
+                ..
+            } => {
+                let target = self.member(object, field)?;
+                let value = self.expression_as(value, Some(target.ty))?;
+                if target.ty != value.ty {
+                    return Err(self.error("field assignment type"));
+                }
+                if target.ty.managed() {
+                    self.assign_managed(&target.code, &value, value.owned);
+                } else {
+                    self.write(format!("{} = {};", target.code, value.code));
+                }
+            }
+            Statement::IndexAssignment {
+                target,
+                index,
+                value,
+                ..
+            } => {
+                let target = self.place(target)?;
+                if target.ty != Type::TextList {
+                    return Err(self.error("non-Text List index assignment"));
+                }
+                let index = self.expression(index)?;
+                if index.ty != Type::Int {
+                    return Err(self.error("non-Int List index"));
+                }
+                let value = self.expression_as(value, Some(Type::Text))?;
+                if value.ty != Type::Text {
+                    return Err(self.error("non-Text List element"));
+                }
+                self.list_bounds(&target.code, &index.code);
+                self.require(format!(
+                    "sk_unicode_list_set(&({}), (size_t){}, ({}).value, NULL)",
+                    target.code, index.code, value.code
+                ));
+            }
+            Statement::ListPush {
+                list_name, value, ..
+            } => {
+                let target = self.place(list_name)?;
+                if target.ty != Type::TextList {
+                    return Err(self.error("non-Text List push"));
+                }
+                let value = self.expression_as(value, Some(Type::Text))?;
+                if value.ty != Type::Text {
+                    return Err(self.error("non-Text List element"));
+                }
+                self.require(format!(
+                    "sk_unicode_list_push(&({}), ({}).value, NULL)",
+                    target.code, value.code
+                ));
+            }
             Statement::ReturnStatement { value, .. } => {
                 if let Some(expr) = value {
-                    let value = self.expression(expr)?;
+                    let value = self.expression_as(expr, Some(self.result))?;
                     if value.ty != self.result {
                         return Err(self.error("return type"));
                     }
                     let result = self.id();
-                    if self.result == Type::Text {
+                    if self.result.managed() {
                         let movable = value.owned
                             || matches!(expr.as_ref(), Expression::VariableReference(name) if self.variable(name).is_ok_and(|variable| !variable.external));
-                        self.write(format!("SkUnicodeTextBinding {result} = sk_unicode_binding_empty(({}).region);",value.code));
-                        if movable {
-                            self.require(format!(
-                                "sk_unicode_binding_take(&{result}, &({}), NULL)",
-                                value.code
-                            ));
-                        } else {
-                            self.require(format!(
-                                "sk_unicode_binding_copy(&{result}, ({}).value, NULL)",
-                                value.code
-                            ));
-                        }
+                        self.write(format!(
+                            "{} {result} = {}({});",
+                            self.result.c(),
+                            self.result.helper("empty"),
+                            self.result.region(&value.code)
+                        ));
+                        self.assign_managed(&result, &value, movable);
                     } else {
                         self.write(format!("{} {result} = {};", self.result.c(), value.code));
                     }
@@ -702,8 +968,7 @@ impl Lowerer {
     fn signature(&self, function: &Function, names: &[String]) -> Result<String, String> {
         let mut params = Vec::new();
         for (param, name) in function.params.iter().zip(names) {
-            let ty =
-                Type::parameter(param.param_type.as_deref()).map_err(|form| self.error(form))?;
+            let ty = self.parameter_type(param.param_type.as_deref())?;
             let value = match (ty, param.borrow) {
                 (Type::Text, BorrowMode::Value) => format!("SkUnicodeTextArgument {name}"),
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
@@ -736,13 +1001,21 @@ fn expression_nodes(expression: &Expression) -> usize {
         Expression::BinaryOp { left, right, .. } => {
             expression_nodes(left) + right.as_deref().map(expression_nodes).unwrap_or(0)
         }
+        Expression::Index { base, index } => expression_nodes(base) + expression_nodes(index),
+        Expression::StructConstruction { fields } => {
+            fields.values().map(|value| expression_nodes(value)).sum()
+        }
         _ => 0,
     }
 }
 fn statement_nodes(statement: &Statement) -> usize {
     match statement {
-        Statement::VarDecl { value, .. } | Statement::Assignment { value, .. } => {
-            expression_nodes(value)
+        Statement::VarDecl { value, .. }
+        | Statement::Assignment { value, .. }
+        | Statement::FieldAssignment { value, .. }
+        | Statement::ListPush { value, .. } => expression_nodes(value),
+        Statement::IndexAssignment { index, value, .. } => {
+            expression_nodes(index) + expression_nodes(value)
         }
         Statement::ExpressionStatement { expr, .. } => expression_nodes(expr),
         Statement::ReturnStatement { value, .. } => {
@@ -761,7 +1034,19 @@ pub fn transpile_unicode_carrier_slice(
     options: CodegenOptions,
 ) -> Result<String, String> {
     crate::semantic_analysis::semantic_analyze(program)?;
-    super::c::ensure_codegen_supported_with_options(program, options)?;
+    // This slice owns recursive Text List fields, unlike the legacy preflight.
+    // Preserve all its other numeric/target checks rather than bypassing the gate.
+    let mut preflight = program.clone();
+    for statement in &mut preflight.statements {
+        if let Statement::StructDecl { fields, .. } = statement {
+            for field in fields {
+                if field.field_type == "Text List" {
+                    field.field_type = "Text".into();
+                }
+            }
+        }
+    }
+    super::c::ensure_codegen_supported_with_options(&preflight, options)?;
     if options.target != CTarget::Desktop || options.debug_probes {
         return Err(
             "[SC-CG-303] Unicode carrier source slice supports desktop without debug probes only."
@@ -769,11 +1054,14 @@ pub fn transpile_unicode_carrier_slice(
         );
     }
     let program = super::names::lower(program);
+    let records = super::unicode_records::collect(&program)?;
+    let record_code = super::unicode_records::emit(&records)?;
     let mut lower = Lowerer {
         output: String::new(),
         literals: String::new(),
         next: 0,
         functions: HashMap::new(),
+        records,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         temps: Vec::new(),
@@ -805,7 +1093,7 @@ pub fn transpile_unicode_carrier_slice(
             if *is_danger || *is_external || *is_local {
                 return Err(lower.error("danger/external/local function"));
             }
-            let result = Type::parse(returns.as_deref()).map_err(|form| lower.error(form))?;
+            let result = lower.parse_type(returns.as_deref())?;
             if result == Type::Memory {
                 return Err(lower.error("Memory return"));
             }
@@ -839,8 +1127,7 @@ pub fn transpile_unicode_carrier_slice(
             lower.cleanup.push(Vec::new());
             lower.write(format!("{} {{", lower.signature(&function, &names)?));
             for (param, code) in params.iter().zip(names) {
-                let ty = Type::parameter(param.param_type.as_deref())
-                    .map_err(|form| lower.error(form))?;
+                let ty = lower.parameter_type(param.param_type.as_deref())?;
                 let external = param.borrow != BorrowMode::Value;
                 let code = if ty == Type::Text && !external {
                     let local = lower.id();
@@ -854,6 +1141,13 @@ pub fn transpile_unicode_carrier_slice(
                 } else if external {
                     format!("(*{code})")
                 } else {
+                    if ty.managed() {
+                        lower
+                            .cleanup
+                            .last_mut()
+                            .unwrap()
+                            .push(format!("{}(&{code});", ty.helper("drop")));
+                    }
                     code
                 };
                 lower.bind(&param.name, Variable { ty, code, external });
@@ -863,12 +1157,15 @@ pub fn transpile_unicode_carrier_slice(
                 lower.write(action);
             }
             lower.scopes.pop();
-            lower.write(match function.result {
-                Type::Text => {
-                    "*__sku_out = sk_unicode_binding_empty(sk_mem_current()); return true;"
-                }
-                Type::Unit => "return true;",
-                _ => "*__sku_out = 0; return true;",
+            lower.write(if function.result.managed() {
+                format!(
+                    "*__sku_out = {}(sk_mem_current()); return true;",
+                    function.result.helper("empty")
+                )
+            } else if function.result == Type::Unit {
+                "return true;".into()
+            } else {
+                "*__sku_out = 0; return true;".into()
             });
             lower.write("}");
         }
@@ -879,7 +1176,10 @@ pub fn transpile_unicode_carrier_slice(
     lower.scopes.push(HashMap::new());
     lower.cleanup.push(Vec::new());
     for statement in &program.statements {
-        if !matches!(statement, Statement::FunctionDef { .. }) {
+        if !matches!(
+            statement,
+            Statement::FunctionDef { .. } | Statement::StructDecl { .. }
+        ) {
             lower.statement(statement)?;
         }
     }
@@ -911,5 +1211,8 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, false);
-    Ok(format!("{prelude}\n{}\n{}", lower.literals, lower.output))
+    Ok(format!(
+        "{prelude}\n{record_code}\n{}\n{}",
+        lower.literals, lower.output
+    ))
 }

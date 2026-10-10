@@ -6,7 +6,7 @@
 
 Предыдущие checkpoints проверяли новые carriers непосредственными вызовами C.
 Теперь `transpile_unicode_carrier_slice` принимает обычный Skadi AST, выполняет
-тот же semantic/codegen preflight и генерирует реальные функции, expressions и
+semantic preflight и numeric/target codegen checks и генерирует реальные функции, expressions и
 cleanup на новом представлении. Точка входа скрыта из справки Rust API и нужна
 разработке; нового CLI флага или второго пользовательского типа Text нет.
 
@@ -24,12 +24,26 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Последовательные nested calls, concat, len, output, сравнения Text.
 - Базовая checked Int арифметика, if, while, lexical blocks и ранние return.
 - Dynamic Memory с literal capacity, placement без on error, clear.
+- Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
+- Text List value/view/edit параметры и owned results.
+- Обычные структуры с Text, Text List, Int, Bool и вложенными такими структурами:
+  constructors, field reads/rebinding, value copies, value/view/edit параметры и results.
+
+Legacy preflight запрещает List fields независимо от element type. В development
+entry этот единственный layout check заменен собственной проверкой поддержанных
+полей и recursive ownership. Actual AST проходит обычный semantic analysis и не
+изменяется: временная preflight copy не является fallback или изменением типов.
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
-дают `SC-CG-303`. В данный slice не входят Path, контейнеры, struct/methods,
-Task/Channel, файловые producers/input, danger/on error, move, индексатор,
+дают `SC-CG-303`. В данный slice не входят Path, другие element types List,
+struct methods/resource/external/local forms, Task/Channel, файловые producers/input,
+danger/on error, move, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
+List pop/on error и iterate/loop control остаются отдельными неподключенными forms.
+Вложенные поля поддерживаются как layout/ownership, не как новая chained syntax:
+текущий parser требует работать со вложенной структурой через промежуточный binding
+или заменять целое дочернее поле; `parent.child.name = ...` этим slice не добавлено.
 
 ### Важная семантическая граница
 
@@ -49,6 +63,11 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Text view parameter | const SkUnicodeTextBinding pointer | Читает binding, не владеет им |
 | Text edit parameter | SkUnicodeTextBinding pointer | Rebinding сохраняет allocator назначения |
 | Text result | SkUnicodeTextBinding out pointer | Передает owner и allocator, не bare char pointer |
+| Text List binding/result | SkUnicodeTextList / out pointer | Независимый массив слотов, fixed destination region |
+| Text List value parameter | SkUnicodeTextList | Caller создает snapshot, callee владеет им |
+| Struct binding/result | Generated SkUnicodeRecord / out pointer | Recursive field ownership, transactional copy |
+| Struct value parameter | Generated SkUnicodeRecord | Caller создает snapshot, callee владеет им |
+| List/struct view/edit parameter | const/mutable carrier pointer | Не владеет original; edit сохраняет region назначения |
 | Internal function status | bool | Ошибка allocation проходит вверх; out коммитится только при успехе |
 
 Status/out — внутренняя техника error unwind, не добавление `danger` к обычной
@@ -69,6 +88,31 @@ Ephemeral results, lexical locals и reader frames очищаются отдел
 В semantic analysis остаются действующие region/provenance правила, даже если
 development runtime мог бы технически выполнить более свободную копию.
 
+### Контейнеры и поля
+
+Value List/struct аргумент фиксируется до вычисления последующих аргументов,
+включая вызовы, редактирующие original. Пока вычисления не закончены, snapshots
+принадлежат caller. Непосредственно перед вызовом они передаются callee; его
+cleanup освобождает их при успехе, раннем return и allocation failure. Нет
+неучтенного shallow copy owning массива или структуры.
+
+List copy создает свой массив слотов; heap payloads разделяются immutable refs,
+в одном Memory region переиспользуются, между регионами копируются. Изменение
+слота не меняет соседнюю копию. Индексное чтение сохраняет scoped reader на
+payload, поэтому последующее replacement/growth List не инвалидирует уже
+вычисленный Text argument. Индекс присваивания вычисляется один раз до RHS;
+затем проверяется актуальная length и используется актуальное storage, не
+закешированный указатель, который RHS мог освободить.
+
+Record copy строит fresh recursive value, очищает частично созданные поля при
+ошибке и заменяет target только после полного успеха. Take в одном region
+передает owner без allocation; между регионами сначала выполняется copy.
+Records без owning полей не хранят pointer на активный Memory region.
+
+Недопустимый List index в development path завершает выполнение с `SC-RT-351`
+после cleanup, а не возвращает пустую строку. Установленный compiler пока
+сохраняет прежний bounds contract; этот этап не меняет его неявно.
+
 ## Литералы и стоимость
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
@@ -81,6 +125,12 @@ UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считают
 Literal binding/readonly parameter не владеют static storage; rebinding создает
 новое owned значение. Возврат borrowed значения либо самостоятельная copy могут
 выделять память: нулевой allocation обещается чтению, не всем операциям с Text.
+
+List len и index используют сохраненные length/slots. `view Text List` + len/index
+не сканируют bytes и не выделяют память. Value List parameter требует O(n) работы
+по слотам и собственного массива; это не обещание бесплатной передачи по значению.
+Record copy обходит поля и копирует обычные Text bindings; List поля сохраняют
+slot sharing. Построение List резервирует массив один раз под известную длину.
 
 ## Проверки
 
@@ -96,6 +146,24 @@ GCC O0/O2 и Linux GCC с ASan/UBSan и leak detection:
 - injected OOM во вложенном вызове с очисткой caller allocations;
 - явные unsupported gates и неизменность основного char-pointer lowering.
 
+`tests/unicode_container_lowering.rs` добавляет 14 focused checks:
+
+- сортировка `cat, dog, a, ox`, независимые копии, self assignment и push своего слота;
+- value/view/edit List/struct parameters, results и snapshot до later edit call;
+- nested record + Text List fields, field replacement и declaration order independence;
+- NUL/UTF-8 metadata после копий полей/списков и возвратов;
+- index once, replacement storage в RHS, invalid index с полной cleanup;
+- escaping copies между Memory region и heap, сохранность после clear;
+- injected OOM на каждой allocation позиции compound calls, caller/callee cleanup;
+- generated recursive copy сохраняет target при каждом частичном отказе;
+- same-region record/list take работает при запрещенном allocator;
+- readonly list traversal с запрещенными allocation и без strlen в source lowering;
+- coded gates для неподдержанных field types/methods.
+
+Проверено Windows GCC O0/O2, Linux GCC ASan/UBSan с leak detection и Clippy.
+Дополнительно прошли 177 existing parser/semantic/codegen/Symbol regression tests
+и семь Unicode unit tests. Полный language/CLI suite на этом checkpoint не запускался.
+
 Пример test seam:
 
 ```skadi
@@ -109,6 +177,6 @@ output(saved, "|", original)
 ```
 
 Expected output: `old value|new value`. Это исходный язык, не вручную написанный
-C harness. Для включения в обычный workflow еще нужны container/struct/payload
-lowering, Path boundaries, producers, fallible calls, единый scalar API rollout,
+C harness. Для включения в обычный workflow еще нужны remaining container forms,
+methods/payload lowering, Path boundaries, producers, fallible calls, единый scalar API rollout,
 полный e2e gate и синхронизация пользовательских docs/tooling.

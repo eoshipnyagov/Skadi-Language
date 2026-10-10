@@ -199,6 +199,22 @@ static bool sk_unicode_list_copy(SkUnicodeTextList *target, const SkUnicodeTextL
     if (error) *error = (SkUnicodeTextError){0};
     return true;
 }
+/* Transfer storage in the same region; cross-region transfer copies transactionally. */
+static bool sk_unicode_list_take(SkUnicodeTextList *target, SkUnicodeTextList *source,
+                                 SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
+    if (target == source) { if (error) *error = (SkUnicodeTextError){0}; return true; }
+    if (target->region == source->region) {
+        sk_unicode_list_drop(target);
+        *target = *source;
+        *source = sk_unicode_list_empty(source->region);
+        if (error) *error = (SkUnicodeTextError){0};
+        return true;
+    }
+    if (!sk_unicode_list_copy(target, source, error)) return false;
+    sk_unicode_list_drop(source);
+    return true;
+}
 /* Task captures/results and Channel messages own independent heap snapshots.
    Callers hold a read guard while taking the snapshot, before publishing it. */
 static bool sk_unicode_payload_copy(SkUnicodeText source, SkUnicodeText *out, SkUnicodeTextError *error) {

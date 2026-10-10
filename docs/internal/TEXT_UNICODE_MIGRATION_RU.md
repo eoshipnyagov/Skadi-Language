@@ -272,13 +272,37 @@ Source tests: 10 focused cases Windows O0/O2 и Linux ASan/UBSan, включая
 snapshot-before-edit, early return/placement restoration, запрет allocator при
 readonly calls, long literal offsets, profile bounds и injected nested OOM.
 
+## Source Text List и recursive fields: checkpoint 2026-10-10
+
+Development source slice расширен на Text List literals/copies/push/len/index/index
+assignment, ordinary value/view/edit parameters/results и plain struct fields.
+Struct layout поддерживает Text, Text List, Int, Bool и вложенные records;
+methods/resource/external/local forms пока gated. Это не добавление chained field
+syntax поверх parser и не поддержка всех List element types.
+
+Caller snapshots контейнеров создаются до subsequent arguments и передаются
+callee только непосредственно перед вызовом. Recursive record copy транзакционна:
+частичный отказ очищает fresh fields, сохраняя target. Same-region take не
+аллоцирует, cross-region take сначала копирует. List index держит scoped payload
+reader; RHS с replacement/growth не оставляет stale storage pointer.
+
+В `tests/unicode_container_lowering.rs` 14 targeted tests: sorting и value semantics,
+nested records/List fields, NUL, Memory clear, evaluation order, bounds, compound
+OOM sweep, unchanged target при partial copy, no-allocation take и readonly reads.
+Windows O0/O2 и Linux ASan/UBSan green, Clippy без warnings. Также проверены 10
+прежних source/ABI tests, 18 Memory/carrier tests, 177 frontend/codegen/Symbol
+regressions и семь Unicode units. Full suite не запускался.
+
+Default CLI/production Text по-прежнему byte-oriented; development len(Text)
+пока byte length. User-facing Unicode switch остается общим gate, не частичным.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Расширить source-level slice на List/struct slots/fields, fallible calls,
+2. Завершить remaining List forms/struct methods, fallible calls,
    Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
-   Bindings/ordinary signatures, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
+   Bindings/ordinary signatures, Text List/plain fields, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.

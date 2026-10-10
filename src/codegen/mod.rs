@@ -7,6 +7,7 @@ mod symbols;
 mod temporaries;
 mod texts;
 mod unicode_lowering;
+mod unicode_records;
 mod unicode_texts;
 
 // Development-only source seam; no CLI switch until the complete Text rollout.

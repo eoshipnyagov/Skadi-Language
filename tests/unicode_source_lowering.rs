@@ -53,7 +53,10 @@ output(sum)
     assert!(c.contains("static const struct { SkUnicodeTextBlock block;"));
     assert!(c.contains("SkUnicodeTextArgument"));
     assert!(!c.contains("sk_unicode_binding_assign_utf8(&__sku_"));
-    let no_alloc = c.replace("void *allocation = sk_alloc_bytes_in(region, bytes);", "void *allocation = NULL;");
+    let no_alloc = c.replace(
+        "void *allocation = sk_alloc_bytes_in(region, bytes);",
+        "void *allocation = NULL;",
+    );
     if let Some(cc) = support::compiler() {
         let workspace = support::Workspace::new();
         let exe = support::build(&cc, &no_alloc, &workspace.0, &["-O2"]).unwrap();
@@ -115,7 +118,7 @@ output(after)
 #[test]
 fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
     for source in [
-        "new Text List values = [\"a\"]",
+        "new Int List values = [1]",
         "new Path path = \"file.txt\"",
         "new Text value = \"abc\"\noutput(value[0])",
         "new Text value = input(\"prompt\")",

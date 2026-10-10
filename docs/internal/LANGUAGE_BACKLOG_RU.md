@@ -8,11 +8,12 @@
 Статус: **поэтапная реализация начата**; Unicode-слой и минимальный Symbol
 подключены. На checkpoint 2026-10-10 отделена semantic identity Path и подготовлен
 owned Unicode Text carrier с одним выделением для metadata/index/data.
-Следующий checkpoint подключает его к реальному Memory runtime и эмиссии C,
-добавляет carrier helpers для parameters/slots/payloads и length-aware I/O.
+Carrier уже подключен к реальному Memory runtime и эмиссии C;
+добавлены carrier helpers для parameters/slots/payloads и length-aware I/O.
 AST lowering публичного Text пока прежний; весь переезд не считается завершенным.
-Development source/ABI slice уже принимает Skadi AST для Text bindings и обычных
-function parameters/results, но не включен в CLI: [границы](TEXT_UNICODE_SOURCE_ABI_RU.md).
+Development source/ABI slice уже принимает Skadi AST для Text bindings, Text List,
+plain/nested struct fields и обычных function parameters/results, но не включен
+в CLI: [границы](TEXT_UNICODE_SOURCE_ABI_RU.md).
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).
