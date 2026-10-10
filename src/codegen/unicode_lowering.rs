@@ -168,6 +168,31 @@ impl Lowerer {
     fn parameter_type(&self, name: Option<&str>) -> Result<Type, String> {
         self.parse_type(Some(name.unwrap_or("Int")))
     }
+    fn callable(&self, name: &str) -> Result<(Function, Option<Expression>), String> {
+        if let Some((receiver, method)) = name.split_once('.')
+            && let Ok(variable) = self.variable(receiver)
+            && let Type::Record(id) = variable.ty
+        {
+            let qualified = format!("{}.{method}", self.records[id].name);
+            let function = self
+                .functions
+                .get(&qualified)
+                .cloned()
+                .ok_or_else(|| self.error(format!("method '{qualified}'")))?;
+            let receiver = if function.params[0].borrow == BorrowMode::View {
+                Expression::ViewBorrow(receiver.into())
+            } else {
+                Expression::EditBorrow(receiver.into())
+            };
+            Ok((function, Some(receiver)))
+        } else {
+            self.functions
+                .get(name)
+                .cloned()
+                .map(|function| (function, None))
+                .ok_or_else(|| self.error(format!("call '{name}'")))
+        }
+    }
     fn member(&self, base: &str, field: &str) -> Result<Variable, String> {
         let mut variable = self.variable(base)?;
         for part in field.split('.') {
@@ -542,9 +567,8 @@ impl Lowerer {
                     Some(Expression::Call { name, .. }) => {
                         name == "fs.join"
                             || self
-                                .functions
-                                .get(name)
-                                .is_some_and(|function| function.result == Type::Path)
+                                .callable(name)
+                                .is_ok_and(|(function, _)| function.result == Type::Path)
                     }
                     _ => false,
                 };
@@ -930,17 +954,17 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
-                let function = self
-                    .functions
-                    .get(name)
-                    .cloned()
-                    .ok_or_else(|| self.error(format!("call '{name}'")))?;
+                let mut args = args.clone();
+                let (function, receiver) = self.callable(name)?;
+                if let Some(receiver) = receiver {
+                    args.insert(0, receiver);
+                }
                 if args.len() != function.params.len() {
                     return Err(self.error("call arity mismatch"));
                 }
                 let mut lowered = Vec::new();
                 let mut transfers = Vec::new();
-                for (param, arg) in function.params.iter().zip(args) {
+                for (param, arg) in function.params.iter().zip(&args) {
                     let ty = self.parameter_type(param.param_type.as_deref())?;
                     if matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable) {
                         let name = match arg {
@@ -1867,6 +1891,7 @@ pub fn transpile_unicode_carrier_slice(
     let program = super::names::lower(program);
     let records = super::unicode_records::collect(&program)?;
     let record_code = super::unicode_records::emit(&records)?;
+    let program = super::unicode_records::flatten_methods(&program);
     let mut error_codes = HashMap::new();
     for statement in &program.statements {
         if let Statement::LabelDecl {

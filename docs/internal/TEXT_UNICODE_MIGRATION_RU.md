@@ -407,13 +407,34 @@ filesystem sanitizer gates и 183 existing parser/semantic/codegen/Symbol/File
 checks green; Clippy без warnings. Full language/CLI suite не запускался.
 [Контракт и ограничения](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 
+## Source struct methods: checkpoint 2026-10-11
+
+Обычные структуры получили methods на новом carrier. После semantic/layout checks
+методы используют тот же function ABI с borrowed my receiver; существующий
+receiver effects анализ выбирает const/mutable pointer. Подключены self calls,
+recursion, value/view/edit parameters, Text/List/Path/record results и danger recovery.
+
+Receiver не копируется ради вызова. Readonly metadata method не сканирует Text и
+не аллоцирует; value result поля по-прежнему может копировать payload. Snapshot
+Text argument переживает late receiver edit. Cross-region field copy failure
+сохраняет поле, destination failure не откатывает успешно выполненные receiver edits.
+
+17 focused tests Windows O0/O2 и Linux ASan/UBSan/leak detection green, включая
+allocation sweep nested methods, regional field failure, formatter/escaped names,
+hidden fields, File borrow forwarding и Path List expression inference. C compilation
+проверяет qualifiers/prototypes/pointer types. Прежние 92 source checks и 169
+parser/semantic/codegen/borrowed-method checks green; Clippy без warnings.
+Full language/CLI suite не запускался; публичный byte/scalar API не переключен.
+[Контракт и границы](TEXT_UNICODE_RECORD_METHODS_RU.md).
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Завершить remaining List types/struct methods, остальные fallible builtins,
+2. Завершить remaining List types/builtin methods, остальные fallible builtins,
    Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
-   Bindings/ordinary signatures, Text List/plain fields, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
+   Bindings/signatures, Text/Path List, ordinary struct fields/methods, File,
+   Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.

@@ -1,6 +1,6 @@
 //! Recursive field ownership for the staged Unicode carrier lowerer.
 use super::unicode_lowering::{Record, Type};
-use crate::ast_nodes::{Program, Statement};
+use crate::ast_nodes::{BorrowMode, FunctionParam, Program, Statement};
 use std::collections::HashMap;
 
 pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
@@ -11,12 +11,11 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
             Statement::StructDecl {
                 name,
                 fields,
-                methods,
                 is_external,
                 is_resource,
                 is_local,
                 ..
-            } => Some((name, fields, methods, is_external, is_resource, is_local)),
+            } => Some((name, fields, is_external, is_resource, is_local)),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -26,10 +25,10 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
         .map(|(id, (name, ..))| ((*name).clone(), id))
         .collect::<HashMap<_, _>>();
     let mut records = Vec::new();
-    for (name, fields, methods, external, resource, local) in declarations {
-        if !methods.is_empty() || *external || *resource || *local {
+    for (name, fields, external, resource, local) in declarations {
+        if *external || *resource || *local {
             return Err(format!(
-                "[SC-CG-301] Unicode carrier slice does not support methods/external/resource/local record '{name}'."
+                "[SC-CG-301] Unicode carrier slice does not support external/resource/local record '{name}'."
             ));
         }
         let mut result = Record {
@@ -52,6 +51,46 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
         records.push(result);
     }
     Ok(records)
+}
+
+/// Methods share the function ABI after actual source semantics have been validated.
+pub(super) fn flatten_methods(program: &Program) -> Program {
+    let readonly = crate::receiver_effects::read_only_methods(program);
+    let mut program = program.clone();
+    let mut functions = Vec::new();
+    for statement in &mut program.statements {
+        if let Statement::StructDecl {
+            name, methods, loc, ..
+        } = statement
+        {
+            for method in std::mem::take(methods) {
+                let qualified = format!("{name}.{}", method.name);
+                let mut params = vec![FunctionParam {
+                    name: "my".into(),
+                    param_type: Some(name.clone()),
+                    borrow: if readonly.contains(&qualified) {
+                        BorrowMode::View
+                    } else {
+                        BorrowMode::EditMutable
+                    },
+                }];
+                params.extend(method.params);
+                functions.push(Statement::FunctionDef {
+                    name: qualified,
+                    params,
+                    body: method.body,
+                    returns: method.returns,
+                    uses_returns_keyword: method.uses_returns_keyword,
+                    is_danger: method.is_danger,
+                    is_local: false,
+                    is_external: false,
+                    loc: loc.clone(),
+                });
+            }
+        }
+    }
+    program.statements.extend(functions);
+    program
 }
 
 pub(super) fn emit(records: &[Record]) -> Result<String, String> {

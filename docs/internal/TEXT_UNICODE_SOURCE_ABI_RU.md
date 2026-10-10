@@ -1,6 +1,6 @@
 # Unicode Text: development source/ABI slice
 
-Дата: 2026-10-10. Внутренний checkpoint; CLI/default compiler не переключены.
+Дата: 2026-10-11. Внутренний checkpoint; CLI/default compiler не переключены.
 
 ## Назначение
 
@@ -37,6 +37,8 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Path List имеет те же literals/copies/push/index/pop/iteration/signature forms.
 - Обычные структуры с Text, Path, Text List, Path List, Int, Bool и вложенными такими структурами:
   constructors, field reads/rebinding, value copies, value/view/edit параметры и results.
+- Методы обычных структур: borrowed my receiver, self calls/recursion, readonly effects,
+  ordinary/danger вызовы и результаты на том же function ABI.
 
 Legacy preflight запрещает List fields независимо от element type. В development
 entry этот единственный layout check заменен собственной проверкой поддержанных
@@ -45,7 +47,7 @@ entry этот единственный layout check заменен собств
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят другие element types List,
-struct methods/resource/external/local forms, Task/Channel,
+resource/external/local struct forms, Task/Channel,
 остальные fallible builtins/methods, Memory declaration recovery, move других ресурсов, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
@@ -79,6 +81,7 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Struct binding/result | Generated SkUnicodeRecord / out pointer | Recursive field ownership, transactional copy |
 | Struct value parameter | Generated SkUnicodeRecord | Caller создает snapshot, callee владеет им |
 | List/struct view/edit parameter | const/mutable carrier pointer | Не владеет original; edit сохраняет region назначения |
+| Struct method receiver | const/mutable SkUnicodeRecord pointer | Effects выбирают read-only/mutable my; receiver не копируется |
 | File binding/move parameter/result | SkUnicodeFile / out pointer | Единственный FILE owner, без Text region; cleanup закрывает handle |
 | File view/edit parameter | const/mutable SkUnicodeFile pointer | Scoped borrow, без права close/move |
 | Internal function status | bool | Ошибка allocation проходит вверх; out коммитится только при успехе |
@@ -194,6 +197,8 @@ default frontend. Точный scope, OS differences и recovery:
 [args/filesystem](TEXT_UNICODE_FILESYSTEM_RU.md).
 Файловый ресурс и ownership ABI перенесены следующим этапом:
 [File methods](TEXT_UNICODE_FILE_RESOURCES_RU.md).
+Обычные struct methods перенесены с переиспользованием receiver effects и function ABI:
+[methods checkpoint](TEXT_UNICODE_RECORD_METHODS_RU.md).
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index
@@ -279,6 +284,6 @@ output(saved, "|", original)
 
 Expected output: `old value|new value`. Это исходный язык, не вручную написанный
 C harness. Для включения в обычный workflow еще нужны remaining container types,
-methods/payload lowering, оставшиеся Path boundaries/producers и прочие fallible builtins,
+оставшиеся builtin methods/payload lowering, оставшиеся Path boundaries/producers и прочие fallible builtins,
 единый scalar API rollout,
 полный e2e gate и синхронизация пользовательских docs/tooling.

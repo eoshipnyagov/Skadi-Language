@@ -429,12 +429,8 @@ int main(void) {{
 }
 
 #[test]
-fn record_fields_and_methods_outside_the_slice_have_coded_gates() {
-    for source in [
-        "struct Row { Float value }",
-        "struct Row { Char name }",
-        "struct Row { Int value fn read() returns Int { return my.value } }",
-    ] {
+fn record_fields_outside_the_slice_have_coded_gates() {
+    for source in ["struct Row { Float value }", "struct Row { Char name }"] {
         let program = support::frontend(source).unwrap();
         let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())
             .unwrap_err();

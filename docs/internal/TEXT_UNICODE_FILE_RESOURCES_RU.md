@@ -91,5 +91,7 @@ active region и failure state. Это targeted correctness/structural cost chec
 parser/semantic/codegen/Symbol/File checks прошли; Clippy без warnings.
 Полный language/CLI suite на этом checkpoint не запускался.
 
-Далее: оставшиеся типы List и методы, Task/Channel source payloads, другие
+Методы обычных структур перенесены следующим
+[checkpoint](TEXT_UNICODE_RECORD_METHODS_RU.md).
+Далее: оставшиеся типы List и builtin методы, Task/Channel source payloads, другие
 fallible boundaries, единый scalar API и общий docs/tooling/target gate.
