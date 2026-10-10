@@ -2,8 +2,8 @@
 
 Первый checkpoint: 2026-10-09. Обновление: 2026-10-10.
 Статус: Unicode-фундамент и минимальный Symbol реализованы; отделена semantic
-identity Path. Owned Text carrier подключен к Memory runtime и эмитится вместе
-с внутренними carrier helpers. Lowering публичного Text API пока прежний.
+identity Path. Owned Text carrier подключен к Memory runtime; добавлен временный
+source-level ABI slice для expressions/parameters/returns. Default CLI lowering прежний.
 Контракт: [проект Text/Symbol](../TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
 
 ## Выполненный первый slice
@@ -256,13 +256,29 @@ refcount; нет возрождения block, которому уже назн�
 tasks, before/after reports на Windows/Linux и Clippy. Existing frontend lowering
 не переключен: тесты новых carriers используют настоящий runtime через C harness.
 
+## Source expressions и function ABI: checkpoint 2026-10-10
+
+Development entry `transpile_unicode_carrier_slice` теперь генерирует новый
+carrier непосредственно из проверенного Skadi AST, не из handwritten C test.
+Перенесены Text declarations/rebinding, value/view/edit parameters, ordinary
+returns, concat/len/output, basic Int/Bool control flow и dynamic placement.
+Неперенесенные формы дают явный gate, не смешиваются со старым представлением.
+Статические literal blocks уже содержат metadata/offsets; read-only calls не
+аллоцируют, nested OOM проходит status/out ABI и очищает caller/callee.
+
+Default CLI не включен; len в development slice пока байтовый, как в frontend.
+Полные границы и внутренние правила: [source/ABI slice](TEXT_UNICODE_SOURCE_ABI_RU.md).
+Source tests: 10 focused cases Windows O0/O2 и Linux ASan/UBSan, включая NUL bytes,
+snapshot-before-edit, early return/placement restoration, запрет allocator при
+readonly calls, long literal offsets, profile bounds и injected nested OOM.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Перевести AST lowering и signatures на подготовленные bindings/parameters/
-   results/slots/fields, включая cleanup/unwind, Task trampolines и Channel dispatch.
-   Memory adapter и read guards уже подключены на runtime уровне. Завершить отделение Path
+2. Расширить source-level slice на List/struct slots/fields, fallible calls,
+   Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
+   Bindings/ordinary signatures, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.

@@ -44,6 +44,16 @@ pub(crate) enum ScalarLiteralError {
 // Parse the C-compatible string escapes currently carried by LiteralString.
 // Literal conversion is compile-time only; Text values are never coerced here.
 pub(crate) fn scalar_literal(raw: &str) -> Result<UnicodeScalar, ScalarLiteralError> {
+    let bytes = text_literal(raw)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
+    let count = text.chars().count();
+    if count != 1 {
+        return Err(ScalarLiteralError::ScalarCount(count));
+    }
+    Ok(UnicodeScalar(text.chars().next().unwrap()))
+}
+
+pub(crate) fn text_literal(raw: &str) -> Result<Vec<u8>, ScalarLiteralError> {
     let body = raw
         .strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))
@@ -105,12 +115,8 @@ pub(crate) fn scalar_literal(raw: &str) -> Result<UnicodeScalar, ScalarLiteralEr
             bytes.push(u8::try_from(value).map_err(|_| ScalarLiteralError::InvalidEscape)?);
         }
     }
-    let text = std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
-    let count = text.chars().count();
-    if count != 1 {
-        return Err(ScalarLiteralError::ScalarCount(count));
-    }
-    Ok(UnicodeScalar(text.chars().next().unwrap()))
+    std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
+    Ok(bytes)
 }
 
 #[derive(Debug)]

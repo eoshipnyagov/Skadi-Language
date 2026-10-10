@@ -77,7 +77,7 @@ pub enum IntWidth {
 }
 
 impl IntWidth {
-    fn c_type(self) -> &'static str {
+    pub(super) fn c_type(self) -> &'static str {
         match self {
             Self::I8 => "int8_t",
             Self::I16 => "int16_t",
@@ -423,7 +423,7 @@ fn statements_use_vector(statements: &[Statement]) -> bool {
     })
 }
 
-fn emit_thread_local_support(out: &mut String) {
+pub(super) fn emit_thread_local_support(out: &mut String) {
     out.push_str("#if defined(_MSC_VER)\n");
     out.push_str("#define SK_THREAD_LOCAL __declspec(thread)\n");
     out.push_str("#else\n");
@@ -431,7 +431,7 @@ fn emit_thread_local_support(out: &mut String) {
     out.push_str("#endif\n\n");
 }
 
-fn emit_memory_runtime(out: &mut String) {
+pub(super) fn emit_memory_runtime(out: &mut String) {
     out.push_str(
         r#"typedef union {
     long double long_double_value;
@@ -1235,7 +1235,7 @@ fn emit_bit_runtime(out: &mut String) {
     out.push('\n');
 }
 
-fn emit_numeric_runtime(out: &mut String, int_width: IntWidth) {
+pub(super) fn emit_numeric_runtime(out: &mut String, int_width: IntWidth) {
     out.push_str(
         "static void sk_numeric_panic(const char *message) {\n    fprintf(stderr, \"Skadi numeric runtime error [SC-RT-350]: %s\\n\", message);\n    exit(1);\n}\n\n",
     );

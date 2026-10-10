@@ -6,7 +6,12 @@ mod structs;
 mod symbols;
 mod temporaries;
 mod texts;
+mod unicode_lowering;
 mod unicode_texts;
+
+// Development-only source seam; no CLI switch until the complete Text rollout.
+#[doc(hidden)]
+pub use unicode_lowering::transpile_unicode_carrier_slice;
 
 pub use c::{
     CTarget, CodegenOptions, CodegenOutput, CodegenSourceMapEntry, EmbeddedCodegenOptions,
