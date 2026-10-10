@@ -2,7 +2,9 @@
 use std::collections::HashMap;
 
 use super::{CTarget, CodegenOptions};
-use crate::ast_nodes::{BorrowMode, Expression, FunctionParam, MemoryKind, Program, Statement};
+use crate::ast_nodes::{
+    BorrowMode, Expression, ForLoopStyle, FunctionParam, MemoryKind, Program, Statement,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Type {
@@ -93,6 +95,7 @@ struct Lowerer {
     records: Vec<Record>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
+    loop_depths: Vec<usize>,
     temps: Vec<String>,
     frame: Option<String>,
     result: Type,
@@ -211,14 +214,16 @@ impl Lowerer {
             .insert(name.to_string(), variable);
     }
     fn cleanup_all(&mut self) {
+        self.cleanup_since(0);
+    }
+    fn cleanup_since(&mut self, depth: usize) {
         for action in self.temps.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(action);
         }
         if let Some(frame) = self.frame.clone() {
             self.write(format!("sk_temp_end(&{frame});"));
         }
-        for action in self
-            .cleanup
+        for action in self.cleanup[depth..]
             .iter()
             .rev()
             .flat_map(|scope| scope.iter().rev())
@@ -595,6 +600,51 @@ impl Lowerer {
                 }
             }
             Expression::BinaryOp { op, left, right } => {
+                if matches!(op.as_str(), "and" | "or" | "&&" | "||") {
+                    let left = self.expression(left)?;
+                    if left.ty != Type::Bool {
+                        return Err(self.error("non-Bool logical operand"));
+                    }
+                    let right = right
+                        .as_deref()
+                        .ok_or_else(|| self.error("logical operator without right operand"))?;
+                    let result = self.id();
+                    self.write(format!("bool {result} = {};", left.code));
+                    self.write(format!(
+                        "if ({}{result}) {{",
+                        if matches!(op.as_str(), "or" | "||") {
+                            "!"
+                        } else {
+                            ""
+                        }
+                    ));
+                    let parent_frame = self.frame.take();
+                    let parent_temps = std::mem::take(&mut self.temps);
+                    // Nested RHS cleanup must also unwind the enclosing expression on failure.
+                    let mut cleanup = Vec::new();
+                    if let Some(frame) = &parent_frame {
+                        cleanup.push(format!("sk_temp_end(&{frame});"));
+                    }
+                    cleanup.extend(parent_temps.iter().cloned());
+                    self.cleanup.push(cleanup);
+                    self.begin_nodes(expression_nodes(right));
+                    let value = self.expression(right)?;
+                    if value.ty != Type::Bool {
+                        return Err(self.error("non-Bool logical operand"));
+                    }
+                    self.write(format!("{result} = {};", value.code));
+                    self.end();
+                    self.cleanup.pop();
+                    self.temps = parent_temps;
+                    self.frame = parent_frame;
+                    self.write("}");
+                    return Ok(Value {
+                        ty: Type::Bool,
+                        code: result,
+                        owned: false,
+                        literal: false,
+                    });
+                }
                 if matches!(op.as_str(), "neg" | "not") {
                     // Parser unary nodes carry their operand on the right.
                     let value = self.expression(right.as_deref().unwrap_or(left))?;
@@ -659,9 +709,12 @@ impl Lowerer {
     fn begin(&mut self, statement: &Statement) {
         self.line = statement.location().line;
         self.col = statement.location().column;
+        self.begin_nodes(statement_nodes(statement));
+    }
+    fn begin_nodes(&mut self, nodes: usize) {
         let frame = self.id();
         let entries = self.id();
-        self.write(format!("SkTempFrame {frame}; SkTempEntry {entries}[{}]; sk_temp_begin(&{frame}, {entries}, {});", statement_nodes(statement)*2+4, statement_nodes(statement)*2+4));
+        self.write(format!("SkTempFrame {frame}; SkTempEntry {entries}[{}]; sk_temp_begin(&{frame}, {entries}, {});", nodes*2+4, nodes*2+4));
         self.frame = Some(frame);
         self.temps.clear();
     }
@@ -724,7 +777,113 @@ impl Lowerer {
                 }
                 self.end();
                 self.write(format!("if (!{}) break;", value.code));
+                self.loop_depths.push(self.cleanup.len());
                 self.block(&body.statements)?;
+                self.loop_depths.pop();
+                self.write("}");
+                return Ok(());
+            }
+            Statement::LoopStatement { body, .. } => {
+                self.write("while (true) {");
+                self.loop_depths.push(self.cleanup.len());
+                self.block(&body.statements)?;
+                self.loop_depths.pop();
+                self.write("}");
+                return Ok(());
+            }
+            Statement::ForLoop {
+                initialization: Some(item),
+                condition: Some(collection),
+                style: ForLoopStyle::IterateAs | ForLoopStyle::ForIn,
+                body,
+                ..
+            } => {
+                let Expression::VariableReference(item) = item.as_ref() else {
+                    return Err(self.error("non-binding iterator"));
+                };
+                self.write("{");
+                self.scopes.push(HashMap::new());
+                self.cleanup.push(Vec::new());
+                self.begin(statement);
+                let collection = self.expression(collection)?;
+                if collection.ty != Type::TextList {
+                    return Err(self.error("non-Text List iteration"));
+                }
+                let collection_code = if collection.owned {
+                    let owner = self.id();
+                    self.write(format!(
+                        "SkUnicodeTextList {owner} = {}; {} = sk_unicode_list_empty(({}).region);",
+                        collection.code, collection.code, collection.code
+                    ));
+                    self.cleanup
+                        .last_mut()
+                        .unwrap()
+                        .push(format!("sk_unicode_list_drop(&{owner});"));
+                    owner
+                } else {
+                    collection.code
+                };
+                self.end();
+                let index = self.id();
+                self.write(format!(
+                    "for (size_t {index} = 0; {index} < ({collection_code}).length; ++{index}) {{"
+                ));
+                self.loop_depths.push(self.cleanup.len());
+                self.scopes.push(HashMap::new());
+                self.cleanup.push(Vec::new());
+                let frame = self.id();
+                let local = self.id();
+                self.write(format!("SkTempFrame {frame}; SkTempEntry {frame}_entries[1]; sk_temp_begin(&{frame}, {frame}_entries, 1);"));
+                self.cleanup
+                    .last_mut()
+                    .unwrap()
+                    .push(format!("sk_temp_end(&{frame});"));
+                self.write(format!("SkUnicodeTextBinding {local} = {{{{({collection_code}).data[{index}].block}},sk_mem_current(),true}};"));
+                self.cleanup
+                    .last_mut()
+                    .unwrap()
+                    .push(format!("sk_unicode_binding_drop(&{local});"));
+                self.write(format!(
+                    "(void)sk_unicode_argument_guard(sk_unicode_argument({local}.value));"
+                ));
+                self.bind(
+                    item,
+                    Variable {
+                        ty: Type::Text,
+                        code: local,
+                        external: false,
+                    },
+                );
+                self.block(&body.statements)?;
+                for action in self.cleanup.pop().unwrap().into_iter().rev() {
+                    self.write(action);
+                }
+                self.scopes.pop();
+                self.loop_depths.pop();
+                self.write("}");
+                for action in self.cleanup.pop().unwrap().into_iter().rev() {
+                    self.write(action);
+                }
+                self.scopes.pop();
+                self.write("}");
+                return Ok(());
+            }
+            Statement::ListPopOnError {
+                target,
+                list_name,
+                on_error,
+                ..
+            } => {
+                let target = self.place(target)?;
+                let list = self.place(list_name)?;
+                if target.ty != Type::Text || list.ty != Type::TextList {
+                    return Err(self.error("non-Text List pop target/source"));
+                }
+                self.write(format!(
+                    "if (!sk_unicode_list_pop(&({}), &({}), NULL)) {{",
+                    list.code, target.code
+                ));
+                self.block(&on_error.statements)?;
                 self.write("}");
                 return Ok(());
             }
@@ -762,6 +921,35 @@ impl Lowerer {
         }
         self.begin(statement);
         match statement {
+            Statement::BreakStatement { .. } | Statement::ContinueStatement { .. } => {
+                let depth = self
+                    .loop_depths
+                    .last()
+                    .copied()
+                    .ok_or_else(|| self.error("loop control outside a loop"))?;
+                self.cleanup_since(depth);
+                self.write(if matches!(statement, Statement::BreakStatement { .. }) {
+                    "break;"
+                } else {
+                    "continue;"
+                });
+            }
+            Statement::IncDec {
+                target,
+                is_increment,
+                ..
+            } => {
+                let target = self.place(target)?;
+                if target.ty != Type::Int {
+                    return Err(self.error("non-Int increment/decrement"));
+                }
+                self.write(format!(
+                    "{} = sk_num_{}_int({}, 1);",
+                    target.code,
+                    if *is_increment { "add" } else { "sub" },
+                    target.code
+                ));
+            }
             Statement::VarDecl {
                 name,
                 value,
@@ -1024,6 +1212,9 @@ fn statement_nodes(statement: &Statement) -> usize {
         Statement::IfStatement { condition, .. } | Statement::WhileLoop { condition, .. } => {
             expression_nodes(condition)
         }
+        Statement::ForLoop { condition, .. } => {
+            condition.as_deref().map(expression_nodes).unwrap_or(0)
+        }
         _ => 0,
     }
 }
@@ -1064,6 +1255,7 @@ pub fn transpile_unicode_carrier_slice(
         records,
         scopes: Vec::new(),
         cleanup: Vec::new(),
+        loop_depths: Vec::new(),
         temps: Vec::new(),
         frame: None,
         result: Type::Unit,

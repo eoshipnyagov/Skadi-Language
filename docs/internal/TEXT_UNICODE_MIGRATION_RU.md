@@ -296,11 +296,33 @@ regressions и семь Unicode units. Full suite не запускался.
 Default CLI/production Text по-прежнему byte-oriented; development len(Text)
 пока byte length. User-facing Unicode switch остается общим gate, не частичным.
 
+## Source control flow и List pop: checkpoint 2026-10-10
+
+Добавлены Text List iterate/as (и alias for/in), loop, break/continue, Int
+increment/decrement и Bool short-circuit. Collection expression вычисляется один
+раз; переменная-список остается live, а текущий элемент защищен iterator reader.
+Loop cleanup учитывает границы вложенных scopes и восстанавливает placement при
+continue/break, не освобождая внешние loop owners раньше времени.
+
+Assignment из `list.pop() on error` использует carrier helper напрямую.
+Empty/copy failure сохраняют обе стороны; same-region pop передает owner,
+cross-region сначала копирует. Typed declaration из pop не добавлена, общий
+danger и placement recovery пока gated, как и iteration самого Text.
+
+14 новых focused tests проверяют function result collections, early returns,
+handler exits, item lifetime после replacement/pop, shadowing, short-circuit,
+injected OOM и unwind всех readers/placement. Cost checks: readonly iterate
+0/1/64/1024 элементов без carrier allocation/strlen; live allocations pop/push
+ограничены четырьмя на 32/4096 обновлениях. Windows O0/O2, Linux ASan/UBSan и
+Clippy проходят; прежние source/container suites также green. Full suite не запускался.
+
+CLI/default lowering и публичные byte/scalar boundaries не переключены.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Завершить remaining List forms/struct methods, fallible calls,
+2. Завершить remaining List types/struct methods, fallible calls,
    Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
    Bindings/ordinary signatures, Text List/plain fields, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.

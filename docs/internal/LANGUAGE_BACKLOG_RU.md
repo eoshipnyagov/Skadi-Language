@@ -14,6 +14,9 @@ AST lowering публичного Text пока прежний; весь пер�
 Development source/ABI slice уже принимает Skadi AST для Text bindings, Text List,
 plain/nested struct fields и обычных function parameters/results, но не включен
 в CLI: [границы](TEXT_UNICODE_SOURCE_ABI_RU.md).
+Последующий control-flow checkpoint подключает List iteration, pop/on error,
+loop exits и short-circuit, включая unwind читателей и placement; остальные
+fallible surfaces, methods и scalar Text API еще не перенесены.
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).

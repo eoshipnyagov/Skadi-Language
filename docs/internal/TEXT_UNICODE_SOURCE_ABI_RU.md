@@ -1,4 +1,4 @@
-# Unicode Text: первый source/ABI slice
+# Unicode Text: development source/ABI slice
 
 Дата: 2026-10-10. Внутренний checkpoint; CLI/default compiler не переключены.
 
@@ -22,10 +22,12 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Обычные функции, Text value/view/edit параметры, Text/Int/Bool результаты.
 - Int/Bool arguments и default Int параметры; main с Int или без returns.
 - Последовательные nested calls, concat, len, output, сравнения Text.
-- Базовая checked Int арифметика, if, while, lexical blocks и ранние return.
+- Базовая checked Int арифметика, increment/decrement, Bool short-circuit,
+  if, while, loop, lexical blocks и ранние return.
 - Dynamic Memory с literal capacity, placement без on error, clear.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
+- Text List iterate/as и for/in, break/continue; assignment из pop с on error.
 - Обычные структуры с Text, Text List, Int, Bool и вложенными такими структурами:
   constructors, field reads/rebinding, value copies, value/view/edit параметры и results.
 
@@ -37,10 +39,11 @@ entry этот единственный layout check заменен собств
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят Path, другие element types List,
 struct methods/resource/external/local forms, Task/Channel, файловые producers/input,
-danger/on error, move, индексатор самого Text,
+user-defined danger/on error, placement recovery, move, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
-List pop/on error и iterate/loop control остаются отдельными неподключенными forms.
+Pop поддержан для существующего Text binding. Typed fallible declaration из pop
+пока не входит даже в обычный frontend; slice не расширяет syntax/semantic contract.
 Вложенные поля поддерживаются как layout/ownership, не как новая chained syntax:
 текущий parser требует работать со вложенной структурой через промежуточный binding
 или заменять целое дочернее поле; `parent.child.name = ...` этим slice не добавлено.
@@ -113,6 +116,26 @@ Records без owning полей не хранят pointer на активный
 после cleanup, а не возвращает пустую строку. Установленный compiler пока
 сохраняет прежний bounds contract; этот этап не меняет его неявно.
 
+### Обход и управляемые выходы
+
+`iterate list as item` не создает snapshot всего списка. Для binding используются
+актуальные length/storage на каждой итерации, как в текущем default lowering.
+Expression collection вычисляется один раз; owned result живет до завершения
+обхода, включая выход через break. Уже выбранный Text item защищен отдельным
+reader frame до конца итерации: replacement/growth/pop не инвалидируют его.
+Rebinding item не редактирует исходный слот и не задевает одноименный outer binding.
+
+Break/continue очищают только scopes текущего loop body, включая placement и
+iterator reader, но не owners внешнего цикла и не owned collection следующей
+итерации. Return/allocation failure очищают весь function scope в обратном порядке.
+Bool and/or вычисляют RHS только при необходимости; RHS имеет отдельный temporary
+frame, а failure unwind включает enclosing expression и активные loop readers.
+
+`target = list.pop() on error { ... }` сохраняет прежний target и list при empty
+или failure копии в другой allocator. Успешный pop в одном allocator передает
+slot owner, между регионами сначала копирует. Ошибка не переводится в NUL/empty
+sentinel. Это только обработчик builtin pop; общий danger/placement recovery впереди.
+
 ## Литералы и стоимость
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
@@ -164,6 +187,18 @@ GCC O0/O2 и Linux GCC с ASan/UBSan и leak detection:
 Дополнительно прошли 177 existing parser/semantic/codegen/Symbol regression tests
 и семь Unicode unit tests. Полный language/CLI suite на этом checkpoint не запускался.
 
+Следующий control-flow checkpoint: `tests/unicode_control_flow.rs`, 14 focused tests
+Windows O0/O2 и Linux ASan/UBSan. Покрыты живой обход и replacement, owned/empty
+collections, shadowed iterator, nested break/continue, placement restoration,
+pop success/empty/partial failure, return из handler, short-circuit и OOM sweep
+во вложенном условии с reader guards. На выходе тесты проверяют не только heap
+allocations, но и отсутствие reader frames и активного placement.
+
+Стоимость проверена отдельно: iterate/read на 0/1/64/1024 элементах не вызывает
+carrier allocator и не содержит strlen в source-emitted функциях; pop/push циклы
+на 32/4096 обновлениях держат не более четырех live managed heap allocations.
+Это structural counters/threshold checks, не whole-program timing benchmark.
+
 Пример test seam:
 
 ```skadi
@@ -177,6 +212,6 @@ output(saved, "|", original)
 ```
 
 Expected output: `old value|new value`. Это исходный язык, не вручную написанный
-C harness. Для включения в обычный workflow еще нужны remaining container forms,
+C harness. Для включения в обычный workflow еще нужны remaining container types,
 methods/payload lowering, Path boundaries, producers, fallible calls, единый scalar API rollout,
 полный e2e gate и синхронизация пользовательских docs/tooling.
