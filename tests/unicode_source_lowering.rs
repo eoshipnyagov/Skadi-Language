@@ -119,9 +119,9 @@ output(after)
 fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
     for source in [
         "new Int List values = [1]",
-        "new Path path = \"file.txt\"",
+        "new Path List paths = [\"file.txt\"]",
         "new Text value = \"abc\"\noutput(value[0])",
-        "new Text value = input(\"prompt\")",
+        "new Text value = \"abc\"\noutput(contains(value, \"a\"))",
     ] {
         let program = support::frontend(source).unwrap();
         let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())

@@ -9,6 +9,7 @@ use crate::builtins::{
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
 mod regions;
+mod unicode_sources;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -685,6 +686,14 @@ fn err_at_code(stmt: &Statement, code: &'static str, msg: String) -> String {
 }
 
 pub fn semantic_analyze(program: &Program) -> Result<(), String> {
+    unicode_sources::analyze(program, false)
+}
+
+pub(crate) fn semantic_analyze_unicode_sources(program: &Program) -> Result<(), String> {
+    unicode_sources::analyze(program, true)
+}
+
+fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
     let mut functions: HashMap<String, FunctionSig> = HashMap::new();
     let mut labels: HashMap<String, Vec<LabelVariant>> = HashMap::new();
     let mut tags: HashMap<String, Vec<String>> = HashMap::new();
@@ -2710,7 +2719,7 @@ fn can_assign(target: &ValueType, source: &ValueType) -> bool {
         return target == source;
     }
     if is_legacy_byte_string(target) && is_legacy_byte_string(source) {
-        return true;
+        return !unicode_sources::enabled() || target == source;
     }
     if *source == ValueType::Unknown || *target == ValueType::Unknown {
         return true;
@@ -2732,6 +2741,12 @@ fn can_assign(target: &ValueType, source: &ValueType) -> bool {
 }
 
 fn can_assign_expression(target: &ValueType, source: &ValueType, expr: &Expression) -> bool {
+    if unicode_sources::enabled()
+        && *target == ValueType::Path
+        && matches!(expr, Expression::LiteralString(_))
+    {
+        return true;
+    }
     if *target == ValueType::Symbol
         && let Expression::LiteralString(raw) = expr
     {
@@ -3571,7 +3586,19 @@ fn analyze_statement(
                             .to_string(),
                     ));
                 };
-                let builtin_result = if call_name == "fs.open" {
+                let builtin_result = if let Some(builtin) = builtin_from_name(call_name)
+                    && unicode_sources::result(builtin).is_some()
+                {
+                    Some(unicode_sources::validate(
+                        builtin,
+                        args,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?)
+                } else if call_name == "fs.open" {
                     validate_file_open_call(
                         args,
                         scope,
@@ -5435,6 +5462,54 @@ fn analyze_statement(
                     in_loop,
                 );
             }
+            if let Some(builtin) = builtin_from_name(call_name)
+                && unicode_sources::result(builtin).is_some()
+            {
+                let result = unicode_sources::validate(
+                    builtin,
+                    args,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?;
+                let target_ty = scope.get(target).ok_or_else(|| {
+                    err_at_code(
+                        stmt,
+                        SEM_USE_BEFORE_DEF,
+                        format!("use-before-definition: '{target}' is not defined."),
+                    )
+                })?;
+                if let Some(kind) = read_only_binding_kind(memory_state, target) {
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_INVALID_CONTEXT,
+                        format!("{kind} '{target}' cannot be reassigned."),
+                    ));
+                }
+                if *target_ty != result {
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_TYPE_MISMATCH,
+                        format!(
+                            "builtin '{call_name}' returns {:?}, but '{target}' has type {:?}.",
+                            result, target_ty
+                        ),
+                    ));
+                }
+                return analyze_block(
+                    on_error,
+                    &mut scope.clone(),
+                    &mut memory_state.clone(),
+                    functions,
+                    labels,
+                    structs,
+                    task_context_functions,
+                    fn_ctx,
+                    in_loop,
+                );
+            }
             if builtin_from_name(call_name).is_some() {
                 return Err(err_at_code(
                     stmt,
@@ -5762,6 +5837,30 @@ fn analyze_statement(
                     structs,
                     task_context_functions,
                     timed_error_context(fn_ctx, method == "send_for"),
+                    in_loop,
+                );
+            }
+            if let Some(builtin) = builtin_from_name(call_name)
+                && unicode_sources::result(builtin).is_some()
+            {
+                unicode_sources::validate(
+                    builtin,
+                    args,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?;
+                return analyze_block(
+                    on_error,
+                    &mut scope.clone(),
+                    &mut memory_state.clone(),
+                    functions,
+                    labels,
+                    structs,
+                    task_context_functions,
+                    fn_ctx,
                     in_loop,
                 );
             }
@@ -7836,6 +7935,23 @@ fn infer_expression_type(
                 }
             }
             if let Some(builtin) = builtin_from_name(name) {
+                if unicode_sources::result(builtin).is_some() {
+                    unicode_sources::validate(
+                        builtin,
+                        args,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx,
+                    )?;
+                    return Err(sem_err(
+                        SEM_INVALID_CONTEXT,
+                        format!(
+                            "builtin '{name}' requires an 'on error' handler in Unicode Text mode."
+                        ),
+                    ));
+                }
                 if !builtin_accepts_arity(builtin, args.len()) {
                     return Err(sem_err(
                         SEM_BUILTIN_ARG,
@@ -8136,7 +8252,10 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if !is_legacy_byte_string(&p) || !is_legacy_byte_string(&d) {
+                        if !is_legacy_byte_string(&p)
+                            || !is_legacy_byte_string(&d)
+                            || (unicode_sources::enabled() && d != ValueType::Text)
+                        {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(

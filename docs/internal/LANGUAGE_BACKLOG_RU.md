@@ -20,6 +20,9 @@ fallible surfaces, methods и scalar Text API еще не перенесены.
 Checkpoint recovery подключает user-defined danger/ErrorCode и placement on error
 с сохранением failure metadata, caller cleanup и allocator назначения; это не
 включает прочие fallible builtins, external ABI или Task/Channel status propagation.
+Checkpoint 2026-10-11 подключает source read/input, length-aware file write и
+opaque Path carrier с OS-boundary checks; default semantic bridge/CLI пока
+сохранены. [Scope и ограничения](TEXT_UNICODE_SOURCE_IO_RU.md).
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).

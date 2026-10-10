@@ -10,6 +10,7 @@ use crate::ast_nodes::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Type {
     Text,
+    Path,
     TextList,
     Record(usize),
     Int,
@@ -22,6 +23,7 @@ impl Type {
     pub(super) fn parse(name: Option<&str>) -> Result<Self, String> {
         match name {
             Some("Text") => Ok(Self::Text),
+            Some("Path") => Ok(Self::Path),
             Some("Text List") => Ok(Self::TextList),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
@@ -33,6 +35,7 @@ impl Type {
     pub(super) fn c(self) -> String {
         match self {
             Self::Text => "SkUnicodeTextBinding".into(),
+            Self::Path => "SkUnicodePathBinding".into(),
             Self::TextList => "SkUnicodeTextList".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
@@ -42,11 +45,15 @@ impl Type {
         }
     }
     pub(super) fn managed(self) -> bool {
-        matches!(self, Self::Text | Self::TextList | Self::Record(_))
+        matches!(
+            self,
+            Self::Text | Self::Path | Self::TextList | Self::Record(_)
+        )
     }
     pub(super) fn helper(self, operation: &str) -> String {
         match self {
             Self::Text => format!("sk_unicode_binding_{operation}"),
+            Self::Path => format!("sk_unicode_path_{operation}"),
             Self::TextList => format!("sk_unicode_list_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
@@ -257,7 +264,7 @@ impl Lowerer {
         for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(if recovery.memory_only {
                 "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
-            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER) {" });
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE) {" });
             self.unwind_failure(recovery.depth);
             self.write(format!("goto {}; }}", recovery.label));
         }
@@ -268,6 +275,7 @@ impl Lowerer {
         if self.main {
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_BOUNDS) return 1;");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_PLACEMENT) sk_mem_panic(\"memory overflow in place in block\");");
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE) { fprintf(stderr, \"Skadi text source error [SC-RT-354]: invalid input or I/O boundary (kind %lld)\\n\", (long long)sk_unicode_failure.code); return 1; }");
             self.write("sk_mem_panic(\"Unicode carrier operation failed\");");
         } else {
             self.write("return false;");
@@ -310,8 +318,64 @@ impl Lowerer {
     }
     fn argument(&mut self, value: &Value) -> String {
         let name = self.id();
-        self.write(format!("SkUnicodeTextArgument {name} = sk_unicode_argument_guard(sk_unicode_argument(({}).value));", value.code));
+        if value.ty == Type::Path {
+            self.write(format!("SkUnicodePathArgument {name} = sk_unicode_path_guard(sk_unicode_path_argument({}));", value.code));
+        } else {
+            self.write(format!("SkUnicodeTextArgument {name} = sk_unicode_argument_guard(sk_unicode_argument(({}).value));", value.code));
+        }
         name
+    }
+    fn os_path(&mut self, value: &Value) -> Result<String, String> {
+        match value.ty {
+            Type::Path => Ok(self.argument(value)),
+            Type::Text => {
+                let text = self.argument(value);
+                let path = self.id();
+                self.write(format!(
+                    "SkUnicodePathArgument {path} = {{{text}.view.data,{text}.view.info.bytes}};"
+                ));
+                Ok(path)
+            }
+            _ => Err(self.error("non-Text/Path OS argument")),
+        }
+    }
+    fn require_source(&mut self, operation: String, error: &str) {
+        self.write(format!("if (!({operation})) {{"));
+        self.write(format!("sk_unicode_failure = (SkUnicodeFailure){{{error}.kind == SK_UNICODE_TEXT_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : SK_UNICODE_FAILURE_SOURCE, (int64_t){error}.kind}};"));
+        self.propagate_failure();
+        self.write("}");
+    }
+    fn path_literal(&mut self, raw: &str) -> Result<Value, String> {
+        let bytes = crate::unicode::byte_literal(raw)
+            .map_err(|_| self.error("invalid Path literal escape"))?;
+        if bytes.contains(&0) {
+            return Err(self.error("embedded NUL in Path literal"));
+        }
+        if bytes.len() > self.text_limit {
+            return Err(self.error("Path literal length outside the configured Int profile"));
+        }
+        let storage = self.id();
+        let local = self.id();
+        let data = bytes
+            .iter()
+            .map(u8::to_string)
+            .chain(std::iter::once("0".into()))
+            .collect::<Vec<_>>()
+            .join(",");
+        self.literals.push_str(&format!(
+            "static const unsigned char {storage}[] = {{{data}}};\n"
+        ));
+        self.write(format!(
+            "SkUnicodePathBinding {local} = {{{storage},{},sk_mem_current(),true}};",
+            bytes.len()
+        ));
+        self.temps.push(format!("sk_unicode_path_drop(&{local});"));
+        Ok(Value {
+            ty: Type::Path,
+            code: local,
+            owned: true,
+            literal: true,
+        })
     }
     fn scalar(&mut self, ty: Type, code: String) -> Value {
         let name = self.id();
@@ -395,6 +459,9 @@ impl Lowerer {
         expected: Option<Type>,
     ) -> Result<Value, String> {
         match expression {
+            Expression::LiteralString(raw) if expected == Some(Type::Path) => {
+                self.path_literal(raw)
+            }
             Expression::LiteralString(raw) => self.literal(raw),
             Expression::LiteralInt(value) => {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
@@ -471,10 +538,13 @@ impl Lowerer {
                         return Err(self.error("constructor field type"));
                     }
                     let target = format!("{result}.{field}");
-                    if value.literal && ty == Type::Text {
+                    if value.literal && matches!(ty, Type::Text | Type::Path) {
                         self.write(format!(
-                            "{target} = {}; ({}).value.block = NULL; ({}).borrowed = false;",
-                            value.code, value.code, value.code
+                            "{target} = {}; {} = {}({});",
+                            value.code,
+                            value.code,
+                            ty.helper("empty"),
+                            ty.region(&value.code)
                         ));
                     } else if ty.managed() {
                         self.assign_managed(&target, &value, value.owned);
@@ -515,6 +585,54 @@ impl Lowerer {
                 self.argument(&value);
                 Ok(value)
             }
+            Expression::Call { name, args }
+                if matches!(name.as_str(), "read" | "input") && args.len() == 1 =>
+            {
+                let value = self.expression(&args[0])?;
+                let argument = if name == "read" {
+                    self.os_path(&value)?
+                } else {
+                    if value.ty != Type::Text {
+                        return Err(self.error("non-Text input prompt"));
+                    }
+                    self.argument(&value)
+                };
+                let result = self.temporary();
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!(
+                        "{}({argument}, &{result}, &{error})",
+                        if name == "read" {
+                            "sk_unicode_read_path"
+                        } else {
+                            "sk_unicode_input"
+                        }
+                    ),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Text,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args } if name == "write" && args.len() == 2 => {
+                let path = self.expression(&args[0])?;
+                let path = self.os_path(&path)?;
+                let text = self.expression(&args[1])?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text file payload"));
+                }
+                let text = self.argument(&text);
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                Ok(self.scalar(
+                    Type::Int,
+                    format!("sk_unicode_write_path({path},{text},&{error}) ? 0 : 1"),
+                ))
+            }
             Expression::Call { name, args } if name == "concat" && args.len() == 2 => {
                 let left = self.expression(&args[0])?;
                 if left.ty != Type::Text {
@@ -539,6 +657,9 @@ impl Lowerer {
             }
             Expression::Call { name, args } if name == "len" && args.len() == 1 => {
                 let value = self.expression(&args[0])?;
+                if value.ty == Type::Path {
+                    return Ok(self.scalar(Type::Int, format!("(SkInt)({}).bytes", value.code)));
+                }
                 if value.ty == Type::TextList {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).length", value.code)));
                 }
@@ -555,6 +676,10 @@ impl Lowerer {
                 for arg in args {
                     let value = self.expression(arg)?;
                     match value.ty {
+                        Type::Path => {
+                            let argument = self.argument(&value);
+                            self.write(format!("if (fwrite({argument}.data,1,{argument}.bytes,stdout) != {argument}.bytes) {status} = 1;"));
+                        }
                         Type::Text => {
                             let argument = self.argument(&value);
                             self.write(format!(
@@ -608,7 +733,7 @@ impl Lowerer {
                         if value.ty != ty {
                             return Err(self.error("value argument type"));
                         }
-                        lowered.push(if ty == Type::Text {
+                        lowered.push(if matches!(ty, Type::Text | Type::Path) {
                             self.argument(&value)
                         } else if ty.managed() {
                             let snapshot = self.temporary_type(ty, "sk_mem_current()");
@@ -733,6 +858,25 @@ impl Lowerer {
                     };
                 }
                 let left = self.expression(left)?;
+                if left.ty == Type::Path {
+                    let argument = self.argument(&left);
+                    let right = self.expression_as(
+                        right
+                            .as_deref()
+                            .ok_or_else(|| self.error("Path operator without right operand"))?,
+                        Some(Type::Path),
+                    )?;
+                    if right.ty != Type::Path
+                        || !matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=")
+                    {
+                        return Err(self.error("non-Path comparison"));
+                    }
+                    let other = self.argument(&right);
+                    return Ok(self.scalar(
+                        Type::Bool,
+                        format!("sk_unicode_path_compare({argument},{other}) {op} 0"),
+                    ));
+                }
                 let text_left = if left.ty == Type::Text {
                     Some(self.argument(&left))
                 } else {
@@ -1194,10 +1338,13 @@ impl Lowerer {
                         .last_mut()
                         .unwrap()
                         .push(format!("{}(&{local});", ty.helper("drop")));
-                    if value.literal && ty == Type::Text {
+                    if value.literal && matches!(ty, Type::Text | Type::Path) {
                         self.write(format!(
-                            "{local} = {}; ({}).value.block = NULL; ({}).borrowed = false;",
-                            value.code, value.code, value.code
+                            "{local} = {}; {} = {}({});",
+                            value.code,
+                            value.code,
+                            ty.helper("empty"),
+                            ty.region(&value.code)
                         ));
                     } else {
                         self.assign_managed(&local, &value, value.owned);
@@ -1371,6 +1518,7 @@ impl Lowerer {
             let ty = self.parameter_type(param.param_type.as_deref())?;
             let value = match (ty, param.borrow) {
                 (Type::Text, BorrowMode::Value) => format!("SkUnicodeTextArgument {name}"),
+                (Type::Path, BorrowMode::Value) => format!("SkUnicodePathArgument {name}"),
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
@@ -1439,7 +1587,7 @@ pub fn transpile_unicode_carrier_slice(
     program: &Program,
     options: CodegenOptions,
 ) -> Result<String, String> {
-    crate::semantic_analysis::semantic_analyze(program)?;
+    crate::semantic_analysis::semantic_analyze_unicode_sources(program)?;
     // This slice owns recursive Text List fields, unlike the legacy preflight.
     // Preserve all its other numeric/target checks rather than bypassing the gate.
     let mut preflight = program.clone();
@@ -1558,14 +1706,18 @@ pub fn transpile_unicode_carrier_slice(
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
                 let external = param.borrow != BorrowMode::Value;
-                let code = if ty == Type::Text && !external {
+                let code = if matches!(ty, Type::Text | Type::Path) && !external {
                     let local = lower.id();
-                    lower.write(format!("SkUnicodeTextBinding {local} = sk_unicode_binding_parameter({code},sk_mem_current());"));
+                    lower.write(format!(
+                        "{} {local} = {}({code},sk_mem_current());",
+                        ty.c(),
+                        ty.helper("parameter")
+                    ));
                     lower
                         .cleanup
                         .last_mut()
                         .unwrap()
-                        .push(format!("sk_unicode_binding_drop(&{local});"));
+                        .push(format!("{}(&{local});", ty.helper("drop")));
                     local
                 } else if external {
                     format!("(*{code})")
@@ -1642,7 +1794,9 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, false);
-    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\n");
+    prelude.push_str(include_str!("unicode_paths.c"));
+    prelude.push_str(include_str!("unicode_io.c"));
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\n");
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",
         lower.literals, lower.output

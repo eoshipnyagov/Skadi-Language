@@ -432,7 +432,7 @@ int main(void) {{
 fn record_fields_and_methods_outside_the_slice_have_coded_gates() {
     for source in [
         "struct Row { Float value }",
-        "struct Row { Path name }",
+        "struct Row { Char name }",
         "struct Row { Int value fn read() returns Int { return my.value } }",
     ] {
         let program = support::frontend(source).unwrap();

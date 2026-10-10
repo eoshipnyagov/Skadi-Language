@@ -345,6 +345,30 @@ Numeric fatal runtime и parser syntax discriminants не изменены.
 Новый путь по-прежнему development-only. Остальные fallible builtins, Memory
 declaration recovery, methods и payload/I/O source lowering еще не подключены.
 
+## Source read/input и Path: checkpoint 2026-10-11
+
+Подключены checked read/input с on error и binary length-aware write с прежним
+Int status. Invalid UTF-8/EOF/I/O/profile errors не превращаются в пустой успех;
+failure сохраняет target. Read закрывает файл до commit, input принимает длинные
+строки и отличает empty line от EOF. Bytes после NUL не теряются.
+
+Path имеет собственный opaque byte carrier, literals/signatures/fields и guards.
+Implicit Text-variable/Path conversion закрыта только в development semantic policy;
+default bridge пока сохранен. POSIX opaque names принимаются без Unicode-invariant,
+Windows использует UTF-8-to-UTF-16 boundary/_wfopen. Embedded NUL отвергается до
+открытия/truncate. Lossless Windows surrogate paths пока не обещаются.
+
+Private scoped semantic policy изолирована между анализами/потоками и восстанавливает
+default mode после ошибки; CLI не получил отдельного experimental flag. Args/fs.list
+уже classified fallible в этой policy, но source lowering еще gated. File methods,
+Path List/fs.join и scalar API остаются впереди.
+
+13 new tests Windows O0/O2, 14 Linux ASan/UBSan (POSIX-only opaque name), прежние
+52 source checks и Clippy green. Проверены UTF-8/NUL files, 10004-byte input,
+empty/EOF/CRLF/Ctrl-Z, профили, OOM sweep, validation counter, scoped policy и
+запрет Memory.clear при живом региональном результате. Interactive Windows console
+acceptance и full suite еще не выполнены. [Подробности](TEXT_UNICODE_SOURCE_IO_RU.md).
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
@@ -352,7 +376,7 @@ declaration recovery, methods и payload/I/O source lowering еще не под�
 2. Завершить remaining List types/struct methods, остальные fallible builtins,
    Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
    Bindings/ordinary signatures, Text List/plain fields, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
-   в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.
+   в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения
    len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.
 4. Добавить split/join/replace и checked conversions; выполнить combined

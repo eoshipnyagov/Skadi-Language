@@ -1,0 +1,97 @@
+/* Source I/O boundaries: all Text producers validate once, before committing. */
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#endif
+static FILE *sk_unicode_open_path(SkUnicodePathArgument path, bool write, SkUnicodeTextError *error) {
+    if (memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
+#ifdef _WIN32
+    if (path.bytes > INT_MAX) { sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); return NULL; }
+    if (!path.bytes) { sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); return NULL; }
+    int count = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)path.data,(int)path.bytes,NULL,0);
+    if (count <= 0) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
+    if ((size_t)count > SIZE_MAX/sizeof(wchar_t)-1) { sk_unicode_text_error(error,SK_UNICODE_TEXT_SIZE_OVERFLOW,0); return NULL; }
+    wchar_t *wide = sk_unicode_memory_allocate(sk_mem_current(),((size_t)count+1)*sizeof(*wide));
+    if (!wide) { sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0); return NULL; }
+    if (MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)path.data,(int)path.bytes,wide,count) != count) {
+        sk_unicode_memory_release(sk_mem_current(),wide); sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL;
+    }
+    wide[count] = 0;
+    FILE *file = _wfopen(wide,write ? L"wb" : L"rb");
+    sk_unicode_memory_release(sk_mem_current(),wide);
+#else
+    FILE *file = fopen((const char*)path.data,write ? "wb" : "rb");
+#endif
+    if (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    return file;
+}
+static bool sk_unicode_read_path(SkUnicodePathArgument path, SkUnicodeTextBinding *target, SkUnicodeTextError *error) {
+    FILE *file = sk_unicode_open_path(path,false,error);
+    if (!file) return false;
+    SkUnicodeTextBinding fresh = sk_unicode_binding_empty(target->region);
+    bool success = sk_unicode_read_all(file,&fresh,SIZE_MAX,error);
+    if (fclose(file) != 0 && success) { sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); success = false; }
+    if (success) success = sk_unicode_binding_take(target,&fresh,error);
+    sk_unicode_binding_drop(&fresh);
+    return success;
+}
+static bool sk_unicode_write_path(SkUnicodePathArgument path, SkUnicodeTextArgument text, SkUnicodeTextError *error) {
+    FILE *file = sk_unicode_open_path(path,true,error);
+    if (!file) return false;
+    bool success = sk_unicode_write(file,text,error);
+    if (fclose(file) != 0 && success) { sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); success = false; }
+    return success;
+}
+static bool sk_unicode_input_push(SkMemoryRegion *region, unsigned char **data,
+                                  size_t *length, size_t *capacity, size_t limit,
+                                  unsigned char value, SkUnicodeTextError *error) {
+    if (*length == limit) return sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0);
+    if (*length == *capacity) {
+        size_t grown = *capacity ? (*capacity > limit/2 ? limit : *capacity*2) : (limit < 256 ? limit : 256);
+        unsigned char *fresh = sk_unicode_memory_allocate(region,grown);
+        if (!fresh) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+        if (*length) memcpy(fresh,*data,*length);
+        sk_unicode_memory_release(region,*data); *data = fresh; *capacity = grown;
+    }
+    (*data)[(*length)++] = value;
+    return true;
+}
+static bool sk_unicode_input(SkUnicodeTextArgument prompt, SkUnicodeTextBinding *target, SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+    if (!sk_unicode_write(stdout,prompt,error) || fflush(stdout) == EOF)
+        return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+#ifdef _WIN32
+    int previous_mode = _setmode(_fileno(stdin),_O_BINARY);
+    if (previous_mode < 0) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    DWORD console_mode;
+    UINT previous_cp = GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE),&console_mode) ? GetConsoleCP() : 0;
+    if (previous_cp && !SetConsoleCP(CP_UTF8)) { _setmode(_fileno(stdin),previous_mode); return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); }
+#endif
+    size_t limit = sk_unicode_profile_limit(SIZE_MAX), length = 0, capacity = 0;
+    unsigned char *data = NULL; bool success = false, pending_cr = false;
+    while (true) {
+        int cp = fgetc(stdin);
+        if (pending_cr && cp != '\n') {
+            if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,'\r',error)) break;
+            pending_cr = false;
+        }
+        if (cp == EOF) {
+            if (ferror(stdin)) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+            else if (!length) sk_unicode_text_error(error,SK_UNICODE_TEXT_EOF,0);
+            else success = sk_unicode_binding_assign_utf8(target,data,length,limit,error);
+            break;
+        }
+        if (cp == '\n') {
+            success = sk_unicode_binding_assign_utf8(target,data,length,limit,error); break;
+        }
+        if (cp == '\r') { pending_cr = true; continue; }
+        if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,(unsigned char)cp,error)) break;
+    }
+    sk_unicode_memory_release(target->region,data);
+#ifdef _WIN32
+    if (previous_cp) SetConsoleCP(previous_cp);
+    _setmode(_fileno(stdin),previous_mode);
+#endif
+    return success;
+}

@@ -54,6 +54,12 @@ pub(crate) fn scalar_literal(raw: &str) -> Result<UnicodeScalar, ScalarLiteralEr
 }
 
 pub(crate) fn text_literal(raw: &str) -> Result<Vec<u8>, ScalarLiteralError> {
+    let bytes = byte_literal(raw)?;
+    std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
+    Ok(bytes)
+}
+
+pub(crate) fn byte_literal(raw: &str) -> Result<Vec<u8>, ScalarLiteralError> {
     let body = raw
         .strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))
@@ -115,7 +121,6 @@ pub(crate) fn text_literal(raw: &str) -> Result<Vec<u8>, ScalarLiteralError> {
             bytes.push(u8::try_from(value).map_err(|_| ScalarLiteralError::InvalidEscape)?);
         }
     }
-    std::str::from_utf8(&bytes).map_err(|_| ScalarLiteralError::InvalidUtf8)?;
     Ok(bytes)
 }
 

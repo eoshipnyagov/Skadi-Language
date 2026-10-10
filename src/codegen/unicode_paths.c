@@ -1,0 +1,52 @@
+/* Opaque OS-path bytes. No UTF-8/scalar metadata or implicit Text conversion. */
+typedef struct { const unsigned char *data; size_t bytes; SkMemoryRegion *region; bool borrowed; } SkUnicodePathBinding;
+typedef struct { const unsigned char *data; size_t bytes; } SkUnicodePathArgument;
+static SkUnicodePathBinding sk_unicode_path_empty(SkMemoryRegion *region) {
+    return (SkUnicodePathBinding){NULL,0,region,false};
+}
+static SkUnicodePathArgument sk_unicode_path_argument(SkUnicodePathBinding value) {
+    return (SkUnicodePathArgument){value.data ? value.data : (const unsigned char*)"",value.bytes};
+}
+static SkUnicodePathArgument sk_unicode_path_guard(SkUnicodePathArgument value) {
+    if (value.bytes) sk_temp_read_text((const char*)value.data);
+    return value;
+}
+static SkUnicodePathBinding sk_unicode_path_parameter(SkUnicodePathArgument value, SkMemoryRegion *region) {
+    return (SkUnicodePathBinding){value.data,value.bytes,region,true};
+}
+static int sk_unicode_path_compare(SkUnicodePathArgument left, SkUnicodePathArgument right) {
+    size_t common = left.bytes < right.bytes ? left.bytes : right.bytes;
+    int order = common ? memcmp(left.data,right.data,common) : 0;
+    return order ? order : (left.bytes > right.bytes) - (left.bytes < right.bytes);
+}
+static void sk_unicode_path_drop(SkUnicodePathBinding *value) {
+    if (!value->borrowed) sk_unicode_memory_release(value->region,(void*)value->data);
+    value->data = NULL; value->bytes = 0; value->borrowed = false;
+}
+static bool sk_unicode_path_copy(SkUnicodePathBinding *target, const SkUnicodePathBinding *source, SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+    if (target == source) return true;
+    unsigned char *data = NULL;
+    if (source->bytes) {
+        if (source->bytes >= SIZE_MAX || memchr(source->data,0,source->bytes))
+            return sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0);
+        data = sk_unicode_memory_allocate(target->region,source->bytes + 1);
+        if (!data) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+        memcpy(data,source->data,source->bytes); data[source->bytes] = 0;
+    }
+    size_t bytes = source->bytes;
+    sk_unicode_path_drop(target); target->data = data; target->bytes = bytes;
+    if (error) *error = (SkUnicodeTextError){0};
+    return true;
+}
+static bool sk_unicode_path_take(SkUnicodePathBinding *target, SkUnicodePathBinding *source, SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+    if (target == source) return true;
+    if (!source->borrowed && source->region == target->region) {
+        sk_unicode_path_drop(target); *target = *source; *source = sk_unicode_path_empty(source->region);
+        return true;
+    }
+    if (!sk_unicode_path_copy(target,source,error)) return false;
+    sk_unicode_path_drop(source);
+    return true;
+}

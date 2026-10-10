@@ -1,0 +1,78 @@
+//! Temporary validation policy for the staged Text migration, isolated per analysis.
+use super::*;
+use std::cell::Cell;
+
+thread_local! { static ENABLED: Cell<bool> = const { Cell::new(false) }; }
+
+pub(super) fn enabled() -> bool {
+    ENABLED.with(Cell::get)
+}
+
+pub(super) fn analyze(program: &Program, unicode: bool) -> Result<(), String> {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ENABLED.with(|value| value.set(self.0));
+        }
+    }
+    let _restore = Restore(ENABLED.with(|value| value.replace(unicode)));
+    semantic_analyze_impl(program)
+}
+
+pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
+    if !enabled() {
+        return None;
+    }
+    match builtin {
+        Builtin::Read | Builtin::Input => Some(ValueType::Text),
+        Builtin::Args | Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Text))),
+        _ => None,
+    }
+}
+
+pub(super) fn validate(
+    builtin: Builtin,
+    args: &[Expression],
+    scope: &HashMap<String, ValueType>,
+    memory: &MemoryState,
+    functions: &HashMap<String, FunctionSig>,
+    structs: &HashMap<String, StructInfo>,
+    context: Option<&FnContext>,
+) -> Result<ValueType, String> {
+    let name = match builtin {
+        Builtin::Read => "read",
+        Builtin::Input => "input",
+        Builtin::Args => "args",
+        Builtin::FsList => "fs.list",
+        _ => unreachable!(),
+    };
+    if !builtin_accepts_arity(builtin, args.len()) {
+        return Err(sem_err(
+            SEM_ARG_COUNT,
+            format!(
+                "builtin '{name}' expects {}, got {}.",
+                builtin_arity_description(builtin),
+                args.len()
+            ),
+        ));
+    }
+    if let Some(argument) = args.first() {
+        let ty = infer_expression_type(argument, scope, memory, functions, structs, context)?;
+        let accepts = ty == ValueType::Text || (builtin != Builtin::Input && ty == ValueType::Path);
+        if !accepts {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!(
+                    "builtin '{name}' expects {}, got {:?}.",
+                    if builtin == Builtin::Input {
+                        "Text"
+                    } else {
+                        "Text or Path"
+                    },
+                    ty
+                ),
+            ));
+        }
+    }
+    Ok(result(builtin).unwrap())
+}

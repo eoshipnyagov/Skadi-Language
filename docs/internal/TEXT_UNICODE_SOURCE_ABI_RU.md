@@ -27,10 +27,12 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Базовая checked Int арифметика, increment/decrement, Bool short-circuit,
   if, while, loop, lexical blocks и ранние return.
 - Dynamic Memory с literal capacity, placement с/без on error, clear.
+- Checked read/input с on error, length-aware file write с прежним Int status.
+- Отдельный opaque Path carrier: literals/copies/signatures/fields, OS-boundary NUL checks.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
 - Text List iterate/as и for/in, break/continue; assignment из pop с on error.
-- Обычные структуры с Text, Text List, Int, Bool и вложенными такими структурами:
+- Обычные структуры с Text, Path, Text List, Int, Bool и вложенными такими структурами:
   constructors, field reads/rebinding, value copies, value/view/edit параметры и results.
 
 Legacy preflight запрещает List fields независимо от element type. В development
@@ -39,8 +41,8 @@ entry этот единственный layout check заменен собств
 изменяется: временная preflight copy не является fallback или изменением типов.
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
-дают `SC-CG-303`. В данный slice не входят Path, другие element types List,
-struct methods/resource/external/local forms, Task/Channel, файловые producers/input,
+дают `SC-CG-303`. В данный slice не входят Path List и другие element types List,
+struct methods/resource/external/local forms, Task/Channel, args/fs.list и File methods,
 остальные fallible builtins/methods, Memory declaration recovery, move, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
@@ -56,7 +58,7 @@ Pop поддержан для существующего Text binding. Typed fal
 `len` намеренно возвращает byte length: `len("Я") == 2`. Такой выбор соответствует
 текущему frontend и не создает неявного смешения byte/scalar позиций.
 Scalar index/iteration/len и будущий byte_len переключаются отдельным общим rollout.
-Новый source-путь проверяет UTF-8 литералы и сохраняет NUL/explicit lengths;
+Новый source-путь проверяет UTF-8 Text литералы/внешние read/input и сохраняет NUL/explicit lengths;
 эти возможности пока не объявляются работающими через установленный skadi-cli.
 
 ## ABI и владение
@@ -67,6 +69,7 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Text value parameter | SkUnicodeTextArgument | Captured immutable snapshot + scoped guard |
 | Text view parameter | const SkUnicodeTextBinding pointer | Читает binding, не владеет им |
 | Text edit parameter | SkUnicodeTextBinding pointer | Rebinding сохраняет allocator назначения |
+| Path binding/value parameter | SkUnicodePathBinding / SkUnicodePathArgument | Opaque bytes с known length, scoped read guard; без Unicode reinterpretation |
 | Text result | SkUnicodeTextBinding out pointer | Передает owner и allocator, не bare char pointer |
 | Text List binding/result | SkUnicodeTextList / out pointer | Независимый массив слотов, fixed destination region |
 | Text List value parameter | SkUnicodeTextList | Caller создает snapshot, callee владеет им |
@@ -178,6 +181,11 @@ failure проходит через caller cleanup перед завершени
 
 ## Литералы и стоимость
 
+На checkpoint 2026-10-11 подключены read/input, file write и отдельный Path.
+Закрытая semantic policy временно разрешает checked producers без переключения
+default frontend. Точный scope, OS differences и recovery:
+[source I/O и Path](TEXT_UNICODE_SOURCE_IO_RU.md).
+
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index
 и bytes с явной длиной. Литерал не сканируется и не аллоцируется при каждом вызове.
@@ -262,6 +270,6 @@ output(saved, "|", original)
 
 Expected output: `old value|new value`. Это исходный язык, не вручную написанный
 C harness. Для включения в обычный workflow еще нужны remaining container types,
-methods/payload lowering, Path boundaries, producers и прочие fallible builtins,
+methods/payload lowering, оставшиеся Path boundaries/producers и прочие fallible builtins,
 единый scalar API rollout,
 полный e2e gate и синхронизация пользовательских docs/tooling.
