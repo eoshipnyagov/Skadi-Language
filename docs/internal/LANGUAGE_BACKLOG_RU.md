@@ -17,6 +17,9 @@ plain/nested struct fields и обычных function parameters/results, но �
 Последующий control-flow checkpoint подключает List iteration, pop/on error,
 loop exits и short-circuit, включая unwind читателей и placement; остальные
 fallible surfaces, methods и scalar Text API еще не перенесены.
+Checkpoint recovery подключает user-defined danger/ErrorCode и placement on error
+с сохранением failure metadata, caller cleanup и allocator назначения; это не
+включает прочие fallible builtins, external ABI или Task/Channel status propagation.
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).

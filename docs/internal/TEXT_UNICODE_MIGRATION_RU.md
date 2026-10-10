@@ -318,11 +318,38 @@ Clippy проходят; прежние source/container suites также green
 
 CLI/default lowering и публичные byte/scalar boundaries не переключены.
 
+## Source danger/ErrorCode и placement recovery: checkpoint 2026-10-10
+
+Подключены user-defined danger functions, return error и top-level ErrorCode;
+assignment/call с on error и typed declarations с terminating handler. Fresh
+declaration сохраняет allocator результата, assignment — allocator назначения.
+Failure поздней copy после успешного вызова сохраняет target и входит в handler.
+Ignored owned results освобождаются; edit effects не откатываются всей транзакцией.
+
+Internal bool/out ABI дополнен thread-local failure kind/int64 code. Allocation
+failure, explicit user error, bounds и fatal unhandled placement различаются;
+unwind сохраняет новую failure metadata через cleanup enclosing scopes. Bounds
+не маскируется повторным memory diagnostic и не ловится обычным handler.
+
+Placement recovery очищает созданные locals/readers и возвращает parent allocator
+до запуска handler, включая OOM из обычной функции. Ошибка handler передается
+наружу. Failed flag сбрасывается на входе/recovery, но bump offset не откатывается.
+Without-handler placement сохраняет fatal behavior с unwind caller owners.
+
+14 new focused tests Windows O0/O2 и Linux ASan/UBSan проходят вместе с прежними
+38 source/container/control-flow cases. Проверены OOM sweep, поздний copy failure,
+вложенные handlers/placements, exact parsed i64 discriminants, NUL и zero-status
+legacy compatibility. Clippy без warnings; full language/CLI suite не запускался.
+Numeric fatal runtime и parser syntax discriminants не изменены.
+
+Новый путь по-прежнему development-only. Остальные fallible builtins, Memory
+declaration recovery, methods и payload/I/O source lowering еще не подключены.
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
-2. Завершить remaining List types/struct methods, fallible calls,
+2. Завершить remaining List types/struct methods, остальные fallible builtins,
    Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
    Bindings/ordinary signatures, Text List/plain fields, Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в lowering и убрать временный мост там, где необходима checked UTF-8 boundary.

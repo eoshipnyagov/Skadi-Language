@@ -19,12 +19,14 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 ## Поддержанный участок
 
 - Text declarations, assignment, literals, value copies и свежие результаты.
-- Обычные функции, Text value/view/edit параметры, Text/Int/Bool результаты.
+- Обычные и user-defined danger функции, Text value/view/edit параметры,
+  Text/Int/Bool результаты, return error с top-level label ErrorCode.
+- Danger assignment/call с on error; typed fallible declarations для поддержанных типов.
 - Int/Bool arguments и default Int параметры; main с Int или без returns.
 - Последовательные nested calls, concat, len, output, сравнения Text.
 - Базовая checked Int арифметика, increment/decrement, Bool short-circuit,
   if, while, loop, lexical blocks и ранние return.
-- Dynamic Memory с literal capacity, placement без on error, clear.
+- Dynamic Memory с literal capacity, placement с/без on error, clear.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
 - Text List iterate/as и for/in, break/continue; assignment из pop с on error.
@@ -39,7 +41,7 @@ entry этот единственный layout check заменен собств
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят Path, другие element types List,
 struct methods/resource/external/local forms, Task/Channel, файловые producers/input,
-user-defined danger/on error, placement recovery, move, индексатор самого Text,
+остальные fallible builtins/methods, Memory declaration recovery, move, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
 Pop поддержан для существующего Text binding. Typed fallible declaration из pop
@@ -72,12 +74,14 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Struct value parameter | Generated SkUnicodeRecord | Caller создает snapshot, callee владеет им |
 | List/struct view/edit parameter | const/mutable carrier pointer | Не владеет original; edit сохраняет region назначения |
 | Internal function status | bool | Ошибка allocation проходит вверх; out коммитится только при успехе |
+| Internal failure metadata | Thread-local kind + int64 code | Различает allocation, explicit ErrorCode и non-recoverable runtime failures |
 
 Status/out — внутренняя техника error unwind, не добавление `danger` к обычной
 функции и не новый публичный C ABI. Source-level external fn/Text ABI этим slice
 не расширяется. При nested OOM сначала очищается callee, затем caller; diagnostic
 печатается после восстановления placement и освобождения owned allocations.
-User-defined danger/ErrorCode integration впереди. Numeric fatal diagnostics
+User-defined danger/ErrorCode уже подключены; source external ABI и task status
+этим не расширяются. Numeric fatal diagnostics
 по-прежнему идут через существующий numeric runtime, не через новый status channel.
 
 Левый operand/ранний value argument захватывается до последующего вызова,
@@ -134,7 +138,43 @@ frame, а failure unwind включает enclosing expression и активны
 `target = list.pop() on error { ... }` сохраняет прежний target и list при empty
 или failure копии в другой allocator. Успешный pop в одном allocator передает
 slot owner, между регионами сначала копирует. Ошибка не переводится в NUL/empty
-sentinel. Это только обработчик builtin pop; общий danger/placement recovery впереди.
+sentinel. Builtin pop сохраняет отдельную ветку recovery; она не делает остальные
+неперенесенные builtins автоматически готовыми.
+
+### Danger и placement recovery
+
+Вызов пользовательской danger функции поддержан во всех действующих формах:
+assignment с on error, call без использования результата, typed declaration с
+terminating handler. Неиспользованный owned result освобождается. Destination
+меняется только после успешных вызова и переноса результата в его allocator;
+ошибка поздней cross-region copy тоже вызывает handler и сохраняет старое значение.
+Неуспешная declaration не делает binding доступным handler и не оставляет
+uninitialized object для cleanup. Обычные edit effects не откатываются целиком.
+
+Internal failure channel хранит category и исходный ErrorCode discriminant как
+int64, независимо от platform Int. У каждого thread свой channel; caller читает
+его сразу после bool status. Unwind сохраняет failure metadata до cleanup finally,
+чтобы восстановление enclosing state не стерло новую ошибку. Caught handler
+выполняется с очищенным failure state; при выходе восстанавливается предыдущий.
+Это не публичный API чтения ошибки и не готовый protocol для Task/Channel payload.
+
+Placement ловит allocation failure, включая отказ внутри обычной вложенной функции.
+Сначала освобождаются locals/readers, затем восстанавливается прежний active region
+и очищается failed flag; только после этого запускается handler в parent allocator.
+Failure внутри handler идет в наружный recovery context, не повторяет этот же handler.
+Вход в placement очищает прежний failed flag, как в default runtime.
+
+Нет rollback bump offset и нет транзакции для всего блока/функции. Уже выполненные
+присваивания и edit effects остаются выполненными; транзакционны отдельные copy/
+assignment operations. Placement без on error сохраняет fatal contract, но его
+failure проходит через caller cleanup перед завершением процесса. Bounds failure
+остается non-recoverable, не ловится как ErrorCode/OOM и не получает второй,
+неверный memory diagnostic при передаче из callee.
+
+Совместимость с редким `return error Ok`: zero ErrorCode трактуется как success,
+с пустым/нулевым result и cleanup, как при legacy zero status. Это не рекомендуемая
+форма обычного возврата; новый semantic запрет этим slice не введен. Syntax
+отрицательных discriminants в parser также не расширен.
 
 ## Литералы и стоимость
 
@@ -199,6 +239,15 @@ carrier allocator и не содержит strlen в source-emitted функци
 на 32/4096 обновлениях держат не более четырех live managed heap allocations.
 Это structural counters/threshold checks, не whole-program timing benchmark.
 
+Recovery checkpoint: `tests/unicode_recovery_lowering.rs`, 14 focused tests
+Windows GCC O0/O2 и Linux GCC ASan/UBSan с leak detection. Покрыты все три формы
+danger calls, Text/List/record/scalar results, NUL, ignored results, nested errors,
+handler return/break/continue, parent placement, повторный вход в регион и OOM sweep
+на каждой allocation позиции compound arguments/callee/results. Отдельно проверены
+late assignment copy failure, exact parsed i64 ErrorCode identity, zero-status
+compatibility и fatal bounds/placement с caller cleanup. После успешной recovery
+проверяются нулевые heap allocations, reader frames, active placement и failure state.
+
 Пример test seam:
 
 ```skadi
@@ -213,5 +262,6 @@ output(saved, "|", original)
 
 Expected output: `old value|new value`. Это исходный язык, не вручную написанный
 C harness. Для включения в обычный workflow еще нужны remaining container types,
-methods/payload lowering, Path boundaries, producers, fallible calls, единый scalar API rollout,
+methods/payload lowering, Path boundaries, producers и прочие fallible builtins,
+единый scalar API rollout,
 полный e2e gate и синхронизация пользовательских docs/tooling.

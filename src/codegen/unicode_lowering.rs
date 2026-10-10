@@ -3,7 +3,8 @@ use std::collections::HashMap;
 
 use super::{CTarget, CodegenOptions};
 use crate::ast_nodes::{
-    BorrowMode, Expression, ForLoopStyle, FunctionParam, MemoryKind, Program, Statement,
+    BlockStatement, BorrowMode, Expression, ForLoopStyle, FunctionParam, MemoryKind, Program,
+    Statement,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -79,6 +80,13 @@ struct Function {
     code: String,
     params: Vec<FunctionParam>,
     result: Type,
+    danger: bool,
+}
+#[derive(Clone)]
+struct Recovery {
+    depth: usize,
+    label: String,
+    memory_only: bool,
 }
 struct Value {
     ty: Type,
@@ -92,6 +100,9 @@ struct Lowerer {
     literals: String,
     next: usize,
     functions: HashMap<String, Function>,
+    error_codes: HashMap<String, i64>,
+    recoveries: Vec<Recovery>,
+    danger: bool,
     records: Vec<Record>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
@@ -175,12 +186,9 @@ impl Lowerer {
             "if ({index} < 0 || (uint64_t){index} >= ({list}).length) {{"
         ));
         self.write(format!("fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long){index}, (unsigned long long)({list}).length);"));
-        self.cleanup_all();
-        self.write(if self.main {
-            "return 1;\n}"
-        } else {
-            "return false;\n}"
-        });
+        self.write("sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_BOUNDS, 0};");
+        self.propagate_failure();
+        self.write("}");
     }
     fn id(&mut self) -> String {
         let n = self.next;
@@ -235,12 +243,67 @@ impl Lowerer {
     }
     fn require(&mut self, operation: String) {
         self.write(format!("if (!({operation})) {{"));
-        self.cleanup_all();
-        self.write(if self.main {
-            "sk_mem_panic(\"Unicode carrier operation failed\");\n}"
+        self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_NONE) sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_MEMORY, 1};");
+        self.propagate_failure();
+        self.write("}");
+    }
+    fn unwind_failure(&mut self, depth: usize) {
+        let failure = self.id();
+        self.write(format!("SkUnicodeFailure {failure} = sk_unicode_failure;"));
+        self.cleanup_since(depth);
+        self.write(format!("sk_unicode_failure = {failure};"));
+    }
+    fn propagate_failure(&mut self) {
+        for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
+            self.write(if recovery.memory_only {
+                "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER) {" });
+            self.unwind_failure(recovery.depth);
+            self.write(format!("goto {}; }}", recovery.label));
+        }
+        if self.danger {
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) sk_mem_clear_failure(sk_mem_current());");
+        }
+        self.unwind_failure(0);
+        if self.main {
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_BOUNDS) return 1;");
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_PLACEMENT) sk_mem_panic(\"memory overflow in place in block\");");
+            self.write("sk_mem_panic(\"Unicode carrier operation failed\");");
         } else {
-            "return false;\n}"
+            self.write("return false;");
+        }
+    }
+    fn recovery_attempt(
+        &mut self,
+        statement: &Statement,
+        handler: &BlockStatement,
+        attempt: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let previous = self.id();
+        let failed = self.id();
+        let done = self.id();
+        self.write(format!("{{ SkUnicodeFailure {previous} = sk_unicode_failure; sk_unicode_failure = (SkUnicodeFailure){{0}};"));
+        self.scopes.push(HashMap::new());
+        self.cleanup
+            .push(vec![format!("sk_unicode_failure = {previous};")]);
+        self.recoveries.push(Recovery {
+            depth: self.cleanup.len(),
+            label: failed.clone(),
+            memory_only: false,
         });
+        self.begin(statement);
+        attempt(self)?;
+        self.end();
+        self.recoveries.pop();
+        self.write(format!("goto {done};\n{failed}:;"));
+        self.write(
+            "sk_mem_clear_failure(sk_mem_current()); sk_unicode_failure = (SkUnicodeFailure){0};",
+        );
+        self.block(&handler.statements)?;
+        self.write(format!("{done}:; sk_unicode_failure = {previous}; }}"));
+        self.cleanup.pop();
+        self.scopes.pop();
+        Ok(())
     }
     fn temporary(&mut self) -> String {
         self.temporary_type(Type::Text, "sk_mem_current()")
@@ -258,6 +321,16 @@ impl Lowerer {
             code: name,
             owned: false,
             literal: false,
+        }
+    }
+    fn empty_result(&mut self) {
+        if self.result.managed() {
+            self.write(format!(
+                "*__sku_out = {}(sk_mem_current());",
+                self.result.helper("empty")
+            ));
+        } else if self.result != Type::Unit {
+            self.write("*__sku_out = 0;");
         }
     }
     fn literal(&mut self, raw: &str) -> Result<Value, String> {
@@ -559,6 +632,7 @@ impl Lowerer {
                         ty.region(&snapshot)
                     ));
                 }
+                self.write("sk_unicode_failure = (SkUnicodeFailure){0};");
                 let call = format!("{}({})", function.code, lowered.join(","));
                 if function.result.managed() {
                     let result = self.temporary_type(function.result, "sk_mem_current()");
@@ -896,7 +970,7 @@ impl Lowerer {
             Statement::PlaceIn {
                 memory_name,
                 body,
-                on_error: None,
+                on_error,
                 ..
             } => {
                 let memory = self.variable(memory_name)?;
@@ -904,23 +978,161 @@ impl Lowerer {
                     return Err(self.error("non-Memory placement"));
                 }
                 let restore = self.id();
+                let previous = self.id();
+                let failed = self.id();
+                let done = self.id();
                 self.write(format!(
                     "{{ SkMemoryRegion *{restore} = sk_mem_set_active({});",
                     memory.code
                 ));
-                self.cleanup
-                    .push(vec![format!("sk_mem_set_active({restore});")]);
+                self.write(format!("SkUnicodeFailure {previous} = sk_unicode_failure; sk_unicode_failure = (SkUnicodeFailure){{0}}; sk_mem_clear_failure({}); {{", memory.code));
+                let depth = self.cleanup.len();
+                self.cleanup.push(vec![
+                    format!("sk_unicode_failure = {previous};"),
+                    format!("sk_mem_set_active({restore});"),
+                ]);
                 self.scopes.push(HashMap::new());
+                self.recoveries.push(Recovery {
+                    depth,
+                    label: failed.clone(),
+                    memory_only: true,
+                });
                 self.block(&body.statements)?;
+                self.recoveries.pop();
                 self.scopes.pop();
-                self.cleanup.pop();
-                self.write(format!("sk_mem_set_active({restore}); }}"));
+                for action in self.cleanup.pop().unwrap().into_iter().rev() {
+                    self.write(action);
+                }
+                self.write(format!("}} goto {done};\n{failed}:; sk_mem_clear_failure({}); sk_mem_set_active({restore});", memory.code));
+                if let Some(handler) = on_error {
+                    self.write("sk_unicode_failure = (SkUnicodeFailure){0};");
+                    // Returns/jumps from the handler must restore the enclosing failure state.
+                    self.cleanup
+                        .push(vec![format!("sk_unicode_failure = {previous};")]);
+                    self.scopes.push(HashMap::new());
+                    self.block(&handler.statements)?;
+                    self.scopes.pop();
+                    self.cleanup.pop();
+                } else {
+                    self.write(
+                        "sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_PLACEMENT, 1};",
+                    );
+                    self.propagate_failure();
+                }
+                self.write(format!("{done}:; sk_unicode_failure = {previous}; }}"));
+                return Ok(());
+            }
+            Statement::DangerAssignOnError {
+                target,
+                call_name,
+                args,
+                on_error,
+                ..
+            } => {
+                let target = self.place(target)?;
+                self.recovery_attempt(statement, on_error, |lower| {
+                    let value = lower.expression(&Expression::Call {
+                        name: call_name.clone(),
+                        args: args.clone(),
+                    })?;
+                    if value.ty != target.ty {
+                        return Err(lower.error("fallible assignment type"));
+                    }
+                    if target.ty.managed() {
+                        lower.assign_managed(&target.code, &value, value.owned);
+                    } else {
+                        lower.write(format!("{} = {};", target.code, value.code));
+                    }
+                    Ok(())
+                })?;
+                return Ok(());
+            }
+            Statement::DangerCallOnError {
+                call_name,
+                args,
+                on_error,
+                ..
+            } => {
+                self.recovery_attempt(statement, on_error, |lower| {
+                    lower.expression(&Expression::Call {
+                        name: call_name.clone(),
+                        args: args.clone(),
+                    })?;
+                    Ok(())
+                })?;
+                return Ok(());
+            }
+            Statement::VarDecl {
+                name,
+                value,
+                declared_type: Some(declared_type),
+                on_error: Some(on_error),
+                ..
+            } => {
+                let ty = self.parse_type(Some(declared_type))?;
+                let local = self.id();
+                if ty.managed() {
+                    self.write(format!(
+                        "{} {local} = {}(sk_mem_current());",
+                        ty.c(),
+                        ty.helper("empty")
+                    ));
+                    self.cleanup
+                        .last_mut()
+                        .unwrap()
+                        .push(format!("{}(&{local});", ty.helper("drop")));
+                } else {
+                    self.write(format!("{} {local} = 0;", ty.c()));
+                }
+                self.recovery_attempt(statement, on_error, |lower| {
+                    let value = lower.expression_as(value, Some(ty))?;
+                    if value.ty != ty {
+                        return Err(lower.error("fallible declaration type"));
+                    }
+                    lower.write(format!("{local} = {};", value.code));
+                    if ty.managed() {
+                        lower.write(format!(
+                            "{} = {}({});",
+                            value.code,
+                            ty.helper("empty"),
+                            ty.region(&value.code)
+                        ));
+                    }
+                    Ok(())
+                })?;
+                self.bind(
+                    name,
+                    Variable {
+                        ty,
+                        code: local,
+                        external: false,
+                    },
+                );
                 return Ok(());
             }
             _ => {}
         }
         self.begin(statement);
         match statement {
+            Statement::ReturnError { code, .. } => {
+                let variant = code.rsplit('.').next().unwrap_or(code);
+                let value = *self
+                    .error_codes
+                    .get(variant)
+                    .ok_or_else(|| self.error("unknown ErrorCode variant"))?;
+                self.cleanup_all();
+                if value == 0 {
+                    self.empty_result();
+                    self.write("return true;");
+                } else {
+                    let value = if value == i64::MIN {
+                        "INT64_MIN".into()
+                    } else {
+                        format!("((int64_t){value})")
+                    };
+                    self.write(format!("sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_USER, {value}}}; return false;"));
+                }
+            }
             Statement::BreakStatement { .. } | Statement::ContinueStatement { .. } => {
                 let depth = self
                     .loop_depths
@@ -1215,6 +1427,9 @@ fn statement_nodes(statement: &Statement) -> usize {
         Statement::ForLoop { condition, .. } => {
             condition.as_deref().map(expression_nodes).unwrap_or(0)
         }
+        Statement::DangerAssignOnError { args, .. } | Statement::DangerCallOnError { args, .. } => {
+            1 + args.iter().map(expression_nodes).sum::<usize>()
+        }
         _ => 0,
     }
 }
@@ -1247,11 +1462,31 @@ pub fn transpile_unicode_carrier_slice(
     let program = super::names::lower(program);
     let records = super::unicode_records::collect(&program)?;
     let record_code = super::unicode_records::emit(&records)?;
+    let mut error_codes = HashMap::new();
+    for statement in &program.statements {
+        if let Statement::LabelDecl {
+            name,
+            variants,
+            is_local,
+            ..
+        } = statement
+        {
+            if name != "ErrorCode" || *is_local {
+                return Err("[SC-CG-301] Unicode carrier slice supports only the top-level ErrorCode label.".into());
+            }
+            for variant in variants {
+                error_codes.insert(variant.name.clone(), variant.discriminant);
+            }
+        }
+    }
     let mut lower = Lowerer {
         output: String::new(),
         literals: String::new(),
         next: 0,
         functions: HashMap::new(),
+        error_codes,
+        recoveries: Vec::new(),
+        danger: false,
         records,
         scopes: Vec::new(),
         cleanup: Vec::new(),
@@ -1282,8 +1517,8 @@ pub fn transpile_unicode_carrier_slice(
         {
             lower.line = statement.location().line;
             lower.col = statement.location().column;
-            if *is_danger || *is_external || *is_local {
-                return Err(lower.error("danger/external/local function"));
+            if *is_external || *is_local {
+                return Err(lower.error("external/local function"));
             }
             let result = lower.parse_type(returns.as_deref())?;
             if result == Type::Memory {
@@ -1296,6 +1531,7 @@ pub fn transpile_unicode_carrier_slice(
                     code,
                     params: params.clone(),
                     result,
+                    danger: *is_danger,
                 },
             );
         }
@@ -1315,6 +1551,7 @@ pub fn transpile_unicode_carrier_slice(
             let function = lower.functions[name].clone();
             let names = params.iter().map(|_| lower.id()).collect::<Vec<_>>();
             lower.result = function.result;
+            lower.danger = function.danger;
             lower.scopes.push(HashMap::new());
             lower.cleanup.push(Vec::new());
             lower.write(format!("{} {{", lower.signature(&function, &names)?));
@@ -1349,20 +1586,17 @@ pub fn transpile_unicode_carrier_slice(
                 lower.write(action);
             }
             lower.scopes.pop();
-            lower.write(if function.result.managed() {
-                format!(
-                    "*__sku_out = {}(sk_mem_current()); return true;",
-                    function.result.helper("empty")
-                )
-            } else if function.result == Type::Unit {
-                "return true;".into()
+            if function.danger {
+                lower.write("sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_USER, 1}; return false;");
             } else {
-                "*__sku_out = 0; return true;".into()
-            });
+                lower.empty_result();
+                lower.write("return true;");
+            }
             lower.write("}");
         }
     }
     lower.main = true;
+    lower.danger = false;
     lower.result = Type::Int;
     lower.write("int main(void) {");
     lower.scopes.push(HashMap::new());
@@ -1370,13 +1604,18 @@ pub fn transpile_unicode_carrier_slice(
     for statement in &program.statements {
         if !matches!(
             statement,
-            Statement::FunctionDef { .. } | Statement::StructDecl { .. }
+            Statement::FunctionDef { .. }
+                | Statement::StructDecl { .. }
+                | Statement::LabelDecl { .. }
         ) {
             lower.statement(statement)?;
         }
     }
     if let Some(function) = lower.functions.get("main").cloned() {
-        if !function.params.is_empty() || !matches!(function.result, Type::Int | Type::Unit) {
+        if function.danger
+            || !function.params.is_empty()
+            || !matches!(function.result, Type::Int | Type::Unit)
+        {
             return Err(lower.error("main signature"));
         }
         let status = lower.id();
@@ -1403,6 +1642,7 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, false);
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\n");
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",
         lower.literals, lower.output
