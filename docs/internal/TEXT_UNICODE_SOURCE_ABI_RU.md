@@ -29,6 +29,7 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Dynamic Memory с literal capacity, placement с/без on error, clear.
 - Checked read/input с on error, length-aware file write с прежним Int status.
 - Checked args -> Text List, fs.list -> Path List, fs.join -> Path и fs.is_dir predicate.
+- Owning File/FileMode: fs.open, read_all/write/close, edit/view borrows, move параметры/результаты.
 - Отдельный opaque Path carrier: literals/copies/signatures/fields, OS-boundary NUL checks.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
@@ -44,8 +45,8 @@ entry этот единственный layout check заменен собств
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят другие element types List,
-struct methods/resource/external/local forms, Task/Channel и File methods,
-остальные fallible builtins/methods, Memory declaration recovery, move, индексатор самого Text,
+struct methods/resource/external/local forms, Task/Channel,
+остальные fallible builtins/methods, Memory declaration recovery, move других ресурсов, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
 Pop поддержан для существующего Text binding. Typed fallible declaration из pop
@@ -78,6 +79,8 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Struct binding/result | Generated SkUnicodeRecord / out pointer | Recursive field ownership, transactional copy |
 | Struct value parameter | Generated SkUnicodeRecord | Caller создает snapshot, callee владеет им |
 | List/struct view/edit parameter | const/mutable carrier pointer | Не владеет original; edit сохраняет region назначения |
+| File binding/move parameter/result | SkUnicodeFile / out pointer | Единственный FILE owner, без Text region; cleanup закрывает handle |
+| File view/edit parameter | const/mutable SkUnicodeFile pointer | Scoped borrow, без права close/move |
 | Internal function status | bool | Ошибка allocation проходит вверх; out коммитится только при успехе |
 | Internal failure metadata | Thread-local kind + int64 code | Различает allocation, explicit ErrorCode и non-recoverable runtime failures |
 
@@ -189,6 +192,8 @@ default frontend. Точный scope, OS differences и recovery:
 [source I/O и Path](TEXT_UNICODE_SOURCE_IO_RU.md).
 Следующий checkpoint переносит args/Directory enumeration и уточненный Path List API:
 [args/filesystem](TEXT_UNICODE_FILESYSTEM_RU.md).
+Файловый ресурс и ownership ABI перенесены следующим этапом:
+[File methods](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index

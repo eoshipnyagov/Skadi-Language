@@ -31,18 +31,23 @@ static unsigned char *sk_unicode_narrow_wide(const wchar_t *wide, SkMemoryRegion
     data[count] = 0; *bytes = (size_t)count; return data;
 }
 #endif
-static FILE *sk_unicode_open_path(SkUnicodePathArgument path, bool write, SkUnicodeTextError *error) {
+static FILE *sk_unicode_open_path_mode(SkUnicodePathArgument path, const char *mode, SkUnicodeTextError *error) {
     if (memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
 #ifdef _WIN32
     wchar_t *wide = sk_unicode_widen_path(path,sk_mem_current(),error);
     if (!wide) return NULL;
-    FILE *file = _wfopen(wide,write ? L"wb" : L"rb");
+    wchar_t wide_mode[4] = {0};
+    for (size_t i = 0; mode[i] && i < 3; ++i) wide_mode[i] = (wchar_t)mode[i];
+    FILE *file = _wfopen(wide,wide_mode);
     sk_unicode_memory_release(sk_mem_current(),wide);
 #else
-    FILE *file = fopen((const char*)path.data,write ? "wb" : "rb");
+    FILE *file = fopen((const char*)path.data,mode);
 #endif
     if (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
     return file;
+}
+static FILE *sk_unicode_open_path(SkUnicodePathArgument path, bool write, SkUnicodeTextError *error) {
+    return sk_unicode_open_path_mode(path,write ? "wb" : "rb",error);
 }
 static bool sk_unicode_read_path(SkUnicodePathArgument path, SkUnicodeTextBinding *target, SkUnicodeTextError *error) {
     FILE *file = sk_unicode_open_path(path,false,error);

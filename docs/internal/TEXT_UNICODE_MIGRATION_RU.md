@@ -1,6 +1,6 @@
 # Миграция Unicode Text: технический checkpoint
 
-Первый checkpoint: 2026-10-09. Обновление: 2026-10-10.
+Первый checkpoint: 2026-10-09. Обновление: 2026-10-11.
 Статус: Unicode-фундамент и минимальный Symbol реализованы; отделена semantic
 identity Path. Owned Text carrier подключен к Memory runtime; добавлен временный
 source-level ABI slice для expressions/parameters/returns. Default CLI lowering прежний.
@@ -385,6 +385,27 @@ entry включается только при args; ordinary user main signatur
 join -> is_dir/read, repeated snapshots, Path List ownership, OOM sweep, i8 limits
 и no-allocation view reads. Clippy и прежние source gates green. Default backend/
 публичная справка не переключены; full suite не запускался. [Scope](TEXT_UNICODE_FILESYSTEM_RU.md).
+
+## Source File resources: checkpoint 2026-10-11
+
+Подключены fs.open/FileMode и File.read_all/write/close, owning declarations,
+move parameters/results и view/edit borrows. File descriptor не принадлежит
+Text region и не копируется. Cleanup передает/закрывает handle ровно один раз,
+включая failure позднего argument evaluation, callee error и loop exits.
+
+Read_all сохраняет контракт чтения от начала файла на каждом вызове; checked
+UTF-8 validation выполняется один раз перед commit. Write использует явную длину
+Text, сохраняет NUL и проверяет fflush. Ошибка close оставляет handle detached.
+Read/OOM/profile failure сохраняет Text target; Path payload в File.write
+отвергается только в закрытой Unicode policy, не меняет default semantic bridge.
+
+13 new Windows O0/O2 tests и 14 Linux ASan/UBSan с leak detection проходят.
+Добавлены native handle counters вместе с heap/readers/placement/failure guards,
+частичный stream failure, allocation sweep, validation counter, opaque POSIX
+filename и region copy после clear. Прежние 79 Windows source checks, I/O/
+filesystem sanitizer gates и 183 existing parser/semantic/codegen/Symbol/File
+checks green; Clippy без warnings. Full language/CLI suite не запускался.
+[Контракт и ограничения](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 
 ## Дальше
 

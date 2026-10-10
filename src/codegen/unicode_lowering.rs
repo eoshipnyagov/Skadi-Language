@@ -13,6 +13,8 @@ pub(super) enum Type {
     Path,
     TextList,
     PathList,
+    File,
+    FileMode,
     Record(usize),
     Int,
     Bool,
@@ -27,6 +29,8 @@ impl Type {
             Some("Path") => Ok(Self::Path),
             Some("Text List") => Ok(Self::TextList),
             Some("Path List") => Ok(Self::PathList),
+            Some("File") => Ok(Self::File),
+            Some("FileMode") => Ok(Self::FileMode),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -40,6 +44,8 @@ impl Type {
             Self::Path => "SkUnicodePathBinding".into(),
             Self::TextList => "SkUnicodeTextList".into(),
             Self::PathList => "SkUnicodePathList".into(),
+            Self::File => "SkUnicodeFile".into(),
+            Self::FileMode => "SkUnicodeFileMode".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Bool => "bool".into(),
@@ -59,11 +65,15 @@ impl Type {
             Self::Path => format!("sk_unicode_path_{operation}"),
             Self::TextList => format!("sk_unicode_list_{operation}"),
             Self::PathList => format!("sk_unicode_path_list_{operation}"),
+            Self::File => format!("sk_unicode_file_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
         }
     }
     fn region(self, code: &str) -> String {
+        if self == Self::File {
+            return "NULL".into();
+        }
         format!(
             "({code}).{}",
             if matches!(self, Self::Record(_)) {
@@ -79,6 +89,9 @@ impl Type {
             Self::PathList => Some(Self::Path),
             _ => None,
         }
+    }
+    fn owned(self) -> bool {
+        self.managed() || self == Self::File
     }
     fn slot_source(self, code: &str) -> String {
         if self == Self::TextList {
@@ -190,6 +203,7 @@ impl Lowerer {
         name
     }
     fn assign_managed(&mut self, target: &str, value: &Value, take: bool) {
+        assert!(value.ty != Type::File || take, "File cannot be copied");
         let source = if take {
             format!("&({})", value.code)
         } else if value.ty == Type::Text {
@@ -407,7 +421,7 @@ impl Lowerer {
         }
     }
     fn empty_result(&mut self) {
-        if self.result.managed() {
+        if self.result.owned() {
             self.write(format!(
                 "*__sku_out = {}(sk_mem_current());",
                 self.result.helper("empty")
@@ -488,7 +502,7 @@ impl Lowerer {
             Expression::LiteralBool(value) => Ok(self.scalar(Type::Bool, value.to_string())),
             Expression::VariableReference(name) => {
                 let variable = self.variable(name)?;
-                if variable.ty.managed() {
+                if variable.ty.owned() {
                     Ok(Value {
                         ty: variable.ty,
                         code: variable.code,
@@ -500,6 +514,11 @@ impl Lowerer {
                 }
             }
             Expression::MemberAccess { base, field } => {
+                if base == "FileMode"
+                    && matches!(field.as_str(), "Read" | "Write" | "Append" | "ReadWrite")
+                {
+                    return Ok(self.scalar(Type::FileMode, format!("FileMode_{field}")));
+                }
                 let variable = self.member(base, field)?;
                 if variable.ty.managed() {
                     Ok(Value {
@@ -736,6 +755,108 @@ impl Lowerer {
                     format!("sk_unicode_write_path({path},{text},&{error}) ? 0 : 1"),
                 ))
             }
+            Expression::Move(name) => {
+                let variable = self.variable(name)?;
+                if variable.ty != Type::File || variable.external {
+                    return Err(self.error("move of a non-owning File binding"));
+                }
+                let result = self.temporary_type(Type::File, "NULL");
+                let value = Value {
+                    ty: Type::File,
+                    code: variable.code,
+                    owned: true,
+                    literal: false,
+                };
+                self.assign_managed(&result, &value, true);
+                Ok(Value {
+                    ty: Type::File,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args } if name == "fs.open" && args.len() == 2 => {
+                let path = self.expression(&args[0])?;
+                let path = self.os_path(&path)?;
+                let mode = self.expression(&args[1])?;
+                if mode.ty != Type::FileMode {
+                    return Err(self.error("non-FileMode open mode"));
+                }
+                let result = self.temporary_type(Type::File, "NULL");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!(
+                        "sk_unicode_file_open({path},{},&{result},&{error})",
+                        mode.code
+                    ),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::File,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args }
+                if name.split_once('.').is_some_and(|(base, _)| {
+                    self.variable(base).is_ok_and(|v| v.ty == Type::File)
+                }) =>
+            {
+                let (base, method) = name.split_once('.').unwrap();
+                let file = self.variable(base)?;
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                match (method, args.as_slice()) {
+                    ("read_all", []) => {
+                        let result = self.temporary();
+                        self.require_source(
+                            format!(
+                                "sk_unicode_file_read_all(&({}),&{result},&{error})",
+                                file.code
+                            ),
+                            &error,
+                        );
+                        Ok(Value {
+                            ty: Type::Text,
+                            code: result,
+                            owned: true,
+                            literal: false,
+                        })
+                    }
+                    ("write", [text]) => {
+                        let text = self.expression(text)?;
+                        if text.ty != Type::Text {
+                            return Err(self.error("non-Text File.write payload"));
+                        }
+                        let text = self.argument(&text);
+                        self.require_source(
+                            format!("sk_unicode_file_write(&({}),{text},&{error})", file.code),
+                            &error,
+                        );
+                        Ok(Value {
+                            ty: Type::Unit,
+                            code: String::new(),
+                            owned: false,
+                            literal: false,
+                        })
+                    }
+                    ("close", []) => {
+                        self.require_source(
+                            format!("sk_unicode_file_close(&({}),&{error})", file.code),
+                            &error,
+                        );
+                        Ok(Value {
+                            ty: Type::Unit,
+                            code: String::new(),
+                            owned: false,
+                            literal: false,
+                        })
+                    }
+                    _ => Err(self.error("File method/arity")),
+                }
+            }
             Expression::Call { name, args } if name == "concat" && args.len() == 2 => {
                 let left = self.expression(&args[0])?;
                 if left.ty != Type::Text {
@@ -847,6 +968,14 @@ impl Lowerer {
                         } else {
                             value.code
                         });
+                    } else if param.borrow == BorrowMode::Move && ty == Type::File {
+                        let value = self.expression_as(arg, Some(ty))?;
+                        if value.ty != ty || !value.owned {
+                            return Err(self.error("non-owning move argument"));
+                        }
+                        let argument = self.id();
+                        transfers.push((ty, value.code, argument.clone()));
+                        lowered.push(argument);
                     } else {
                         return Err(self.error("move parameter"));
                     }
@@ -862,7 +991,7 @@ impl Lowerer {
                 }
                 self.write("sk_unicode_failure = (SkUnicodeFailure){0};");
                 let call = format!("{}({})", function.code, lowered.join(","));
-                if function.result.managed() {
+                if function.result.owned() {
                     let result = self.temporary_type(function.result, "sk_mem_current()");
                     let comma = if lowered.is_empty() { "" } else { "," };
                     self.require(format!(
@@ -1302,7 +1431,7 @@ impl Lowerer {
                     if value.ty != target.ty {
                         return Err(lower.error("fallible assignment type"));
                     }
-                    if target.ty.managed() {
+                    if target.ty.owned() {
                         lower.assign_managed(&target.code, &value, value.owned);
                     } else {
                         lower.write(format!("{} = {};", target.code, value.code));
@@ -1335,7 +1464,7 @@ impl Lowerer {
             } => {
                 let ty = self.parse_type(Some(declared_type))?;
                 let local = self.id();
-                if ty.managed() {
+                if ty.owned() {
                     self.write(format!(
                         "{} {local} = {}(sk_mem_current());",
                         ty.c(),
@@ -1354,7 +1483,7 @@ impl Lowerer {
                         return Err(lower.error("fallible declaration type"));
                     }
                     lower.write(format!("{local} = {};", value.code));
-                    if ty.managed() {
+                    if ty.owned() {
                         lower.write(format!(
                             "{} = {}({});",
                             value.code,
@@ -1443,7 +1572,7 @@ impl Lowerer {
                     return Err(self.error("declaration type"));
                 }
                 let local = self.id();
-                if ty.managed() {
+                if ty.owned() {
                     let region = if value.owned {
                         ty.region(&value.code)
                     } else {
@@ -1487,7 +1616,7 @@ impl Lowerer {
                 if target.ty != value.ty {
                     return Err(self.error("assignment type"));
                 }
-                if target.ty.managed() {
+                if target.ty.owned() {
                     self.assign_managed(&target.code, &value, value.owned);
                 } else {
                     self.write(format!("{} = {};", target.code, value.code));
@@ -1564,7 +1693,7 @@ impl Lowerer {
                         return Err(self.error("return type"));
                     }
                     let result = self.id();
-                    if self.result.managed() {
+                    if self.result.owned() {
                         let movable = value.owned
                             || matches!(expr.as_ref(), Expression::VariableReference(name) if self.variable(name).is_ok_and(|variable| !variable.external));
                         self.write(format!(
@@ -1649,6 +1778,7 @@ impl Lowerer {
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
+                (Type::File, BorrowMode::Move) => format!("{} {name}", ty.c()),
                 _ => return Err(self.error("move parameter")),
             };
             params.push(value);
@@ -1833,7 +1963,7 @@ pub fn transpile_unicode_carrier_slice(
             lower.write(format!("{} {{", lower.signature(&function, &names)?));
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
-                let external = param.borrow != BorrowMode::Value;
+                let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable);
                 let code = if matches!(ty, Type::Text | Type::Path) && !external {
                     let local = lower.id();
                     lower.write(format!(
@@ -1850,7 +1980,7 @@ pub fn transpile_unicode_carrier_slice(
                 } else if external {
                     format!("(*{code})")
                 } else {
-                    if ty.managed() {
+                    if ty.owned() {
                         lower
                             .cleanup
                             .last_mut()
@@ -1925,6 +2055,7 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(include_str!("unicode_paths.c"));
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
+    prelude.push_str(include_str!("unicode_files.c"));
     prelude.push_str(include_str!("unicode_filesystem.c"));
     prelude.push_str(include_str!("unicode_arguments.c"));
     if lower.needs_args {

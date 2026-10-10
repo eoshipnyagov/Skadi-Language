@@ -26,6 +26,9 @@ opaque Path carrier с OS-boundary checks; default semantic bridge/CLI пока
 Уточнение пользователя и следующий checkpoint: fs.list -> Path List, fs.join ->
 Path, args остается Text List. Эти producers и Path List source forms перенесены
 в development lowering; [контракт и тесты](TEXT_UNICODE_FILESYSTEM_RU.md).
+Owning File методы и FileMode перенесены с explicit move/edit/view, checked
+UTF-8 read_all и length-aware write; scope cleanup проверяется также по native
+handle counters. [Checkpoint](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).

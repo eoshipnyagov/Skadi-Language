@@ -107,6 +107,7 @@ File resources/methods, остальные producers, task/channel payloads
 Прежние 52 source/container/control/recovery checks тоже green под ASan/UBSan.
 Clippy без warnings. Full language/CLI suite на этом checkpoint не запускался.
 
-Следующий checkpoint args/fs.list завершен; далее File methods, оставшиеся Path
-boundaries и единый scalar API rollout. Нельзя объявлять весь переезд готовым по наличию
+Следующие checkpoints args/fs.list и [File methods](TEXT_UNICODE_FILE_RESOURCES_RU.md)
+завершены; далее оставшиеся Path boundaries и единый scalar API rollout.
+Нельзя объявлять весь переезд готовым по наличию
 этого отдельного development пути.

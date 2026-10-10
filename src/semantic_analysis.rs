@@ -488,7 +488,9 @@ fn validate_file_method_call(
             }
             let data_ty =
                 infer_expression_type(&args[0], scope, memory_state, functions, structs, fn_ctx)?;
-            if !is_legacy_byte_string(&data_ty) {
+            if !is_legacy_byte_string(&data_ty)
+                || (unicode_sources::enabled() && data_ty != ValueType::Text)
+            {
                 return Err(sem_err(
                     SEM_ARG_TYPE,
                     format!("File.write expects Text, got {:?}.", data_ty),

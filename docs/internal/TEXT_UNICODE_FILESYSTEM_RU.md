@@ -95,5 +95,6 @@ Clippy и прежние source suites green. Полный language/CLI gate е�
 
 Новые типы/правила разрешены только scoped Unicode semantic policy. Default
 fs.list/fs.join пока сохраняют прежнюю Text surface; пользовательская справка
-не объявляет новый API установленным. До общего rollout остаются File methods,
+не объявляет новый API установленным. File methods перенесены следующим
+[resource checkpoint](TEXT_UNICODE_FILE_RESOURCES_RU.md). До общего rollout остаются
 остальные types/methods/payloads, scalar Text API, docs/tooling/target gates.
