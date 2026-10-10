@@ -369,6 +369,23 @@ empty/EOF/CRLF/Ctrl-Z, профили, OOM sweep, validation counter, scoped pol
 запрет Memory.clear при живом региональном результате. Interactive Windows console
 acceptance и full suite еще не выполнены. [Подробности](TEXT_UNICODE_SOURCE_IO_RU.md).
 
+## Source args/fs.list и Path List: checkpoint 2026-10-11
+
+Пользователь уточнил домены: args остается Text List, fs.list возвращает Path List,
+fs.join — Path. Перечисление сохраняет имена относительно directory и произвольные
+POSIX bytes, не создает invalid Text. Source lowering реализует checked args/fs.list,
+join и is_dir; Path List literals/signatures/fields/iteration/copy/pop тоже подключены.
+
+Windows использует wide command line и directory APIs с явной кодировочной boundary;
+ANSI argv больше не является Unicode-источником нового пути. Partial invalid/allocation/
+I/O/profile failure не коммитит target, все handles/results очищаются. Новая argc/argv
+entry включается только при args; ordinary user main signature не меняется.
+
+14 new tests Windows O0/O2, 16 Linux ASan/UBSan проверяют Unicode/quotes/raw names,
+join -> is_dir/read, repeated snapshots, Path List ownership, OOM sweep, i8 limits
+и no-allocation view reads. Clippy и прежние source gates green. Default backend/
+публичная справка не переключены; full suite не запускался. [Scope](TEXT_UNICODE_FILESYSTEM_RU.md).
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice

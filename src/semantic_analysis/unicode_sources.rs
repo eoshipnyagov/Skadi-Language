@@ -25,7 +25,8 @@ pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
     }
     match builtin {
         Builtin::Read | Builtin::Input => Some(ValueType::Text),
-        Builtin::Args | Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Text))),
+        Builtin::Args => Some(ValueType::List(Box::new(ValueType::Text))),
+        Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Path))),
         _ => None,
     }
 }

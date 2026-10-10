@@ -50,3 +50,30 @@ static bool sk_unicode_path_take(SkUnicodePathBinding *target, SkUnicodePathBind
     sk_unicode_path_drop(source);
     return true;
 }
+/* Pure lexical join; no filesystem access, normalization or absolute-path reset. */
+static bool sk_unicode_path_join(SkUnicodePathBinding *target, SkUnicodePathArgument left,
+                                 SkUnicodePathArgument right, SkUnicodeTextError *error) {
+    if (sk_mem_failed(target->region)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+    if (memchr(left.data,0,left.bytes) || memchr(right.data,0,right.bytes)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0);
+    bool separator = left.bytes && left.data[left.bytes-1] != '/';
+#ifdef _WIN32
+    if (left.bytes && left.data[left.bytes-1] == '\\') separator = false;
+#endif
+    size_t limit = sk_unicode_profile_limit(SIZE_MAX);
+    if (left.bytes > limit || right.bytes > limit-left.bytes || (separator && left.bytes+right.bytes == limit))
+        return sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0);
+    size_t bytes = left.bytes+right.bytes+(separator ? 1 : 0);
+    unsigned char *data = NULL;
+    if (bytes) {
+        data = sk_unicode_memory_allocate(target->region,bytes+1);
+        if (!data) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
+        if (left.bytes) memcpy(data,left.data,left.bytes);
+        size_t at = left.bytes;
+        if (separator) data[at++] = '/';
+        if (right.bytes) memcpy(data+at,right.data,right.bytes);
+        data[bytes] = 0;
+    }
+    sk_unicode_path_drop(target); target->data = data; target->bytes = bytes;
+    if (error) *error = (SkUnicodeTextError){0};
+    return true;
+}

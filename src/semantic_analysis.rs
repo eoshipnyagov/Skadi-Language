@@ -8166,7 +8166,11 @@ fn infer_expression_type(
                                 ),
                             ));
                         }
-                        Ok(ValueType::Text)
+                        Ok(if unicode_sources::enabled() {
+                            ValueType::Path
+                        } else {
+                            ValueType::Text
+                        })
                     }
                     Builtin::Args => Ok(ValueType::List(Box::new(ValueType::Text))),
                     Builtin::Output => {

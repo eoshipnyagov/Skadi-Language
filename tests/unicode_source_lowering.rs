@@ -119,7 +119,7 @@ output(after)
 fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
     for source in [
         "new Int List values = [1]",
-        "new Path List paths = [\"file.txt\"]",
+        "new Float List values = [1.0]",
         "new Text value = \"abc\"\noutput(value[0])",
         "new Text value = \"abc\"\noutput(contains(value, \"a\"))",
     ] {

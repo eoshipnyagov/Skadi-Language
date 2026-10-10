@@ -12,6 +12,7 @@ pub(super) enum Type {
     Text,
     Path,
     TextList,
+    PathList,
     Record(usize),
     Int,
     Bool,
@@ -25,6 +26,7 @@ impl Type {
             Some("Text") => Ok(Self::Text),
             Some("Path") => Ok(Self::Path),
             Some("Text List") => Ok(Self::TextList),
+            Some("Path List") => Ok(Self::PathList),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -37,6 +39,7 @@ impl Type {
             Self::Text => "SkUnicodeTextBinding".into(),
             Self::Path => "SkUnicodePathBinding".into(),
             Self::TextList => "SkUnicodeTextList".into(),
+            Self::PathList => "SkUnicodePathList".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Bool => "bool".into(),
@@ -47,7 +50,7 @@ impl Type {
     pub(super) fn managed(self) -> bool {
         matches!(
             self,
-            Self::Text | Self::Path | Self::TextList | Self::Record(_)
+            Self::Text | Self::Path | Self::TextList | Self::PathList | Self::Record(_)
         )
     }
     pub(super) fn helper(self, operation: &str) -> String {
@@ -55,6 +58,7 @@ impl Type {
             Self::Text => format!("sk_unicode_binding_{operation}"),
             Self::Path => format!("sk_unicode_path_{operation}"),
             Self::TextList => format!("sk_unicode_list_{operation}"),
+            Self::PathList => format!("sk_unicode_path_list_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
         }
@@ -68,6 +72,20 @@ impl Type {
                 "region"
             }
         )
+    }
+    fn element(self) -> Option<Self> {
+        match self {
+            Self::TextList => Some(Self::Text),
+            Self::PathList => Some(Self::Path),
+            _ => None,
+        }
+    }
+    fn slot_source(self, code: &str) -> String {
+        if self == Self::TextList {
+            format!("({code}).value")
+        } else {
+            format!("&({code})")
+        }
     }
 }
 
@@ -111,6 +129,7 @@ struct Lowerer {
     recoveries: Vec<Recovery>,
     danger: bool,
     records: Vec<Record>,
+    needs_args: bool,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -494,26 +513,49 @@ impl Lowerer {
                 }
             }
             Expression::ListLiteral(items) => {
-                if expected.is_some_and(|ty| ty != Type::TextList) {
-                    return Err(self.error("non-Text List literal"));
-                }
-                let result = self.temporary_type(Type::TextList, "sk_mem_current()");
+                let inferred_path = match items.first() {
+                    Some(Expression::VariableReference(name)) => {
+                        self.variable(name)?.ty == Type::Path
+                    }
+                    Some(Expression::MemberAccess { base, field }) => {
+                        self.member(base, field)?.ty == Type::Path
+                    }
+                    Some(Expression::Call { name, .. }) => {
+                        name == "fs.join"
+                            || self
+                                .functions
+                                .get(name)
+                                .is_some_and(|function| function.result == Type::Path)
+                    }
+                    _ => false,
+                };
+                let ty = expected.unwrap_or(if inferred_path {
+                    Type::PathList
+                } else {
+                    Type::TextList
+                });
+                let Some(element) = ty.element() else {
+                    return Err(self.error("unsupported List literal type"));
+                };
+                let result = self.temporary_type(ty, "sk_mem_current()");
                 self.require(format!(
-                    "sk_unicode_list_reserve(&{result}, {}, NULL)",
+                    "{}(&{result}, {}, NULL)",
+                    ty.helper("reserve"),
                     items.len()
                 ));
                 for item in items {
-                    let value = self.expression_as(item, Some(Type::Text))?;
-                    if value.ty != Type::Text {
-                        return Err(self.error("non-Text List element"));
+                    let value = self.expression_as(item, Some(element))?;
+                    if value.ty != element {
+                        return Err(self.error("List element type"));
                     }
                     self.require(format!(
-                        "sk_unicode_list_push(&{result}, ({}).value, NULL)",
-                        value.code
+                        "{}(&{result}, {}, NULL)",
+                        ty.helper("push"),
+                        ty.slot_source(&value.code)
                     ));
                 }
                 Ok(Value {
-                    ty: Type::TextList,
+                    ty,
                     code: result,
                     owned: true,
                     literal: false,
@@ -561,29 +603,90 @@ impl Lowerer {
             }
             Expression::Index { base, index } => {
                 let base = self.expression(base)?;
-                if base.ty != Type::TextList {
-                    return Err(self.error("non-Text List index"));
-                }
+                let element = base
+                    .ty
+                    .element()
+                    .ok_or_else(|| self.error("non-string List index"))?;
                 let index = self.expression(index)?;
                 if index.ty != Type::Int {
                     return Err(self.error("non-Int List index"));
                 }
                 self.list_bounds(&base.code, &index.code);
                 let result = self.id();
-                self.write(format!(
-                    "SkUnicodeTextBinding {result} = {{{{({}).data[{}].block}},({}).region,true}};",
-                    base.code, index.code, base.code
-                ));
+                if element == Type::Text {
+                    self.write(format!("SkUnicodeTextBinding {result} = {{{{({}).data[{}].block}},({}).region,true}};",base.code,index.code,base.code));
+                } else {
+                    self.write(format!("SkUnicodePathBinding {result} = {{({}).data[{}].data,({}).data[{}].bytes,({}).region,true}};",base.code,index.code,base.code,index.code,base.code));
+                }
                 self.temps
-                    .push(format!("sk_unicode_binding_drop(&{result});"));
+                    .push(format!("{}(&{result});", element.helper("drop")));
                 let value = Value {
-                    ty: Type::Text,
+                    ty: element,
                     code: result,
                     owned: false,
                     literal: false,
                 };
                 self.argument(&value);
                 Ok(value)
+            }
+            Expression::Call { name, args } if name == "args" && args.is_empty() => {
+                self.needs_args = true;
+                let result = self.temporary_type(Type::TextList, "sk_mem_current()");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(format!("sk_unicode_arguments(&{result},&{error})"), &error);
+                Ok(Value {
+                    ty: Type::TextList,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args } if name == "fs.list" && args.len() == 1 => {
+                let value = self.expression(&args[0])?;
+                let directory = self.os_path(&value)?;
+                let result = self.temporary_type(Type::PathList, "sk_mem_current()");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!("sk_unicode_fs_list({directory},&{result},&{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::PathList,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args } if name == "fs.is_dir" && args.len() == 1 => {
+                let value = self.expression(&args[0])?;
+                let path = self.os_path(&value)?;
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                let result =
+                    self.scalar(Type::Bool, format!("sk_unicode_fs_is_dir({path},&{error})"));
+                self.require_source(format!("{error}.kind == SK_UNICODE_TEXT_OK"), &error);
+                Ok(result)
+            }
+            Expression::Call { name, args } if name == "fs.join" && args.len() == 2 => {
+                let left = self.expression(&args[0])?;
+                let left = self.os_path(&left)?;
+                let right = self.expression(&args[1])?;
+                let right = self.os_path(&right)?;
+                let result = self.temporary_type(Type::Path, "sk_mem_current()");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!("sk_unicode_path_join(&{result},{left},{right},&{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Path,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
             }
             Expression::Call { name, args }
                 if matches!(name.as_str(), "read" | "input") && args.len() == 1 =>
@@ -660,7 +763,7 @@ impl Lowerer {
                 if value.ty == Type::Path {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).bytes", value.code)));
                 }
-                if value.ty == Type::TextList {
+                if value.ty.element().is_some() {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).length", value.code)));
                 }
                 if value.ty != Type::Text {
@@ -1024,19 +1127,24 @@ impl Lowerer {
                 self.cleanup.push(Vec::new());
                 self.begin(statement);
                 let collection = self.expression(collection)?;
-                if collection.ty != Type::TextList {
-                    return Err(self.error("non-Text List iteration"));
-                }
+                let element = collection
+                    .ty
+                    .element()
+                    .ok_or_else(|| self.error("non-string List iteration"))?;
                 let collection_code = if collection.owned {
                     let owner = self.id();
                     self.write(format!(
-                        "SkUnicodeTextList {owner} = {}; {} = sk_unicode_list_empty(({}).region);",
-                        collection.code, collection.code, collection.code
+                        "{} {owner} = {}; {} = {}(({}).region);",
+                        collection.ty.c(),
+                        collection.code,
+                        collection.code,
+                        collection.ty.helper("empty"),
+                        collection.code
                     ));
                     self.cleanup
                         .last_mut()
                         .unwrap()
-                        .push(format!("sk_unicode_list_drop(&{owner});"));
+                        .push(format!("{}(&{owner});", collection.ty.helper("drop")));
                     owner
                 } else {
                     collection.code
@@ -1056,18 +1164,28 @@ impl Lowerer {
                     .last_mut()
                     .unwrap()
                     .push(format!("sk_temp_end(&{frame});"));
-                self.write(format!("SkUnicodeTextBinding {local} = {{{{({collection_code}).data[{index}].block}},sk_mem_current(),true}};"));
+                if element == Type::Text {
+                    self.write(format!("SkUnicodeTextBinding {local} = {{{{({collection_code}).data[{index}].block}},sk_mem_current(),true}};"));
+                } else {
+                    self.write(format!("SkUnicodePathBinding {local} = {{({collection_code}).data[{index}].data,({collection_code}).data[{index}].bytes,sk_mem_current(),true}};"));
+                }
                 self.cleanup
                     .last_mut()
                     .unwrap()
-                    .push(format!("sk_unicode_binding_drop(&{local});"));
-                self.write(format!(
-                    "(void)sk_unicode_argument_guard(sk_unicode_argument({local}.value));"
-                ));
+                    .push(format!("{}(&{local});", element.helper("drop")));
+                if element == Type::Text {
+                    self.write(format!(
+                        "(void)sk_unicode_argument_guard(sk_unicode_argument({local}.value));"
+                    ));
+                } else {
+                    self.write(format!(
+                        "(void)sk_unicode_path_guard(sk_unicode_path_argument({local}));"
+                    ));
+                }
                 self.bind(
                     item,
                     Variable {
-                        ty: Type::Text,
+                        ty: element,
                         code: local,
                         external: false,
                     },
@@ -1094,12 +1212,14 @@ impl Lowerer {
             } => {
                 let target = self.place(target)?;
                 let list = self.place(list_name)?;
-                if target.ty != Type::Text || list.ty != Type::TextList {
-                    return Err(self.error("non-Text List pop target/source"));
+                if list.ty.element() != Some(target.ty) {
+                    return Err(self.error("List pop target/source type"));
                 }
                 self.write(format!(
-                    "if (!sk_unicode_list_pop(&({}), &({}), NULL)) {{",
-                    list.code, target.code
+                    "if (!{}(&({}), &({}), NULL)) {{",
+                    list.ty.helper("pop"),
+                    list.code,
+                    target.code
                 ));
                 self.block(&on_error.statements)?;
                 self.write("}");
@@ -1397,37 +1517,44 @@ impl Lowerer {
                 ..
             } => {
                 let target = self.place(target)?;
-                if target.ty != Type::TextList {
-                    return Err(self.error("non-Text List index assignment"));
-                }
+                let element = target
+                    .ty
+                    .element()
+                    .ok_or_else(|| self.error("non-string List index assignment"))?;
                 let index = self.expression(index)?;
                 if index.ty != Type::Int {
                     return Err(self.error("non-Int List index"));
                 }
-                let value = self.expression_as(value, Some(Type::Text))?;
-                if value.ty != Type::Text {
-                    return Err(self.error("non-Text List element"));
+                let value = self.expression_as(value, Some(element))?;
+                if value.ty != element {
+                    return Err(self.error("List element type"));
                 }
                 self.list_bounds(&target.code, &index.code);
                 self.require(format!(
-                    "sk_unicode_list_set(&({}), (size_t){}, ({}).value, NULL)",
-                    target.code, index.code, value.code
+                    "{}(&({}), (size_t){}, {}, NULL)",
+                    target.ty.helper("set"),
+                    target.code,
+                    index.code,
+                    target.ty.slot_source(&value.code)
                 ));
             }
             Statement::ListPush {
                 list_name, value, ..
             } => {
                 let target = self.place(list_name)?;
-                if target.ty != Type::TextList {
-                    return Err(self.error("non-Text List push"));
-                }
-                let value = self.expression_as(value, Some(Type::Text))?;
-                if value.ty != Type::Text {
-                    return Err(self.error("non-Text List element"));
+                let element = target
+                    .ty
+                    .element()
+                    .ok_or_else(|| self.error("non-string List push"))?;
+                let value = self.expression_as(value, Some(element))?;
+                if value.ty != element {
+                    return Err(self.error("List element type"));
                 }
                 self.require(format!(
-                    "sk_unicode_list_push(&({}), ({}).value, NULL)",
-                    target.code, value.code
+                    "{}(&({}), {}, NULL)",
+                    target.ty.helper("push"),
+                    target.code,
+                    target.ty.slot_source(&value.code)
                 ));
             }
             Statement::ReturnStatement { value, .. } => {
@@ -1594,7 +1721,7 @@ pub fn transpile_unicode_carrier_slice(
     for statement in &mut preflight.statements {
         if let Statement::StructDecl { fields, .. } = statement {
             for field in fields {
-                if field.field_type == "Text List" {
+                if matches!(field.field_type.as_str(), "Text List" | "Path List") {
                     field.field_type = "Text".into();
                 }
             }
@@ -1636,6 +1763,7 @@ pub fn transpile_unicode_carrier_slice(
         recoveries: Vec::new(),
         danger: false,
         records,
+        needs_args: false,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -1795,7 +1923,13 @@ pub fn transpile_unicode_carrier_slice(
     super::c::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, false);
     prelude.push_str(include_str!("unicode_paths.c"));
+    prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
+    prelude.push_str(include_str!("unicode_filesystem.c"));
+    prelude.push_str(include_str!("unicode_arguments.c"));
+    if lower.needs_args {
+        lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
+    }
     prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\n");
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",

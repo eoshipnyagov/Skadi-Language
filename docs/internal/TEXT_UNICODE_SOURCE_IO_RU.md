@@ -65,7 +65,8 @@ POSIX fopen получает исходные path bytes: non-UTF-8 имя не 
 Windows filename boundary принимает UTF-8 bytes, переводит их в UTF-16 и использует
 `_wfopen`; invalid UTF-8 отклоняется. Widening scratch учитывается текущим allocator.
 Lossless Windows paths с unpaired UTF-16 surrogates этим не реализованы.
-Path List/fs.join/checked Path conversions остаются отдельными следующими slices.
+Path List/fs.join перенесены последующим [filesystem checkpoint](TEXT_UNICODE_FILESYSTEM_RU.md);
+checked Path conversions остаются отдельным scope.
 
 На Windows input временно переводит stdin в binary mode, чтобы не терять Ctrl-Z,
 и включает UTF-8 input codepage для настоящей консоли; прежние настройки
@@ -82,8 +83,9 @@ Unicode sources policy. Rust thread-local guard восстанавливает �
 
 Новая policy классифицирует read/input/args/fs.list как fallible и валидирует
 их аргументы без разрешения unhandled nested calls. В данном source slice
-реально понижены только read/input: args/fs.list с handler еще дают явный
-codegen gate. File resources/methods, остальные producers, task/channel payloads
+на исходном I/O checkpoint понижены только read/input. Последующий filesystem
+checkpoint переносит args/fs.list, уточняя результат fs.list до Path List.
+File resources/methods, остальные producers, task/channel payloads
 и default CLI не переключены. Public docs остаются на текущем byte contract.
 
 ## Проверки
@@ -105,6 +107,6 @@ codegen gate. File resources/methods, остальные producers, task/channel
 Прежние 52 source/container/control/recovery checks тоже green под ASan/UBSan.
 Clippy без warnings. Full language/CLI suite на этом checkpoint не запускался.
 
-Следующий шаг: args/fs.list и File methods, затем оставшиеся Path boundaries
-и единый scalar API rollout. Нельзя объявлять весь переезд готовым по наличию
+Следующий checkpoint args/fs.list завершен; далее File methods, оставшиеся Path
+boundaries и единый scalar API rollout. Нельзя объявлять весь переезд готовым по наличию
 этого отдельного development пути.

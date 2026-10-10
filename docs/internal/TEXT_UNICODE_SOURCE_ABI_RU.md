@@ -28,11 +28,13 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
   if, while, loop, lexical blocks и ранние return.
 - Dynamic Memory с literal capacity, placement с/без on error, clear.
 - Checked read/input с on error, length-aware file write с прежним Int status.
+- Checked args -> Text List, fs.list -> Path List, fs.join -> Path и fs.is_dir predicate.
 - Отдельный opaque Path carrier: literals/copies/signatures/fields, OS-boundary NUL checks.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
 - Text List iterate/as и for/in, break/continue; assignment из pop с on error.
-- Обычные структуры с Text, Path, Text List, Int, Bool и вложенными такими структурами:
+- Path List имеет те же literals/copies/push/index/pop/iteration/signature forms.
+- Обычные структуры с Text, Path, Text List, Path List, Int, Bool и вложенными такими структурами:
   constructors, field reads/rebinding, value copies, value/view/edit параметры и results.
 
 Legacy preflight запрещает List fields независимо от element type. В development
@@ -41,8 +43,8 @@ entry этот единственный layout check заменен собств
 изменяется: временная preflight copy не является fallback или изменением типов.
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
-дают `SC-CG-303`. В данный slice не входят Path List и другие element types List,
-struct methods/resource/external/local forms, Task/Channel, args/fs.list и File methods,
+дают `SC-CG-303`. В данный slice не входят другие element types List,
+struct methods/resource/external/local forms, Task/Channel и File methods,
 остальные fallible builtins/methods, Memory declaration recovery, move, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
@@ -185,6 +187,8 @@ failure проходит через caller cleanup перед завершени
 Закрытая semantic policy временно разрешает checked producers без переключения
 default frontend. Точный scope, OS differences и recovery:
 [source I/O и Path](TEXT_UNICODE_SOURCE_IO_RU.md).
+Следующий checkpoint переносит args/Directory enumeration и уточненный Path List API:
+[args/filesystem](TEXT_UNICODE_FILESYSTEM_RU.md).
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index
