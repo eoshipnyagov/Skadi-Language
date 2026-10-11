@@ -2,6 +2,7 @@ pub mod c;
 mod channel_payloads;
 mod lists;
 mod names;
+mod numeric_support;
 mod runtime_channels;
 mod runtime_interrupts;
 mod runtime_memory;

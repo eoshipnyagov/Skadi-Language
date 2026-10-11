@@ -1,0 +1,41 @@
+fn horizontal(Angle heading, f64 distance) returns f64 {
+    return distance * as_f64(cos(heading))
+}
+
+new Text List fields = split("heading,30,distance,12", ",") on error {
+    return 1
+}
+
+output("Fields: ", len(fields))
+
+new Angle heading = 30deg
+
+new f64 distance = 12.0
+
+output("Horizontal: ", horizontal(heading, distance))
+
+output("Degrees: ", rad_to_deg(heading))
+
+new u16 flags = 0
+
+flags = bit_set(flags, 3)
+
+output("Flag 3: ", bit_is_set(flags, 3))
+
+new u8 sample = as_u8(17.0) on error {
+    return 2
+}
+
+sample = as_u8(17.5) on error {
+    output("Fraction rejected")
+}
+
+output("Sample: ", sample)
+
+new u64 maximum = 18446744073709551615
+
+output("Maximum: ", max(maximum, maximum))
+
+new f64 precise = 1.0000000000000002
+
+output("Double precision: ", precise > as_f64(1))

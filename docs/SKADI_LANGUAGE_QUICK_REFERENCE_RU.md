@@ -7,7 +7,9 @@ CLI в текущих исходниках использует новый Unico
 поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
 scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
-переносятся. Старый Rust reference backend сохраняет байтовую семантику.
+переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
+bit_* и wrapping_* уже перенесены; это не означает готовность numeric List/Channel.
+Старый Rust reference backend сохраняет байтовую семантику.
 
 Статусы:
 

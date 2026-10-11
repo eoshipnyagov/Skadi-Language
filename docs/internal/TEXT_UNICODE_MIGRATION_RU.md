@@ -539,3 +539,17 @@ Region failure не откатывает bump allocations; handler очищае�
 fingerprints до/после совпадают; public gates и язык не меняются.
 Это механическое переиспользование, не восстановление всех AST forms одним шагом.
 [Границы, проверки и дальнейший порядок](CODEGEN_RUNTIME_REUSE_RU.md).
+
+## Numeric restoration: checkpoint 2026-10-12
+
+Scalar fixed integers, Float/f32/f64 и Angle снова доступны в default CLI:
+арифметика/сравнения, scalar math, constants, checked casts, bits/wrapping,
+functions/borrows/record fields и Task values. AST adapter вынесен в
+`unicode_lowering/numbers.rs`; native алгоритмы переиспользуют общие runtime
+модули, pure literal/conversion helpers общие со старым reference lowering.
+Большие u64 и границы f64->i64/u64 не проходят через сужающий SkInt/int64 cast.
+
+Этот этап не восстанавливает numeric containers, Time/ByteSize operations,
+остальные vectors, C ABI, embedded или debugger. Join/replace и Symbol conversions
+остаются следующими текстовыми участками после восстановления существующих forms.
+[Контракт, пример и проверки](CODEGEN_NUMERIC_RESTORE_RU.md).

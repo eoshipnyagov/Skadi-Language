@@ -66,7 +66,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "new i32 number = 15\noutput(number)",
+        "new i32 List numbers = [15]",
         "Channel(Int) messages = channel(1)",
     ] {
         workspace.write("src/main.skd", source);
@@ -159,7 +159,10 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
         String::from_utf8_lossy(&debug.stderr).contains("SC-CG-303"),
         "{debug:?}"
     );
-    workspace.write("math.skd", "new i32 value = 25\noutput(value)");
+    workspace.write(
+        "math.skd",
+        "new i32 List values = [25]\noutput(len(values))",
+    );
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
     assert!(
@@ -259,4 +262,39 @@ output(count)
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }
     }
+}
+
+#[test]
+fn default_cli_restores_scalar_numbers_math_angles_bits_and_checked_casts() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-numeric/main.skd"),
+    );
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in [
+            "Fields: 4",
+            "Horizontal: 10.392305",
+            "Degrees: 30.000000",
+            "Flag 3: true",
+            "Fraction rejected",
+            "Sample: 17",
+            "Maximum: 18446744073709551615",
+            "Double precision: true",
+        ] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+    let c = fs::read_to_string(workspace.0.join("build/unicode_default.c")).unwrap();
+    assert!(c.contains("SkUnicodeTextBinding"));
+    assert!(c.contains("sk_bit_set_u16("));
 }

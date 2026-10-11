@@ -86,6 +86,10 @@ CLI smoke запускает пять workers и cancellation. Standalone
 Соседние channel/container/control/recovery checks и Clippy проверяются отдельно;
 полный language/CLI suite не запускался.
 
-Task method entries, borrowed entry parameters, Symbol/fixed numeric payloads,
+Checkpoint 2026-10-12 добавляет fixed numeric, f64 и Angle captures/results
+через общий scalar ABI. Проверки числового участка описаны
+в [журнале восстановления](CODEGEN_NUMERIC_RESTORE_RU.md).
+
+Task method entries, borrowed entry parameters, Symbol payloads,
 другие Channel types и embedded пока gated. Scalar Text API и остальные core
 builtins переносятся следующими участками.

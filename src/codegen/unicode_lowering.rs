@@ -1,5 +1,7 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
+mod numbers;
+use numbers::Integer;
 
 use super::{CTarget, CodegenOptions};
 use crate::ast_nodes::{
@@ -18,6 +20,9 @@ pub(super) enum Type {
     ChannelText,
     Duration,
     Float,
+    F64,
+    Angle,
+    Fixed(Integer),
     Color,
     Rect,
     Vec2,
@@ -40,6 +45,9 @@ pub(super) enum TaskValue {
     Int,
     Bool,
     Float,
+    F64,
+    Angle,
+    Fixed(Integer),
     Duration,
     Vec2,
     Color,
@@ -55,6 +63,9 @@ impl TaskValue {
             Type::Int => Self::Int,
             Type::Bool => Self::Bool,
             Type::Float => Self::Float,
+            Type::F64 => Self::F64,
+            Type::Angle => Self::Angle,
+            Type::Fixed(kind) => Self::Fixed(kind),
             Type::Duration => Self::Duration,
             Type::Vec2 => Self::Vec2,
             Type::Color => Self::Color,
@@ -71,6 +82,9 @@ impl TaskValue {
             Self::Int => Type::Int,
             Self::Bool => Type::Bool,
             Self::Float => Type::Float,
+            Self::F64 => Type::F64,
+            Self::Angle => Type::Angle,
+            Self::Fixed(kind) => Type::Fixed(kind),
             Self::Duration => Type::Duration,
             Self::Vec2 => Type::Vec2,
             Self::Color => Type::Color,
@@ -91,7 +105,9 @@ impl Type {
             Some("FileMode") => Ok(Self::FileMode),
             Some("Channel(Text)") => Ok(Self::ChannelText),
             Some("Duration") => Ok(Self::Duration),
-            Some("Float" | "float") => Ok(Self::Float),
+            Some("Float" | "float" | "f32") => Ok(Self::Float),
+            Some("f64") => Ok(Self::F64),
+            Some("Angle") => Ok(Self::Angle),
             Some("Color") => Ok(Self::Color),
             Some("Rect") => Ok(Self::Rect),
             Some("Vec2") => Ok(Self::Vec2),
@@ -103,7 +119,9 @@ impl Type {
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
             None => Ok(Self::Unit),
-            Some(name) => Err(format!("type '{name}'")),
+            Some(name) => Integer::parse(name)
+                .map(Self::Fixed)
+                .ok_or_else(|| format!("type '{name}'")),
         }
     }
     pub(super) fn c(self) -> String {
@@ -117,6 +135,9 @@ impl Type {
             Self::ChannelText => "SkChannel *".into(),
             Self::Duration => "int64_t".into(),
             Self::Float => "float".into(),
+            Self::F64 => "double".into(),
+            Self::Angle => "float".into(),
+            Self::Fixed(kind) => kind.c(),
             Self::Color => "SkColor".into(),
             Self::Rect => "SkRect".into(),
             Self::Vec2 => "Vec2".into(),
@@ -236,6 +257,9 @@ struct Lowerer {
     needs_channels: bool,
     needs_canvas_text: bool,
     needs_time: bool,
+    needs_math: bool,
+    needs_bits: bool,
+    needs_wrapping: bool,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -368,11 +392,16 @@ impl Lowerer {
             value.ty.helper(if take { "take" } else { "copy" })
         ));
     }
-    fn list_bounds(&mut self, list: &str, index: &str) {
+    fn list_bounds(&mut self, list: &str, index: &str, unsigned: bool) {
         self.write(format!(
             "if ({index} < 0 || (uint64_t){index} >= ({list}).length) {{"
         ));
-        self.write(format!("fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index %lld is outside list length %llu\\n\", (long long){index}, (unsigned long long)({list}).length);"));
+        let (format, cast) = if unsigned {
+            ("%llu", "unsigned long long")
+        } else {
+            ("%lld", "long long")
+        };
+        self.write(format!("fprintf(stderr, \"Skadi list runtime error [SC-RT-351]: index {format} is outside list length %llu\\n\", ({cast}){index}, (unsigned long long)({list}).length);"));
         self.write("sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_BOUNDS, 0};");
         self.propagate_failure();
         self.write("}");
@@ -839,6 +868,37 @@ impl Lowerer {
         expression: &Expression,
         expected: Option<Type>,
     ) -> Result<Value, String> {
+        let value = self.expression_inner(expression, expected)?;
+        Ok(self.numeric_coerce(value, expected))
+    }
+    fn expression_inner(
+        &mut self,
+        expression: &Expression,
+        expected: Option<Type>,
+    ) -> Result<Value, String> {
+        if let Some(Type::Fixed(kind)) = expected
+            && let Some(value) = super::numeric_support::signed_integer_literal(expression)
+        {
+            return Ok(self.scalar(
+                Type::Fixed(kind),
+                format!(
+                    "(({}){})",
+                    kind.c(),
+                    super::numeric_support::emit_integer_literal(value)
+                ),
+            ));
+        }
+        if matches!(expression, Expression::BinaryOp { op, .. } if op == "neg")
+            && let Some(value) = super::numeric_support::signed_integer_literal(expression)
+        {
+            return Ok(self.scalar(
+                Type::Int,
+                format!(
+                    "((SkInt){})",
+                    super::numeric_support::emit_integer_literal(value)
+                ),
+            ));
+        }
         match expression {
             Expression::RunTask { call_name, args } => {
                 let entry = self
@@ -922,7 +982,14 @@ impl Lowerer {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
             }
             Expression::LiteralFloat(value) => {
-                Ok(self.scalar(Type::Float, format!("{value:.9e}f")))
+                if expected == Some(Type::F64) {
+                    Ok(self.scalar(Type::F64, format!("{value:.17e}")))
+                } else {
+                    Ok(self.scalar(Type::Float, format!("{value:.9e}f")))
+                }
+            }
+            Expression::LiteralAngle { radians, .. } => {
+                Ok(self.scalar(Type::Angle, format!("{radians:.9e}f")))
             }
             Expression::LiteralBool(value) => Ok(self.scalar(Type::Bool, value.to_string())),
             Expression::LiteralDuration { nanoseconds, .. } => Ok(self.scalar(
@@ -935,6 +1002,9 @@ impl Lowerer {
             )),
             Expression::TimedOut => Ok(self.scalar(Type::Bool, "sk_unicode_timed_out".into())),
             Expression::VariableReference(name) => {
+                if let Some(value) = self.numeric_constant(name) {
+                    return Ok(value);
+                }
                 let variable = self.variable(name)?;
                 if variable.ty.owned() {
                     Ok(Value {
@@ -1074,15 +1144,26 @@ impl Lowerer {
                 if base.ty == Type::Text {
                     let argument = self.argument(&base);
                     let index = self.expression(index)?;
-                    if index.ty != Type::Int {
+                    if !index.ty.integer() {
                         return Err(self.error("non-Int Text index"));
                     }
                     let result = self.scalar(Type::Symbol, "0".into());
                     self.write(format!(
-                        "if (!sk_utf8_at_signed(&{argument}.view, {}, &{}, NULL, NULL)) {{",
-                        index.code, result.code
+                        "if (!{}(&{argument}.view, {}, &{}, NULL, NULL)) {{",
+                        if index.ty.numeric_unsigned() {
+                            "sk_utf8_at"
+                        } else {
+                            "sk_utf8_at_signed"
+                        },
+                        index.code,
+                        result.code
                     ));
-                    self.write(format!("fprintf(stderr, \"Skadi Text runtime error [SC-RT-355]: index %lld is outside scalar length %llu\\n\", (long long){}, (unsigned long long){argument}.view.info.scalars);", index.code));
+                    let (format, cast) = if index.ty.numeric_unsigned() {
+                        ("%llu", "unsigned long long")
+                    } else {
+                        ("%lld", "long long")
+                    };
+                    self.write(format!("fprintf(stderr, \"Skadi Text runtime error [SC-RT-355]: index {format} is outside scalar length %llu\\n\", ({cast}){}, (unsigned long long){argument}.view.info.scalars);", index.code));
                     self.write(
                         "sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_BOUNDS, 0};",
                     );
@@ -1095,10 +1176,10 @@ impl Lowerer {
                     .element()
                     .ok_or_else(|| self.error("non-string List index"))?;
                 let index = self.expression(index)?;
-                if index.ty != Type::Int {
+                if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
                 }
-                self.list_bounds(&base.code, &index.code);
+                self.list_bounds(&base.code, &index.code, index.ty.numeric_unsigned());
                 let result = self.id();
                 if element == Type::Text {
                     self.write(format!("SkUnicodeTextBinding {result} = {{{{({}).data[{}].block}},({}).region,true}};",base.code,index.code,base.code));
@@ -1296,14 +1377,23 @@ impl Lowerer {
                 }
                 self.needs_channels = true;
                 let capacity = self.expression(&args[0])?;
-                if capacity.ty != Type::Int {
+                if !capacity.ty.integer() {
                     return Err(self.error("non-Int channel capacity"));
                 }
+                // Reject an oversized unsigned capacity before crossing the int64_t ABI.
+                let capacity = if capacity.ty.numeric_unsigned() {
+                    format!(
+                        "({0} > INT64_MAX ? INT64_C(-1) : (int64_t){0})",
+                        capacity.code
+                    )
+                } else {
+                    capacity.code
+                };
                 let result = self.temporary_type(Type::ChannelText, "NULL");
                 let code = self.id();
                 self.write(format!(
                     "int {code} = 0; {result} = sk_unicode_channel_create({},&{code});",
-                    capacity.code
+                    capacity
                 ));
                 self.write(format!("if (!{result}) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_CHANNEL_FATAL,{code}}};"));
                 self.propagate_failure();
@@ -1521,11 +1611,11 @@ impl Lowerer {
                 let argument = self.argument(&text);
                 let start = self.expression(&args[1])?;
                 let end = self.expression(&args[2])?;
-                if start.ty != Type::Int || end.ty != Type::Int {
+                if !start.ty.integer() || !end.ty.integer() {
                     return Err(self.error("non-Int slice bounds"));
                 }
                 let result = self.temporary();
-                self.require(format!("sk_unicode_binding_slice(&{result}, {argument}, sk_utf8_bound_signed({}), sk_utf8_bound_signed({}), SIZE_MAX, NULL)", start.code, end.code));
+                self.require(format!("sk_unicode_binding_slice(&{result}, {argument}, {}({}), {}({}), SIZE_MAX, NULL)", if start.ty.numeric_unsigned(){"sk_utf8_bound_unsigned"}else{"sk_utf8_bound_signed"},start.code, if end.ty.numeric_unsigned(){"sk_utf8_bound_unsigned"}else{"sk_utf8_bound_signed"},end.code));
                 Ok(Value {
                     ty: Type::Text,
                     code: result,
@@ -1593,6 +1683,20 @@ impl Lowerer {
                             "if (printf(\"%.6f\", (double){}) < 0) {status} = 1;",
                             value.code
                         )),
+                        Type::F64 | Type::Angle => self.write(format!(
+                            "if (printf(\"%.6f\", (double){}) < 0) {status} = 1;",
+                            value.code
+                        )),
+                        Type::Fixed(kind) => self.write(format!(
+                            "if (printf(\"{}\", ({}){}) < 0) {status} = 1;",
+                            if kind.unsigned() { "%llu" } else { "%lld" },
+                            if kind.unsigned() {
+                                "unsigned long long"
+                            } else {
+                                "long long"
+                            },
+                            value.code
+                        )),
                         _ => return Err(self.error("output operand type")),
                     }
                 }
@@ -1605,6 +1709,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.numeric_call(name, args)? {
+                    return Ok(value);
+                }
                 let mut args = args.clone();
                 let (function, receiver) = self.callable(name)?;
                 if let Some(receiver) = receiver {
@@ -1708,7 +1815,7 @@ impl Lowerer {
             Expression::BinaryOp { op, left, right } => {
                 if matches!(op.as_str(), "and" | "or" | "&&" | "||") {
                     let left = self.expression(left)?;
-                    if left.ty != Type::Bool {
+                    if left.ty != Type::Bool && !left.ty.integer() {
                         return Err(self.error("non-Bool logical operand"));
                     }
                     let right = right
@@ -1735,7 +1842,7 @@ impl Lowerer {
                     self.cleanup.push(cleanup);
                     self.begin_nodes(expression_nodes(right));
                     let value = self.expression(right)?;
-                    if value.ty != Type::Bool {
+                    if value.ty != Type::Bool && !value.ty.integer() {
                         return Err(self.error("non-Bool logical operand"));
                     }
                     self.write(format!("{result} = {};", value.code));
@@ -1753,14 +1860,19 @@ impl Lowerer {
                 }
                 if matches!(op.as_str(), "neg" | "not") {
                     // Parser unary nodes carry their operand on the right.
-                    let value = self.expression(right.as_deref().unwrap_or(left))?;
+                    let operand = right.as_deref().unwrap_or(left);
+                    let value = self.expression_as(
+                        operand,
+                        if expected == Some(Type::F64) && numbers::floating_literal(operand) {
+                            Some(Type::F64)
+                        } else {
+                            None
+                        },
+                    )?;
+                    if let Some(result) = self.numeric_unary(op, &value)? {
+                        return Ok(result);
+                    }
                     return match (op.as_str(), value.ty) {
-                        ("neg", Type::Int) => {
-                            Ok(self.scalar(Type::Int, format!("sk_num_neg_int({})", value.code)))
-                        }
-                        ("neg", Type::Float) => {
-                            Ok(self.scalar(Type::Float, format!("-{}", value.code)))
-                        }
                         ("not", Type::Bool) => {
                             Ok(self.scalar(Type::Bool, format!("!{}", value.code)))
                         }
@@ -1768,7 +1880,21 @@ impl Lowerer {
                     };
                 }
                 let left_expression = left;
-                let mut left = self.expression(left)?;
+                let left_context = if super::numeric_support::signed_integer_literal(left).is_some()
+                {
+                    right
+                        .as_deref()
+                        .and_then(|value| self.numeric_hint(value))
+                        .filter(|ty| ty.fits_literal(left))
+                } else if numbers::floating_literal(left)
+                    && right.as_deref().and_then(|value| self.numeric_hint(value))
+                        == Some(Type::F64)
+                {
+                    Some(Type::F64)
+                } else {
+                    None
+                };
+                let mut left = self.expression_as(left, left_context)?;
                 if left.ty == Type::Path {
                     let argument = self.argument(&left);
                     let right = self.expression_as(
@@ -1796,8 +1922,10 @@ impl Lowerer {
                 if let Some(right) = right {
                     let right = self.expression_as(
                         right,
-                        if left.ty == Type::Symbol {
-                            Some(Type::Symbol)
+                        if left.ty == Type::Symbol || left.ty.fits_literal(right) {
+                            Some(left.ty)
+                        } else if left.ty == Type::F64 && numbers::floating_literal(right) {
+                            Some(Type::F64)
                         } else {
                             None
                         },
@@ -1807,21 +1935,17 @@ impl Lowerer {
                     {
                         left = self.expression_as(left_expression, Some(Type::Symbol))?;
                     }
-                    if matches!(left.ty, Type::Int | Type::Float)
-                        && matches!(right.ty, Type::Int | Type::Float)
-                        && (left.ty == Type::Float || right.ty == Type::Float)
+                    if right.ty.fits_literal(left_expression) && left.ty != right.ty {
+                        left = self.expression_as(left_expression, Some(right.ty))?;
+                    }
+                    if right.ty == Type::F64
+                        && left.ty != Type::F64
+                        && numbers::floating_literal(left_expression)
                     {
-                        let result = if matches!(op.as_str(), "+" | "-" | "*" | "/") {
-                            Type::Float
-                        } else if matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
-                            Type::Bool
-                        } else {
-                            return Err(self.error("Float binary operator"));
-                        };
-                        return Ok(self.scalar(
-                            result,
-                            format!("((float){}) {op} ((float){})", left.code, right.code),
-                        ));
+                        left = self.expression_as(left_expression, Some(Type::F64))?;
+                    }
+                    if let Some(result) = self.numeric_binary(op, &left, &right)? {
+                        return Ok(result);
                     }
                     if left.ty != right.ty {
                         return Err(self.error("mixed binary operand types"));
@@ -1837,19 +1961,6 @@ impl Lowerer {
                         ));
                     }
                     let code = match op.as_str() {
-                        "+" | "-" | "*" | "/" | "%" if left.ty == Type::Int => {
-                            let operation = match op.as_str() {
-                                "+" => "add",
-                                "-" => "sub",
-                                "*" => "mul",
-                                "/" => "div",
-                                _ => "mod",
-                            };
-                            return Ok(self.scalar(
-                                Type::Int,
-                                format!("sk_num_{operation}_int({},{})", left.code, right.code),
-                            ));
-                        }
                         "==" | "!=" | "<" | ">" | "<=" | ">=" => {
                             format!("{} {op} {}", left.code, right.code)
                         }
@@ -1909,7 +2020,7 @@ impl Lowerer {
             } => {
                 self.begin(statement);
                 let value = self.expression(condition)?;
-                if value.ty != Type::Bool {
+                if value.ty != Type::Bool && !value.ty.integer() {
                     return Err(self.error("non-Bool condition"));
                 }
                 self.end();
@@ -1929,7 +2040,7 @@ impl Lowerer {
                 self.write("while (true) {");
                 self.begin(statement);
                 let value = self.expression(condition)?;
-                if value.ty != Type::Bool {
+                if value.ty != Type::Bool && !value.ty.integer() {
                     return Err(self.error("non-Bool while condition"));
                 }
                 self.end();
@@ -2295,13 +2406,23 @@ impl Lowerer {
                 ..
             } => {
                 let target = self.place(target)?;
-                if target.ty != Type::Int {
+                if matches!(target.ty, Type::Float | Type::F64) {
+                    self.write(format!(
+                        "{} {}= 1.0;",
+                        target.code,
+                        if *is_increment { "+" } else { "-" }
+                    ));
+                    self.end();
+                    return Ok(());
+                }
+                if !target.ty.integer() {
                     return Err(self.error("non-Int increment/decrement"));
                 }
                 self.write(format!(
-                    "{} = sk_num_{}_int({}, 1);",
+                    "{} = sk_num_{}_{}({}, 1);",
                     target.code,
                     if *is_increment { "add" } else { "sub" },
+                    target.ty.numeric_suffix(),
                     target.code
                 ));
             }
@@ -2401,14 +2522,14 @@ impl Lowerer {
                     .element()
                     .ok_or_else(|| self.error("non-string List index assignment"))?;
                 let index = self.expression(index)?;
-                if index.ty != Type::Int {
+                if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
                 }
                 let value = self.expression_as(value, Some(element))?;
                 if value.ty != element {
                     return Err(self.error("List element type"));
                 }
-                self.list_bounds(&target.code, &index.code);
+                self.list_bounds(&target.code, &index.code, index.ty.numeric_unsigned());
                 self.require(format!(
                     "{}(&({}), (size_t){}, {}, NULL)",
                     target.ty.helper("set"),
@@ -2651,6 +2772,9 @@ pub fn transpile_unicode_carrier_slice(
         needs_channels: false,
         needs_canvas_text: false,
         needs_time: false,
+        needs_math: false,
+        needs_bits: false,
+        needs_wrapping: false,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -2847,8 +2971,18 @@ pub fn transpile_unicode_carrier_slice(
         "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\n#include <math.h>\n#include <time.h>\n#include <errno.h>\ntypedef {} SkInt;\n",
         options.int_width.c_type()
     );
+    prelude.push_str("#include <float.h>\n");
     super::runtime_memory::emit_thread_local_support(&mut prelude);
     super::runtime_numbers::emit_numeric_runtime(&mut prelude, options.int_width);
+    if lower.needs_math {
+        super::runtime_numbers::emit_math_runtime(&mut prelude);
+    }
+    if lower.needs_bits {
+        super::runtime_numbers::emit_bit_runtime(&mut prelude);
+    }
+    if lower.needs_wrapping {
+        super::runtime_numbers::emit_wrapping_runtime(&mut prelude);
+    }
     super::runtime_vectors::emit_vector_declarations(&mut prelude);
     let visual = super::c::program_uses_visual_runtime(&program);
     let window = super::c::program_uses_window_runtime(&program);

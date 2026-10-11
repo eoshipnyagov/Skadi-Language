@@ -69,3 +69,8 @@ codegen, Unicode Task/Memory/Canvas), 50 native Task/Memory/Canvas tests Linux
 -D warnings и docs consistency/link checks чистые. Полный integration suite
 и HTML build не запускались; установленный CLI не менялся, поскольку emitted C
 и публичная поверхность этого checkpoint прежние.
+
+Следующий checkpoint 2026-10-12 уже подключает scalar integers/f64/Angle,
+математику, checked casts, bits и wrapping к этим модулям. Pure literal/bounds
+helpers вынесены в `numeric_support.rs`, Unicode AST adapter — в отдельный
+`unicode_lowering/numbers.rs`. [Scope и проверки](CODEGEN_NUMERIC_RESTORE_RU.md).

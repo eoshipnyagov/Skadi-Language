@@ -3,6 +3,14 @@
 Дата: 2026-10-09. Внутренний рабочий реестр, не обещание готовых возможностей.
 Не заменяет исторические release-планы и реестры correctness/performance дефектов.
 
+Текущее уточнение 2026-10-12: старые абзацы ниже описывают последовательность
+checkpoint-ов, не ограничения сегодняшнего CLI. Scalar Text/search/split,
+Task/Channel(Text), File и ordinary methods уже подключены. После вынесения
+общего runtime восстановлены scalar fixed numbers/f64/Angle/math/bits/casts.
+Актуальный scope: [rollout](../SKADI_UNICODE_ROLLOUT_RU.md),
+[numeric checkpoint](CODEGEN_NUMERIC_RESTORE_RU.md). Приоритет — восстановление
+оставшихся готовых type/container APIs, а не развитие второго backend.
+
 ## LG-TEXT-001: Unicode Text и минимальный Symbol
 
 Статус: **поэтапная реализация начата**; Unicode-слой и минимальный Symbol
