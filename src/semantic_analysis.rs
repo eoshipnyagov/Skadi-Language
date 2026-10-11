@@ -7652,7 +7652,8 @@ fn infer_expression_type(
                         ));
                     }
                     if memory_state.views.contains(base)
-                        && (matches!(receiver_ty, ValueType::Canvas) && method != "checksum"
+                        && (matches!(receiver_ty, ValueType::Canvas)
+                            && !matches!(method, "checksum" | "measure_text")
                             || matches!(receiver_ty, ValueType::Window))
                     {
                         return Err(sem_err(
@@ -7697,6 +7698,21 @@ fn infer_expression_type(
                             ValueType::Int,
                         )),
                         (ValueType::Canvas, "checksum") => Some((vec![], ValueType::Int)),
+                        (ValueType::Canvas, "text") => {
+                            let mut parameters =
+                                vec![ValueType::Vec2, ValueType::Text, ValueType::Color];
+                            if args.len() == 4 {
+                                parameters.push(ValueType::Int);
+                            }
+                            Some((parameters, ValueType::Int))
+                        }
+                        (ValueType::Canvas, "measure_text") => {
+                            let mut parameters = vec![ValueType::Text];
+                            if args.len() == 2 {
+                                parameters.push(ValueType::Int);
+                            }
+                            Some((parameters, ValueType::Vec2))
+                        }
                         (ValueType::Window, "present") => {
                             if !matches!(args.as_slice(), [Expression::EditBorrow(_)]) {
                                 return Err(sem_err(

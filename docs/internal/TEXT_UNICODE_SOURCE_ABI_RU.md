@@ -1,19 +1,21 @@
 # Unicode Text: development source/ABI slice
 
-Дата: 2026-10-11. Внутренний checkpoint; CLI/default compiler не переключены.
+Дата: 2026-10-11. CLI переключен на Unicode по умолчанию по решению пользователя;
+legacy Rust API сохранен только для reference tests. Полнота rollout еще не достигнута.
 
 ## Назначение
 
 Предыдущие checkpoints проверяли новые carriers непосредственными вызовами C.
 Теперь `transpile_unicode_carrier_slice` принимает обычный Skadi AST, выполняет
 semantic preflight и numeric/target codegen checks и генерирует реальные функции, expressions и
-cleanup на новом представлении. Точка входа скрыта из справки Rust API и нужна
-разработке; нового CLI флага или второго пользовательского типа Text нет.
+cleanup на новом представлении. Старое имя test seam сохранено; CLI вызывает
+transpile_unicode_program_to_c_with_options. Отдельного CLI режима или второго Text нет.
 
 `src/codegen/unicode_lowering.rs` является временным source-level участком
 миграции, не отдельной обещанной реализацией языка. Он переиспользует текущие
 name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
-До переноса всех surfaces основная эмиссия остается прежней. Нельзя считать
+После явного решения пользователя CLI использует этот backend целиком,
+с ошибками для неподдержанных surfaces, без fallback. Нельзя считать
 неподдержанную форму готовой только потому, что соответствующий C helper есть.
 
 ## Поддержанный участок
@@ -66,7 +68,7 @@ Pop поддержан для существующего Text binding. Typed fal
 текущему frontend и не создает неявного смешения byte/scalar позиций.
 Scalar index/iteration/len и будущий byte_len переключаются отдельным общим rollout.
 Новый source-путь проверяет UTF-8 Text литералы/внешние read/input и сохраняет NUL/explicit lengths;
-эти возможности пока не объявляются работающими через установленный skadi-cli.
+эти возможности работают через пересобранный CLI. Published release этим не обновлен.
 
 ## ABI и владение
 

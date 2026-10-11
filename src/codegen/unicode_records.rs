@@ -37,13 +37,18 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
         };
         for field in fields {
             let ty = Type::parse(Some(&field.field_type)).or_else(|_| {
-                names.get(&field.field_type).copied().map(Type::Record).ok_or_else(|| {
+                names.get(field.field_type.rsplit('.').next().unwrap_or(&field.field_type)).copied().map(Type::Record).ok_or_else(|| {
                     format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type)
                 })
             })?;
             if matches!(
                 ty,
-                Type::Memory | Type::Unit | Type::File | Type::ChannelText
+                Type::Memory
+                    | Type::Unit
+                    | Type::File
+                    | Type::ChannelText
+                    | Type::Canvas
+                    | Type::Window
             ) {
                 return Err(format!(
                     "[SC-CG-301] Unicode carrier slice does not support this field in '{name}'."

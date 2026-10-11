@@ -1386,7 +1386,7 @@ fn emit_bit_helpers_for(
     ));
 }
 
-fn emit_vector_declarations(out: &mut String) {
+pub(super) fn emit_vector_declarations(out: &mut String) {
     out.push_str("typedef struct { float x; float y; } Vec2;\n");
     out.push_str("typedef struct { float x; float y; float z; } Vec3;\n");
     out.push_str("typedef struct { float x; float y; float z; float w; } Vec4;\n\n");
@@ -1452,7 +1452,7 @@ fn emit_vector_runtime(out: &mut String, include_length_helpers: bool) {
     out.push_str("static Vec3 sk_vec3_cross(Vec3 a, Vec3 b) { return (Vec3){.x = a.y * b.z - a.z * b.y, .y = a.z * b.x - a.x * b.z, .z = a.x * b.y - a.y * b.x}; }\n\n");
 }
 
-fn emit_time_runtime(out: &mut String, target: CTarget) {
+pub(super) fn emit_time_runtime(out: &mut String, target: CTarget) {
     if target == CTarget::EspIdf {
         emit_esp_idf_time_runtime(out);
         return;
@@ -3842,6 +3842,15 @@ pub fn transpile_program_to_c_with_options(
     });
     let needs_wrapping_runtime = program_uses_wrapping_runtime(program);
     let needs_visual_runtime = program_uses_visual_runtime(program);
+    let needs_canvas_text_runtime = needs_visual_runtime
+        && program.statements.iter().any(|statement| {
+            stmt_uses_expression(statement, |expression| {
+                expression_contains_call(expression, |name| {
+                    name.ends_with(".text") || name.ends_with(".measure_text")
+                })
+            })
+        });
+    let needs_text_runtime = needs_text_runtime || needs_canvas_text_runtime;
     let needs_window_runtime = program_uses_window_runtime(program);
     let needs_symbol_runtime = super::symbols::needed(program);
     let needs_vector_runtime = statements_use_vector(&program.statements) || needs_visual_runtime;
@@ -4019,7 +4028,7 @@ pub fn transpile_program_to_c_with_options(
         out.push_str("#include <dirent.h>\n");
         out.push_str("#include <sys/stat.h>\n\n");
     }
-    if needs_memory_runtime || needs_symbol_runtime {
+    if needs_memory_runtime || needs_symbol_runtime || needs_canvas_text_runtime {
         super::unicode_texts::emit_codec(&mut out);
     }
     if needs_memory_runtime {
@@ -4056,6 +4065,12 @@ pub fn transpile_program_to_c_with_options(
     }
     if needs_text_runtime {
         emit_text_runtime(&mut out);
+    }
+    if needs_canvas_text_runtime {
+        out.push_str(include_str!("canvas_text.c"));
+        out.push_str("\nstatic SkCanvasTextView sk_canvas_text_argument(SkTextArgument text) { return (SkCanvasTextView){(const unsigned char*)text.data, text.length}; }\n");
+        out.push_str("static SkCanvasTextView sk_canvas_unicode_text_argument(SkUnicodeTextArgument text) { return (SkCanvasTextView){text.view.data, text.view.info.bytes}; }\n");
+        out.push_str("static SkTextArgument sk_canvas_exact_text_argument(const char *text) { return sk_text_argument_sized(text, text ? sk_header_from_ptr(text)->size - 1 : 0); }\n");
     }
     if needs_fs_list || needs_fs_is_dir || needs_fs_join {
         emit_fs_runtime(&mut out, needs_fs_list, needs_fs_is_dir, needs_fs_join);
@@ -5133,7 +5148,7 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("}\n\n");
 }
 
-fn emit_visual_runtime(out: &mut String, needs_window_runtime: bool) {
+pub(super) fn emit_visual_runtime(out: &mut String, needs_window_runtime: bool) {
     out.push_str(
         r##"typedef struct { uint8_t r; uint8_t g; uint8_t b; uint8_t a; } SkColor;
 typedef struct { float x; float y; float width; float height; } SkRect;
@@ -5726,7 +5741,7 @@ fn program_uses_interrupt_runtime(program: &Program) -> bool {
     })
 }
 
-fn program_uses_visual_runtime(program: &Program) -> bool {
+pub(super) fn program_uses_visual_runtime(program: &Program) -> bool {
     fn visual_type(raw: &str) -> bool {
         matches!(
             normalize_type_token(raw).as_str(),
@@ -5833,7 +5848,7 @@ fn program_uses_visual_runtime(program: &Program) -> bool {
     program.statements.iter().any(statement_uses_visual)
 }
 
-fn program_uses_window_runtime(program: &Program) -> bool {
+pub(super) fn program_uses_window_runtime(program: &Program) -> bool {
     fn window_type(raw: &str) -> bool {
         normalize_type_token(raw) == "Window"
     }
@@ -7115,6 +7130,14 @@ fn temporary_call_entries(
         .iter()
         .any(|arg| expression_contains_call(arg, |_| true));
     // Mirror only explicit read registration, not arbitrary scalar/runtime calls.
+    if let Some((receiver, method)) = name.split_once('.')
+        && matches!(method, "text" | "measure_text")
+        && declared.get(receiver).is_some_and(|ty| {
+            normalize_type_token(ty.strip_suffix("@borrow").unwrap_or(ty)) == "Canvas"
+        })
+    {
+        entries += 1;
+    }
     match name {
         "contains" | "find" | "concat" | "fs.join" | "write" if protect => entries += args.len(),
         "slice"
@@ -9706,6 +9729,24 @@ fn text_binding_metadata(
     }
 }
 
+// Keep the Canvas boundary length-aware while the public Text carrier migrates.
+// Literal sizeof includes embedded NUL; only known exact allocation results may
+// be inspected for a header. Binding/list metadata remains authoritative.
+fn emit_canvas_text_argument(expr: &Expression, declared: &HashMap<String, String>) -> String {
+    if let Expression::LiteralString(literal) = expr {
+        format!("sk_text_argument_guard(sk_text_argument_sized({literal}, sizeof({literal}) - 1))")
+    } else if matches!(expr, Expression::Call { name, args }
+        if matches!((name.as_str(), args.len()), ("concat", 2) | ("slice", 3)))
+    {
+        format!(
+            "sk_text_argument_guard(sk_canvas_exact_text_argument({}))",
+            emit_expr(expr, declared)
+        )
+    } else {
+        emit_text_argument(expr, declared, true)
+    }
+}
+
 fn emit_text_argument(
     expr: &Expression,
     declared: &HashMap<String, String>,
@@ -10987,6 +11028,36 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 } else {
                     format!("&{receiver_name}")
                 };
+                if method == "text" && matches!(args.len(), 3 | 4) {
+                    let position = if let Expression::StructConstruction { fields } = &args[0] {
+                        emit_struct_literal(fields, Some("Vec2"), declared)
+                    } else {
+                        emit_expr(&args[0], declared)
+                    };
+                    let text = emit_canvas_text_argument(&args[1], declared);
+                    let color = if let Expression::StructConstruction { fields } = &args[2] {
+                        emit_struct_literal(fields, Some("Color"), declared)
+                    } else {
+                        emit_expr(&args[2], declared)
+                    };
+                    let scale = args
+                        .get(3)
+                        .map(|arg| emit_expr(arg, declared))
+                        .unwrap_or_else(|| "1".into());
+                    return format!(
+                        "sk_canvas_text({receiver}, {position}, sk_canvas_text_argument({text}), {color}, {scale})"
+                    );
+                }
+                if method == "measure_text" && matches!(args.len(), 1 | 2) {
+                    let text = emit_canvas_text_argument(&args[0], declared);
+                    let scale = args
+                        .get(1)
+                        .map(|arg| emit_expr(arg, declared))
+                        .unwrap_or_else(|| "1".into());
+                    return format!(
+                        "sk_canvas_measure_text({receiver}, sk_canvas_text_argument({text}), {scale})"
+                    );
+                }
                 let rendered_args = args
                     .iter()
                     .enumerate()

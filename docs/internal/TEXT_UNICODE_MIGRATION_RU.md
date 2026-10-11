@@ -4,6 +4,8 @@
 Статус: Unicode-фундамент и минимальный Symbol реализованы; отделена semantic
 identity Path. Owned Text carrier подключен к Memory runtime; добавлен временный
 source-level ABI slice для expressions/parameters/returns. Default CLI lowering прежний.
+Последующее решение пользователя: CLI уже переключен на новый backend с явными
+unsupported gates; прежние checkpoints ниже описывают состояние до переключения.
 Контракт: [проект Text/Symbol](../TEXT_UNICODE_CONTRACT_DRAFT_RU.md).
 
 ## Выполненный первый slice
@@ -447,7 +449,28 @@ Legacy race injection исправлен адресно, чтобы не сме�
 Full suite/CLI rollout не запускались. Source Task остается gated.
 [Scope, стоимость и гарантии](TEXT_UNICODE_CHANNELS_RU.md).
 
+## Canvas bitmap text: checkpoint 2026-10-11
+
+Canvas checkpoint 2026-10-11: software Canvas и базовый Window presenter подключены
+к Unicode source lowering. `text`/`measure_text` читают guarded Unicode Text
+argument с явной длиной, включая NUL; обход идет по scalar value через общий codec.
+Добавлены Color/Rect/Vec2, нужные Float expressions, Canvas/Window move/borrow
+adapters и recovery закрытого Window. Это отдельное расширение visual surface;
+индексация/итерация Text и остальные gated типы этим checkpoint не меняются.
+Window/Input snapshots остаются gated. Проверки: `tests/canvas_text.rs`,
+O0/O2, включая no-allocation draw, pixel oracle, Text lifetime и resource cleanup;
+CLI `check/build` для `examples/canvas-text/`, headless `quick-run`.
+
 ## Дальше
+
+CLI default уже переключен до общего release gate по осознанному решению
+пользователя: язык в разработке, legacy fallback не нужен. Проверяются actual
+check/build/run/quick-run, imports/aliases, UTF-8/NUL file roundtrip, new template
+и explicit unsupported diagnostics. Debug map/probes пока недоступны.
+[Пользовательский статус](../SKADI_UNICODE_ROLLOUT_RU.md).
+Подключение согласовано с завершенным Canvas text slice: Float/Vec2/Color/Rect,
+software Canvas и desktop Window сохранены. CLI gates проверяются также на
+Canvas text/measure_text; неподдержанные fixed numeric/Task forms не fallback.
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.

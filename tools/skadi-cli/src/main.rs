@@ -13,6 +13,7 @@ fn help_text() -> String {
     [
         concat!("skadi-cli v", env!("CARGO_PKG_VERSION")),
         "Canonical CLI workflow for Skadi v1.2.",
+        "Default backend: Unicode Text carrier (partial rollout; unsupported forms are errors).",
         "Usage:",
         "  skadi-cli <command> [args]",
         "",

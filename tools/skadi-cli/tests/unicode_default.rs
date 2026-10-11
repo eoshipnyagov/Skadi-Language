@@ -1,0 +1,195 @@
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+struct Workspace(std::path::PathBuf);
+impl Workspace {
+    fn new() -> Self {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "skadi_unicode_cli_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+    fn write(&self, name: &str, text: &str) {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+}
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn cli(cwd: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_skadi-cli"))
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn success(output: &Output) {
+    assert!(output.status.success(), "{output:?}");
+}
+fn manifest() -> &'static str {
+    "[package]\nname = \"unicode_default\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/main.skd\"\n"
+}
+fn compiler() -> bool {
+    ["gcc", "clang", "cc"].iter().any(|name| {
+        Command::new(name)
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    })
+}
+
+#[test]
+fn default_check_uses_unicode_semantics_and_never_falls_back() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        "new Text value = read(\"data\")\noutput(value)",
+    );
+    let output = cli(&workspace.0, &["check"]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("stage=semantic") && stderr.contains("on error"),
+        "{stderr}"
+    );
+    for source in [
+        "new i32 number = 15\noutput(number)",
+        "fn echo(Text text) returns Text { return text }\nTask(Text) task = run echo(\"ok\")\nnew Text value = wait task",
+    ] {
+        workspace.write("src/main.skd", source);
+        let output = cli(&workspace.0, &["check"]);
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("stage=codegen")
+                && stderr.contains("SC-CG-301")
+                && stderr.contains("No legacy fallback"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn new_project_is_supported_by_default_unicode_check_build_run() {
+    let workspace = Workspace::new();
+    success(&cli(&workspace.0, &["new", "hello"]));
+    let project = workspace.0.join("hello");
+    success(&cli(&project, &["check"]));
+    if !compiler() {
+        return;
+    }
+    success(&cli(&project, &["build"]));
+    let run = cli(&project, &["run"]);
+    success(&run);
+    assert!(String::from_utf8_lossy(&run.stdout).contains("Hello from Skadi"));
+    let c = fs::read_to_string(project.join("build/hello.c")).unwrap();
+    assert!(c.contains("SkUnicodeTextBinding"));
+}
+
+#[test]
+fn project_and_quick_run_keep_unicode_nul_and_imported_functions() {
+    if !compiler() {
+        return;
+    }
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/lib.skd",
+        "fn echo(Text text) returns Text { return text }\n",
+    );
+    workspace.write(
+        "src/main.skd",
+        r#"
+import "./lib.skd" as helper
+new Text value = helper.echo("Я\0中")
+output(write("payload.bin", value))
+new Text readback = read("payload.bin") on error { return 1 }
+output(readback)
+new Text List arguments = args() on error { return 2 }
+output(len(arguments))
+"#,
+    );
+    success(&cli(&workspace.0, &["check"]));
+    let run = cli(&workspace.0, &["run"]);
+    success(&run);
+    assert!(
+        run.stdout
+            .windows("Я\0中".len())
+            .any(|bytes| bytes == "Я\0中".as_bytes()),
+        "{run:?}"
+    );
+    assert_eq!(
+        fs::read(workspace.0.join("payload.bin")).unwrap(),
+        "Я\0中".as_bytes()
+    );
+    let quick = cli(
+        &workspace.0,
+        &["quick-run", "src/main.skd", "--", "one", "two"],
+    );
+    success(&quick);
+    assert!(
+        String::from_utf8_lossy(&quick.stdout)
+            .lines()
+            .any(|line| line == "2"),
+        "{quick:?}"
+    );
+}
+
+#[test]
+fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write("src/main.skd", "output(\"hello\")");
+    let debug = cli(&workspace.0, &["debug"]);
+    assert!(!debug.status.success());
+    assert!(
+        String::from_utf8_lossy(&debug.stderr).contains("SC-CG-303"),
+        "{debug:?}"
+    );
+    workspace.write("math.skd", "new i32 value = 25\noutput(value)");
+    let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
+    assert!(!quick.status.success());
+    assert!(
+        String::from_utf8_lossy(&quick.stderr).contains("SC-CG-301"),
+        "{quick:?}"
+    );
+}
+
+#[test]
+fn default_cli_draws_canvas_text_through_unicode_without_a_window() {
+    if !compiler() {
+        return;
+    }
+    let workspace = Workspace::new();
+    workspace.write(
+        "canvas.skd",
+        r#"
+Canvas frame = canvas(64, 16)
+frame.clear(Color.black)
+frame.text({x = 0.0, y = 0.0}, "Привет", Color.white)
+new Vec2 size = frame.measure_text("Привет")
+output(size.x, "|", size.y)
+"#,
+    );
+    let output = cli(&workspace.0, &["quick-run", "canvas.skd"]);
+    success(&output);
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == "36.000000|8.000000"),
+        "{output:?}"
+    );
+}

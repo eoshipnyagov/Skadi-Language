@@ -10,7 +10,7 @@ mod unicode_lowering;
 mod unicode_records;
 mod unicode_texts;
 
-// Development-only source seam; no CLI switch until the complete Text rollout.
+// Retained test seam; the CLI enters through the checked Unicode backend below.
 #[doc(hidden)]
 pub use unicode_lowering::transpile_unicode_carrier_slice;
 
@@ -19,3 +19,14 @@ pub use c::{
     IntWidth, RuntimeAllocation, ensure_codegen_supported, ensure_codegen_supported_with_options,
     transpile_program_to_c, transpile_program_to_c_with_map, transpile_program_to_c_with_options,
 };
+
+/// Default CLI backend during the Unicode rollout. Unsupported forms never fall back.
+pub fn transpile_unicode_program_to_c_with_options(
+    program: &crate::ast_nodes::Program,
+    options: CodegenOptions,
+) -> Result<CodegenOutput, String> {
+    Ok(CodegenOutput {
+        c_code: unicode_lowering::transpile_unicode_carrier_slice(program, options)?,
+        source_map: Vec::new(),
+    })
+}

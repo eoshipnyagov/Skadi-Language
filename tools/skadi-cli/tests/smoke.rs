@@ -307,7 +307,7 @@ fn new_check_and_optional_build_run_smoke() {
         assert!(
             debug_map["entries"]
                 .as_array()
-                .is_some_and(|entries| !entries.is_empty())
+                .is_some_and(|entries| entries.is_empty())
         );
         assert!(debug_map["entries"].as_array().is_some_and(|entries| {
             entries

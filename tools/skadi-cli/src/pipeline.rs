@@ -10,12 +10,10 @@ use crate::targets::{
     CompilerInvocation, candidate_invocations, resolve_profile, single_compiler_invocation,
 };
 use v01::analysis::{AnalysisFact, collect_analysis_facts};
-use v01::codegen::{
-    CodegenOptions, ensure_codegen_supported_with_options, transpile_program_to_c_with_options,
-};
+use v01::codegen::{CodegenOptions, transpile_unicode_program_to_c_with_options};
 use v01::lexer::lex;
 use v01::parser::parse_program;
-use v01::semantic_analysis::{semantic_analyze, semantic_style_warnings};
+use v01::semantic_analysis::semantic_style_warnings;
 
 const IMPORT_CONTRACT_HINT: &str = "module contract: use `import \"./relative_path.skd\"` for project-relative modules or `import \"package/path.skd\"` for a local dependency declared in Skadi.toml; both forms accept local `as alias`.";
 
@@ -99,19 +97,16 @@ pub fn compile_frontend_with_options(
             "[SC-PARSE-000] stage=parse: {e}\nhint: check statement/block structure near the reported token."
         )
     })?;
-    semantic_analyze(&program).map_err(|e| {
-        format!(
-            "[SC-SEM-000] stage=semantic: {e}\nhint: align types/signatures and ensure on error is used only in allowed contexts."
-        )
-    })?;
-    ensure_codegen_supported_with_options(&program, codegen_options).map_err(|e| {
-        format!(
-            "[SC-CG-000] stage=codegen: {e}\nhint: use only syntax supported by the current C backend."
-        )
+    // Validate with the same Text/Path policy that emits this whole program.
+    let codegen = transpile_unicode_program_to_c_with_options(&program, codegen_options).map_err(|e| {
+        if e.starts_with("Semantic error") {
+            format!("[SC-SEM-000] stage=semantic: {e}\nhint: follow Unicode Text/Path types and handle checked input/read/args/fs.list with 'on error'.")
+        } else {
+            format!("[SC-CG-000] stage=codegen: {e}\nhint: Unicode is the default CLI backend; this form/target may not be migrated yet. No legacy fallback is performed.")
+        }
     })?;
     let warnings = semantic_style_warnings(&program);
     let analysis = collect_analysis_facts(&program);
-    let codegen = transpile_program_to_c_with_options(&program, codegen_options);
     let mut debug_map: Vec<DebugSourceMapEntry> = codegen
         .source_map
         .into_iter()
@@ -815,6 +810,16 @@ mod tests {
             .any(|c| detect_compiler(c))
     }
 
+    // Keep legacy feature regressions distinct from the default CLI rollout gates.
+    fn legacy_reference_c(entry: &Path) -> Result<String, String> {
+        let loaded = super::load_source_bundle(entry)?;
+        let tokens = v01::lexer::lex(&loaded.text).map_err(|error| error.to_string())?;
+        let program = v01::parser::parse_program(&tokens)?;
+        v01::semantic_analysis::semantic_analyze(&program)?;
+        v01::codegen::ensure_codegen_supported(&program)?;
+        Ok(v01::codegen::transpile_program_to_c(&program))
+    }
+
     #[test]
     fn native_link_options_are_shaped_for_gnu_and_msvc() {
         let generated = Path::new("build/main.c");
@@ -928,7 +933,7 @@ local label State {
     }
 
     #[test]
-    fn debug_map_preserves_imported_source_origins() {
+    fn unicode_backend_has_no_fake_debug_map_or_legacy_probe_fallback() {
         let root = temp_case_dir("debug_map_imports");
         let entry = root.join("main.skd");
         let util = root.join("util.skd");
@@ -941,18 +946,8 @@ local label State {
             .expect("write entry");
 
         let frontend = compile_frontend(&entry).expect("frontend output");
-        let util_abs = fs::canonicalize(&util).expect("canonical util");
-        let entry_abs = fs::canonicalize(&entry).expect("canonical entry");
-        assert!(frontend.debug_map.iter().any(|item| {
-            item.source_path == util_abs
-                && item.source_line == 2
-                && item.statement_kind == "variable_declaration"
-        }));
-        assert!(frontend.debug_map.iter().any(|item| {
-            item.source_path == entry_abs
-                && item.source_line == 2
-                && item.statement_kind == "variable_declaration"
-        }));
+        assert!(frontend.debug_map.is_empty());
+        assert!(frontend.c_code.contains("SkUnicodeTextBinding"));
         assert!(!frontend.c_code.contains("sk_debug_probe("));
 
         let debug_frontend = compile_frontend_with_options(
@@ -961,26 +956,8 @@ local label State {
                 debug_probes: true,
                 ..CodegenOptions::default()
             },
-        )
-        .expect("debug frontend output");
-        assert!(debug_frontend.c_code.contains("sk_debug_probe("));
-        assert!(debug_frontend.c_code.contains("util.skd"));
-        assert!(
-            !debug_frontend
-                .c_code
-                .contains("/* SKADI_DEBUG_LOCATION_TABLE */")
-        );
-        let util_statement = debug_frontend
-            .debug_map
-            .iter()
-            .find(|item| item.source_path == util_abs && item.source_line == 2)
-            .expect("imported statement mapping");
-        let generated_probe = debug_frontend
-            .c_code
-            .lines()
-            .nth(util_statement.generated_start_line.saturating_sub(1) as usize)
-            .expect("generated probe line");
-        assert!(generated_probe.contains(&util_statement.statement_id));
+        ).err().expect("debug probes must not fall back to the legacy backend");
+        assert!(debug_frontend.contains("SC-CG-303"));
 
         let _ = fs::remove_dir_all(root);
     }
@@ -1262,7 +1239,7 @@ local label State {
     }
 
     #[test]
-    fn e2e_multifile_feature_mix_compile_and_run() {
+    fn legacy_reference_multifile_feature_mix_compile_and_run() {
         if !has_host_compiler() {
             eprintln!(
                 "Skipping e2e_multifile_feature_mix_compile_and_run: no host C compiler in PATH."
@@ -1287,7 +1264,7 @@ local label State {
         )
         .expect("write entry");
 
-        let c = compile_to_c(&entry).expect("compile to C");
+        let c = legacy_reference_c(&entry).expect("compile legacy reference to C");
         let c_path = root.join("out.c");
         let exe_path = if cfg!(windows) {
             root.join("out.exe")
@@ -1697,7 +1674,7 @@ local label State {
         let entry = root.join("main.skd");
         fs::write(
             &entry,
-            "new Int x = 1\nx = read(\"a.txt\") on error {\n    x = 0\n}\n",
+            "fn plain(Int value) returns Int { return value }\nnew Int x = 1\nx = plain(x) on error {\n    x = 0\n}\n",
         )
         .expect("write entry");
 
@@ -1764,7 +1741,7 @@ local label State {
     }
 
     #[test]
-    fn mutation_codegen_regression_guard_list_pop_on_error_compiles_and_runs() {
+    fn legacy_reference_list_pop_on_error_compiles_and_runs() {
         if !has_host_compiler() {
             eprintln!(
                 "Skipping mutation_codegen_regression_guard_list_pop_on_error_compiles_and_runs: no host C compiler in PATH."
@@ -1780,7 +1757,7 @@ local label State {
         )
         .expect("write entry");
 
-        let c = compile_to_c(&entry).expect("compile_to_c must pass");
+        let c = legacy_reference_c(&entry).expect("legacy reference must pass");
         let c_path = root.join("out.c");
         let exe_path = if cfg!(windows) {
             root.join("out.exe")

@@ -37,7 +37,8 @@ new Text text = concat("Я", "\0中")
 messages.send(text)
 text = "changed"
 messages.close()
-new Text received = messages.receive()
+new Text received = ""
+received = messages.receive() on error { return 1 }
 output(received)
 received = messages.receive_for(0ns) on error {
     output(timed_out) // false: очередь закрыта, это не timeout

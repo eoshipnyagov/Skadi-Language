@@ -1,0 +1,23 @@
+new Text source = concat("Skadi: ", "Я\0中")
+Channel(Text) messages = channel(1)
+messages.send(source)
+source = "changed"
+messages.close()
+new Text restored = ""
+restored = messages.receive() on error { return 7 }
+output("Snapshot bytes: ", len(restored))
+
+new File file = fs.open("unicode-roundtrip.bin", FileMode.Write) on error { return 1 }
+file.write(restored) on error { return 2 }
+file.close() on error { return 3 }
+new Text disk = read("unicode-roundtrip.bin") on error { return 4 }
+output("Roundtrip: ", disk == restored)
+
+new Path List entries = fs.list(".") on error { return 5 }
+new Bool found = false
+iterate entries as entry {
+    if entry == "unicode-roundtrip.bin" { found = true }
+}
+output("File listed: ", found)
+new Text List arguments = args() on error { return 6 }
+output("Arguments: ", len(arguments))

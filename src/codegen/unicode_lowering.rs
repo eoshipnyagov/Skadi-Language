@@ -1,4 +1,4 @@
-//! Staged Text expression/ABI lowering. The CLI still uses the established backend.
+//! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
 
 use super::{CTarget, CodegenOptions};
@@ -17,6 +17,12 @@ pub(super) enum Type {
     FileMode,
     ChannelText,
     Duration,
+    Float,
+    Color,
+    Rect,
+    Vec2,
+    Canvas,
+    Window,
     Record(usize),
     Int,
     Bool,
@@ -35,6 +41,12 @@ impl Type {
             Some("FileMode") => Ok(Self::FileMode),
             Some("Channel(Text)") => Ok(Self::ChannelText),
             Some("Duration") => Ok(Self::Duration),
+            Some("Float" | "float") => Ok(Self::Float),
+            Some("Color") => Ok(Self::Color),
+            Some("Rect") => Ok(Self::Rect),
+            Some("Vec2") => Ok(Self::Vec2),
+            Some("Canvas") => Ok(Self::Canvas),
+            Some("Window") => Ok(Self::Window),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -52,6 +64,12 @@ impl Type {
             Self::FileMode => "SkUnicodeFileMode".into(),
             Self::ChannelText => "SkChannel *".into(),
             Self::Duration => "int64_t".into(),
+            Self::Float => "float".into(),
+            Self::Color => "SkColor".into(),
+            Self::Rect => "SkRect".into(),
+            Self::Vec2 => "Vec2".into(),
+            Self::Canvas => "SkCanvas".into(),
+            Self::Window => "SkWindow".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Bool => "bool".into(),
@@ -73,6 +91,8 @@ impl Type {
             Self::PathList => format!("sk_unicode_path_list_{operation}"),
             Self::File => format!("sk_unicode_file_{operation}"),
             Self::ChannelText => format!("sk_unicode_channel_{operation}"),
+            Self::Canvas => format!("sk_unicode_canvas_{operation}"),
+            Self::Window => format!("sk_unicode_window_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
         }
@@ -101,7 +121,10 @@ impl Type {
         self.managed() || self.linear()
     }
     fn linear(self) -> bool {
-        matches!(self, Self::File | Self::ChannelText)
+        matches!(
+            self,
+            Self::File | Self::ChannelText | Self::Canvas | Self::Window
+        )
     }
     fn slot_source(self, code: &str) -> String {
         if self == Self::TextList {
@@ -154,6 +177,8 @@ struct Lowerer {
     records: Vec<Record>,
     needs_args: bool,
     needs_channels: bool,
+    needs_canvas_text: bool,
+    needs_time: bool,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -171,7 +196,10 @@ impl Lowerer {
         Type::parse(name).or_else(|form| {
             self.records
                 .iter()
-                .position(|record| Some(record.name.as_str()) == name)
+                .position(|record| {
+                    Some(record.name.as_str())
+                        == name.map(|name| name.rsplit('.').next().unwrap_or(name))
+                })
                 .map(Type::Record)
                 .ok_or_else(|| self.error(form))
         })
@@ -199,6 +227,12 @@ impl Lowerer {
         } else {
             self.functions
                 .get(name)
+                .or_else(|| {
+                    let (module, short) = name.split_once('.')?;
+                    (module != "my" && self.variable(module).is_err())
+                        .then(|| self.functions.get(short))
+                        .flatten()
+                })
                 .cloned()
                 .map(|function| (function, None))
                 .ok_or_else(|| self.error(format!("call '{name}'")))
@@ -207,6 +241,14 @@ impl Lowerer {
     fn member(&self, base: &str, field: &str) -> Result<Variable, String> {
         let mut variable = self.variable(base)?;
         for part in field.split('.') {
+            if matches!(
+                (variable.ty, part),
+                (Type::Vec2, "x" | "y") | (Type::Rect, "x" | "y" | "width" | "height")
+            ) {
+                variable.code = format!("({}).{part}", variable.code);
+                variable.ty = Type::Float;
+                continue;
+            }
             let Type::Record(id) = variable.ty else {
                 return Err(self.error("non-record member access"));
             };
@@ -336,7 +378,7 @@ impl Lowerer {
         for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(if recovery.memory_only {
                 "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
-            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL) {" });
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL) {" });
             self.unwind_failure(recovery.depth);
             self.write(format!("goto {}; }}", recovery.label));
         }
@@ -345,6 +387,7 @@ impl Lowerer {
         }
         self.unwind_failure(0);
         if self.main {
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL) { fprintf(stderr, \"Runtime error: [SC-RT-330] Window operation failed; use 'on error' for recovery\\n\"); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL_FATAL) { fprintf(stderr, \"Runtime error: [SC-RT-%lld] channel initialization failed\\n\", (long long)sk_unicode_failure.code); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL) { fprintf(stderr, \"Runtime error: [SC-RT-314] channel operation failed; use 'on error' for recovery\\n\"); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_BOUNDS) return 1;");
@@ -480,7 +523,7 @@ impl Lowerer {
                 self.result.helper("empty")
             ));
         } else if self.result != Type::Unit {
-            self.write("*__sku_out = 0;");
+            self.write(format!("*__sku_out = ({}){{0}};", self.result.c()));
         }
     }
     fn literal(&mut self, raw: &str) -> Result<Value, String> {
@@ -536,6 +579,130 @@ impl Lowerer {
             literal: true,
         })
     }
+    fn visual_constructor(&mut self, name: &str, args: &[Expression]) -> Result<Value, String> {
+        let mut rendered = Vec::new();
+        for arg in args {
+            let value = self.expression(arg)?;
+            if value.ty == Type::Text {
+                let argument = self.argument(&value);
+                if name == "color_hex" {
+                    self.write(format!("if ({argument}.view.info.bytes != 6 && {argument}.view.info.bytes != 7) sk_visual_panic(\"color_hex expects six hexadecimal digits\");"));
+                }
+                self.write(format!("if (memchr({argument}.view.data, 0, {argument}.view.info.bytes)) sk_visual_panic(\"visual constructor text cannot contain NUL\");"));
+                rendered.push(format!("(const char*){argument}.view.data"));
+            } else {
+                rendered.push(value.code);
+            }
+        }
+        let (ty, function) = match name {
+            "canvas" => (Type::Canvas, "sk_canvas_create"),
+            "windows.open" => (Type::Window, "sk_window_open"),
+            "color" => (Type::Color, "sk_color"),
+            "color_hex" => (Type::Color, "sk_color_hex"),
+            "rect" => (Type::Rect, "sk_rect"),
+            _ => return Err(self.error("visual constructor")),
+        };
+        let call = format!("{function}({})", rendered.join(","));
+        if ty.linear() {
+            let result = self.temporary_type(ty, "NULL");
+            self.write(format!("{result} = {call};"));
+            Ok(Value {
+                ty,
+                code: result,
+                owned: true,
+                literal: false,
+            })
+        } else {
+            Ok(self.scalar(ty, call))
+        }
+    }
+    fn visual_method(&mut self, name: &str, args: &[Expression]) -> Result<Value, String> {
+        let (base, method) = name.split_once('.').unwrap();
+        let receiver = self.variable(base)?;
+        let mut rendered = vec![format!("&({})", receiver.code)];
+        let (result, function) = if receiver.ty == Type::Canvas {
+            match method {
+                "text" | "measure_text" => {
+                    self.needs_canvas_text = true;
+                    let index = usize::from(method == "text");
+                    if index == 1 {
+                        let position = self.expression_as(&args[0], Some(Type::Vec2))?;
+                        rendered.push(position.code);
+                    }
+                    let text = self.expression(&args[index])?;
+                    if text.ty != Type::Text {
+                        return Err(self.error("non-Text Canvas text"));
+                    }
+                    let argument = self.argument(&text);
+                    rendered.push(format!("sk_canvas_unicode_text_argument({argument})"));
+                    if method == "text" {
+                        let color = self.expression_as(&args[2], Some(Type::Color))?;
+                        rendered.push(color.code);
+                    }
+                    let scale_index = if method == "text" { 3 } else { 1 };
+                    rendered.push(if let Some(scale) = args.get(scale_index) {
+                        self.expression(scale)?.code
+                    } else {
+                        "1".into()
+                    });
+                    if method == "text" {
+                        (Type::Int, "sk_canvas_text")
+                    } else {
+                        (Type::Vec2, "sk_canvas_measure_text")
+                    }
+                }
+                _ => {
+                    for (index, arg) in args.iter().enumerate() {
+                        let expected = match (method, index) {
+                            ("pixel" | "line" | "circle" | "fill_circle", 0) | ("line", 1) => {
+                                Some(Type::Vec2)
+                            }
+                            ("rect" | "fill_rect", 0) => Some(Type::Rect),
+                            ("clear", 0)
+                            | ("pixel" | "rect" | "fill_rect", 1)
+                            | ("line" | "circle" | "fill_circle", 2) => Some(Type::Color),
+                            _ => None,
+                        };
+                        rendered.push(self.expression_as(arg, expected)?.code);
+                    }
+                    (
+                        Type::Int,
+                        match method {
+                            "clear" => "sk_canvas_clear",
+                            "pixel" => "sk_canvas_pixel",
+                            "line" => "sk_canvas_line",
+                            "rect" => "sk_canvas_rect",
+                            "fill_rect" => "sk_canvas_fill_rect",
+                            "circle" => "sk_canvas_circle",
+                            "fill_circle" => "sk_canvas_fill_circle",
+                            "checksum" => "sk_canvas_checksum",
+                            _ => return Err(self.error("Canvas method")),
+                        },
+                    )
+                }
+            }
+        } else {
+            match method {
+                "present" => {
+                    let [Expression::EditBorrow(canvas)] = args else {
+                        return Err(self.error("present without edit Canvas"));
+                    };
+                    rendered.push(format!("&({})", self.variable(canvas)?.code));
+                    (Type::Int, "sk_window_present")
+                }
+                "is_open" => (Type::Bool, "sk_window_is_open"),
+                "close" => (Type::Int, "sk_window_close"),
+                _ => return Err(self.error("Window method")),
+            }
+        };
+        let value = self.scalar(result, format!("{function}({})", rendered.join(",")));
+        if receiver.ty == Type::Window && matches!(method, "present" | "close") {
+            self.write(format!("if ({} != 0) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_VISUAL, {}}};", value.code, value.code));
+            self.propagate_failure();
+            self.write("}");
+        }
+        Ok(value)
+    }
     fn expression(&mut self, expression: &Expression) -> Result<Value, String> {
         self.expression_as(expression, None)
     }
@@ -551,6 +718,9 @@ impl Lowerer {
             Expression::LiteralString(raw) => self.literal(raw),
             Expression::LiteralInt(value) => {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
+            }
+            Expression::LiteralFloat(value) => {
+                Ok(self.scalar(Type::Float, format!("{value:.9e}f")))
             }
             Expression::LiteralBool(value) => Ok(self.scalar(Type::Bool, value.to_string())),
             Expression::LiteralDuration { nanoseconds, .. } => Ok(self.scalar(
@@ -576,6 +746,9 @@ impl Lowerer {
                 }
             }
             Expression::MemberAccess { base, field } => {
+                if base == "Color" {
+                    return Ok(self.scalar(Type::Color, format!("Color_{field}")));
+                }
                 if base == "FileMode"
                     && matches!(field.as_str(), "Read" | "Write" | "Append" | "ReadWrite")
                 {
@@ -640,6 +813,19 @@ impl Lowerer {
                     owned: true,
                     literal: false,
                 })
+            }
+            Expression::StructConstruction { fields }
+                if matches!(expected, Some(Type::Vec2 | Type::Rect | Type::Color)) =>
+            {
+                let ty = expected.unwrap();
+                let mut names = fields.keys().collect::<Vec<_>>();
+                names.sort();
+                let mut components = Vec::new();
+                for name in names {
+                    let value = self.expression(&fields[name])?;
+                    components.push(format!(".{name} = {}", value.code));
+                }
+                Ok(self.scalar(ty, format!("({}){{{}}}", ty.c(), components.join(","))))
             }
             Expression::StructConstruction { fields } => {
                 let Some(Type::Record(id)) = expected else {
@@ -836,6 +1022,27 @@ impl Lowerer {
                     owned: true,
                     literal: false,
                 })
+            }
+            Expression::Call { name, args }
+                if matches!(
+                    name.as_str(),
+                    "canvas" | "windows.open" | "color" | "color_hex" | "rect"
+                ) =>
+            {
+                self.visual_constructor(name, args)
+            }
+            Expression::Call { name, args }
+                if name.split_once('.').is_some_and(|(base, _)| {
+                    self.variable(base)
+                        .is_ok_and(|v| matches!(v.ty, Type::Canvas | Type::Window))
+                }) =>
+            {
+                self.visual_method(name, args)
+            }
+            Expression::Call { name, args } if name == "sleep" && args.len() == 1 => {
+                self.needs_time = true;
+                let duration = self.expression(&args[0])?;
+                Ok(self.scalar(Type::Int, format!("sk_time_sleep({})", duration.code)))
             }
             Expression::Call { name, args } if name == "channel" && args.len() == 1 => {
                 if expected != Some(Type::ChannelText) {
@@ -1077,6 +1284,10 @@ impl Lowerer {
                             "if (fputs({} ? \"true\" : \"false\", stdout) == EOF) {status} = 1;",
                             value.code
                         )),
+                        Type::Float => self.write(format!(
+                            "if (printf(\"%.6f\", (double){}) < 0) {status} = 1;",
+                            value.code
+                        )),
                         _ => return Err(self.error("output operand type")),
                     }
                 }
@@ -1174,7 +1385,7 @@ impl Lowerer {
                     })
                 } else {
                     let result = self.id();
-                    self.write(format!("{} {result} = 0;", function.result.c()));
+                    self.write(format!("{} {result} = {{0}};", function.result.c()));
                     let comma = if lowered.is_empty() { "" } else { "," };
                     self.require(format!(
                         "{}({}{comma}&{result})",
@@ -1242,6 +1453,9 @@ impl Lowerer {
                         ("neg", Type::Int) => {
                             Ok(self.scalar(Type::Int, format!("sk_num_neg_int({})", value.code)))
                         }
+                        ("neg", Type::Float) => {
+                            Ok(self.scalar(Type::Float, format!("-{}", value.code)))
+                        }
                         ("not", Type::Bool) => {
                             Ok(self.scalar(Type::Bool, format!("!{}", value.code)))
                         }
@@ -1275,6 +1489,22 @@ impl Lowerer {
                 };
                 if let Some(right) = right {
                     let right = self.expression(right)?;
+                    if matches!(left.ty, Type::Int | Type::Float)
+                        && matches!(right.ty, Type::Int | Type::Float)
+                        && (left.ty == Type::Float || right.ty == Type::Float)
+                    {
+                        let result = if matches!(op.as_str(), "+" | "-" | "*" | "/") {
+                            Type::Float
+                        } else if matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
+                            Type::Bool
+                        } else {
+                            return Err(self.error("Float binary operator"));
+                        };
+                        return Ok(self.scalar(
+                            result,
+                            format!("((float){}) {op} ((float){})", left.code, right.code),
+                        ));
+                    }
                     if left.ty != right.ty {
                         return Err(self.error("mixed binary operand types"));
                     }
@@ -1634,7 +1864,7 @@ impl Lowerer {
                         .unwrap()
                         .push(format!("{}(&{local});", ty.helper("drop")));
                 } else {
-                    self.write(format!("{} {local} = 0;", ty.c()));
+                    self.write(format!("{} {local} = {{0}};", ty.c()));
                 }
                 self.recovery_attempt(statement, on_error, |lower| {
                     let value = lower.expression_as(value, Some(ty))?;
@@ -2056,6 +2286,8 @@ pub fn transpile_unicode_carrier_slice(
         records,
         needs_args: false,
         needs_channels: false,
+        needs_canvas_text: false,
+        needs_time: false,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -2208,11 +2440,23 @@ pub fn transpile_unicode_carrier_slice(
     }
     lower.write("}");
     let mut prelude = format!(
-        "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\ntypedef {} SkInt;\n",
+        "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\n#include <math.h>\n#include <time.h>\n#include <errno.h>\ntypedef {} SkInt;\n",
         options.int_width.c_type()
     );
     super::c::emit_thread_local_support(&mut prelude);
     super::c::emit_numeric_runtime(&mut prelude, options.int_width);
+    super::c::emit_vector_declarations(&mut prelude);
+    let visual = super::c::program_uses_visual_runtime(&program);
+    let window = super::c::program_uses_window_runtime(&program);
+    if window || lower.needs_time {
+        prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");
+    }
+    if visual {
+        super::c::emit_visual_runtime(&mut prelude, window);
+    }
+    if lower.needs_time {
+        super::c::emit_time_runtime(&mut prelude, options.target);
+    }
     let channels = lower.needs_channels
         || lower.functions.values().any(|function| {
             function.result == Type::ChannelText
@@ -2230,6 +2474,16 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, channels);
+    if visual {
+        prelude.push_str(include_str!("unicode_canvas.c"));
+        if window {
+            prelude.push_str(include_str!("unicode_window.c"));
+        }
+    }
+    if lower.needs_canvas_text {
+        prelude.push_str(include_str!("canvas_text.c"));
+        prelude.push_str("\nstatic SkCanvasTextView sk_canvas_unicode_text_argument(SkUnicodeTextArgument text) { return (SkCanvasTextView){text.view.data,text.view.info.bytes}; }\n");
+    }
     if channels {
         super::unicode_texts::emit_channel_bridge(&mut prelude);
         prelude.push_str(include_str!("unicode_channels.c"));
@@ -2243,7 +2497,7 @@ pub fn transpile_unicode_carrier_slice(
     if lower.needs_args {
         lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
     }
-    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",
         lower.literals, lower.output
