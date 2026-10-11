@@ -463,6 +463,12 @@ CLI `check/build` для `examples/canvas-text/`, headless `quick-run`.
 
 ## Дальше
 
+Source Task checkpoint: run/wait/stop/timed wait, independent Text/Path/record
+captures/results, cleanup active tasks на unexpected failure и named Channel
+lifetime leases подключены к default CLI. Добавлены 18 checks и CLI smoke пяти
+workers; semantic gap Task alias declaration закрыт. Worker error не маскируется
+под timeout: SC-RT-307 после join/cleanup. [Контракт](TEXT_UNICODE_TASKS_RU.md).
+
 CLI default уже переключен до общего release gate по осознанному решению
 пользователя: язык в разработке, legacy fallback не нужен. Проверяются actual
 check/build/run/quick-run, imports/aliases, UTF-8/NUL file roundtrip, new template
@@ -475,7 +481,7 @@ Canvas text/measure_text; неподдержанные fixed numeric/Task forms 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
 2. Завершить remaining List types/builtin methods, остальные fallible builtins,
-   Task trampolines и остальные Channel payload types; объединить его с основным workflow после gate.
+   остальные Task/Channel payload/entry forms и target/debug gates.
    Bindings/signatures, Text/Path List, ordinary struct fields/methods, File, Channel(Text),
    Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.

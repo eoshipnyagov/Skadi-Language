@@ -1,0 +1,38 @@
+fn work(Channel(Text) events, Text name) returns Text {
+    events.send(name) on error { return "send failed" }
+    return concat(name, " done")
+}
+
+Channel(Text) events = channel(5)
+Task(Text) first = run work(events, "one")
+Task(Text) second = run work(events, "two")
+Task(Text) third = run work(events, "Я\0中")
+Task(Text) fourth = run work(events, "four")
+Task(Text) fifth = run work(events, "five")
+
+new Text a = wait first
+new Text b = wait second
+new Text c = wait third
+new Text d = wait fourth
+new Text e = wait fifth
+new Text List results = [a, b, c, d, e]
+output("Completed: ", len(results))
+output("Unicode result bytes: ", len(c))
+
+events.close()
+new Int received = 0
+new Text message = ""
+while received < 5 {
+    message = events.receive_for(0ns) on error { return 1 }
+    received++
+}
+output("Messages: ", received)
+
+fn hold() returns Text {
+    while not stopping { sleep(1ms) }
+    return "stopped"
+}
+Task(Text) held = run hold()
+stop held
+new Text stopped = wait held
+output("Cancellation: ", stopped)

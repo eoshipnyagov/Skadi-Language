@@ -67,7 +67,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
     );
     for source in [
         "new i32 number = 15\noutput(number)",
-        "fn echo(Text text) returns Text { return text }\nTask(Text) task = run echo(\"ok\")\nnew Text value = wait task",
+        "Channel(Int) messages = channel(1)",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);
@@ -192,4 +192,29 @@ output(size.x, "|", size.y)
             .any(|line| line == "36.000000|8.000000"),
         "{output:?}"
     );
+}
+
+#[test]
+fn default_cli_runs_five_unicode_tasks_channels_and_cooperative_stop() {
+    if !compiler() {
+        return;
+    }
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-task-pipeline/main.skd"),
+    );
+    success(&cli(&workspace.0, &["check"]));
+    let output = cli(&workspace.0, &["run"]);
+    success(&output);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in [
+        "Completed: 5",
+        "Unicode result bytes: 11",
+        "Messages: 5",
+        "Cancellation: stopped",
+    ] {
+        assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+    }
 }

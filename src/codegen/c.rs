@@ -2520,7 +2520,7 @@ fn collect_task_entries_from_statements(statements: &[Statement], entries: &mut 
     }
 }
 
-fn collect_task_entries(program: &Program) -> HashSet<String> {
+pub(super) fn collect_task_entries(program: &Program) -> HashSet<String> {
     let mut entries = HashSet::new();
     collect_task_entries_from_statements(&program.statements, &mut entries);
     entries
@@ -2983,8 +2983,12 @@ pub(super) fn emit_channel_runtime(out: &mut String, options: CodegenOptions) {
     if options.target == CTarget::EspIdf {
         emit_esp_idf_channel_runtime(out);
     } else {
-        emit_desktop_channel_runtime(out);
+        emit_desktop_channel_runtime(out, false);
     }
+}
+
+pub(super) fn emit_unicode_channel_runtime(out: &mut String) {
+    emit_desktop_channel_runtime(out, true);
 }
 
 fn emit_esp_idf_channel_runtime(out: &mut String) {
@@ -3204,7 +3208,7 @@ static SkChannel* sk_channel_move(SkChannel **source) {
     );
 }
 
-fn emit_desktop_channel_runtime(out: &mut String) {
+fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("typedef enum {\n");
     out.push_str("    SK_CHANNEL_OK = 0,\n");
     out.push_str("    SK_CHANNEL_CLOSED = 1,\n");
@@ -3212,6 +3216,7 @@ fn emit_desktop_channel_runtime(out: &mut String) {
     out.push_str("    SK_CHANNEL_TIMED_OUT = 3,\n    SK_CHANNEL_NO_MEMORY = 4\n");
     out.push_str("} SkChannelStatus;\n\n");
     out.push_str("typedef struct SkChannel {\n");
+    if leased { out.push_str("    size_t references;\n"); }
     out.push_str("    void (*drop_value)(void*);\n");
     out.push_str("    unsigned char *buffer;\n");
     out.push_str("    size_t capacity;\n");
@@ -3263,6 +3268,7 @@ fn emit_desktop_channel_runtime(out: &mut String) {
     );
     out.push_str("    channel->capacity = (size_t)capacity_value;\n");
     out.push_str("    channel->element_size = element_size;\n");
+    if leased { out.push_str("    channel->references = 1;\n"); }
     out.push_str(
         "    channel->buffer = (unsigned char*)calloc(channel->capacity, element_size);\n",
     );
@@ -3466,6 +3472,9 @@ static bool sk_channel_payload_can_try_send(SkChannel *channel) {
     out.push_str("}\n\n");
     out.push_str("static void sk_channel_destroy(SkChannel *channel) {\n");
     out.push_str("    if (!channel) return;\n");
+    if leased {
+        out.push_str("#ifdef _WIN32\n    EnterCriticalSection(&channel->lock);\n#else\n    if (pthread_mutex_lock(&channel->lock)) sk_channel_panic(\"SC-RT-313\",\"channel lease lock failed\");\n#endif\n    bool last = --channel->references == 0;\n#ifdef _WIN32\n    LeaveCriticalSection(&channel->lock);\n#else\n    if (pthread_mutex_unlock(&channel->lock)) sk_channel_panic(\"SC-RT-313\",\"channel lease unlock failed\");\n#endif\n    if (!last) return;\n");
+    }
     out.push_str("    if (channel->drop_value) {\n        while (channel->count) {\n            channel->drop_value(channel->buffer + channel->head * channel->element_size);\n            channel->head = (channel->head + 1) % channel->capacity;\n            --channel->count;\n        }\n    }\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    DeleteCriticalSection(&channel->lock);\n");
@@ -3481,6 +3490,9 @@ static bool sk_channel_payload_can_try_send(SkChannel *channel) {
     out.push_str("    *source = NULL;\n");
     out.push_str("    return result;\n");
     out.push_str("}\n\n");
+    if leased {
+        out.push_str("static bool sk_channel_retain(SkChannel *channel) {\n    if (!channel) return false;\n#ifdef _WIN32\n    EnterCriticalSection(&channel->lock);\n#else\n    if (pthread_mutex_lock(&channel->lock)) sk_channel_panic(\"SC-RT-313\",\"channel lease lock failed\");\n#endif\n    bool ok = channel->references && channel->references != SIZE_MAX;\n    if (ok) ++channel->references;\n#ifdef _WIN32\n    LeaveCriticalSection(&channel->lock);\n#else\n    if (pthread_mutex_unlock(&channel->lock)) sk_channel_panic(\"SC-RT-313\",\"channel lease unlock failed\");\n#endif\n    return ok;\n}\n");
+    }
 }
 
 fn emit_channel_typed_wrapper(out: &mut String, skadi_type: &str) {

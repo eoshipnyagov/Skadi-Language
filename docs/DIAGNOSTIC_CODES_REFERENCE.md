@@ -77,6 +77,8 @@ Wrapper/stage codes used by CLI pipeline:
 
 - `SC-RT-301..304` Task allocation/start/join/stop synchronization failures
 - `SC-RT-305` Task completion/deadline synchronization failure
+- `SC-RT-306` unhandled task wait timeout in Unicode lowering
+- `SC-RT-307` unhandled worker failure observed after join; timed wait handler is timeout-only
 - `SC-RT-311..313` Channel allocation/capacity/synchronization failures
 - `SC-RT-314` unhandled closed Channel operation
 - `SC-RT-315` unhandled cancelled blocking Channel operation

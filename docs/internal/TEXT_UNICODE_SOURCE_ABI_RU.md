@@ -34,6 +34,7 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Owning File/FileMode: fs.open, read_all/write/close, edit/view borrows, move параметры/результаты.
 - Channel(Text): snapshots, send/receive/try_send, timed operations и scoped timed_out;
   owning cleanup/move, borrowed capabilities; Duration literals/parameters для timeout.
+- Task snapshots/results, run/wait/stop/stopping/timed wait и Channel lifetime leases.
 - Отдельный opaque Path carrier: literals/copies/signatures/fields, OS-boundary NUL checks.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
@@ -51,7 +52,7 @@ entry этот единственный layout check заменен собств
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят другие element types List,
-resource/external/local struct forms, Task и другие Channel payload types,
+resource/external/local struct forms, другие Task/Channel payload types и task method entries,
 остальные fallible builtins/methods, Memory declaration recovery, move других ресурсов, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
@@ -208,6 +209,7 @@ default frontend. Точный scope, OS differences и recovery:
 [methods checkpoint](TEXT_UNICODE_RECORD_METHODS_RU.md).
 Text channel payloads подключены следующим этапом:
 [Channel checkpoint](TEXT_UNICODE_CHANNELS_RU.md).
+Source tasks подключены следующим этапом: [Task checkpoint](TEXT_UNICODE_TASKS_RU.md).
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index

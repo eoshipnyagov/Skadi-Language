@@ -117,6 +117,6 @@ placement, failure и timeout state. Также green 18 native Unicode Memory c
 Unicode helper с другим ABI. Runtime ради этого не менялся.
 
 Полный language/CLI suite не запускался. Desktop-only gate сохранен. Source
-Task/run/wait/stop/stopping и остальные Channel payload types пока дают SC-CG-301.
-Наличие native task machinery для cancellation не объявляет Source Task migration
-готовой. Следующий шаг: captures/owned results и task lifecycle на общем carrier.
+Task/run/wait/stop/stopping перенесены последующим [checkpoint](TEXT_UNICODE_TASKS_RU.md).
+Остальные Channel payload types пока gated. Unicode channel теперь держит counted
+lease до task join; scope exit owner закрывает очередь, не освобождая live borrowed storage.

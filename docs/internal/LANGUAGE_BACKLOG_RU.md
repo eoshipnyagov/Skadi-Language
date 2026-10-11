@@ -10,10 +10,10 @@
 owned Unicode Text carrier с одним выделением для metadata/index/data.
 Carrier уже подключен к реальному Memory runtime и эмиссии C;
 добавлены carrier helpers для parameters/slots/payloads и length-aware I/O.
-AST lowering публичного Text пока прежний; весь переезд не считается завершенным.
+CLI использует Unicode carrier по умолчанию; полный API rollout еще не завершен.
 Development source/ABI slice уже принимает Skadi AST для Text bindings, Text List,
-plain/nested struct fields и обычных function parameters/results, но не включен
-в CLI: [границы](TEXT_UNICODE_SOURCE_ABI_RU.md).
+plain/nested struct fields и обычных function parameters/results и включен
+в CLI с explicit unsupported gates: [границы](TEXT_UNICODE_SOURCE_ABI_RU.md).
 Последующий control-flow checkpoint подключает List iteration, pop/on error,
 loop exits и short-circuit, включая unwind читателей и placement; остальные
 fallible surfaces, methods и scalar Text API еще не перенесены.
@@ -35,8 +35,10 @@ read-only effects, recursive calls, owned results и danger cleanup. Receiver
 [Scope и проверки](TEXT_UNICODE_RECORD_METHODS_RU.md).
 Channel(Text) source forms перенесены: independent snapshots, timed recovery,
 move/borrowed capabilities и cleanup unread/failed publication. Native cancellation
-проверена реальным task; source Task/run/wait еще не подключены.
+проверена реальным task; source Task/run/wait подключены следующим checkpoint.
 [Контракт и проверки](TEXT_UNICODE_CHANNELS_RU.md).
+Task captures/results, stop/timed wait, partial failure cleanup и Channel lifetime
+leases реализованы. [Гарантии и пределы](TEXT_UNICODE_TASKS_RU.md).
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).

@@ -3921,6 +3921,12 @@ fn analyze_statement(
                 ));
             }
             ensure_memory_type_allowed(stmt, &final_ty, "variable declaration value", false)?;
+            if matches!(final_ty, ValueType::Task(_))
+                && !matches!(value.as_ref(), Expression::RunTask { .. })
+            {
+                return Err(err_at_code(stmt, SEM_TASK_RULE,
+                    format!("Task declaration '{}' requires 'run'; task handles cannot be copied or moved.", name)));
+            }
             ensure_task_type_allowed(
                 stmt,
                 &final_ty,

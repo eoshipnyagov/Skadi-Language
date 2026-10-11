@@ -49,6 +49,7 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
                     | Type::ChannelText
                     | Type::Canvas
                     | Type::Window
+                    | Type::Task(_)
             ) {
                 return Err(format!(
                     "[SC-CG-301] Unicode carrier slice does not support this field in '{name}'."

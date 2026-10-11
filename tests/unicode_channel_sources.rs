@@ -9,7 +9,7 @@ fn generate(source: &str) -> String {
 }
 fn checked(c: &str, success: bool) -> String {
     let c = c.replace("static SkChannel *sk_unicode_channel_empty(", "static int __sku_channels;\nstatic SkChannel *sk_unicode_channel_empty(")
-        .replace("SkChannel *owned = *channel; *channel = NULL; sk_channel_destroy(owned);", "SkChannel *owned = *channel; *channel = NULL; if (owned) --__sku_channels; sk_channel_destroy(owned);")
+        .replace("SkChannel *owned = *channel; *channel = NULL;", "SkChannel *owned = *channel; *channel = NULL; if (owned) --__sku_channels;")
         .replace("*code = 0; return channel;", "++__sku_channels; *code = 0; return channel;");
     let c = support::check_heap_allocations_at_exit(&c).replace("if (sk_test_allocations)", "if (sk_test_allocations || sk_temp_current || sk_text_readers || sk_mem_current() || __sku_unclean())");
     format!(
@@ -400,10 +400,10 @@ output(value)
 }
 
 #[test]
-fn source_task_and_other_payloads_stay_gated_while_default_backend_stays_legacy() {
+fn unmigrated_payloads_stay_gated_while_default_backend_stays_legacy() {
     for source in [
         "Channel(Int) messages = channel(1)",
-        "fn echo(Text text) returns Text { return text }\nTask(Text) task = run echo(\"data\")\nnew Text text = wait task",
+        "fn echo(Symbol text) returns Symbol { return text }\nTask(Symbol) task = run echo(\"Я\")\nnew Symbol text = wait task",
     ] {
         let error =
             v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())

@@ -1,7 +1,9 @@
 /* Source handles use the existing synchronization runtime, not a second queue. */
 static SkChannel *sk_unicode_channel_empty(SkMemoryRegion *unused) { (void)unused; return NULL; }
 static void sk_unicode_channel_drop(SkChannel **channel) {
-    SkChannel *owned = *channel; *channel = NULL; sk_channel_destroy(owned);
+    SkChannel *owned = *channel; *channel = NULL;
+    if (owned) sk_channel_close(owned);
+    sk_channel_destroy(owned);
 }
 static bool sk_unicode_channel_take(SkChannel **target, SkChannel **source, SkUnicodeTextError *error) {
     (void)error;
@@ -19,6 +21,7 @@ static SkChannel *sk_unicode_channel_create(int64_t capacity, int *code) {
     channel->buffer = calloc((size_t)capacity,sizeof(SkUnicodeText));
     if (!channel->buffer) { free(channel); return NULL; }
     channel->capacity = (size_t)capacity; channel->element_size = sizeof(SkUnicodeText);
+    channel->references = 1;
     channel->drop_value = sk_unicode_payload_drop;
     *code = 313;
 #ifdef _WIN32

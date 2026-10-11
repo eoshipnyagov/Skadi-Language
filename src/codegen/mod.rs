@@ -8,6 +8,7 @@ mod temporaries;
 mod texts;
 mod unicode_lowering;
 mod unicode_records;
+mod unicode_tasks;
 mod unicode_texts;
 
 // Retained test seam; the CLI enters through the checked Unicode backend below.

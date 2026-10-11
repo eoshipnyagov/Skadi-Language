@@ -23,11 +23,60 @@ pub(super) enum Type {
     Vec2,
     Canvas,
     Window,
+    Task(TaskValue),
     Record(usize),
     Int,
     Bool,
     Memory,
     Unit,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TaskValue {
+    Unit,
+    Text,
+    Path,
+    Int,
+    Bool,
+    Float,
+    Duration,
+    Vec2,
+    Color,
+    Rect,
+    Record(usize),
+}
+impl TaskValue {
+    fn from_type(ty: Type) -> Option<Self> {
+        Some(match ty {
+            Type::Unit => Self::Unit,
+            Type::Text => Self::Text,
+            Type::Path => Self::Path,
+            Type::Int => Self::Int,
+            Type::Bool => Self::Bool,
+            Type::Float => Self::Float,
+            Type::Duration => Self::Duration,
+            Type::Vec2 => Self::Vec2,
+            Type::Color => Self::Color,
+            Type::Rect => Self::Rect,
+            Type::Record(id) => Self::Record(id),
+            _ => return None,
+        })
+    }
+    pub(super) fn ty(self) -> Type {
+        match self {
+            Self::Unit => Type::Unit,
+            Self::Text => Type::Text,
+            Self::Path => Type::Path,
+            Self::Int => Type::Int,
+            Self::Bool => Type::Bool,
+            Self::Float => Type::Float,
+            Self::Duration => Type::Duration,
+            Self::Vec2 => Type::Vec2,
+            Self::Color => Type::Color,
+            Self::Rect => Type::Rect,
+            Self::Record(id) => Type::Record(id),
+        }
+    }
 }
 
 impl Type {
@@ -47,6 +96,7 @@ impl Type {
             Some("Vec2") => Ok(Self::Vec2),
             Some("Canvas") => Ok(Self::Canvas),
             Some("Window") => Ok(Self::Window),
+            Some("Task") => Ok(Self::Task(TaskValue::Unit)),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -70,6 +120,7 @@ impl Type {
             Self::Vec2 => "Vec2".into(),
             Self::Canvas => "SkCanvas".into(),
             Self::Window => "SkWindow".into(),
+            Self::Task(_) => "SkUnicodeTask *".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Bool => "bool".into(),
@@ -93,12 +144,13 @@ impl Type {
             Self::ChannelText => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
+            Self::Task(_) => format!("sk_unicode_task_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
         }
     }
     fn region(self, code: &str) -> String {
-        if self.linear() {
+        if self.linear() || matches!(self, Self::Task(_)) {
             return "NULL".into();
         }
         format!(
@@ -118,7 +170,7 @@ impl Type {
         }
     }
     fn owned(self) -> bool {
-        self.managed() || self.linear()
+        self.managed() || self.linear() || matches!(self, Self::Task(_))
     }
     fn linear(self) -> bool {
         matches!(
@@ -171,6 +223,8 @@ struct Lowerer {
     literals: String,
     next: usize,
     functions: HashMap<String, Function>,
+    task_entries: HashMap<String, super::unicode_tasks::Entry>,
+    needs_tasks: bool,
     error_codes: HashMap<String, i64>,
     recoveries: Vec<Recovery>,
     danger: bool,
@@ -193,6 +247,15 @@ struct Lowerer {
 
 impl Lowerer {
     fn parse_type(&self, name: Option<&str>) -> Result<Type, String> {
+        if let Some(inner) = name
+            .and_then(|name| name.strip_prefix("Task("))
+            .and_then(|name| name.strip_suffix(')'))
+        {
+            let ty = self.parse_type(Some(inner))?;
+            return TaskValue::from_type(ty)
+                .map(Type::Task)
+                .ok_or_else(|| self.error("Task result type"));
+        }
         Type::parse(name).or_else(|form| {
             self.records
                 .iter()
@@ -378,7 +441,7 @@ impl Lowerer {
         for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(if recovery.memory_only {
                 "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
-            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL) {" });
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_TIMEOUT) {" });
             self.unwind_failure(recovery.depth);
             self.write(format!("goto {}; }}", recovery.label));
         }
@@ -387,6 +450,9 @@ impl Lowerer {
         }
         self.unwind_failure(0);
         if self.main {
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_WORKER) { fprintf(stderr, \"Runtime error: [SC-RT-307] task worker failed (code %lld); handle fallible operations in the task entry\\n\", (long long)sk_unicode_failure.code); return 1; }");
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_FATAL) { fprintf(stderr, \"Runtime error: [SC-RT-301] task launch failed\\n\"); return 1; }");
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_TIMEOUT) { fprintf(stderr, \"Runtime error: [SC-RT-306] task wait timed out\\n\"); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL) { fprintf(stderr, \"Runtime error: [SC-RT-330] Window operation failed; use 'on error' for recovery\\n\"); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL_FATAL) { fprintf(stderr, \"Runtime error: [SC-RT-%lld] channel initialization failed\\n\", (long long)sk_unicode_failure.code); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL) { fprintf(stderr, \"Runtime error: [SC-RT-314] channel operation failed; use 'on error' for recovery\\n\"); return 1; }");
@@ -473,6 +539,65 @@ impl Lowerer {
         self.write(format!("if ({status} != SK_CHANNEL_OK) {{ sk_unicode_timed_out = {status} == SK_CHANNEL_TIMED_OUT; sk_unicode_failure = (SkUnicodeFailure){{{status} == SK_CHANNEL_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : SK_UNICODE_FAILURE_CHANNEL,{status}}};"));
         self.propagate_failure();
         self.write("}");
+    }
+    fn wait_task(&mut self, name: &str, timeout: Option<&Expression>) -> Result<Value, String> {
+        let task = self.variable(name)?;
+        let Type::Task(kind) = task.ty else {
+            return Err(self.error("wait on non-Task binding"));
+        };
+        self.needs_tasks = true;
+        let timeout = if let Some(timeout) = timeout {
+            let value = self.expression(timeout)?;
+            if value.ty != Type::Duration {
+                return Err(self.error("non-Duration wait timeout"));
+            }
+            value.code
+        } else {
+            "-1".into()
+        };
+        self.write(format!("if (!sk_unicode_task_join({}, {timeout}, {})) {{ sk_unicode_timed_out = true; sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_TASK_TIMEOUT, 0}};", task.code, if timeout == "-1" { "false" } else { "true" }));
+        self.propagate_failure();
+        self.write("}");
+        self.write(format!("if (!({})->success) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_TASK_WORKER,({})->failure.code}}; sk_unicode_task_drop(&({}));", task.code,task.code,task.code));
+        self.propagate_failure();
+        self.write("}");
+        let ty = kind.ty();
+        let code = if ty == Type::Unit {
+            String::new()
+        } else {
+            let result = if ty.managed() {
+                self.temporary_type(ty, "NULL")
+            } else {
+                self.id()
+            };
+            self.write(format!(
+                "{}{} = *({}*)({})->result;",
+                if ty.managed() {
+                    String::new()
+                } else {
+                    format!("{} ", ty.c())
+                },
+                result,
+                ty.c(),
+                task.code
+            ));
+            if ty.managed() {
+                self.write(format!(
+                    "*({}*)({})->result = {}(NULL);",
+                    ty.c(),
+                    task.code,
+                    ty.helper("empty")
+                ));
+            }
+            result
+        };
+        self.write(format!("sk_unicode_task_drop(&({}));", task.code));
+        Ok(Value {
+            ty,
+            code,
+            owned: ty.managed(),
+            literal: false,
+        })
     }
     fn path_literal(&mut self, raw: &str) -> Result<Value, String> {
         let bytes = crate::unicode::byte_literal(raw)
@@ -712,6 +837,75 @@ impl Lowerer {
         expected: Option<Type>,
     ) -> Result<Value, String> {
         match expression {
+            Expression::RunTask { call_name, args } => {
+                let entry = self
+                    .task_entries
+                    .get(call_name)
+                    .cloned()
+                    .ok_or_else(|| self.error("unsupported task entry"))?;
+                self.needs_tasks = true;
+                if expected.is_some_and(|ty| ty != entry.task_type) {
+                    return Err(self.error("Task result mismatch"));
+                }
+                let task = self.temporary_type(entry.task_type, "NULL");
+                self.write(format!(
+                    "{task} = sk_unicode_task_allocate(sizeof({}), {});",
+                    entry.context, entry.release
+                ));
+                self.write(format!("if (!{task}) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_TASK_FATAL,301}};"));
+                self.propagate_failure();
+                self.write("}");
+                let context = self.id();
+                self.write(format!(
+                    "{} *{context} = ({}*){task};",
+                    entry.context, entry.context
+                ));
+                for (index, (ty, arg)) in entry.params.iter().zip(args).enumerate() {
+                    if *ty == Type::ChannelText && !matches!(arg, Expression::VariableReference(_))
+                    {
+                        return Err(self.error("task channel capture requires a named binding"));
+                    }
+                    let value = self.expression_as(arg, Some(*ty))?;
+                    if value.ty != *ty {
+                        return Err(self.error("task capture type"));
+                    }
+                    let target = format!("{context}->arg_{index}");
+                    if ty.managed() {
+                        // A task owns an independent heap capture, never a caller frame's borrow.
+                        self.assign_managed(&target, &value, false);
+                    } else if *ty == Type::ChannelText {
+                        self.require(format!("sk_channel_retain({})", value.code));
+                        self.write(format!("{target} = {};", value.code));
+                    } else {
+                        self.write(format!("{target} = {};", value.code));
+                    }
+                }
+                if entry.result != Type::Unit {
+                    self.write(format!("{task}->result = &{context}->result;"));
+                }
+                self.write(format!("if (!sk_task_start(&{task}->native, {}, {context})) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_TASK_FATAL,301}};",entry.worker));
+                self.propagate_failure();
+                self.write("}");
+                Ok(Value {
+                    ty: entry.task_type,
+                    code: task,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::WaitTask { task_name, timeout } => {
+                self.wait_task(task_name, timeout.as_deref())
+            }
+            Expression::Call { name, args } if name == "__task_wait_for" => {
+                let [Expression::VariableReference(task), timeout] = args.as_slice() else {
+                    return Err(self.error("timed wait arguments"));
+                };
+                self.wait_task(task, Some(timeout))
+            }
+            Expression::Stopping => {
+                self.needs_tasks = true;
+                Ok(self.scalar(Type::Bool, "sk_task_is_stopping()".into()))
+            }
             Expression::LiteralString(raw) if expected == Some(Type::Path) => {
                 self.path_literal(raw)
             }
@@ -1915,6 +2109,14 @@ impl Lowerer {
                     self.write(format!("sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_USER, {value}}}; return false;"));
                 }
             }
+            Statement::StopTask { task_name, .. } => {
+                let task = self.variable(task_name)?;
+                if !matches!(task.ty, Type::Task(_)) {
+                    return Err(self.error("stop on non-Task binding"));
+                }
+                self.needs_tasks = true;
+                self.write(format!("sk_task_request_stop(&({})->native);", task.code));
+            }
             Statement::BreakStatement { .. } | Statement::ContinueStatement { .. } => {
                 let depth = self
                     .loop_depths
@@ -2229,7 +2431,7 @@ fn statement_nodes(statement: &Statement) -> usize {
     }
 }
 
-/// Development seam for Text carrier ABI tests. Not used by CLI or production lowering.
+/// Shared Unicode lowering; the historical entry name is retained for carrier tests.
 pub fn transpile_unicode_carrier_slice(
     program: &Program,
     options: CodegenOptions,
@@ -2280,6 +2482,8 @@ pub fn transpile_unicode_carrier_slice(
         literals: String::new(),
         next: 0,
         functions: HashMap::new(),
+        task_entries: HashMap::new(),
+        needs_tasks: false,
         error_codes,
         recoveries: Vec::new(),
         danger: false,
@@ -2343,6 +2547,47 @@ pub fn transpile_unicode_carrier_slice(
             lower.write(format!("{};", lower.signature(&function, &names)?));
         }
     }
+    let mut task_code = String::new();
+    let mut entries = super::c::collect_task_entries(&program)
+        .into_iter()
+        .collect::<Vec<_>>();
+    entries.sort();
+    for name in entries {
+        let (function, receiver) = lower.callable(&name)?;
+        if receiver.is_some()
+            || function.danger
+            || function
+                .params
+                .iter()
+                .any(|p| p.borrow != BorrowMode::Value)
+        {
+            return Err(lower.error("borrowed/method/danger task entry"));
+        }
+        let kind =
+            TaskValue::from_type(function.result).ok_or_else(|| lower.error("task result type"))?;
+        let params = function
+            .params
+            .iter()
+            .map(|p| lower.parameter_type(p.param_type.as_deref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        if params
+            .iter()
+            .any(|ty| TaskValue::from_type(*ty).is_none() && *ty != Type::ChannelText)
+        {
+            return Err(lower.error("task capture type"));
+        }
+        let prefix = lower.id();
+        let entry = super::unicode_tasks::Entry::new(
+            &prefix,
+            &function.code,
+            params,
+            Type::Task(kind),
+            function.result,
+        );
+        task_code.push_str(&entry.emit());
+        lower.task_entries.insert(name, entry);
+    }
+    lower.write(&task_code);
     for statement in &program.statements {
         if let Statement::FunctionDef {
             name, params, body, ..
@@ -2465,15 +2710,18 @@ pub fn transpile_unicode_carrier_slice(
                     .iter()
                     .any(|param| param.param_type.as_deref() == Some("Channel(Text)"))
         });
-    if channels {
+    let tasks = lower.needs_tasks || !lower.task_entries.is_empty();
+    if channels || tasks {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
         super::c::emit_task_runtime(&mut prelude, options);
-        super::c::emit_channel_runtime(&mut prelude, options);
+        if channels {
+            super::c::emit_unicode_channel_runtime(&mut prelude);
+        }
     }
     super::unicode_texts::emit_codec(&mut prelude);
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
-    super::unicode_texts::emit_memory_bridge(&mut prelude, channels);
+    super::unicode_texts::emit_memory_bridge(&mut prelude, channels || tasks);
     if visual {
         prelude.push_str(include_str!("unicode_canvas.c"));
         if window {
@@ -2497,7 +2745,10 @@ pub fn transpile_unicode_carrier_slice(
     if lower.needs_args {
         lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
     }
-    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL, SK_UNICODE_FAILURE_TASK_TIMEOUT, SK_UNICODE_FAILURE_TASK_FATAL, SK_UNICODE_FAILURE_TASK_WORKER } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    if tasks {
+        prelude.push_str(include_str!("unicode_tasks.c"));
+    }
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",
         lower.literals, lower.output

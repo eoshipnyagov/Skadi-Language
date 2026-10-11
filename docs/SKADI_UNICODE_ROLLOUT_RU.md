@@ -21,6 +21,8 @@ actions TUI. Обычное format работает независимо от co
 - Danger/on error, ErrorCode, Memory placement и cleanup.
 - Checked read/input/args/fs.list; file write, fs.join/is_dir и owning File.
 - Channel(Text), send/receive/try_send, timed operations, close и move.
+- Task(Text/Path/Int/Bool/Float/Duration), value-safe struct/POD tasks, run/wait/stop,
+  stopping и timed wait; [контракт](internal/TEXT_UNICODE_TASKS_RU.md).
 - Float, Vec2/Rect/Color и Canvas с text/measure_text; desktop Window presenter.
 - Поддержанные формы в импортированных модулях, aliases и local dependencies.
 
@@ -44,7 +46,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
 Fixed-width numeric surface, math/Angle/ByteSize и остальные vector forms,
 Symbol source lowering, других List/Channel payload types, external C ABI,
-source Task/run/wait/stop, части Memory forms и остальных встроенных операций.
+неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
 Embedded/cross-target codegen и debugger probes тоже пока не подключены:
@@ -68,4 +70,5 @@ byte_len, slice/find, split/join/replace и conversions переносим сл�
 
 Полный список проверенной поверхности и оставшихся этапов:
 [журнал миграции](internal/TEXT_UNICODE_MIGRATION_RU.md).
-Следующий крупный участок: Task captures/results, wait/stop и error cleanup.
+Task captures/results уже подключены. Следующие участки: оставшиеся type/builtin
+surfaces и единый символьный Text API.
