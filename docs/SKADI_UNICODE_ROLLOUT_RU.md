@@ -24,6 +24,9 @@ actions TUI. Обычное format работает независимо от co
 - Task(Text/Path/Int/Bool/Float/Duration), value-safe struct/POD tasks, run/wait/stop,
   stopping и timed wait; [контракт](internal/TEXT_UNICODE_TASKS_RU.md).
 - Float, Vec2/Rect/Color и Canvas с text/measure_text; desktop Window presenter.
+- Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
+  сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
+  результатах, полях и output, но не как Task/List/Channel payload.
 - Поддержанные формы в импортированных модулях, aliases и local dependencies.
 
 Новый project template использует только этот участок: greeting и Text List
@@ -45,7 +48,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
 Fixed-width numeric surface, math/Angle/ByteSize и остальные vector forms,
-Symbol source lowering, других List/Channel payload types, external C ABI,
+Symbol List/Task/Channel payloads, других List/Channel payload types, external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
@@ -57,12 +60,38 @@ Source map у нового backend еще не реализован: build metad
 пустой debug map, debugger отказывает явно. Старые probes/map не подставляются
 к новому generated C.
 
-## Unicode API еще не завершен
+## Символьный Text API и оставшиеся операции
 
-Переключено **хранение и владение**, не весь символьный API. Len(Text) пока
-измеряет bytes: len("Я") == 2. Индексация/итерация самого Text, scalar len,
-byte_len, slice/find, split/join/replace и conversions переносим следующими
-участками. Нельзя считать их готовыми только по наличию native helpers.
+Len(Text) теперь измеряет Unicode scalar values: len("Я") == 1,
+byte_len("Я") == 2. Это не grapheme clusters: буква и отдельный combining mark
+считаются двумя символами. NUL является данными и также учитывается в длине.
+
+```skadi
+new Text text = "Я\0中🙂"
+output(len(text), "|", byte_len(text)) // 4|10
+new Symbol symbol = text[2]
+output(symbol) // 中
+output(slice(text, 2, 4)) // 中🙂
+iterate text as item { output(item) }
+```
+
+Готовый пример из корня репозитория:
+
+```sh
+skadi quick-run examples/unicode-text/main.skd
+```
+
+Индекс должен быть неотрицательным и меньше len; нарушение завершает программу
+с SC-RT-355, без NUL-заглушки. Slice нормализует границы в [0,len] и возвращает
+самостоятельное значение; обратный интервал пуст. Iterate использует неизменяемый
+snapshot на момент входа: замена исходной переменной не меняет текущий обход.
+Len/byte_len читают metadata за O(1); iterate идёт последовательно за O(n), без
+аллокации на символ; index декодирует не более 64 символов от checkpoint.
+Path остается opaque OS-byte carrier: его длина байтовая, не Unicode.
+
+Find/contains, split/join/replace и явные Symbol conversions пока не подключены
+к новому source backend. Их наличие в reference backend/native helpers не
+означает доступность через CLI. [Технический checkpoint](internal/TEXT_UNICODE_SCALAR_API_RU.md).
 
 Обычные процессы CLI получают новый carrier целиком. Legacy Rust codegen API
 остается для внутренних reference tests; он не является запасным маршрутом CLI.
@@ -70,5 +99,5 @@ byte_len, slice/find, split/join/replace и conversions переносим сл�
 
 Полный список проверенной поверхности и оставшихся этапов:
 [журнал миграции](internal/TEXT_UNICODE_MIGRATION_RU.md).
-Task captures/results уже подключены. Следующие участки: оставшиеся type/builtin
-surfaces и единый символьный Text API.
+Task captures/results и базовый символьный Text API уже подключены. Следующие
+участки: поиск/разбиение/преобразования Text и оставшиеся type/builtin surfaces.

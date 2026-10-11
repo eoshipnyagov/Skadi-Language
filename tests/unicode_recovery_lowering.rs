@@ -55,7 +55,7 @@ output(saved)
 saved = make(false) on error { output("unexpected") }
 output(len(saved), "|", saved)
 "#,
-        &["caught", "old value", "6|Я\0中"],
+        &["caught", "old value", "3|Я\0中"],
     );
 }
 
@@ -333,8 +333,8 @@ output(result.name, "|", len(result.words[0]), "|", result.words[1])
             let budget = budget.to_string();
             let output = support::execute(&exe, &workspace.0, &[&budget], "");
             let text = String::from_utf8_lossy(&output.stdout);
-            if text.lines().collect::<Vec<_>>() == ["later name!|6|tail"] {
-                support::assert_lines(&output, &["later name!|6|tail"]);
+            if text.lines().collect::<Vec<_>>() == ["later name!|3|tail"] {
+                support::assert_lines(&output, &["later name!|3|tail"]);
                 succeeded = true;
                 break;
             }

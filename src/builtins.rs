@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     Len,
+    ByteLen,
     Contains,
     Find,
     Slice,
@@ -109,6 +110,13 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::ByteLen,
+        name: "byte_len",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::Len,
         name: "len",

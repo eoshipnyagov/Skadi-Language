@@ -62,7 +62,7 @@ new Text last = "old"
 last = messages.receive() on error { return 2 }
 output(first, "|", len(first), "|", len(empty), "|", last)
 "#,
-        &["Я\0中🙂|10|0|changed"],
+        &["Я\0中🙂|4|0|changed"],
     );
 }
 

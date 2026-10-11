@@ -1932,6 +1932,10 @@ fn is_legacy_byte_string(ty: &ValueType) -> bool {
     matches!(ty, ValueType::Text | ValueType::Path)
 }
 
+fn is_text_operation_operand(ty: &ValueType) -> bool {
+    *ty == ValueType::Text || (!unicode_sources::enabled() && *ty == ValueType::Path)
+}
+
 #[cfg(test)]
 mod path_identity_tests {
     use super::*;
@@ -4644,6 +4648,7 @@ fn analyze_statement(
                             fn_ctx.as_ref(),
                         )? {
                             ValueType::List(elem_ty) => (*elem_ty).clone(),
+                            ValueType::Text if unicode_sources::enabled() => ValueType::Symbol,
                             ValueType::Text | ValueType::Path => ValueType::Char,
                             other => {
                                 return Err(err_at_code(
@@ -7453,6 +7458,7 @@ fn infer_expression_type(
             }
             match base_ty {
                 ValueType::List(elem_ty) => Ok((*elem_ty).clone()),
+                ValueType::Text if unicode_sources::enabled() => Ok(ValueType::Symbol),
                 ValueType::Text | ValueType::Path => Ok(ValueType::Char),
                 other => Err(sem_err(
                     SEM_TYPE_MISMATCH,
@@ -7988,7 +7994,7 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
-                    Builtin::Len => {
+                    Builtin::Len | Builtin::ByteLen => {
                         let arg_ty = infer_expression_type(
                             &args[0],
                             scope,
@@ -7998,12 +8004,19 @@ fn infer_expression_type(
                             fn_ctx,
                         )?;
                         match arg_ty {
-                            ValueType::List(_) | ValueType::Text | ValueType::Path => {
-                                Ok(ValueType::Int)
-                            }
+                            ValueType::Text | ValueType::Path => Ok(ValueType::Int),
+                            ValueType::List(_) if builtin == Builtin::Len => Ok(ValueType::Int),
                             _ => Err(sem_err(
                                 SEM_TYPE_MISMATCH,
-                                format!("builtin 'len' expects List or Text, got {:?}.", arg_ty),
+                                format!(
+                                    "builtin '{name}' expects {}, got {:?}.",
+                                    if builtin == Builtin::Len {
+                                        "List or Text/Path"
+                                    } else {
+                                        "Text or Path"
+                                    },
+                                    arg_ty
+                                ),
                             )),
                         }
                     }
@@ -8024,7 +8037,9 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if !is_legacy_byte_string(&hay_ty) || !is_legacy_byte_string(&needle_ty) {
+                        if !is_text_operation_operand(&hay_ty)
+                            || !is_text_operation_operand(&needle_ty)
+                        {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -8052,7 +8067,9 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if !is_legacy_byte_string(&hay_ty) || !is_legacy_byte_string(&needle_ty) {
+                        if !is_text_operation_operand(&hay_ty)
+                            || !is_text_operation_operand(&needle_ty)
+                        {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
@@ -8088,7 +8105,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if !is_legacy_byte_string(&text_ty)
+                        if !is_text_operation_operand(&text_ty)
                             || !is_integer_type(&start_ty)
                             || !is_integer_type(&end_ty)
                         {
@@ -8119,7 +8136,7 @@ fn infer_expression_type(
                             structs,
                             fn_ctx,
                         )?;
-                        if !is_legacy_byte_string(&a) || !is_legacy_byte_string(&b) {
+                        if !is_text_operation_operand(&a) || !is_text_operation_operand(&b) {
                             return Err(sem_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(

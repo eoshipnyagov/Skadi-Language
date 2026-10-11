@@ -150,7 +150,7 @@ removed = words.pop() on error {
 }
 output(len(removed), "|", len(words))
 "#,
-        &["second|1|second", "4|A\0Я|0", "caught empty", "4|0"],
+        &["second|1|second", "3|A\0Я|0", "caught empty", "3|0"],
     );
 }
 
@@ -308,7 +308,7 @@ output(sum(view words))
             "*__sku_out = __sku_",
             "__sku_read_phase = false; *__sku_out = __sku_",
         );
-        let expected = (size * 5).to_string();
+        let expected = (size * 2).to_string();
         run_c(&checked(&c), &[&expected]);
     }
 }

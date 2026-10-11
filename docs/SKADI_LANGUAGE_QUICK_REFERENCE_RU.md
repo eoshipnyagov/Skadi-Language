@@ -3,6 +3,12 @@
 Это полный компактный каталог публичных языковых форм текущего компилятора.
 Он предназначен и как памятка, и как карта для сверки дизайна с реализацией.
 
+CLI в текущих исходниках использует новый Unicode backend с неполной пока
+поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
+проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
+scalar len/index/iterate/slice; find/contains и остальные текстовые операции еще
+недоступны через CLI. Старый Rust reference backend сохраняет байтовую семантику.
+
 Статусы:
 
 - **Stable** — рабочая база `v1.1`;
@@ -149,6 +155,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Функция | Сигнатура | Возвращает | Статус |
 |---|---|---|---:|
 | `len` | `len(Text\|List)` | `Int` | Stable |
+| `byte_len` | `byte_len(Text\|Path)` | `Int`, число bytes | Unicode rollout; O(1) |
 | `contains` | `contains(Text, Text)` | `Bool` | Stable |
 | `find` | `find(Text, Text)` | `Int` | Stable |
 | `slice` | `slice(Text, Int, Int)` | `Text` | Stable |

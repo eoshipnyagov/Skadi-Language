@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import posixpath
+import re
 import shutil
 
 
@@ -63,6 +65,15 @@ ROUTE_MAP = [
     ("internal/style-guide-v1", "SKADI_STYLE_GUIDE_V1.md"),
     ("internal/syntax-canonical-matrix", "SYNTAX_CANONICAL_MATRIX_V1_RU.md"),
     ("internal/text-contract-v1", "TEXT_V1_CONTRACT_RU.md"),
+    ("user/unicode-rollout", "SKADI_UNICODE_ROLLOUT_RU.md"),
+    ("internal/text-storage-research", "TEXT_STORAGE_RESEARCH_RU.md"),
+    ("internal/text-workflow-research", "TEXT_WORKFLOW_RESEARCH_RU.md"),
+    ("internal/text-unicode-contract", "TEXT_UNICODE_CONTRACT_DRAFT_RU.md"),
+    ("internal/text-unicode-scalar-api", "internal/TEXT_UNICODE_SCALAR_API_RU.md"),
+    ("internal/text-unicode-migration", "internal/TEXT_UNICODE_MIGRATION_RU.md"),
+    ("internal/text-unicode-source-abi", "internal/TEXT_UNICODE_SOURCE_ABI_RU.md"),
+    ("internal/text-unicode-tasks", "internal/TEXT_UNICODE_TASKS_RU.md"),
+    ("internal/text-unicode-channels", "internal/TEXT_UNICODE_CHANNELS_RU.md"),
     ("internal/on-error-v1", "ON_ERROR_V1_MATRIX_RU.md"),
     ("internal/c-runtime-memory-contract-v1", "C_RUNTIME_MEMORY_CONTRACT_V1_RU.md"),
     ("internal/v1-blockers", "V1_BLOCKERS_MATRIX_RU.md"),
@@ -351,6 +362,30 @@ def sync_clean_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
 
+def rewrite_source_links(text: str, route: str, *, english: bool = False) -> str:
+    """Map Markdown source filenames to site routes, retaining link fragments."""
+    sources = {Path(source).name: target for target, source in ROUTE_MAP}
+    sources.update({name.replace("_RU", "_EN"): target for name, target in list(sources.items())})
+    suffix = ".en.md" if english else ".md"
+
+    def replace(match: re.Match[str]) -> str:
+        destination = match.group(1)
+        if ":" in destination or destination.startswith(("/", "#")):
+            return match.group(0)
+        path, marker, fragment = destination.partition("#")
+        target = sources.get(path) or sources.get(Path(path).name)
+        if target is None:
+            return match.group(0)
+        relative = posixpath.relpath(target + suffix, posixpath.dirname(route))
+        return "](" + relative + (marker + fragment if marker else "") + ")"
+
+    # Keep source examples and historical text intact; only map Markdown links.
+    parts = re.split(r"(^```[^\n]*\n.*?^```[^\n]*$)", text, flags=re.M | re.S)
+    for index in range(0, len(parts), 2):
+        parts[index] = re.sub(r"\]\(([^\s)]+)\)", replace, parts[index])
+    return "".join(parts)
+
+
 def main() -> None:
     sync_clean_dir(BUILD)
 
@@ -365,12 +400,12 @@ def main() -> None:
     for route, ru_rel in ROUTE_MAP:
         ru_source = find_ru_source(ru_rel)
         ru_target = BUILD / f"{route}.md"
-        write_text(ru_target, read_text(ru_source))
+        write_text(ru_target, rewrite_source_links(read_text(ru_source), route))
 
         en_source = find_en_source(ru_rel)
         en_target = BUILD / f"{route}.en.md"
         if en_source is not None:
-            write_text(en_target, read_text(en_source))
+            write_text(en_target, rewrite_source_links(read_text(en_source), route, english=True))
         else:
             write_text(en_target, make_en_placeholder(route, ru_rel))
 

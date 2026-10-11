@@ -129,7 +129,7 @@ def main() -> int:
         "legacy List(T) type syntax": re.compile(r"\bList\s*\("),
         "symbolic function return arrow": re.compile(r"\bfn\b[^\n{]*->"),
         "non-danger I/O call with on error": re.compile(
-            r"\b(?:read|write|input|output|fs\.list|fs\.join|fs\.is_dir)\s*\([^\n]*\)\s+on error\b"
+            r"\b(?:write|output|fs\.join|fs\.is_dir)\s*\([^\n]*\)\s+on error\b"
         ),
     }
     for path in sorted(user_sources):

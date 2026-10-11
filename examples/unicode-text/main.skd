@@ -1,0 +1,16 @@
+new Text text = "Я\0中🙂"
+output("Symbols: ", len(text), "; bytes: ", byte_len(text))
+
+fn third(Text value) returns Symbol {
+    return value[2]
+}
+output("Third: ", third(text))
+output("Slice: ", slice(text, 2, 4))
+
+new Int count = 0
+iterate text as symbol {
+    count++
+    text = "changed"
+}
+output("Snapshot symbols: ", count)
+output("Current value: ", text)

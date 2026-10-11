@@ -52,7 +52,7 @@ output(copied == value, "|", len(copied))
         let exe = support::build(&cc, &c, &workspace.0, &[opt]).unwrap();
         support::assert_lines(
             &support::execute(&exe, &workspace.0, &[], ""),
-            &["10|Я\0中🙂", "0", "true|10"],
+            &["4|Я\0中🙂", "0", "true|4"],
         );
         assert_eq!(
             std::fs::read(workspace.0.join("copy.txt")).unwrap(),
@@ -75,7 +75,7 @@ output(value == copied)
 "#,
         &stdin,
         &[],
-        &["10004", "0", "true"],
+        &["5001", "0", "true"],
     );
 }
 
@@ -92,7 +92,7 @@ output(len(third))
 "#,
         "\nA\0Я\u{1a}\r\ntail\r",
         &[],
-        &["0|A\0Я\u{1a}|5|5", "eof", "5"],
+        &["0|A\0Я\u{1a}|4|5", "eof", "5"],
     );
 }
 
@@ -365,7 +365,7 @@ output(sum)
         &checked(&c),
         "",
         &[("long.bin", data.as_bytes())],
-        &["469900"],
+        &["439600"],
     );
 }
 

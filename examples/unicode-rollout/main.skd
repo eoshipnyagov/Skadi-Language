@@ -5,7 +5,7 @@ source = "changed"
 messages.close()
 new Text restored = ""
 restored = messages.receive() on error { return 7 }
-output("Snapshot bytes: ", len(restored))
+output("Snapshot bytes: ", byte_len(restored))
 
 new File file = fs.open("unicode-roundtrip.bin", FileMode.Write) on error { return 1 }
 file.write(restored) on error { return 2 }

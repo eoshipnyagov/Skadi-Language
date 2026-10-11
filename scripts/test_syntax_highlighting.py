@@ -24,6 +24,13 @@ def docs_tokens(source: str) -> list[tuple[object, str]]:
 
 
 class SyntaxHighlightingTests(unittest.TestCase):
+    def test_unicode_scalar_surface_is_highlighted(self) -> None:
+        self.assertIsNotNone(re.fullmatch(grammar_pattern("types"), "Symbol"))
+        self.assertIsNotNone(re.search(grammar_pattern("builtins"), "byte_len(text)"))
+        tokens = docs_tokens('new Symbol item = text[0]\noutput(byte_len(text))\n')
+        self.assertIn((Name.Builtin, "Symbol"), tokens)
+        self.assertIn((Name.Builtin, "byte_len"), tokens)
+
     def test_vscode_covers_current_lexical_forms(self) -> None:
         char = grammar_pattern("char-literals")
         self.assertIsNotNone(re.fullmatch(char, "'a'"))

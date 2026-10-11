@@ -60,7 +60,7 @@ source = "changed"
 new Text result = wait worker
 output(result, "|", len(result), "|", source)
 "#,
-        &["Я\0中🙂|10|changed"],
+        &["Я\0中🙂|4|changed"],
     );
 }
 
@@ -287,7 +287,7 @@ output(result)
                 "{output:?}"
             );
         }
-        support::assert_lines(&support::execute(&exe, &workspace.0, &["2"], ""), &["5"]);
+        support::assert_lines(&support::execute(&exe, &workspace.0, &["2"], ""), &["2"]);
     }
 }
 
@@ -416,7 +416,7 @@ fn task_readonly_capture_has_one_payload_copy_without_utf8_revalidation() {
             "abort();\nif (length > max_bytes) return sk_utf8_error(error, SK_UTF8_LENGTH_LIMIT, 0);",
         );
         assert!(!c[c.find("bool __sku_").unwrap()..].contains("strlen("));
-        run_c(&checked(&c, true), &[&(count * 200).to_string()]);
+        run_c(&checked(&c, true), &[&(count * 100).to_string()]);
     }
 }
 

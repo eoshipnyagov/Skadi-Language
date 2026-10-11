@@ -60,9 +60,9 @@ output(sum)
     if let Some(cc) = support::compiler() {
         let workspace = support::Workspace::new();
         let exe = support::build(&cc, &no_alloc, &workspace.0, &["-O2"]).unwrap();
-        support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["500"]);
+        support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["200"]);
     }
-    run(source, &["500"]);
+    run(source, &["200"]);
 }
 
 #[test]
@@ -86,9 +86,9 @@ output(len(value), "|", value)
             String::from_utf8_lossy(&output.stderr)
         );
         let expected = if cfg!(windows) {
-            b"4|A\0\xd0\xaf\r\n".as_slice()
+            b"3|A\0\xd0\xaf\r\n".as_slice()
         } else {
-            b"4|A\0\xd0\xaf\n".as_slice()
+            b"3|A\0\xd0\xaf\n".as_slice()
         };
         assert_eq!(output.stdout, expected);
     }
@@ -101,7 +101,7 @@ fn source_return_cleanup_restores_placement_and_survives_region_clear() {
 fn inside(Memory arena) returns Int {
     place in arena {
         new Text value = concat("Я", "中")
-        if len(value) == 5 { return len(value) }
+        if len(value) == 2 { return len(value) }
     }
     return 0
 }
@@ -111,7 +111,7 @@ arena.clear()
 new Text after = concat("after", " return")
 output(after)
 "#,
-        &["5", "after return"],
+        &["2", "after return"],
     );
 }
 
@@ -120,7 +120,6 @@ fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
     for source in [
         "new Int List values = [1]",
         "new Float List values = [1.0]",
-        "new Text value = \"abc\"\noutput(value[0])",
         "new Text value = \"abc\"\noutput(contains(value, \"a\"))",
     ] {
         let program = support::frontend(source).unwrap();
@@ -234,7 +233,7 @@ fn source_long_literal_layout_keeps_native_checkpoint_offsets_and_profile_bounds
     );
     let c = generate(&source);
     assert!(c.contains("size_t offsets[2]"));
-    run(&source, &["258"]);
+    run(&source, &["129"]);
     let program = support::frontend(&source).unwrap();
     let error = v01::codegen::transpile_unicode_carrier_slice(
         &program,

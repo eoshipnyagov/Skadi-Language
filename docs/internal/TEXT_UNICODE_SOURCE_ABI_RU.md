@@ -64,10 +64,11 @@ Pop поддержан для существующего Text binding. Typed fal
 
 ### Важная семантическая граница
 
-Это перенос физического carrier и ABI, **не включение финального Unicode API**.
-`len` намеренно возвращает byte length: `len("Я") == 2`. Такой выбор соответствует
-текущему frontend и не создает неявного смешения byte/scalar позиций.
-Scalar index/iteration/len и будущий byte_len переключаются отдельным общим rollout.
+Изначальный checkpoint переносил только физический carrier/ABI и сохранял
+байтовый len. Теперь Unicode backend включает общий scalar rollout:
+`len("Я") == 1`, `byte_len("Я") == 2`, index/iteration дают Symbol,
+slice использует scalar positions. Подробности и оставшиеся операции:
+[символьный API](TEXT_UNICODE_SCALAR_API_RU.md).
 Новый source-путь проверяет UTF-8 Text литералы/внешние read/input и сохраняет NUL/explicit lengths;
 эти возможности работают через пересобранный CLI. Published release этим не обновлен.
 

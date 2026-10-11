@@ -17,7 +17,7 @@ new Text d = wait fourth
 new Text e = wait fifth
 new Text List results = [a, b, c, d, e]
 output("Completed: ", len(results))
-output("Unicode result bytes: ", len(c))
+output("Unicode result bytes: ", byte_len(c))
 
 events.close()
 new Int received = 0

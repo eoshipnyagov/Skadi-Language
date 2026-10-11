@@ -218,3 +218,32 @@ fn default_cli_runs_five_unicode_tasks_channels_and_cooperative_stop() {
         assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
     }
 }
+
+#[test]
+fn default_cli_uses_scalar_text_api_for_check_run_and_quick_run() {
+    if !compiler() {
+        return;
+    }
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        r#"
+new Text text = "Я\0中🙂"
+output(len(text), "|", byte_len(text), "|", text[2])
+output(slice(text, 2, 4))
+new Int count = 0
+iterate text as symbol { count++ }
+output(count)
+"#,
+    );
+    success(&cli(&workspace.0, &["check"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in ["4|10|中", "中🙂", "4"] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}

@@ -153,7 +153,7 @@ words[0] = "new"
 item.text = "other"
 output(len(saved), "|", saved)
 "#,
-        &["4|A\0Я"],
+        &["3|A\0Я"],
     );
 }
 
@@ -319,7 +319,7 @@ output(sum(view words))
     for opt in ["-O0", "-O2"] {
         let workspace = support::Workspace::new();
         let exe = support::build(&cc, &c, &workspace.0, &[opt]).unwrap();
-        support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["6"]);
+        support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &["3"]);
     }
 }
 

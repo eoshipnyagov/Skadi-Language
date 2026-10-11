@@ -74,7 +74,7 @@ output(size(view row), "|", row.first())
     let c = generate(source);
     assert!(c.contains("const SkUnicodeRecord_0 *"));
     assert!(c.contains("SkUnicodeRecord_0 *"));
-    run_c(&checked(&c), &["5|5"]);
+    run_c(&checked(&c), &["2|2"]);
 }
 
 #[test]
@@ -269,7 +269,7 @@ output(row.test(1000))
         "abort();\nvoid *allocation = sk_alloc_bytes_in(region, bytes);",
     );
     assert!(!c[c.find("bool __sku_").unwrap()..].contains("strlen("));
-    run_c(&checked(&c), &["9000"]);
+    run_c(&checked(&c), &["3000"]);
 }
 
 #[test]

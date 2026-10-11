@@ -485,10 +485,24 @@ Canvas text/measure_text; неподдержанные fixed numeric/Task forms 
    Bindings/signatures, Text/Path List, ordinary struct fields/methods, File, Channel(Text),
    Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
-3. Перенести Text runtime и I/O producers до публичного переключения
-   len/index/slice/find/iteration. Не оставлять смешанные byte/scalar carriers.
+3. Len/index/slice/iteration уже переключены единым scalar API, byte_len
+   читает bytes. Подключить find/contains без prefix rescans и смешения позиций.
 4. Добавить split/join/replace и checked conversions; выполнить combined
    correctness/OOM/sanitizer/cost gates и обновить пользовательские docs/tooling.
 
 Char List, u8 List, Memory и existing Buffer(T) boundary не изменены.
 Обычные фиксированные массивы и бинарный File API этим checkpoint не добавлены.
+
+## Scalar source API: checkpoint 2026-10-11
+
+Default Unicode CLI теперь использует len(Text) в scalars, отдельный byte_len,
+Text[index] -> Symbol, scalar slice и последовательную snapshot iteration Text.
+Добавлены Symbol ABI/literals/fields/comparisons/output. Bounds errors SC-RT-355
+не маскируются NUL. Len/byte_len читают metadata без регистрации read guard;
+index/slice сохраняют snapshot до вычисления потенциально изменяющих границ,
+iteration держит producer/guard до loop exit. List live-length contract не меняется.
+
+Добавлены targeted source tests и deterministic cost counters с размерами до
+8192 scalars: никакого strlen/measure в читателях, index bounded by checkpoint,
+iterate один decode на символ, короткий slice не зависит от полной длины строки.
+[Полная поверхность и ограничения](TEXT_UNICODE_SCALAR_API_RU.md).

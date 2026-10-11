@@ -11157,7 +11157,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     .iter()
                     .any(|arg| expression_contains_call(arg, |_| true));
                 match builtin {
-                    Builtin::Len if args.len() == 1 => {
+                    Builtin::Len | Builtin::ByteLen if args.len() == 1 => {
                         let arg_rendered = emit_expr(&args[0], declared);
                         if is_text_expr(&args[0], declared)
                             || expr_kind(&args[0], declared) == ExprKind::Text

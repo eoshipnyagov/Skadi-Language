@@ -26,6 +26,7 @@ pub(super) enum Type {
     Task(TaskValue),
     Record(usize),
     Int,
+    Symbol,
     Bool,
     Memory,
     Unit,
@@ -98,6 +99,7 @@ impl Type {
             Some("Window") => Ok(Self::Window),
             Some("Task") => Ok(Self::Task(TaskValue::Unit)),
             Some("Int") => Ok(Self::Int),
+            Some("Symbol") => Ok(Self::Symbol),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
             None => Ok(Self::Unit),
@@ -123,6 +125,7 @@ impl Type {
             Self::Task(_) => "SkUnicodeTask *".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
+            Self::Symbol => "uint32_t".into(),
             Self::Bool => "bool".into(),
             Self::Memory => "SkMemoryRegion *".into(),
             Self::Unit => "void".into(),
@@ -909,6 +912,11 @@ impl Lowerer {
             Expression::LiteralString(raw) if expected == Some(Type::Path) => {
                 self.path_literal(raw)
             }
+            Expression::LiteralString(raw) if expected == Some(Type::Symbol) => {
+                let scalar = crate::unicode::scalar_literal(raw)
+                    .map_err(|error| self.error(format!("invalid Symbol literal ({error:?})")))?;
+                Ok(self.scalar(Type::Symbol, format!("UINT32_C({})", scalar.code())))
+            }
             Expression::LiteralString(raw) => self.literal(raw),
             Expression::LiteralInt(value) => {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
@@ -1063,6 +1071,25 @@ impl Lowerer {
             }
             Expression::Index { base, index } => {
                 let base = self.expression(base)?;
+                if base.ty == Type::Text {
+                    let argument = self.argument(&base);
+                    let index = self.expression(index)?;
+                    if index.ty != Type::Int {
+                        return Err(self.error("non-Int Text index"));
+                    }
+                    let result = self.scalar(Type::Symbol, "0".into());
+                    self.write(format!(
+                        "if (!sk_utf8_at_signed(&{argument}.view, {}, &{}, NULL, NULL)) {{",
+                        index.code, result.code
+                    ));
+                    self.write(format!("fprintf(stderr, \"Skadi Text runtime error [SC-RT-355]: index %lld is outside scalar length %llu\\n\", (long long){}, (unsigned long long){argument}.view.info.scalars);", index.code));
+                    self.write(
+                        "sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_BOUNDS, 0};",
+                    );
+                    self.propagate_failure();
+                    self.write("}");
+                    return Ok(result);
+                }
                 let element = base
                     .ty
                     .element()
@@ -1439,7 +1466,29 @@ impl Lowerer {
                     literal: false,
                 })
             }
-            Expression::Call { name, args } if name == "len" && args.len() == 1 => {
+            Expression::Call { name, args } if name == "slice" && args.len() == 3 => {
+                let text = self.expression(&args[0])?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text slice operand"));
+                }
+                let argument = self.argument(&text);
+                let start = self.expression(&args[1])?;
+                let end = self.expression(&args[2])?;
+                if start.ty != Type::Int || end.ty != Type::Int {
+                    return Err(self.error("non-Int slice bounds"));
+                }
+                let result = self.temporary();
+                self.require(format!("sk_unicode_binding_slice(&{result}, {argument}, sk_utf8_bound_signed({}), sk_utf8_bound_signed({}), SIZE_MAX, NULL)", start.code, end.code));
+                Ok(Value {
+                    ty: Type::Text,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args }
+                if matches!(name.as_str(), "len" | "byte_len") && args.len() == 1 =>
+            {
                 let value = self.expression(&args[0])?;
                 if value.ty == Type::Path {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).bytes", value.code)));
@@ -1450,9 +1499,19 @@ impl Lowerer {
                 if value.ty != Type::Text {
                     return Err(self.error("non-Text len operand"));
                 }
-                let argument = self.argument(&value);
-                // This is physical ABI migration, not the public scalar-index rollout.
-                Ok(self.scalar(Type::Int, format!("(SkInt){argument}.view.info.bytes")))
+                // Metadata is consumed immediately; no later operand can rebind it.
+                let block = format!("({}).value.block", value.code);
+                Ok(self.scalar(
+                    Type::Int,
+                    format!(
+                        "(SkInt)({block} ? {block}->info.{} : 0)",
+                        if name == "byte_len" {
+                            "bytes"
+                        } else {
+                            "scalars"
+                        }
+                    ),
+                ))
             }
             Expression::Call { name, args } if name == "output" => {
                 let status = self.id();
@@ -1469,6 +1528,11 @@ impl Lowerer {
                             self.write(format!(
                                 "if (!sk_unicode_write(stdout, {argument}, NULL)) {status} = 1;"
                             ));
+                        }
+                        Type::Symbol => {
+                            let bytes = self.id();
+                            self.write(format!("unsigned char {bytes}[4]; size_t {bytes}_length;"));
+                            self.write(format!("if (!sk_utf8_encode({}, {bytes}, &{bytes}_length, NULL) || fwrite({bytes},1,{bytes}_length,stdout) != {bytes}_length) {status} = 1;", value.code));
                         }
                         Type::Int => self.write(format!(
                             "if (printf(\"%lld\", (long long){}) < 0) {status} = 1;",
@@ -1656,7 +1720,8 @@ impl Lowerer {
                         _ => Err(self.error(format!("unary operator '{op}'"))),
                     };
                 }
-                let left = self.expression(left)?;
+                let left_expression = left;
+                let mut left = self.expression(left)?;
                 if left.ty == Type::Path {
                     let argument = self.argument(&left);
                     let right = self.expression_as(
@@ -1682,7 +1747,19 @@ impl Lowerer {
                     None
                 };
                 if let Some(right) = right {
-                    let right = self.expression(right)?;
+                    let right = self.expression_as(
+                        right,
+                        if left.ty == Type::Symbol {
+                            Some(Type::Symbol)
+                        } else {
+                            None
+                        },
+                    )?;
+                    if right.ty == Type::Symbol
+                        && matches!(left_expression.as_ref(), Expression::LiteralString(_))
+                    {
+                        left = self.expression_as(left_expression, Some(Type::Symbol))?;
+                    }
                     if matches!(left.ty, Type::Int | Type::Float)
                         && matches!(right.ty, Type::Int | Type::Float)
                         && (left.ty == Type::Float || right.ty == Type::Float)
@@ -1702,7 +1779,7 @@ impl Lowerer {
                     if left.ty != right.ty {
                         return Err(self.error("mixed binary operand types"));
                     }
-                    if let Some(left) = text_left {
+                    if let Some(left) = text_left.filter(|_| left.ty == Type::Text) {
                         if !matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
                             return Err(self.error(format!("Text operator '{op}'")));
                         }
@@ -1839,6 +1916,41 @@ impl Lowerer {
                 self.cleanup.push(Vec::new());
                 self.begin(statement);
                 let collection = self.expression(collection)?;
+                if collection.ty == Type::Text {
+                    let argument = self.argument(&collection);
+                    let iterator = self.id();
+                    let local = self.id();
+                    self.write(format!("SkUnicodeTextIterator {iterator} = {{{argument}.view,0}}; uint32_t {local};"));
+                    // Keep the snapshot guard and producer alive across every loop exit.
+                    if let Some(frame) = self.frame.take() {
+                        self.cleanup
+                            .last_mut()
+                            .unwrap()
+                            .push(format!("sk_temp_end(&{frame});"));
+                    }
+                    self.cleanup.last_mut().unwrap().append(&mut self.temps);
+                    self.write(format!(
+                        "while (sk_unicode_next(&{iterator}, &{local}, NULL)) {{"
+                    ));
+                    self.loop_depths.push(self.cleanup.len());
+                    self.bind(
+                        item,
+                        Variable {
+                            ty: Type::Symbol,
+                            code: local,
+                            external: false,
+                        },
+                    );
+                    self.block(&body.statements)?;
+                    self.loop_depths.pop();
+                    self.write("}");
+                    for action in self.cleanup.pop().unwrap().into_iter().rev() {
+                        self.write(action);
+                    }
+                    self.scopes.pop();
+                    self.write("}");
+                    return Ok(());
+                }
                 let element = collection
                     .ty
                     .element()

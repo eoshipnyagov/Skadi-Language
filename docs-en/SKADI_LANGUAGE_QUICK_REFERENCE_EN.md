@@ -100,6 +100,7 @@ call and cannot cross a `run` boundary.
 | Builtin | Signature | Result |
 |---|---|---|
 | `len` | `Text\|List` | `Int` |
+| `byte_len` | `Text\|Path` | `Int`, UTF-8/OS byte length |
 | `contains` | `Text, Text` | `Bool` |
 | `find` | `Text, Text` | `Int` |
 | `slice` | `Text, Int, Int` | `Text` |
@@ -119,6 +120,13 @@ call and cannot cross a `run` boundary.
 
 List operations are `items.push(value)` and
 `value = items.pop() on error { ... }`.
+
+The current CLI uses the partial Unicode backend, not the legacy reference
+backend. Text length and slice bounds count Unicode scalar values; indexing
+and iteration produce Symbol, while byte_len reads stored byte metadata.
+Find/contains and the remaining Text operations are not migrated yet; a listing
+here does not imply CLI support. Index bounds errors are SC-RT-355, never a NUL
+sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).
 
 ## Math
 

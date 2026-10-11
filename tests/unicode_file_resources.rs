@@ -62,7 +62,7 @@ changed = update.read_all() on error { return 15 }
 output(changed)
 "#,
         &[("update.bin", b"abc")],
-        &["true|10|Я\0中🙂", "XYc", "XYc!"],
+        &["true|4|Я\0中🙂", "XYc", "XYc!"],
     );
 }
 
@@ -251,7 +251,7 @@ output(total)
     );
     assert!(!c[c.find("int main(void)").unwrap()..].contains("strlen("));
     let data = format!("{}🙂{}", "a".repeat(4095), "Я".repeat(300));
-    run_c(&checked(&c), &[("data", data.as_bytes())], &["469900"]);
+    run_c(&checked(&c), &[("data", data.as_bytes())], &["439600"]);
 }
 
 #[test]
