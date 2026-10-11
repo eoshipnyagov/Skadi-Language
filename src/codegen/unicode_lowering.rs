@@ -2847,19 +2847,19 @@ pub fn transpile_unicode_carrier_slice(
         "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\n#include <math.h>\n#include <time.h>\n#include <errno.h>\ntypedef {} SkInt;\n",
         options.int_width.c_type()
     );
-    super::c::emit_thread_local_support(&mut prelude);
-    super::c::emit_numeric_runtime(&mut prelude, options.int_width);
-    super::c::emit_vector_declarations(&mut prelude);
+    super::runtime_memory::emit_thread_local_support(&mut prelude);
+    super::runtime_numbers::emit_numeric_runtime(&mut prelude, options.int_width);
+    super::runtime_vectors::emit_vector_declarations(&mut prelude);
     let visual = super::c::program_uses_visual_runtime(&program);
     let window = super::c::program_uses_window_runtime(&program);
     if window || lower.needs_time {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");
     }
     if visual {
-        super::c::emit_visual_runtime(&mut prelude, window);
+        super::runtime_visual::emit_visual_runtime(&mut prelude, window);
     }
     if lower.needs_time {
-        super::c::emit_time_runtime(&mut prelude, options.target);
+        super::runtime_time::emit_time_runtime(&mut prelude, options.target);
     }
     let channels = lower.needs_channels
         || lower.functions.values().any(|function| {
@@ -2872,14 +2872,14 @@ pub fn transpile_unicode_carrier_slice(
     let tasks = lower.needs_tasks || !lower.task_entries.is_empty();
     if channels || tasks {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
-        super::c::emit_task_runtime(&mut prelude, options);
+        super::runtime_tasks::emit_task_runtime(&mut prelude, options);
         if channels {
-            super::c::emit_unicode_channel_runtime(&mut prelude);
+            super::runtime_channels::emit_unicode_channel_runtime(&mut prelude);
         }
     }
     super::unicode_texts::emit_codec(&mut prelude);
     prelude.push_str(super::temporaries::RUNTIME);
-    super::c::emit_memory_runtime(&mut prelude);
+    super::runtime_memory::emit_memory_runtime(&mut prelude);
     super::unicode_texts::emit_memory_bridge(&mut prelude, channels || tasks);
     if visual {
         prelude.push_str(include_str!("unicode_canvas.c"));

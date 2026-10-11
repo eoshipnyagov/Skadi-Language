@@ -530,3 +530,12 @@ List vector выделяется один раз, nonempty fields строятс
 Region failure не откатывает bump allocations; handler очищает failed flag,
 а освобождение регионального backing остается явным clear/scope cleanup.
 [Контракт, стоимость и проверки](TEXT_UNICODE_SPLIT_RU.md).
+
+## Runtime reuse: checkpoint 2026-10-11
+
+Новые Text APIs временно отложены по согласованному архитектурному направлению.
+Около 2400 строк готового native runtime вынесены из c.rs в восемь общих модулей,
+без дублирования функций между legacy и Unicode lowering. 23 emitted-C
+fingerprints до/после совпадают; public gates и язык не меняются.
+Это механическое переиспользование, не восстановление всех AST forms одним шагом.
+[Границы, проверки и дальнейший порядок](CODEGEN_RUNTIME_REUSE_RU.md).

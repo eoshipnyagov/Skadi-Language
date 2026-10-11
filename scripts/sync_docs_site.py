@@ -72,6 +72,7 @@ ROUTE_MAP = [
     ("internal/text-unicode-scalar-api", "internal/TEXT_UNICODE_SCALAR_API_RU.md"),
     ("internal/text-unicode-search", "internal/TEXT_UNICODE_SEARCH_RU.md"),
     ("internal/text-unicode-split", "internal/TEXT_UNICODE_SPLIT_RU.md"),
+    ("internal/codegen-runtime-reuse", "internal/CODEGEN_RUNTIME_REUSE_RU.md"),
     ("internal/text-unicode-migration", "internal/TEXT_UNICODE_MIGRATION_RU.md"),
     ("internal/text-unicode-source-abi", "internal/TEXT_UNICODE_SOURCE_ABI_RU.md"),
     ("internal/text-unicode-tasks", "internal/TEXT_UNICODE_TASKS_RU.md"),
