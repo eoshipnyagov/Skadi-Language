@@ -2,7 +2,7 @@
   "name": "skadi-syntax",
   "displayName": "Skadi Syntax",
   "description": "Syntax highlighting for the current Skadi language surface",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "publisher": "skadi-local",
   "license": "UNLICENSED",
   "repository": {

@@ -10,6 +10,11 @@ new Text needle = "中🙂"
 new Int at = find(text, needle)
 output("Find: ", at, "; contains: ", contains(text, needle))
 output("Found slice: ", slice(text, at, at + len(needle)))
+new Text List fields = split("Я,,中🙂,", ",") on error { return 1 }
+output("Split fields: ", len(fields))
+iterate fields as field {
+    output("Field: [", field, "]")
+}
 
 new Int count = 0
 iterate text as symbol {

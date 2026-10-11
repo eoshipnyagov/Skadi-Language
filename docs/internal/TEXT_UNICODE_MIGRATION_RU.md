@@ -487,7 +487,7 @@ Canvas text/measure_text; неподдержанные fixed numeric/Task forms 
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Len/index/slice/iteration/find/contains уже переключены единым scalar API,
    byte_len читает bytes. Search не копирует Text и не сканирует prefix для каждого кандидата.
-4. Добавить split/join/replace и checked conversions; выполнить combined
+4. Split уже подключен. Добавить join/replace и checked conversions; выполнить combined
    correctness/OOM/sanitizer/cost gates и обновить пользовательские docs/tooling.
 
 Char List, u8 List, Memory и existing Buffer(T) boundary не изменены.
@@ -519,3 +519,14 @@ Native correctness проверяется exhaustive short-byte oracle, seeded e
 byte buffers и Rust UTF-8 position oracle. Cost checks считают comparisons и prefix
 bytes на повторяющихся строках; не полагаются на оптимизатор или wall-clock timeout.
 [Контракт, проверки и ограничения](TEXT_UNICODE_SEARCH_RU.md).
+
+## Split source API: checkpoint 2026-10-11
+
+Split(Text, Text) -> Text List требует on error и сохраняет пустые поля.
+Empty separator отклоняется, heap results самостоятельны, failure сохраняет
+target. Prepared search переиспользуется в двух линейных проходах: count и fill.
+List vector выделяется один раз, nonempty fields строятся прямо в итоговых
+слотах, без промежуточных Text copies и повторной UTF-8 validation.
+Region failure не откатывает bump allocations; handler очищает failed flag,
+а освобождение регионального backing остается явным clear/scope cleanup.
+[Контракт, стоимость и проверки](TEXT_UNICODE_SPLIT_RU.md).

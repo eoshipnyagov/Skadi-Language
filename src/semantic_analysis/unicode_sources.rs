@@ -25,7 +25,7 @@ pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
     }
     match builtin {
         Builtin::Read | Builtin::Input => Some(ValueType::Text),
-        Builtin::Args => Some(ValueType::List(Box::new(ValueType::Text))),
+        Builtin::Args | Builtin::Split => Some(ValueType::List(Box::new(ValueType::Text))),
         Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Path))),
         _ => None,
     }
@@ -45,6 +45,7 @@ pub(super) fn validate(
         Builtin::Input => "input",
         Builtin::Args => "args",
         Builtin::FsList => "fs.list",
+        Builtin::Split => "split",
         _ => unreachable!(),
     };
     if !builtin_accepts_arity(builtin, args.len()) {
@@ -57,7 +58,20 @@ pub(super) fn validate(
             ),
         ));
     }
-    if let Some(argument) = args.first() {
+    if builtin == Builtin::Split {
+        for argument in args {
+            let ty = infer_expression_type(argument, scope, memory, functions, structs, context)?;
+            if ty != ValueType::Text {
+                return Err(sem_err(
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "builtin 'split' expects (Text, Text), got {:?} operand.",
+                        ty
+                    ),
+                ));
+            }
+        }
+    } else if let Some(argument) = args.first() {
         let ty = infer_expression_type(argument, scope, memory, functions, structs, context)?;
         let accepts = ty == ValueType::Text || (builtin != Builtin::Input && ty == ValueType::Path);
         if !accepts {

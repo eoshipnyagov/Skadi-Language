@@ -7994,6 +7994,10 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
+                    Builtin::Split => Err(sem_err(
+                        SEM_INVALID_CONTEXT,
+                        "builtin 'split' requires the Unicode Text backend and an 'on error' handler.".to_string(),
+                    )),
                     Builtin::Len | Builtin::ByteLen => {
                         let arg_ty = infer_expression_type(
                             &args[0],

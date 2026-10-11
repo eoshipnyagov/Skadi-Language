@@ -1116,6 +1116,31 @@ impl Lowerer {
                 self.argument(&value);
                 Ok(value)
             }
+            Expression::Call { name, args } if name == "split" && args.len() == 2 => {
+                let text = self.expression(&args[0])?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text split operand"));
+                }
+                let text = self.argument(&text);
+                let separator = self.expression(&args[1])?;
+                if separator.ty != Type::Text {
+                    return Err(self.error("non-Text split separator"));
+                }
+                let separator = self.argument(&separator);
+                let result = self.temporary_type(Type::TextList, "sk_mem_current()");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!("sk_unicode_split(&{result}, {text}, {separator}, &{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::TextList,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
             Expression::Call { name, args } if name == "args" && args.is_empty() => {
                 self.needs_args = true;
                 let result = self.temporary_type(Type::TextList, "sk_mem_current()");

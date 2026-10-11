@@ -6,7 +6,7 @@
 CLI в текущих исходниках использует новый Unicode backend с неполной пока
 поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
-scalar len/index/iterate/slice/find/contains; остальные текстовые операции еще
+scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
 переносятся. Старый Rust reference backend сохраняет байтовую семантику.
 
 Статусы:
@@ -156,6 +156,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 |---|---|---|---:|
 | `len` | `len(Text\|List)` | `Int` | Stable |
 | `byte_len` | `byte_len(Text\|Path)` | `Int`, число bytes | Unicode rollout; O(1) |
+| `split` | `split(Text, Text)` | `Text List` | Unicode rollout; `on error`, пустые поля сохраняются |
 | `contains` | `contains(Text, Text)` | `Bool` | Stable |
 | `find` | `find(Text, Text)` | `Int` | Stable |
 | `slice` | `slice(Text, Int, Int)` | `Text` | Stable |

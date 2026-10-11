@@ -69,5 +69,6 @@ tests, Clippy с -D warnings и docs consistency/link checks прошли. Relea
 пересобран и установлен локально; обновленный unicode-text example запущен через
 установленный skadi quick-run. Полный language suite и HTML build не запускались.
 
-Остались split/join/replace и явные Symbol conversions; search checkpoint не
-объявляет их готовыми и не добавляет legacy fallback.
+Split подключен следующим [checkpoint](TEXT_UNICODE_SPLIT_RU.md), используя
+одну подготовку separator и этот же kernel для обоих проходов.
+Остались join/replace и явные Symbol conversions; legacy fallback не добавлен.

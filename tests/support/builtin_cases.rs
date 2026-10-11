@@ -17,6 +17,7 @@ fn case(name: &'static str, body: &str, invalid: &str) -> Case {
 // Each registry entry has executable assertions, not just a mention in a source file.
 pub fn cases() -> Vec<Case> {
     let mut cases = vec![
+        case("split", "new Text List parts = split(\"a,,b,\", \",\") on error { return 1 }\noutput(len(parts) == 4)\noutput(parts[1] == \"\" and parts[3] == \"\")", "new Text List parts = split(true, \",\") on error { return 1 }"),
         case("byte_len", "output(byte_len(\"Я\") == 2)\noutput(byte_len(\"\") == 0)", "byte_len([1])"),
         case("len", "output(len(\"abc\") == 3)\noutput(len(\"\") == 0)", "len(1)"),
         case("contains", "output(contains(\"abc\", \"b\"))\noutput(contains(\"abc\", \"\"))", "contains(1, \"x\")"),

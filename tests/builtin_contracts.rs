@@ -13,6 +13,17 @@ mod registry {
 
 use builtin_cases::cases;
 
+fn contract_codegen(name: &str, source: &str) -> Result<String, String> {
+    if name == "split" {
+        // New checked Text operations belong to the Unicode backend, not the frozen reference ABI.
+        let program = v01::parser::parse_program(&v01::lexer::lex(source).unwrap())?;
+        v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+            .map(|output| output.c_code)
+    } else {
+        support::frontend(source).map(|program| v01::codegen::transpile_program_to_c(&program))
+    }
+}
+
 #[test]
 fn known_defect_inventory_matches_documented_audit_ids() {
     let source = concat!(
@@ -78,10 +89,8 @@ fn builtin_contracts_pass_parser_semantic_and_codegen() {
             "fn contract() returns Int {{\n{}\nreturn 0\n}}\ncontract()\n",
             case.body
         );
-        match support::frontend(&source) {
-            Ok(program) => {
-                let _ = v01::codegen::transpile_program_to_c(&program);
-            }
+        match contract_codegen(case.name, &source) {
+            Ok(_) => {}
             Err(error) => failures.push(format!("{}: {error}", case.name)),
         }
     }
@@ -110,7 +119,7 @@ fn builtin_contracts_reject_invalid_types_and_arity_with_codes() {
                 .map(|body| format!("fn invalid() returns Int {{\n{body}\nreturn 0\n}}\n")),
         );
         for source in sources {
-            match support::frontend(&source) {
+            match contract_codegen(case.name, &source) {
                 Ok(_) => failures.push(format!("{} accepted invalid source:\n{source}", case.name)),
                 Err(error) if error.contains("SC-SEM-") && error.contains("Semantic error") => {}
                 Err(error) => failures.push(format!(
@@ -136,7 +145,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
     let mut source = String::new();
     let mut expected = Vec::new();
     for (index, case) in cases.iter().enumerate() {
-        if case.name == "args" {
+        if matches!(case.name, "args" | "split") {
             continue;
         } // KR-002 tracks use inside a user function.
         source.push_str(&format!(
@@ -145,6 +154,9 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
         ));
     }
     for (index, case) in cases.iter().enumerate() {
+        if case.name == "split" {
+            continue;
+        }
         source.push_str(&format!("output(\"{}\")\n", case.name));
         if case.name == "args" {
             source.push_str(&format!("{}\n", case.body));
@@ -166,5 +178,20 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
             support::build(&cc, &c, &workspace.0, &flags).unwrap_or_else(|error| panic!("{error}"));
         let run = support::execute(&exe, &workspace.0, &["alpha", ""], "hello\n\n");
         support::assert_lines(&run, &expected);
+    }
+    for case in cases.iter().filter(|case| case.name == "split") {
+        let source = format!(
+            "fn contract() returns Int {{\n{}\nreturn 0\n}}\ncontract()\n",
+            case.body
+        );
+        let c = contract_codegen(case.name, &source).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let workspace = support::Workspace::new();
+            let exe = support::build(&cc, &c, &workspace.0, &[opt]).unwrap();
+            support::assert_lines(
+                &support::execute(&exe, &workspace.0, &[], ""),
+                &case.expected,
+            );
+        }
     }
 }

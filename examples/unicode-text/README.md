@@ -14,6 +14,11 @@ Third: 中
 Slice: 中🙂
 Find: 2; contains: true
 Found slice: 中🙂
+Split fields: 4
+Field: [Я]
+Field: []
+Field: [中🙂]
+Field: []
 Snapshot symbols: 4
 Current value: changed
 ```
@@ -26,3 +31,5 @@ Slice returns an owned value with normalized scalar bounds.
 Find returns the first scalar position or -1; contains checks the same exact
 substring. Empty needles match at zero. Search includes NUL and does not
 normalize Unicode or fold case; neither operation allocates search scratch space.
+Split returns an independent Text List, preserving empty fields; it requires
+on error for an empty separator, allocation failure, or the configured List limit.

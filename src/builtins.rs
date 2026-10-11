@@ -5,6 +5,7 @@ pub enum Builtin {
     Contains,
     Find,
     Slice,
+    Split,
     Concat,
     FsList,
     FsIsDir,
@@ -110,6 +111,13 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::Split,
+        name: "split",
+        arity: 2,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::ByteLen,
         name: "byte_len",

@@ -15,7 +15,8 @@ Checkpoint 2026-10-10: минимальный Symbol уже подключен �
 Path имеет отдельную semantic identity, подготовлен owned Unicode Text carrier.
 Carrier теперь эмитится с Memory/guard adapters и helpers для
 parameters/slots/payloads/I/O; CLI переключен без fallback. Len/byte_len,
-индексация, итерация и slice подключены; остальные операции еще переносятся.
+индексация, итерация, slice, find/contains и checked split подключены;
+остальные операции еще переносятся.
 Границы готовых slices и неготовые API перечислены в журнале миграции.
 
 ## 1. Решения для утверждения
@@ -313,7 +314,7 @@ Private C lowering может измениться; возвращенный и�
    representation и owner/argument lowering Text: все carriers,
    copy/adoption/return и length-aware I/O; сохранить allocator/borrow правила.
 4. Реализовать Symbol index/iteration/output, len/byte_len, slice/find/contains.
-5. Добавить split/join/replace и byte-конверсии; OOM/error-unwind проверить отдельно.
+5. Split подключен с OOM/error-unwind checks. Добавить join/replace и byte-конверсии.
 6. Мигрировать встроенные producers, File/Task/Channel/Text List, диагностику,
    examples/tutorial, CLI/TUI/debugger и редакторскую подсветку.
 7. После focused gates сделать полный frontend/codegen/e2e прогон и обновить

@@ -30,6 +30,8 @@ class SyntaxHighlightingTests(unittest.TestCase):
         tokens = docs_tokens('new Symbol item = text[0]\noutput(byte_len(text))\n')
         self.assertIn((Name.Builtin, "Symbol"), tokens)
         self.assertIn((Name.Builtin, "byte_len"), tokens)
+        self.assertIsNotNone(re.search(grammar_pattern("builtins"), 'split(text, ",")'))
+        self.assertIn((Name.Builtin, "split"), docs_tokens('split(text, ",")'))
 
     def test_vscode_covers_current_lexical_forms(self) -> None:
         char = grammar_pattern("char-literals")

@@ -67,5 +67,6 @@ Core Clippy с -D warnings чистый. Release CLI пересобран и у�
 unicode-text и five-worker pipeline проверены через установленный skadi quick-run.
 
 Find/contains подключены следующим [search checkpoint](TEXT_UNICODE_SEARCH_RU.md).
-Остались split/join/replace, явные Symbol conversions и другие type/builtin
+Split подключен следующим [checkpoint](TEXT_UNICODE_SPLIT_RU.md).
+Остались join/replace, явные Symbol conversions и другие type/builtin
 surfaces. Они не подменяются legacy lowering.

@@ -42,7 +42,8 @@ static SkUnicodeSearchPattern sk_unicode_search_prepare(SkUtf8View needle) {
     size_t right = needle.info.bytes - cut;
     return (SkUnicodeSearchPattern){cut, (cut > right ? cut : right) + 1, 0};
 }
-static size_t sk_unicode_search_bytes(SkUtf8View text, SkUtf8View needle) {
+static size_t sk_unicode_search_prepared(SkUtf8View text, SkUtf8View needle,
+                                         SkUnicodeSearchPattern pattern) {
     size_t length = needle.info.bytes;
     if (!length) return 0;
     if (length > text.info.bytes) return SIZE_MAX;
@@ -50,7 +51,6 @@ static size_t sk_unicode_search_bytes(SkUtf8View text, SkUtf8View needle) {
         const unsigned char *match = memchr(text.data, needle.data[0], text.info.bytes);
         return match ? (size_t)(match - text.data) : SIZE_MAX;
     }
-    SkUnicodeSearchPattern pattern = sk_unicode_search_prepare(needle);
     size_t position = 0, memory = 0, last = text.info.bytes - length;
     while (true) {
         size_t at = pattern.cut > memory ? pattern.cut : memory;
@@ -69,6 +69,12 @@ static size_t sk_unicode_search_bytes(SkUtf8View text, SkUtf8View needle) {
         if (shift > last - position) return SIZE_MAX;
         position += shift;
     }
+}
+static size_t sk_unicode_search_bytes(SkUtf8View text, SkUtf8View needle) {
+    SkUnicodeSearchPattern pattern = {0};
+    if (needle.info.bytes > 1 && needle.info.bytes <= text.info.bytes)
+        pattern = sk_unicode_search_prepare(needle);
+    return sk_unicode_search_prepared(text, needle, pattern);
 }
 /* Valid UTF-8 needles start/end on scalar boundaries. Seek the nearest stored
    checkpoint once; no decoding or full-prefix rescan is needed per candidate. */

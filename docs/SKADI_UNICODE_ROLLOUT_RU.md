@@ -29,6 +29,8 @@ actions TUI. Обычное format работает независимо от co
   результатах, полях и output, но не как Task/List/Channel payload.
 - Find/contains: точный поиск Unicode/NUL, символьная позиция первого совпадения
   или -1, линейная работа без heap scratch allocation.
+- Split(Text, Text) -> Text List с on error: сохраняет пустые поля, отклоняет
+  пустой separator, возвращает самостоятельные строки.
 - Поддержанные формы в импортированных модулях, aliases и local dependencies.
 
 Новый project template использует только этот участок: greeting и Text List
@@ -103,9 +105,22 @@ if at >= 0 { output(slice(text, at, at + len(needle))) }
 output(contains(text, needle)) // true
 ```
 
-Split/join/replace и явные Symbol conversions пока не подключены к новому
-source backend. Их наличие в reference backend/native helpers не означает
-доступность через CLI. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
+Split сохраняет пустые поля и требует on error. Пустой separator, нехватка
+памяти и превышение configured List limit являются обрабатываемыми ошибками.
+
+```skadi
+new Text List fields = split("a,,b,", ",") on error { return 1 }
+output(len(fields)) // 4
+iterate fields as field { output("[", field, "]") }
+```
+
+Empty Text с непустым separator дает [""]. Совпадения неперекрывающиеся:
+split("aaaaa", "aa") дает ["", "", "a"]. Неявного trim или удаления пустых
+элементов нет. Поля owned, не substring views; замена исходного Text не меняет их.
+При ошибке присваивания прежний список сохраняется. [Контракт split](internal/TEXT_UNICODE_SPLIT_RU.md).
+
+Join/replace и явные Symbol conversions пока не подключены к новому source
+backend. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
 [поиск](internal/TEXT_UNICODE_SEARCH_RU.md).
 
 Обычные процессы CLI получают новый carrier целиком. Legacy Rust codegen API

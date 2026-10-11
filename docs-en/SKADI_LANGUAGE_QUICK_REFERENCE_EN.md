@@ -101,6 +101,7 @@ call and cannot cross a `run` boundary.
 |---|---|---|
 | `len` | `Text\|List` | `Int` |
 | `byte_len` | `Text\|Path` | `Int`, UTF-8/OS byte length |
+| `split` | `Text, Text` | `Text List`; requires `on error`, preserves empty fields |
 | `contains` | `Text, Text` | `Bool` |
 | `find` | `Text, Text` | `Int` |
 | `slice` | `Text, Int, Int` | `Text` |
@@ -126,6 +127,8 @@ backend. Text length and slice bounds count Unicode scalar values; indexing
 and iteration produce Symbol, while byte_len reads stored byte metadata.
 Find returns the first scalar position or -1; contains checks the same exact
 substring, including NUL. Search uses constant scratch space without allocation.
+Split returns owned Text List fields, including empty fields; empty separators,
+allocation failure, and List profile limits require an on error handler.
 The remaining Text operations are not migrated yet; a listing here does not
 imply CLI support. Index bounds errors are SC-RT-355, never a NUL
 sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).
