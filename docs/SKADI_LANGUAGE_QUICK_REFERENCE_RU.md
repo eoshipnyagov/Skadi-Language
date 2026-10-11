@@ -6,8 +6,8 @@
 CLI в текущих исходниках использует новый Unicode backend с неполной пока
 поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
-scalar len/index/iterate/slice; find/contains и остальные текстовые операции еще
-недоступны через CLI. Старый Rust reference backend сохраняет байтовую семантику.
+scalar len/index/iterate/slice/find/contains; остальные текстовые операции еще
+переносятся. Старый Rust reference backend сохраняет байтовую семантику.
 
 Статусы:
 

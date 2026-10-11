@@ -6,6 +6,10 @@ fn third(Text value) returns Symbol {
 }
 output("Third: ", third(text))
 output("Slice: ", slice(text, 2, 4))
+new Text needle = "中🙂"
+new Int at = find(text, needle)
+output("Find: ", at, "; contains: ", contains(text, needle))
+output("Found slice: ", slice(text, at, at + len(needle)))
 
 new Int count = 0
 iterate text as symbol {

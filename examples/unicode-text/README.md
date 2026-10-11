@@ -12,6 +12,8 @@ Expected output:
 Symbols: 4; bytes: 10
 Third: 中
 Slice: 中🙂
+Find: 2; contains: true
+Found slice: 中🙂
 Snapshot symbols: 4
 Current value: changed
 ```
@@ -21,3 +23,6 @@ values, not grapheme clusters; byte_len gives the physical encoded length.
 Indexing returns Symbol, and invalid indexes fail with SC-RT-355.
 Iteration keeps the original snapshot even when the source binding is replaced.
 Slice returns an owned value with normalized scalar bounds.
+Find returns the first scalar position or -1; contains checks the same exact
+substring. Empty needles match at zero. Search includes NUL and does not
+normalize Unicode or fold case; neither operation allocates search scratch space.

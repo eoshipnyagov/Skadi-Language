@@ -1466,6 +1466,28 @@ impl Lowerer {
                     literal: false,
                 })
             }
+            Expression::Call { name, args }
+                if matches!(name.as_str(), "find" | "contains") && args.len() == 2 =>
+            {
+                let text = self.expression(&args[0])?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text search operand"));
+                }
+                let text = self.argument(&text);
+                let needle = self.expression(&args[1])?;
+                if needle.ty != Type::Text {
+                    return Err(self.error("non-Text search needle"));
+                }
+                let needle = self.argument(&needle);
+                Ok(self.scalar(
+                    if name == "find" {
+                        Type::Int
+                    } else {
+                        Type::Bool
+                    },
+                    format!("sk_unicode_{name}({text}, {needle})"),
+                ))
+            }
             Expression::Call { name, args } if name == "slice" && args.len() == 3 => {
                 let text = self.expression(&args[0])?;
                 if text.ty != Type::Text {

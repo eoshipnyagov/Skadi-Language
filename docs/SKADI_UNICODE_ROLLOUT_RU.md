@@ -27,6 +27,8 @@ actions TUI. Обычное format работает независимо от co
 - Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
   сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
   результатах, полях и output, но не как Task/List/Channel payload.
+- Find/contains: точный поиск Unicode/NUL, символьная позиция первого совпадения
+  или -1, линейная работа без heap scratch allocation.
 - Поддержанные формы в импортированных модулях, aliases и local dependencies.
 
 Новый project template использует только этот участок: greeting и Text List
@@ -89,9 +91,22 @@ Len/byte_len читают metadata за O(1); iterate идёт последов�
 аллокации на символ; index декодирует не более 64 символов от checkpoint.
 Path остается opaque OS-byte carrier: его длина байтовая, не Unicode.
 
-Find/contains, split/join/replace и явные Symbol conversions пока не подключены
-к новому source backend. Их наличие в reference backend/native helpers не
-означает доступность через CLI. [Технический checkpoint](internal/TEXT_UNICODE_SCALAR_API_RU.md).
+Find возвращает первую символьную позицию или -1; contains возвращает Bool.
+Пустой needle совпадает в позиции 0. Поиск точный, включая NUL, без изменения
+регистра или Unicode-нормализации. Результат find можно напрямую передать в slice:
+
+```skadi
+new Text text = "Я中🙂"
+new Text needle = "中🙂"
+new Int at = find(text, needle) // 1, не байтовая позиция 2
+if at >= 0 { output(slice(text, at, at + len(needle))) }
+output(contains(text, needle)) // true
+```
+
+Split/join/replace и явные Symbol conversions пока не подключены к новому
+source backend. Их наличие в reference backend/native helpers не означает
+доступность через CLI. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
+[поиск](internal/TEXT_UNICODE_SEARCH_RU.md).
 
 Обычные процессы CLI получают новый carrier целиком. Legacy Rust codegen API
 остается для внутренних reference tests; он не является запасным маршрутом CLI.
@@ -100,4 +115,4 @@ Find/contains, split/join/replace и явные Symbol conversions пока не
 Полный список проверенной поверхности и оставшихся этапов:
 [журнал миграции](internal/TEXT_UNICODE_MIGRATION_RU.md).
 Task captures/results и базовый символьный Text API уже подключены. Следующие
-участки: поиск/разбиение/преобразования Text и оставшиеся type/builtin surfaces.
+участки: разбиение/преобразования Text и оставшиеся type/builtin surfaces.

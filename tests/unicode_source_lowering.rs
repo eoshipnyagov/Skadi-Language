@@ -120,7 +120,6 @@ fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
     for source in [
         "new Int List values = [1]",
         "new Float List values = [1.0]",
-        "new Text value = \"abc\"\noutput(contains(value, \"a\"))",
     ] {
         let program = support::frontend(source).unwrap();
         let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())

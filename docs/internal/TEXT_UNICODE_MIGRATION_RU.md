@@ -485,8 +485,8 @@ Canvas text/measure_text; неподдержанные fixed numeric/Task forms 
    Bindings/signatures, Text/Path List, ordinary struct fields/methods, File, Channel(Text),
    Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
-3. Len/index/slice/iteration уже переключены единым scalar API, byte_len
-   читает bytes. Подключить find/contains без prefix rescans и смешения позиций.
+3. Len/index/slice/iteration/find/contains уже переключены единым scalar API,
+   byte_len читает bytes. Search не копирует Text и не сканирует prefix для каждого кандидата.
 4. Добавить split/join/replace и checked conversions; выполнить combined
    correctness/OOM/sanitizer/cost gates и обновить пользовательские docs/tooling.
 
@@ -506,3 +506,16 @@ iteration держит producer/guard до loop exit. List live-length contract 
 8192 scalars: никакого strlen/measure в читателях, index bounded by checkpoint,
 iterate один decode на символ, короткий slice не зависит от полной длины строки.
 [Полная поверхность и ограничения](TEXT_UNICODE_SCALAR_API_RU.md).
+
+## Search source API: checkpoint 2026-10-11
+
+Find/contains используют единый Two-Way byte kernel: O(byte_len(text)+byte_len(needle)),
+constant scratch space, NUL-safe и без heap search allocation. Для find byte position
+преобразуется в scalar position один раз: binary search по checkpoints и bounded
+просмотр хвоста блока, без повторного UTF-8 measure/decode. Contains не считает
+позицию вообще. Text guards захватываются до вычисления следующего аргумента.
+
+Native correctness проверяется exhaustive short-byte oracle, seeded exact-boundary
+byte buffers и Rust UTF-8 position oracle. Cost checks считают comparisons и prefix
+bytes на повторяющихся строках; не полагаются на оптимизатор или wall-clock timeout.
+[Контракт, проверки и ограничения](TEXT_UNICODE_SEARCH_RU.md).

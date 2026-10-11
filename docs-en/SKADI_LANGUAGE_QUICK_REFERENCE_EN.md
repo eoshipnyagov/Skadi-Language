@@ -124,8 +124,10 @@ List operations are `items.push(value)` and
 The current CLI uses the partial Unicode backend, not the legacy reference
 backend. Text length and slice bounds count Unicode scalar values; indexing
 and iteration produce Symbol, while byte_len reads stored byte metadata.
-Find/contains and the remaining Text operations are not migrated yet; a listing
-here does not imply CLI support. Index bounds errors are SC-RT-355, never a NUL
+Find returns the first scalar position or -1; contains checks the same exact
+substring, including NUL. Search uses constant scratch space without allocation.
+The remaining Text operations are not migrated yet; a listing here does not
+imply CLI support. Index bounds errors are SC-RT-355, never a NUL
 sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).
 
 ## Math

@@ -231,7 +231,10 @@ fn default_cli_uses_scalar_text_api_for_check_run_and_quick_run() {
         r#"
 new Text text = "Я\0中🙂"
 output(len(text), "|", byte_len(text), "|", text[2])
-output(slice(text, 2, 4))
+new Text needle = "中🙂"
+new Int at = find(text, needle)
+output(slice(text, at, at + len(needle)))
+output(at, "|", contains(text, needle), "|", find(text, "missing"))
 new Int count = 0
 iterate text as symbol { count++ }
 output(count)
@@ -242,7 +245,7 @@ output(count)
         let output = cli(&workspace.0, &args);
         success(&output);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        for line in ["4|10|中", "中🙂", "4"] {
+        for line in ["4|10|中", "中🙂", "2|true|-1", "4"] {
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }
     }
