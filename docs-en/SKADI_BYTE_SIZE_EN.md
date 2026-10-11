@@ -2,6 +2,12 @@
 
 Status: experimental `ByteSize` MVP in the current `v1.2` line.
 
+Checkpoint 2026-10-12: scalar ByteSize, functions/fields/Task values and computed
+dynamic Memory capacity with on error are supported by the default Unicode CLI.
+ByteSize Lists/Channels and memory.child/static are not migrated yet; those
+examples below describe the general contract. Direct output(ByteSize) is rejected;
+use as_bytes(ByteSize) -> i64 explicitly.
+
 `ByteSize` is a nominal byte-count type. It is not an alias for `Int` and does
 not mix with ordinary numbers implicitly.
 

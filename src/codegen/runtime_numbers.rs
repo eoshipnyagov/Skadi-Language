@@ -1,6 +1,28 @@
 //! Shared math, checked numeric, wrapping and bit runtime.
 use super::IntWidth;
 
+pub(super) fn emit_unsigned_unit_runtime(out: &mut String) {
+    out.push_str(
+        r#"
+static uint64_t sk_unit_magnitude(int64_t value) {
+    return value < 0 ? (uint64_t)(-(value + 1)) + 1 : (uint64_t)value;
+}
+static int64_t sk_unit_signed(uint64_t magnitude, bool negative) {
+    uint64_t limit = negative ? (UINT64_C(1) << 63) : (uint64_t)INT64_MAX;
+    if (magnitude > limit) sk_numeric_panic("unit result outside i64");
+    if (negative && magnitude == (UINT64_C(1) << 63)) return INT64_MIN;
+    return negative ? -(int64_t)magnitude : (int64_t)magnitude;
+}
+static int64_t sk_unit_mul_u64(int64_t value, uint64_t factor) {
+    return sk_unit_signed(sk_num_mul_u64(sk_unit_magnitude(value), factor), value < 0);
+}
+static int64_t sk_unit_div_u64(int64_t value, uint64_t divisor) {
+    return sk_unit_signed(sk_num_div_u64(sk_unit_magnitude(value), divisor), value < 0);
+}
+"#,
+    );
+}
+
 pub(super) fn emit_math_runtime(out: &mut String) {
     out.push_str("#ifndef M_PI\n#define M_PI 3.14159265358979323846\n#endif\n");
     out.push_str("#ifndef M_E\n#define M_E 2.71828182845904523536\n#endif\n\n");

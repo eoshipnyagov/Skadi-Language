@@ -10,6 +10,9 @@ Task/Channel(Text), File и ordinary methods уже подключены. Пос
 Актуальный scope: [rollout](../SKADI_UNICODE_ROLLOUT_RU.md),
 [numeric checkpoint](CODEGEN_NUMERIC_RESTORE_RU.md). Приоритет — восстановление
 оставшихся готовых type/container APIs, а не развитие второго backend.
+Следующий units checkpoint уже подключил Time/Duration/ByteSize и dynamic
+Memory capacity expression/on error. Numeric/unit containers ещё gated.
+[Состояние units](CODEGEN_UNITS_RESTORE_RU.md).
 
 ## LG-TEXT-001: Unicode Text и минимальный Symbol
 

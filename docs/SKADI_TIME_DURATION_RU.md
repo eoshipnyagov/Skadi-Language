@@ -2,6 +2,11 @@
 
 Статус: experimental runtime MVP текущей линии `v1.2`.
 
+Checkpoint 2026-10-12: scalar Time/Duration, функции, поля и Task values доступны
+в default Unicode CLI. Time/Duration List и Channel пока не перенесены;
+container-примеры ниже описывают общий контракт, не текущий CLI gate.
+[Актуальная поверхность](SKADI_UNICODE_ROLLOUT_RU.md).
+
 Этот слой добавляет два nominal-типа:
 
 - `Time` - точка на monotonic clock;
@@ -82,6 +87,9 @@ new Duration spent = elapsed(started_at)
 Эквивалентен безопасному измерению `now() - started_at`. Если platform clock
 нарушит monotonic contract, runtime возвращает нулевую длительность, а не
 отрицательное значение.
+
+Если разница с искусственно сдвинутой точкой времени не помещается в i64,
+runtime сообщает SC-RT-320 до вычитания, без signed overflow.
 
 ### `sleep(Duration) returns Int` и `delay(Duration) returns Int`
 
@@ -175,6 +183,8 @@ ESP-IDF timing является experimental и пока не обещает har
 - нет fractional duration literals;
 - нет general units algebra;
 - `output(Time/Duration)` не добавляет скрытое форматирование;
+- прямой output этих nominal значений отклоняется; Duration выводится через
+  as_nanoseconds, Time используется в сравнениях и разностях;
 - `as_nanoseconds(Duration) returns i64` является точным явным преобразованием;
 - `send_for`, `receive_for` и `wait task for Duration` используют один nominal
   тип длительности и обязательную явную timeout-границу.

@@ -16,6 +16,9 @@ actions TUI. Обычное format работает независимо от co
 
 - Int/Bool, строгий UTF-8 Text с сохранением NUL, отдельный Path.
 - Scalar i8/i16/i32/i64, u8/u16/u32/u64, Float/f32/f64 и Angle.
+- Time/Duration/ByteSize: nominal arithmetic, comparisons, now/elapsed/sleep/delay,
+  точные as_nanoseconds/as_bytes -> i64, параметры/результаты/поля и Task values.
+  Dynamic Memory принимает вычисляемый ByteSize и trailing on error.
 - Функции, if/while/loop, checked integer arithmetic, числовые сравнения и
   арифметика Float/f64/Angle, включая функции, поля и value/view/edit параметры.
 - Text/Path List, push/pop/index, iterate, value/view/edit параметры.
@@ -58,7 +61,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Time/ByteSize operations и остальные vector forms,
+Остальные vector forms,
 Symbol List/Task/Channel payloads, других List/Channel payload types, external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
@@ -136,7 +139,9 @@ backend. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
 
 Полный список проверенной поверхности и оставшихся этапов:
 [журнал миграции](internal/TEXT_UNICODE_MIGRATION_RU.md).
-Task captures/results, базовый символьный Text API и scalar numeric/math уже подключены.
+Task captures/results, базовый символьный Text API, scalar numeric/math и
+Time/Duration/ByteSize уже подключены.
 [Числовой пример](../examples/unicode-numeric/README.md) работает через quick-run
-и project check/build/run. Следующие участки: Time/ByteSize и остальные
-type/container/builtin surfaces; затем оставшиеся преобразования Text.
+и project check/build/run. [Пример времени и памяти](../examples/unicode-units/README.md)
+сочетает nominal units, Task, Memory и Text. Следующие участки: оставшиеся
+type/container/vector/builtin surfaces; затем преобразования Text.

@@ -9,6 +9,9 @@ CLI в текущих исходниках использует новый Unico
 scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
 переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
 bit_* и wrapping_* уже перенесены; это не означает готовность numeric List/Channel.
+Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on error также
+подключены. Их List/Channel forms пока не перенесены. Вывод units требует
+as_nanoseconds/as_bytes, без скрытого форматирования.
 Старый Rust reference backend сохраняет байтовую семантику.
 
 Статусы:

@@ -2,6 +2,11 @@
 
 Статус: experimental `ByteSize` MVP текущей линии `v1.2`.
 
+Checkpoint 2026-10-12: scalar ByteSize, функции/поля/Task и вычисляемая dynamic
+Memory capacity с on error доступны в default Unicode CLI. ByteSize List/Channel,
+memory.child/static пока не перенесены. Расширенные примеры ниже описывают общий
+контракт; [rollout](SKADI_UNICODE_ROLLOUT_RU.md) задаёт фактический CLI scope.
+
 `ByteSize` - nominal-тип количества байтов. Он не является alias для `Int` и не
 смешивается с обычными числами неявно.
 
@@ -111,6 +116,7 @@ new ByteSize List options = [2kb, capacity]
 - нет decimal `kB/MB` и отдельной IEC-нотации `KiB/MiB`;
 - нет fractional literals;
 - нет автоматического форматирования `ByteSize` для `output`;
+- прямой output(ByteSize) отклоняется; для числа байтов используется as_bytes;
 - нет общей dimensional algebra;
 - allocator policies описаны в отдельном Memory contract.
 

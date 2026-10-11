@@ -75,9 +75,10 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
         (
             "time_desktop",
             CTarget::Desktop,
-            (1642, 8564638831177376147),
+            // Updated for the checked elapsed subtraction, not the mechanical move.
+            (1750, 17638763009988160768),
         ),
-        ("time_esp_idf", CTarget::EspIdf, (686, 5402214284440563155)),
+        ("time_esp_idf", CTarget::EspIdf, (794, 9193223389848275920)),
     ] {
         let mut out = String::new();
         emit_time_runtime(&mut out, target);

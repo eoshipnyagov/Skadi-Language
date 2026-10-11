@@ -1,0 +1,6 @@
+[package]
+name = "unicode_units"
+version = "0.1.0"
+
+[build]
+entry = "main.skd"

@@ -93,3 +93,6 @@ Checkpoint 2026-10-12 добавляет fixed numeric, f64 и Angle captures/re
 Task method entries, borrowed entry parameters, Symbol payloads,
 другие Channel types и embedded пока gated. Scalar Text API и остальные core
 builtins переносятся следующими участками.
+
+Следующий checkpoint подключает Time и ByteSize captures/results, а также
+Duration arithmetic в timeout expressions. [Units slice](CODEGEN_UNITS_RESTORE_RU.md).

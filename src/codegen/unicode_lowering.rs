@@ -1,6 +1,7 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
 mod numbers;
+mod units;
 use numbers::Integer;
 
 use super::{CTarget, CodegenOptions};
@@ -19,6 +20,8 @@ pub(super) enum Type {
     FileMode,
     ChannelText,
     Duration,
+    Time,
+    ByteSize,
     Float,
     F64,
     Angle,
@@ -49,6 +52,8 @@ pub(super) enum TaskValue {
     Angle,
     Fixed(Integer),
     Duration,
+    Time,
+    ByteSize,
     Vec2,
     Color,
     Rect,
@@ -67,6 +72,8 @@ impl TaskValue {
             Type::Angle => Self::Angle,
             Type::Fixed(kind) => Self::Fixed(kind),
             Type::Duration => Self::Duration,
+            Type::Time => Self::Time,
+            Type::ByteSize => Self::ByteSize,
             Type::Vec2 => Self::Vec2,
             Type::Color => Self::Color,
             Type::Rect => Self::Rect,
@@ -86,6 +93,8 @@ impl TaskValue {
             Self::Angle => Type::Angle,
             Self::Fixed(kind) => Type::Fixed(kind),
             Self::Duration => Type::Duration,
+            Self::Time => Type::Time,
+            Self::ByteSize => Type::ByteSize,
             Self::Vec2 => Type::Vec2,
             Self::Color => Type::Color,
             Self::Rect => Type::Rect,
@@ -105,6 +114,8 @@ impl Type {
             Some("FileMode") => Ok(Self::FileMode),
             Some("Channel(Text)") => Ok(Self::ChannelText),
             Some("Duration") => Ok(Self::Duration),
+            Some("Time") => Ok(Self::Time),
+            Some("ByteSize") => Ok(Self::ByteSize),
             Some("Float" | "float" | "f32") => Ok(Self::Float),
             Some("f64") => Ok(Self::F64),
             Some("Angle") => Ok(Self::Angle),
@@ -133,7 +144,7 @@ impl Type {
             Self::File => "SkUnicodeFile".into(),
             Self::FileMode => "SkUnicodeFileMode".into(),
             Self::ChannelText => "SkChannel *".into(),
-            Self::Duration => "int64_t".into(),
+            Self::Time | Self::Duration | Self::ByteSize => "int64_t".into(),
             Self::Float => "float".into(),
             Self::F64 => "double".into(),
             Self::Angle => "float".into(),
@@ -260,6 +271,7 @@ struct Lowerer {
     needs_math: bool,
     needs_bits: bool,
     needs_wrapping: bool,
+    needs_unsigned_units: bool,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -1000,6 +1012,10 @@ impl Lowerer {
                     format!("((int64_t){nanoseconds})")
                 },
             )),
+            Expression::LiteralByteSize { bytes, .. } => Ok(self.scalar(
+                Type::ByteSize,
+                super::numeric_support::emit_integer_literal(i128::from(*bytes)),
+            )),
             Expression::TimedOut => Ok(self.scalar(Type::Bool, "sk_unicode_timed_out".into())),
             Expression::VariableReference(name) => {
                 if let Some(value) = self.numeric_constant(name) {
@@ -1366,11 +1382,6 @@ impl Lowerer {
             {
                 self.visual_method(name, args)
             }
-            Expression::Call { name, args } if name == "sleep" && args.len() == 1 => {
-                self.needs_time = true;
-                let duration = self.expression(&args[0])?;
-                Ok(self.scalar(Type::Int, format!("sk_time_sleep({})", duration.code)))
-            }
             Expression::Call { name, args } if name == "channel" && args.len() == 1 => {
                 if expected != Some(Type::ChannelText) {
                     return Err(self.error("channel payload type outside Text"));
@@ -1709,6 +1720,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.unit_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.numeric_call(name, args)? {
                     return Ok(value);
                 }
@@ -1944,6 +1958,9 @@ impl Lowerer {
                     {
                         left = self.expression_as(left_expression, Some(Type::F64))?;
                     }
+                    if let Some(result) = self.unit_binary(op, &left, &right)? {
+                        return Ok(result);
+                    }
                     if let Some(result) = self.numeric_binary(op, &left, &right)? {
                         return Ok(result);
                     }
@@ -2011,6 +2028,43 @@ impl Lowerer {
         self.line = statement.location().line;
         self.col = statement.location().column;
         match statement {
+            Statement::MemoryDecl {
+                name,
+                size,
+                kind: MemoryKind::Dynamic,
+                allow_grow,
+                allow_drop,
+                on_error,
+                ..
+            } => {
+                let local = self.id();
+                let storage = self.id();
+                self.write(format!(
+                    "SkMemoryRegion {storage} = {{0}}; SkMemoryRegion *{local} = &{storage};"
+                ));
+                self.cleanup
+                    .last_mut()
+                    .unwrap()
+                    .push(format!("sk_mem_region_destroy({local});"));
+                if let Some(handler) = on_error {
+                    self.recovery_attempt(statement, handler, |lower| {
+                        lower.memory_init(&local, size, *allow_grow, *allow_drop)
+                    })?;
+                } else {
+                    self.begin(statement);
+                    self.memory_init(&local, size, *allow_grow, *allow_drop)?;
+                    self.end();
+                }
+                self.bind(
+                    name,
+                    Variable {
+                        ty: Type::Memory,
+                        code: local,
+                        external: false,
+                    },
+                );
+                return Ok(());
+            }
             Statement::FunctionDef { .. } => return Err(self.error("nested function")),
             Statement::IfStatement {
                 condition,
@@ -2595,41 +2649,6 @@ impl Lowerer {
                 self.expression(expr)?;
             }
             Statement::PassStatement { .. } => {}
-            Statement::MemoryDecl {
-                name,
-                size,
-                kind: MemoryKind::Dynamic,
-                allow_grow,
-                allow_drop,
-                on_error: None,
-                ..
-            } => {
-                let size = match size.as_ref() {
-                    Expression::LiteralByteSize { bytes, .. } => bytes.to_string(),
-                    Expression::LiteralInt(value) => value.to_string(),
-                    _ => return Err(self.error("nonliteral Memory capacity")),
-                };
-                let local = self.id();
-                let storage = self.id();
-                self.write(format!(
-                    "SkMemoryRegion {storage} = {{0}}; SkMemoryRegion *{local} = &{storage};"
-                ));
-                self.cleanup
-                    .last_mut()
-                    .unwrap()
-                    .push(format!("sk_mem_region_destroy({local});"));
-                self.require(format!(
-                    "sk_mem_region_init({local}, (size_t){size}, {allow_grow}, {allow_drop})"
-                ));
-                self.bind(
-                    name,
-                    Variable {
-                        ty: Type::Memory,
-                        code: local,
-                        external: false,
-                    },
-                );
-            }
             Statement::MemoryClear { memory_name, .. } => {
                 let variable = self.variable(memory_name)?;
                 self.write(format!("sk_mem_region_clear({});", variable.code));
@@ -2775,6 +2794,7 @@ pub fn transpile_unicode_carrier_slice(
         needs_math: false,
         needs_bits: false,
         needs_wrapping: false,
+        needs_unsigned_units: false,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -2982,6 +3002,9 @@ pub fn transpile_unicode_carrier_slice(
     }
     if lower.needs_wrapping {
         super::runtime_numbers::emit_wrapping_runtime(&mut prelude);
+    }
+    if lower.needs_unsigned_units {
+        super::runtime_numbers::emit_unsigned_unit_runtime(&mut prelude);
     }
     super::runtime_vectors::emit_vector_declarations(&mut prelude);
     let visual = super::c::program_uses_visual_runtime(&program);

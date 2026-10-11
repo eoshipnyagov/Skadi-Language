@@ -1,0 +1,34 @@
+fn sample(Duration interval, ByteSize capacity) returns Text {
+    Memory scratch = memory(capacity) on error {
+        return "memory failed"
+    }
+    new Text result = ""
+    place in scratch {
+        result = concat("Готово: ", "Я中🙂")
+    }
+    scratch.clear()
+    sleep(interval)
+    return result
+}
+
+new Duration interval = 1ms + 1ms
+
+new ByteSize capacity = 2kb + 512b
+
+new Time started = now()
+
+Task(Text) work = run sample(interval, capacity)
+
+new Text result = wait work
+
+new Duration spent = elapsed(started)
+
+output(result)
+
+output("Interval ns: ", as_nanoseconds(interval))
+
+output("Capacity bytes: ", as_bytes(capacity))
+
+output("Monotonic: ", spent >= 0ns)
+
+output("Symbols: ", len(result))

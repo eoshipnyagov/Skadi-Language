@@ -553,3 +553,18 @@ functions/borrows/record fields и Task values. AST adapter вынесен в
 остальные vectors, C ABI, embedded или debugger. Join/replace и Symbol conversions
 остаются следующими текстовыми участками после восстановления существующих forms.
 [Контракт, пример и проверки](CODEGEN_NUMERIC_RESTORE_RU.md).
+
+## Units restoration: checkpoint 2026-10-12
+
+Time/Duration/ByteSize подключены к scalar/function/record/Task ABI, арифметике
+и сравнению. Now/elapsed/sleep/delay используют общий runtime, as_nanoseconds
+и as_bytes возвращают точный i64 независимо от configured Int profile.
+Unsigned масштабирование не сужает u64 factor/divisor до int64_t, включая
+нулевое произведение и INT64_MIN. Units остаются nominal, не обычными числами.
+
+Dynamic Memory принимает вычисляемую ByteSize capacity с trailing on error;
+нулевая/отрицательная/непредставимая size_t ёмкость не передаётся allocator.
+Исправлена shared elapsed subtraction на границе i64; два time fingerprints
+обновлены для этой намеренной safety-правки, остальные сохранены.
+Units Lists/Channels, memory.child/static и embedded source targets пока gated.
+[Scope и проверки](CODEGEN_UNITS_RESTORE_RU.md).

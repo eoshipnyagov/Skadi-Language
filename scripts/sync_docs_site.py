@@ -74,6 +74,7 @@ ROUTE_MAP = [
     ("internal/text-unicode-split", "internal/TEXT_UNICODE_SPLIT_RU.md"),
     ("internal/codegen-runtime-reuse", "internal/CODEGEN_RUNTIME_REUSE_RU.md"),
     ("internal/codegen-numeric-restore", "internal/CODEGEN_NUMERIC_RESTORE_RU.md"),
+    ("internal/codegen-units-restore", "internal/CODEGEN_UNITS_RESTORE_RU.md"),
     ("internal/text-unicode-migration", "internal/TEXT_UNICODE_MIGRATION_RU.md"),
     ("internal/text-unicode-source-abi", "internal/TEXT_UNICODE_SOURCE_ABI_RU.md"),
     ("internal/text-unicode-tasks", "internal/TEXT_UNICODE_TASKS_RU.md"),

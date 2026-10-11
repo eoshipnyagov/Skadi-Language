@@ -25,6 +25,7 @@ pub(super) fn emit_time_runtime(out: &mut String, target: CTarget) {
     out.push_str("}\n\n");
     out.push_str("static int64_t sk_time_elapsed(int64_t started_at) {\n");
     out.push_str("    int64_t finished_at = sk_time_now();\n");
+    out.push_str("    if (started_at < 0 && finished_at > INT64_MAX + started_at) sk_time_panic(\"elapsed duration overflow\");\n");
     out.push_str("    return finished_at >= started_at ? finished_at - started_at : 0;\n");
     out.push_str("}\n\n");
     out.push_str("static int64_t sk_time_sleep(int64_t duration_ns) {\n");
@@ -61,6 +62,7 @@ static int64_t sk_time_now(void) {
 
 static int64_t sk_time_elapsed(int64_t started_at) {
     int64_t finished_at = sk_time_now();
+    if (started_at < 0 && finished_at > INT64_MAX + started_at) sk_time_panic("elapsed duration overflow");
     return finished_at >= started_at ? finished_at - started_at : 0;
 }
 

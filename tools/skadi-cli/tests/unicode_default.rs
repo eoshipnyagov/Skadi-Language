@@ -298,3 +298,32 @@ fn default_cli_restores_scalar_numbers_math_angles_bits_and_checked_casts() {
     assert!(c.contains("SkUnicodeTextBinding"));
     assert!(c.contains("sk_bit_set_u16("));
 }
+
+#[test]
+fn default_cli_runs_nominal_units_and_computed_memory_in_a_unicode_task() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-units/main.skd"),
+    );
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in [
+            "Готово: Я中🙂",
+            "Interval ns: 2000000",
+            "Capacity bytes: 2560",
+            "Monotonic: true",
+            "Symbols: 11",
+        ] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}

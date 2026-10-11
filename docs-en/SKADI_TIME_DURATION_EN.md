@@ -2,6 +2,16 @@
 
 Status: experimental runtime MVP in the current `v1.2` line.
 
+Checkpoint 2026-10-12: scalar Time/Duration, functions, fields and Task values
+are available in the default Unicode CLI. Time/Duration Lists and Channels
+are not migrated yet; container examples below describe the general contract,
+not the current CLI gate.
+
+Elapsed rejects an i64-overflowing difference from an artificially shifted
+timestamp with SC-RT-320 before subtraction. Direct output(Time/Duration)
+is rejected: use as_nanoseconds(Duration) -> i64 for durations, and compare
+or subtract Time values. Nanoseconds describe representation, not scheduler precision.
+
 The time layer provides two nominal types:
 
 - `Time` is a point on a monotonic clock;
