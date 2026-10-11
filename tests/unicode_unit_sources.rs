@@ -296,7 +296,7 @@ fn invalid_nominal_mixes_and_still_unsupported_containers_have_coded_gates() {
         );
     }
     for source in [
-        "new Duration List values = [1ns]",
+        "new Symbol List values = [\"a\"]",
         "Channel(ByteSize) messages = channel(1)",
         "Memory arena = memory.static(1kb)",
     ] {

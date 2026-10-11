@@ -2,6 +2,13 @@
 
 Status: experimental `Vec2/Vec3/Vec4` MVP in the current `v1.2` line.
 
+Checkpoint 2026-10-12: the scalar vector API, functions/fields/Task values and
+VecN Lists are supported by the default Unicode CLI. Length uses hypotf;
+normalize scales by the largest absolute component before calculating its norm.
+Finite nonzero vectors retain direction at large/tiny scales. Length_sq/dot
+remain f32 operations and may overflow/underflow when squared results do not fit.
+This checkpoint adds neither matrices nor SIMD.
+
 `Vec2`, `Vec3`, and `Vec4` are built-in value types with `f32` components. The
 dimension is part of the type, so vectors of different dimensions never mix
 implicitly.

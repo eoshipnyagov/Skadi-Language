@@ -57,8 +57,22 @@ pub(super) fn emit_vector_runtime(out: &mut String, include_length_helpers: bool
         out.push_str(&format!("static float sk_{suffix}_length_sq({name} value) {{ return sk_{suffix}_dot(value, value); }}\n"));
         out.push_str(&format!("static float sk_{suffix}_distance_sq({name} a, {name} b) {{ return sk_{suffix}_length_sq(sk_{suffix}_sub(a, b)); }}\n"));
         if include_length_helpers {
-            out.push_str(&format!("static float sk_{suffix}_length({name} value) {{ return sqrtf(sk_{suffix}_length_sq(value)); }}\n"));
-            out.push_str(&format!("static {name} sk_{suffix}_normalize({name} value) {{ float magnitude = sk_{suffix}_length(value); return magnitude > 0.0f ? sk_{suffix}_div(value, magnitude) : ({name}){{0}}; }}\n"));
+            let length = fields
+                .iter()
+                .skip(1)
+                .fold("value.x".to_string(), |norm, field| {
+                    format!("hypotf({norm}, value.{field})")
+                });
+            let scale = fields
+                .iter()
+                .skip(1)
+                .fold("fabsf(value.x)".to_string(), |scale, field| {
+                    format!("fmaxf({scale}, fabsf(value.{field}))")
+                });
+            out.push_str(&format!(
+                "static float sk_{suffix}_length({name} value) {{ return {length}; }}\n"
+            ));
+            out.push_str(&format!("static {name} sk_{suffix}_normalize({name} value) {{ float scale = {scale}; if (scale > 0.0f && isfinite(scale)) {{ {name} scaled = sk_{suffix}_div(value, scale); float magnitude = sk_{suffix}_length(scaled); return magnitude > 0.0f ? sk_{suffix}_div(scaled, magnitude) : ({name}){{0}}; }} float magnitude = sk_{suffix}_length(value); return magnitude > 0.0f ? sk_{suffix}_div(value, magnitude) : ({name}){{0}}; }}\n"));
             out.push_str(&format!("static float sk_{suffix}_distance({name} a, {name} b) {{ return sk_{suffix}_length(sk_{suffix}_sub(a, b)); }}\n"));
         }
         out.push('\n');

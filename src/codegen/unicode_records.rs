@@ -137,7 +137,7 @@ pub(super) fn emit(records: &[Record]) -> Result<String, String> {
         let c = ty.c();
         let fields = &records[id].fields;
         resources[id] = fields.iter().any(|(_, ty)| match ty {
-            Type::Text | Type::Path | Type::TextList | Type::PathList => true,
+            Type::Text | Type::Path | Type::TextList | Type::PathList | Type::PodList(_) => true,
             Type::Record(child) => resources[*child],
             _ => false,
         });
@@ -178,7 +178,7 @@ pub(super) fn emit(records: &[Record]) -> Result<String, String> {
                     "{}(&fresh.{field}, source->{field}.value, NULL)",
                     ty.helper("copy")
                 )),
-                Type::TextList | Type::PathList | Type::Path => Some(format!(
+                Type::TextList | Type::PathList | Type::Path | Type::PodList(_) => Some(format!(
                     "{}(&fresh.{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),

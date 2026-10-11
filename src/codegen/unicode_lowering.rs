@@ -1,7 +1,8 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
-mod numbers;
+pub(super) mod numbers;
 mod units;
+mod vectors;
 use numbers::Integer;
 
 use super::{CTarget, CodegenOptions};
@@ -16,6 +17,7 @@ pub(super) enum Type {
     Path,
     TextList,
     PathList,
+    PodList(TaskValue),
     File,
     FileMode,
     ChannelText,
@@ -29,6 +31,8 @@ pub(super) enum Type {
     Color,
     Rect,
     Vec2,
+    Vec3,
+    Vec4,
     Canvas,
     Window,
     Task(TaskValue),
@@ -55,12 +59,14 @@ pub(super) enum TaskValue {
     Time,
     ByteSize,
     Vec2,
+    Vec3,
+    Vec4,
     Color,
     Rect,
     Record(usize),
 }
 impl TaskValue {
-    fn from_type(ty: Type) -> Option<Self> {
+    pub(super) fn from_type(ty: Type) -> Option<Self> {
         Some(match ty {
             Type::Unit => Self::Unit,
             Type::Text => Self::Text,
@@ -75,6 +81,8 @@ impl TaskValue {
             Type::Time => Self::Time,
             Type::ByteSize => Self::ByteSize,
             Type::Vec2 => Self::Vec2,
+            Type::Vec3 => Self::Vec3,
+            Type::Vec4 => Self::Vec4,
             Type::Color => Self::Color,
             Type::Rect => Self::Rect,
             Type::Record(id) => Self::Record(id),
@@ -96,6 +104,8 @@ impl TaskValue {
             Self::Time => Type::Time,
             Self::ByteSize => Type::ByteSize,
             Self::Vec2 => Type::Vec2,
+            Self::Vec3 => Type::Vec3,
+            Self::Vec4 => Type::Vec4,
             Self::Color => Type::Color,
             Self::Rect => Type::Rect,
             Self::Record(id) => Type::Record(id),
@@ -122,6 +132,8 @@ impl Type {
             Some("Color") => Ok(Self::Color),
             Some("Rect") => Ok(Self::Rect),
             Some("Vec2") => Ok(Self::Vec2),
+            Some("Vec3") => Ok(Self::Vec3),
+            Some("Vec4") => Ok(Self::Vec4),
             Some("Canvas") => Ok(Self::Canvas),
             Some("Window") => Ok(Self::Window),
             Some("Task") => Ok(Self::Task(TaskValue::Unit)),
@@ -130,6 +142,13 @@ impl Type {
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
             None => Ok(Self::Unit),
+            Some(name) if name.ends_with(" List") => {
+                let element = Self::parse(name.strip_suffix(" List"))?;
+                if !super::unicode_pod_lists::ELEMENTS.contains(&element) {
+                    return Err(format!("List element type '{name}'"));
+                }
+                Ok(Self::PodList(TaskValue::from_type(element).unwrap()))
+            }
             Some(name) => Integer::parse(name)
                 .map(Self::Fixed)
                 .ok_or_else(|| format!("type '{name}'")),
@@ -141,6 +160,10 @@ impl Type {
             Self::Path => "SkUnicodePathBinding".into(),
             Self::TextList => "SkUnicodeTextList".into(),
             Self::PathList => "SkUnicodePathList".into(),
+            Self::PodList(element) => format!(
+                "SkUnicodePodList_{}",
+                super::unicode_pod_lists::suffix(element)
+            ),
             Self::File => "SkUnicodeFile".into(),
             Self::FileMode => "SkUnicodeFileMode".into(),
             Self::ChannelText => "SkChannel *".into(),
@@ -152,6 +175,8 @@ impl Type {
             Self::Color => "SkColor".into(),
             Self::Rect => "SkRect".into(),
             Self::Vec2 => "Vec2".into(),
+            Self::Vec3 => "Vec3".into(),
+            Self::Vec4 => "Vec4".into(),
             Self::Canvas => "SkCanvas".into(),
             Self::Window => "SkWindow".into(),
             Self::Task(_) => "SkUnicodeTask *".into(),
@@ -166,7 +191,12 @@ impl Type {
     pub(super) fn managed(self) -> bool {
         matches!(
             self,
-            Self::Text | Self::Path | Self::TextList | Self::PathList | Self::Record(_)
+            Self::Text
+                | Self::Path
+                | Self::TextList
+                | Self::PathList
+                | Self::PodList(_)
+                | Self::Record(_)
         )
     }
     pub(super) fn helper(self, operation: &str) -> String {
@@ -175,6 +205,10 @@ impl Type {
             Self::Path => format!("sk_unicode_path_{operation}"),
             Self::TextList => format!("sk_unicode_list_{operation}"),
             Self::PathList => format!("sk_unicode_path_list_{operation}"),
+            Self::PodList(element) => format!(
+                "sk_unicode_pod_list_{}_{operation}",
+                super::unicode_pod_lists::suffix(element)
+            ),
             Self::File => format!("sk_unicode_file_{operation}"),
             Self::ChannelText => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
@@ -201,6 +235,7 @@ impl Type {
         match self {
             Self::TextList => Some(Self::Text),
             Self::PathList => Some(Self::Path),
+            Self::PodList(element) => Some(element.ty()),
             _ => None,
         }
     }
@@ -272,6 +307,9 @@ struct Lowerer {
     needs_bits: bool,
     needs_wrapping: bool,
     needs_unsigned_units: bool,
+    needs_vectors: bool,
+    needs_vector_lengths: bool,
+    pod_lists: Vec<TaskValue>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -345,7 +383,10 @@ impl Lowerer {
         for part in field.split('.') {
             if matches!(
                 (variable.ty, part),
-                (Type::Vec2, "x" | "y") | (Type::Rect, "x" | "y" | "width" | "height")
+                (Type::Vec2, "x" | "y")
+                    | (Type::Vec3, "x" | "y" | "z")
+                    | (Type::Vec4, "x" | "y" | "z" | "w")
+                    | (Type::Rect, "x" | "y" | "width" | "height")
             ) {
                 variable.code = format!("({}).{part}", variable.code);
                 variable.ty = Type::Float;
@@ -373,6 +414,11 @@ impl Lowerer {
         }
     }
     fn temporary_type(&mut self, ty: Type, region: &str) -> String {
+        if let Type::PodList(element) = ty
+            && !self.pod_lists.contains(&element)
+        {
+            self.pod_lists.push(element);
+        }
         let name = self.id();
         self.write(format!(
             "{} {name} = {}({region});",
@@ -1103,7 +1149,10 @@ impl Lowerer {
                 })
             }
             Expression::StructConstruction { fields }
-                if matches!(expected, Some(Type::Vec2 | Type::Rect | Type::Color)) =>
+                if matches!(
+                    expected,
+                    Some(Type::Vec2 | Type::Vec3 | Type::Vec4 | Type::Rect | Type::Color)
+                ) =>
             {
                 let ty = expected.unwrap();
                 let mut names = fields.keys().collect::<Vec<_>>();
@@ -1190,12 +1239,17 @@ impl Lowerer {
                 let element = base
                     .ty
                     .element()
-                    .ok_or_else(|| self.error("non-string List index"))?;
+                    .ok_or_else(|| self.error("non-List index"))?;
                 let index = self.expression(index)?;
                 if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
                 }
                 self.list_bounds(&base.code, &index.code, index.ty.numeric_unsigned());
+                if matches!(base.ty, Type::PodList(_)) {
+                    return Ok(
+                        self.scalar(element, format!("({}).data[{}]", base.code, index.code))
+                    );
+                }
                 let result = self.id();
                 if element == Type::Text {
                     self.write(format!("SkUnicodeTextBinding {result} = {{{{({}).data[{}].block}},({}).region,true}};",base.code,index.code,base.code));
@@ -1720,6 +1774,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.vector_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.unit_call(name, args)? {
                     return Ok(value);
                 }
@@ -1883,6 +1940,9 @@ impl Lowerer {
                             None
                         },
                     )?;
+                    if let Some(result) = self.vector_unary(op, &value) {
+                        return Ok(result);
+                    }
                     if let Some(result) = self.numeric_unary(op, &value)? {
                         return Ok(result);
                     }
@@ -1957,6 +2017,9 @@ impl Lowerer {
                         && numbers::floating_literal(left_expression)
                     {
                         left = self.expression_as(left_expression, Some(Type::F64))?;
+                    }
+                    if let Some(result) = self.vector_binary(op, &left, &right)? {
+                        return Ok(result);
                     }
                     if let Some(result) = self.unit_binary(op, &left, &right)? {
                         return Ok(result);
@@ -2166,7 +2229,7 @@ impl Lowerer {
                 let element = collection
                     .ty
                     .element()
-                    .ok_or_else(|| self.error("non-string List iteration"))?;
+                    .ok_or_else(|| self.error("non-List iteration"))?;
                 let collection_code = if collection.owned {
                     let owner = self.id();
                     self.write(format!(
@@ -2200,20 +2263,27 @@ impl Lowerer {
                     .last_mut()
                     .unwrap()
                     .push(format!("sk_temp_end(&{frame});"));
-                if element == Type::Text {
+                if matches!(collection.ty, Type::PodList(_)) {
+                    self.write(format!(
+                        "{} {local} = ({collection_code}).data[{index}];",
+                        element.c()
+                    ));
+                } else if element == Type::Text {
                     self.write(format!("SkUnicodeTextBinding {local} = {{{{({collection_code}).data[{index}].block}},sk_mem_current(),true}};"));
                 } else {
                     self.write(format!("SkUnicodePathBinding {local} = {{({collection_code}).data[{index}].data,({collection_code}).data[{index}].bytes,sk_mem_current(),true}};"));
                 }
-                self.cleanup
-                    .last_mut()
-                    .unwrap()
-                    .push(format!("{}(&{local});", element.helper("drop")));
+                if element.managed() {
+                    self.cleanup
+                        .last_mut()
+                        .unwrap()
+                        .push(format!("{}(&{local});", element.helper("drop")));
+                }
                 if element == Type::Text {
                     self.write(format!(
                         "(void)sk_unicode_argument_guard(sk_unicode_argument({local}.value));"
                     ));
-                } else {
+                } else if element == Type::Path {
                     self.write(format!(
                         "(void)sk_unicode_path_guard(sk_unicode_path_argument({local}));"
                     ));
@@ -2574,7 +2644,7 @@ impl Lowerer {
                 let element = target
                     .ty
                     .element()
-                    .ok_or_else(|| self.error("non-string List index assignment"))?;
+                    .ok_or_else(|| self.error("non-List index assignment"))?;
                 let index = self.expression(index)?;
                 if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
@@ -2599,7 +2669,7 @@ impl Lowerer {
                 let element = target
                     .ty
                     .element()
-                    .ok_or_else(|| self.error("non-string List push"))?;
+                    .ok_or_else(|| self.error("non-List push"))?;
                 let value = self.expression_as(value, Some(element))?;
                 if value.ty != element {
                     return Err(self.error("List element type"));
@@ -2742,7 +2812,7 @@ pub fn transpile_unicode_carrier_slice(
     for statement in &mut preflight.statements {
         if let Statement::StructDecl { fields, .. } = statement {
             for field in fields {
-                if matches!(field.field_type.as_str(), "Text List" | "Path List") {
+                if Type::parse(Some(&field.field_type)).is_ok_and(|ty| ty.element().is_some()) {
                     field.field_type = "Text".into();
                 }
             }
@@ -2795,6 +2865,9 @@ pub fn transpile_unicode_carrier_slice(
         needs_bits: false,
         needs_wrapping: false,
         needs_unsigned_units: false,
+        needs_vectors: false,
+        needs_vector_lengths: false,
+        pod_lists: Vec::new(),
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -3007,6 +3080,9 @@ pub fn transpile_unicode_carrier_slice(
         super::runtime_numbers::emit_unsigned_unit_runtime(&mut prelude);
     }
     super::runtime_vectors::emit_vector_declarations(&mut prelude);
+    if lower.needs_vectors {
+        super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
+    }
     let visual = super::c::program_uses_visual_runtime(&program);
     let window = super::c::program_uses_window_runtime(&program);
     if window || lower.needs_time {
@@ -3054,6 +3130,27 @@ pub fn transpile_unicode_carrier_slice(
     }
     prelude.push_str(include_str!("unicode_paths.c"));
     prelude.push_str(include_str!("unicode_path_list.c"));
+    // Unused record/function signatures still need their typed container declarations.
+    let declared_lists = lower
+        .records
+        .iter()
+        .flat_map(|record| record.fields.iter().map(|(_, ty)| *ty))
+        .chain(lower.functions.values().flat_map(|function| {
+            std::iter::once(function.result).chain(
+                function
+                    .params
+                    .iter()
+                    .filter_map(|param| Type::parse(param.param_type.as_deref()).ok()),
+            )
+        }));
+    for ty in declared_lists {
+        if let Type::PodList(element) = ty
+            && !lower.pod_lists.contains(&element)
+        {
+            lower.pod_lists.push(element);
+        }
+    }
+    prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
     prelude.push_str(include_str!("unicode_filesystem.c"));

@@ -430,12 +430,12 @@ int main(void) {{
 
 #[test]
 fn record_fields_outside_the_slice_have_coded_gates() {
-    for source in ["struct Row { Vec3 value }", "struct Row { Char name }"] {
+    for source in ["struct Row { Symbol List value }", "struct Row { Char name }"] {
         let program = support::frontend(source).unwrap();
         let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())
             .unwrap_err();
         assert!(
-            error.contains("SC-CG-301") && error.contains("Unicode carrier slice"),
+            error.contains("SC-CG-301") && error.contains("Row"),
             "{error}"
         );
     }

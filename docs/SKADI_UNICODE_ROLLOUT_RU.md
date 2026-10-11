@@ -21,14 +21,18 @@ actions TUI. Обычное format работает независимо от co
   Dynamic Memory принимает вычисляемый ByteSize и trailing on error.
 - Функции, if/while/loop, checked integer arithmetic, числовые сравнения и
   арифметика Float/f64/Angle, включая функции, поля и value/view/edit параметры.
-- Text/Path List, push/pop/index, iterate, value/view/edit параметры.
+- Text/Path List и POD List: Int/Bool, fixed integers, Float/f32/f64, Angle,
+  Time/Duration/ByteSize и Vec2/3/4. Literal/push/pop/index/set/iterate,
+  value/view/edit параметры, owned results и поля обычных структур.
 - Обычные структуры, поля, методы, borrowed receiver и owned результаты.
 - Danger/on error, ErrorCode, Memory placement и cleanup.
 - Checked read/input/args/fs.list; file write, fs.join/is_dir и owning File.
 - Channel(Text), send/receive/try_send, timed operations, close и move.
 - Task(Text/Path/Int/Bool/Float/f64/Angle/fixed integers/Duration), value-safe struct/POD tasks, run/wait/stop,
   stopping и timed wait; [контракт](internal/TEXT_UNICODE_TASKS_RU.md).
-- Float, Vec2/Rect/Color и Canvas с text/measure_text; desktop Window presenter.
+- Vec2/3/4: fields, +/-/negation, scalar multiply/divide, dot/length/length_sq,
+  normalize/distance/distance_sq, cross(Vec3); function/record/Task ABI.
+  Rect/Color и Canvas с text/measure_text; desktop Window presenter.
 - Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
   сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
   результатах, полях и output, но не как Task/List/Channel payload.
@@ -61,8 +65,8 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Остальные vector forms,
-Symbol List/Task/Channel payloads, других List/Channel payload types, external C ABI,
+Symbol/Char/Color/Rect List, struct/nested List и Task(List) payloads,
+Channel payloads кроме Text, external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
@@ -140,8 +144,10 @@ backend. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
 Полный список проверенной поверхности и оставшихся этапов:
 [журнал миграции](internal/TEXT_UNICODE_MIGRATION_RU.md).
 Task captures/results, базовый символьный Text API, scalar numeric/math и
-Time/Duration/ByteSize уже подключены.
+Time/Duration/ByteSize, векторы и POD List уже подключены.
 [Числовой пример](../examples/unicode-numeric/README.md) работает через quick-run
 и project check/build/run. [Пример времени и памяти](../examples/unicode-units/README.md)
 сочетает nominal units, Task, Memory и Text. Следующие участки: оставшиеся
-type/container/vector/builtin surfaces; затем преобразования Text.
+type/container/builtin surfaces; затем преобразования Text.
+[Векторный пример](../examples/unicode-vectors/README.md) сочетает Vec2 List,
+Canvas и Unicode Text без обязательного окна.

@@ -66,7 +66,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "new i32 List numbers = [15]",
+        "new Symbol List symbols = [\"a\"]",
         "Channel(Int) messages = channel(1)",
     ] {
         workspace.write("src/main.skd", source);
@@ -161,7 +161,7 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
     );
     workspace.write(
         "math.skd",
-        "new i32 List values = [25]\noutput(len(values))",
+        "new Symbol List values = [\"a\"]\noutput(len(values))",
     );
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
@@ -322,6 +322,34 @@ fn default_cli_runs_nominal_units_and_computed_memory_in_a_unicode_task() {
             "Capacity bytes: 2560",
             "Monotonic: true",
             "Symbols: 11",
+        ] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn default_cli_runs_vector_lists_canvas_and_unicode_text_together() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-vectors/main.skd"),
+    );
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in [
+            "Points: 3",
+            "Direction: 0.600000|0.800000",
+            "First: 5.500000|6.000000",
+            "Snapshot: 4.000000|4.000000",
         ] {
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }

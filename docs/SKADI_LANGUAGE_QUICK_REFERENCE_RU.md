@@ -8,9 +8,10 @@ CLI в текущих исходниках использует новый Unico
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
 scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
 переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
-bit_* и wrapping_* уже перенесены; это не означает готовность numeric List/Channel.
+bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
+Bool, units и VecN также поддержаны; Channel пока только Text.
 Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on error также
-подключены. Их List/Channel forms пока не перенесены. Вывод units требует
+подключены. Их List forms готовы, Channel forms пока нет. Вывод units требует
 as_nanoseconds/as_bytes, без скрытого форматирования.
 Старый Rust reference backend сохраняет байтовую семантику.
 

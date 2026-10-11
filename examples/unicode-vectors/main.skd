@@ -1,0 +1,44 @@
+fn advance(Vec2 position, Vec2 velocity, Float step) returns Vec2 {
+    return position + velocity * step
+}
+
+new Text title = "Частицы"
+
+new Vec2 velocity = {x = 3.0, y = 4.0}
+
+new Vec2 direction = normalize(velocity)
+
+new Vec2 List positions = [{x = 4.0, y = 4.0}, {x = 12.0, y = 8.0}]
+
+positions.push({x = 20.0, y = 12.0})
+
+new Vec2 List snapshot = positions
+
+new Int index = 0
+
+while index < len(positions) {
+    positions[index] = advance(positions[index], velocity, 0.5)
+    index++
+}
+
+Canvas frame = canvas(64, 32)
+
+frame.clear(Color.black)
+
+iterate positions as position {
+    frame.circle(position, 2.0, Color.white)
+}
+
+frame.text({x = 0.0, y = 0.0}, title, Color.white)
+
+new Vec2 first = positions[0]
+
+new Vec2 before = snapshot[0]
+
+output("Points: ", len(positions))
+
+output("Direction: ", direction.x, "|", direction.y)
+
+output("First: ", first.x, "|", first.y)
+
+output("Snapshot: ", before.x, "|", before.y)

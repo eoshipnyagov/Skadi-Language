@@ -39,7 +39,7 @@ impl Integer {
             _ => return None,
         })
     }
-    pub(super) fn suffix(self) -> &'static str {
+    pub(in crate::codegen) fn suffix(self) -> &'static str {
         match self {
             Self::I8 => "i8",
             Self::I16 => "i16",

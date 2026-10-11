@@ -57,7 +57,8 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
     }
     for (name, lengths, expected) in [
         ("vectors_basic", false, (2723, 5695473410570291782)),
-        ("vectors_full", true, (3719, 13976897929605166451)),
+        // Stable norm/normalization update; basic arithmetic is unchanged.
+        ("vectors_full", true, (4559, 6183732895470211121)),
     ] {
         let mut out = String::new();
         emit_vector_runtime(&mut out, lengths);

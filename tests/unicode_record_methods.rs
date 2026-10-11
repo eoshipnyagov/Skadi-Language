@@ -429,7 +429,7 @@ fn methods_have_no_legacy_fallback_and_default_lowering_remains_unchanged() {
     assert!(!new.contains("Row_get("));
     assert!(new.contains("const SkUnicodeRecord_0 *"));
     for source in [
-        "struct Row { i32 List values fn get() returns i32 List { return my.values } }",
+        "struct Row { Symbol List values fn get() returns Symbol List { return my.values } }",
         "struct Row { Text name fn get() returns Char { return 'a' } }",
     ] {
         let error =

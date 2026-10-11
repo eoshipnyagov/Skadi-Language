@@ -568,3 +568,16 @@ Dynamic Memory принимает вычисляемую ByteSize capacity с tr
 обновлены для этой намеренной safety-правки, остальные сохранены.
 Units Lists/Channels, memory.child/static и embedded source targets пока gated.
 [Scope и проверки](CODEGEN_UNITS_RESTORE_RU.md).
+
+## Vector/POD List restoration: checkpoint 2026-10-12
+
+Vec2/3/4 fields, arithmetic, vector builtins и function/record/Task ABI подключены
+к shared runtime. Stable norm/scaled normalize закрывают KR-049 для конечных
+больших/малых векторов; только full-vector fingerprint обновлён намеренно.
+
+POD List поддерживает Int/Bool/fixed/Float/f32/f64/Angle/units/VecN через тот же
+managed-container ABI, включая fields, owned returns, index/set/push/pop/iterate.
+Storage содержит значения непосредственно: без Text payload, refcount/GC или
+UTF-8 обходов. Copy transactional, same-region take без allocation; heap copy
+непустого List делает одно выделение. Symbol/Char и aggregate Lists, Task(List),
+Channel payloads кроме Text пока gated. [Scope/cost/tests](CODEGEN_VECTOR_LIST_RESTORE_RU.md).
