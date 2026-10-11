@@ -41,7 +41,10 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
                     format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type)
                 })
             })?;
-            if matches!(ty, Type::Memory | Type::Unit | Type::File) {
+            if matches!(
+                ty,
+                Type::Memory | Type::Unit | Type::File | Type::ChannelText
+            ) {
                 return Err(format!(
                     "[SC-CG-301] Unicode carrier slice does not support this field in '{name}'."
                 ));

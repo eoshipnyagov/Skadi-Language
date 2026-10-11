@@ -87,7 +87,13 @@ output(source)
         "sk_channel_close(channel);",
         "const char *other = NULL;\n    if (!sk_channel_Text_copy(\"occupied\", &other)) abort();\n    if (!sk_channel_try_send_raw(channel, &other)) abort();",
     ] {
-        let c = c.replace(seam, &format!("{change}\n    {seam}"));
+        // Unicode and legacy wrappers share the enqueue seam, but not their payload ABI.
+        let legacy = c.find("static bool sk_channel_try_send_Text(").unwrap();
+        let c = format!(
+            "{}{}",
+            &c[..legacy],
+            c[legacy..].replacen(seam, &format!("{change}\n    {seam}"), 1)
+        );
         let c = support::check_heap_allocations_at_exit(&c);
         for flags in [vec![], vec!["-O2"]] {
             let workspace = support::Workspace::new();

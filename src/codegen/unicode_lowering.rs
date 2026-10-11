@@ -15,6 +15,8 @@ pub(super) enum Type {
     PathList,
     File,
     FileMode,
+    ChannelText,
+    Duration,
     Record(usize),
     Int,
     Bool,
@@ -31,6 +33,8 @@ impl Type {
             Some("Path List") => Ok(Self::PathList),
             Some("File") => Ok(Self::File),
             Some("FileMode") => Ok(Self::FileMode),
+            Some("Channel(Text)") => Ok(Self::ChannelText),
+            Some("Duration") => Ok(Self::Duration),
             Some("Int") => Ok(Self::Int),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
@@ -46,6 +50,8 @@ impl Type {
             Self::PathList => "SkUnicodePathList".into(),
             Self::File => "SkUnicodeFile".into(),
             Self::FileMode => "SkUnicodeFileMode".into(),
+            Self::ChannelText => "SkChannel *".into(),
+            Self::Duration => "int64_t".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Bool => "bool".into(),
@@ -66,12 +72,13 @@ impl Type {
             Self::TextList => format!("sk_unicode_list_{operation}"),
             Self::PathList => format!("sk_unicode_path_list_{operation}"),
             Self::File => format!("sk_unicode_file_{operation}"),
+            Self::ChannelText => format!("sk_unicode_channel_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             _ => unreachable!("managed helper"),
         }
     }
     fn region(self, code: &str) -> String {
-        if self == Self::File {
+        if self.linear() {
             return "NULL".into();
         }
         format!(
@@ -91,7 +98,10 @@ impl Type {
         }
     }
     fn owned(self) -> bool {
-        self.managed() || self == Self::File
+        self.managed() || self.linear()
+    }
+    fn linear(self) -> bool {
+        matches!(self, Self::File | Self::ChannelText)
     }
     fn slot_source(self, code: &str) -> String {
         if self == Self::TextList {
@@ -143,6 +153,7 @@ struct Lowerer {
     danger: bool,
     records: Vec<Record>,
     needs_args: bool,
+    needs_channels: bool,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -228,7 +239,10 @@ impl Lowerer {
         name
     }
     fn assign_managed(&mut self, target: &str, value: &Value, take: bool) {
-        assert!(value.ty != Type::File || take, "File cannot be copied");
+        assert!(
+            !value.ty.linear() || take,
+            "linear resource cannot be copied"
+        );
         let source = if take {
             format!("&({})", value.code)
         } else if value.ty == Type::Text {
@@ -322,7 +336,7 @@ impl Lowerer {
         for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(if recovery.memory_only {
                 "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
-            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE) {" });
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL) {" });
             self.unwind_failure(recovery.depth);
             self.write(format!("goto {}; }}", recovery.label));
         }
@@ -331,6 +345,8 @@ impl Lowerer {
         }
         self.unwind_failure(0);
         if self.main {
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL_FATAL) { fprintf(stderr, \"Runtime error: [SC-RT-%lld] channel initialization failed\\n\", (long long)sk_unicode_failure.code); return 1; }");
+            self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL) { fprintf(stderr, \"Runtime error: [SC-RT-314] channel operation failed; use 'on error' for recovery\\n\"); return 1; }");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_BOUNDS) return 1;");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_PLACEMENT) sk_mem_panic(\"memory overflow in place in block\");");
             self.write("if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE) { fprintf(stderr, \"Skadi text source error [SC-RT-354]: invalid input or I/O boundary (kind %lld)\\n\", (long long)sk_unicode_failure.code); return 1; }");
@@ -346,12 +362,17 @@ impl Lowerer {
         attempt: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
         let previous = self.id();
+        let previous_timeout = self.id();
         let failed = self.id();
         let done = self.id();
         self.write(format!("{{ SkUnicodeFailure {previous} = sk_unicode_failure; sk_unicode_failure = (SkUnicodeFailure){{0}};"));
+        self.write(format!(
+            "bool {previous_timeout} = sk_unicode_timed_out; sk_unicode_timed_out = false;"
+        ));
         self.scopes.push(HashMap::new());
-        self.cleanup
-            .push(vec![format!("sk_unicode_failure = {previous};")]);
+        self.cleanup.push(vec![format!(
+            "sk_unicode_failure = {previous}; sk_unicode_timed_out = {previous_timeout};"
+        )]);
         self.recoveries.push(Recovery {
             depth: self.cleanup.len(),
             label: failed.clone(),
@@ -366,7 +387,7 @@ impl Lowerer {
             "sk_mem_clear_failure(sk_mem_current()); sk_unicode_failure = (SkUnicodeFailure){0};",
         );
         self.block(&handler.statements)?;
-        self.write(format!("{done}:; sk_unicode_failure = {previous}; }}"));
+        self.write(format!("{done}:; sk_unicode_failure = {previous}; sk_unicode_timed_out = {previous_timeout}; }}"));
         self.cleanup.pop();
         self.scopes.pop();
         Ok(())
@@ -400,6 +421,13 @@ impl Lowerer {
     fn require_source(&mut self, operation: String, error: &str) {
         self.write(format!("if (!({operation})) {{"));
         self.write(format!("sk_unicode_failure = (SkUnicodeFailure){{{error}.kind == SK_UNICODE_TEXT_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : SK_UNICODE_FAILURE_SOURCE, (int64_t){error}.kind}};"));
+        self.propagate_failure();
+        self.write("}");
+    }
+    fn require_channel(&mut self, operation: String) {
+        let status = self.id();
+        self.write(format!("int64_t {status} = {operation};"));
+        self.write(format!("if ({status} != SK_CHANNEL_OK) {{ sk_unicode_timed_out = {status} == SK_CHANNEL_TIMED_OUT; sk_unicode_failure = (SkUnicodeFailure){{{status} == SK_CHANNEL_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : SK_UNICODE_FAILURE_CHANNEL,{status}}};"));
         self.propagate_failure();
         self.write("}");
     }
@@ -525,6 +553,15 @@ impl Lowerer {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
             }
             Expression::LiteralBool(value) => Ok(self.scalar(Type::Bool, value.to_string())),
+            Expression::LiteralDuration { nanoseconds, .. } => Ok(self.scalar(
+                Type::Duration,
+                if *nanoseconds == i64::MIN {
+                    "INT64_MIN".into()
+                } else {
+                    format!("((int64_t){nanoseconds})")
+                },
+            )),
+            Expression::TimedOut => Ok(self.scalar(Type::Bool, "sk_unicode_timed_out".into())),
             Expression::VariableReference(name) => {
                 let variable = self.variable(name)?;
                 if variable.ty.owned() {
@@ -781,23 +818,121 @@ impl Lowerer {
             }
             Expression::Move(name) => {
                 let variable = self.variable(name)?;
-                if variable.ty != Type::File || variable.external {
-                    return Err(self.error("move of a non-owning File binding"));
+                if !variable.ty.linear() || variable.external {
+                    return Err(self.error("move of a non-owning resource binding"));
                 }
-                let result = self.temporary_type(Type::File, "NULL");
+                let ty = variable.ty;
+                let result = self.temporary_type(ty, "NULL");
                 let value = Value {
-                    ty: Type::File,
+                    ty,
                     code: variable.code,
                     owned: true,
                     literal: false,
                 };
                 self.assign_managed(&result, &value, true);
                 Ok(Value {
-                    ty: Type::File,
+                    ty,
                     code: result,
                     owned: true,
                     literal: false,
                 })
+            }
+            Expression::Call { name, args } if name == "channel" && args.len() == 1 => {
+                if expected != Some(Type::ChannelText) {
+                    return Err(self.error("channel payload type outside Text"));
+                }
+                self.needs_channels = true;
+                let capacity = self.expression(&args[0])?;
+                if capacity.ty != Type::Int {
+                    return Err(self.error("non-Int channel capacity"));
+                }
+                let result = self.temporary_type(Type::ChannelText, "NULL");
+                let code = self.id();
+                self.write(format!(
+                    "int {code} = 0; {result} = sk_unicode_channel_create({},&{code});",
+                    capacity.code
+                ));
+                self.write(format!("if (!{result}) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_CHANNEL_FATAL,{code}}};"));
+                self.propagate_failure();
+                self.write("}");
+                Ok(Value {
+                    ty: Type::ChannelText,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
+            Expression::Call { name, args }
+                if name.split_once('.').is_some_and(|(base, _)| {
+                    self.variable(base).is_ok_and(|v| v.ty == Type::ChannelText)
+                }) =>
+            {
+                self.needs_channels = true;
+                let (base, method) = name.split_once('.').unwrap();
+                let channel = self.variable(base)?;
+                match (method, args.as_slice()) {
+                    ("close", []) => {
+                        Ok(self.scalar(Type::Bool, format!("sk_channel_close({})", channel.code)))
+                    }
+                    ("send" | "try_send" | "send_for", [text, ..]) => {
+                        let text = self.expression(text)?;
+                        if text.ty != Type::Text {
+                            return Err(self.error("non-Text channel payload"));
+                        }
+                        let text = self.argument(&text);
+                        if method == "try_send" {
+                            return Ok(self.scalar(
+                                Type::Bool,
+                                format!(
+                                    "sk_channel_try_send_unicode_text({},(SkUnicodeText){{{text}.block}})",
+                                    channel.code
+                                ),
+                            ));
+                        }
+                        let timeout = if method == "send_for" {
+                            let timeout = self.expression(&args[1])?;
+                            if timeout.ty != Type::Duration {
+                                return Err(self.error("non-Duration channel timeout"));
+                            }
+                            format!("{} < 0 ? 0 : {}", timeout.code, timeout.code)
+                        } else {
+                            "-1".into()
+                        };
+                        self.require_channel(format!(
+                            "sk_channel_send_for_unicode_text({},(SkUnicodeText){{{text}.block}},{timeout})",
+                            channel.code
+                        ));
+                        Ok(Value {
+                            ty: Type::Unit,
+                            code: String::new(),
+                            owned: false,
+                            literal: false,
+                        })
+                    }
+                    ("receive" | "receive_for", _) => {
+                        let timeout = if method == "receive_for" {
+                            let timeout = self.expression(&args[0])?;
+                            if timeout.ty != Type::Duration {
+                                return Err(self.error("non-Duration channel timeout"));
+                            }
+                            format!("{} < 0 ? 0 : {}", timeout.code, timeout.code)
+                        } else {
+                            "-1".into()
+                        };
+                        let result = self.temporary();
+                        self.require_channel(format!(
+                            "sk_channel_receive_unicode_text({},&{result},{timeout})",
+                            channel.code
+                        ));
+                        Ok(Value {
+                            ty: Type::Text,
+                            code: result,
+                            owned: true,
+                            literal: false,
+                        })
+                    }
+                    _ => Err(self.error("Channel(Text) method/arity")),
+                }
             }
             Expression::Call { name, args } if name == "fs.open" && args.len() == 2 => {
                 let path = self.expression(&args[0])?;
@@ -992,7 +1127,7 @@ impl Lowerer {
                         } else {
                             value.code
                         });
-                    } else if param.borrow == BorrowMode::Move && ty == Type::File {
+                    } else if param.borrow == BorrowMode::Move && ty.linear() {
                         let value = self.expression_as(arg, Some(ty))?;
                         if value.ty != ty || !value.owned {
                             return Err(self.error("non-owning move argument"));
@@ -1799,10 +1934,11 @@ impl Lowerer {
             let value = match (ty, param.borrow) {
                 (Type::Text, BorrowMode::Value) => format!("SkUnicodeTextArgument {name}"),
                 (Type::Path, BorrowMode::Value) => format!("SkUnicodePathArgument {name}"),
+                (Type::ChannelText, BorrowMode::View) => format!("SkChannel *const *{name}"),
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
-                (Type::File, BorrowMode::Move) => format!("{} {name}", ty.c()),
+                (Type::File | Type::ChannelText, BorrowMode::Move) => format!("{} {name}", ty.c()),
                 _ => return Err(self.error("move parameter")),
             };
             params.push(value);
@@ -1919,6 +2055,7 @@ pub fn transpile_unicode_carrier_slice(
         danger: false,
         records,
         needs_args: false,
+        needs_channels: false,
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -1988,7 +2125,8 @@ pub fn transpile_unicode_carrier_slice(
             lower.write(format!("{} {{", lower.signature(&function, &names)?));
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
-                let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable);
+                let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
+                    || (ty == Type::ChannelText && param.borrow == BorrowMode::Value);
                 let code = if matches!(ty, Type::Text | Type::Path) && !external {
                     let local = lower.id();
                     lower.write(format!(
@@ -2002,10 +2140,12 @@ pub fn transpile_unicode_carrier_slice(
                         .unwrap()
                         .push(format!("{}(&{local});", ty.helper("drop")));
                     local
-                } else if external {
+                } else if external
+                    && !(ty == Type::ChannelText && param.borrow == BorrowMode::Value)
+                {
                     format!("(*{code})")
                 } else {
-                    if ty.owned() {
+                    if ty.owned() && !external {
                         lower
                             .cleanup
                             .last_mut()
@@ -2073,10 +2213,27 @@ pub fn transpile_unicode_carrier_slice(
     );
     super::c::emit_thread_local_support(&mut prelude);
     super::c::emit_numeric_runtime(&mut prelude, options.int_width);
+    let channels = lower.needs_channels
+        || lower.functions.values().any(|function| {
+            function.result == Type::ChannelText
+                || function
+                    .params
+                    .iter()
+                    .any(|param| param.param_type.as_deref() == Some("Channel(Text)"))
+        });
+    if channels {
+        prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
+        super::c::emit_task_runtime(&mut prelude, options);
+        super::c::emit_channel_runtime(&mut prelude, options);
+    }
     super::unicode_texts::emit_codec(&mut prelude);
     prelude.push_str(super::temporaries::RUNTIME);
     super::c::emit_memory_runtime(&mut prelude);
-    super::unicode_texts::emit_memory_bridge(&mut prelude, false);
+    super::unicode_texts::emit_memory_bridge(&mut prelude, channels);
+    if channels {
+        super::unicode_texts::emit_channel_bridge(&mut prelude);
+        prelude.push_str(include_str!("unicode_channels.c"));
+    }
     prelude.push_str(include_str!("unicode_paths.c"));
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
@@ -2086,7 +2243,7 @@ pub fn transpile_unicode_carrier_slice(
     if lower.needs_args {
         lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
     }
-    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\n");
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
     Ok(format!(
         "{prelude}\n{record_code}\n{}\n{}",
         lower.literals, lower.output

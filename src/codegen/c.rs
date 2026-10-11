@@ -2526,7 +2526,7 @@ fn collect_task_entries(program: &Program) -> HashSet<String> {
     entries
 }
 
-fn emit_task_runtime(out: &mut String, options: CodegenOptions) {
+pub(super) fn emit_task_runtime(out: &mut String, options: CodegenOptions) {
     if options.target == CTarget::EspIdf {
         emit_esp_idf_task_runtime(out);
     } else {
@@ -2979,7 +2979,7 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("}\n\n");
 }
 
-fn emit_channel_runtime(out: &mut String, options: CodegenOptions) {
+pub(super) fn emit_channel_runtime(out: &mut String, options: CodegenOptions) {
     if options.target == CTarget::EspIdf {
         emit_esp_idf_channel_runtime(out);
     } else {

@@ -427,13 +427,33 @@ parser/semantic/codegen/borrowed-method checks green; Clippy без warnings.
 Full language/CLI suite не запускался; публичный byte/scalar API не переключен.
 [Контракт и границы](TEXT_UNICODE_RECORD_METHODS_RU.md).
 
+## Source Channel(Text): checkpoint 2026-10-11
+
+Подключены Text queue snapshots, blocking/timed send/receive, try_send, close,
+borrowed capabilities и owning move parameters/results. Используется прежний
+synchronization runtime, без новой queue model. Constructor failures unwind owners
+до fatal diagnostic; publication failure освобождает неподтвержденный snapshot.
+
+UTF-8/NUL/metadata сохраняются без strlen/revalidation. Heap receive принимает
+payload owner, regional receive копирует и сохраняет target при failure. Такой
+failure не возвращает уже извлеченное сообщение в очередь. Source restrictions
+на region payload/ownership не расширены. Timeout state scoped к handler; nested
+calls/recovery/return восстанавливают его без стирания успешной обычной операцией.
+
+15 focused tests Windows O0/O2 и Linux ASan/UBSan green, включая real blocked-send
+cancellation probe. Еще 18 native Memory checks, прежние 109 Windows source cases,
+70 Task frontend/codegen checks и четыре channel reject/cost tests green; Clippy чистый.
+Legacy race injection исправлен адресно, чтобы не смешивать payload ABI helpers.
+Full suite/CLI rollout не запускались. Source Task остается gated.
+[Scope, стоимость и гарантии](TEXT_UNICODE_CHANNELS_RU.md).
+
 ## Дальше
 
 1. Минимальный Symbol уже подключен; его conversions добавляются отдельным slice
    после проектирования Text carrier.
 2. Завершить remaining List types/builtin methods, остальные fallible builtins,
-   Task trampolines и Channel dispatch; объединить его с основным workflow после gate.
-   Bindings/signatures, Text/Path List, ordinary struct fields/methods, File,
+   Task trampolines и остальные Channel payload types; объединить его с основным workflow после gate.
+   Bindings/signatures, Text/Path List, ordinary struct fields/methods, File, Channel(Text),
    Memory adapter и guards уже проверены сквозными source tests. Завершить отделение Path
    в остальных lowering surfaces и убрать временный мост там, где необходима checked UTF-8 boundary.
 3. Перенести Text runtime и I/O producers до публичного переключения

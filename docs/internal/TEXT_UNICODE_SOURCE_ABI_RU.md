@@ -30,6 +30,8 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Checked read/input с on error, length-aware file write с прежним Int status.
 - Checked args -> Text List, fs.list -> Path List, fs.join -> Path и fs.is_dir predicate.
 - Owning File/FileMode: fs.open, read_all/write/close, edit/view borrows, move параметры/результаты.
+- Channel(Text): snapshots, send/receive/try_send, timed operations и scoped timed_out;
+  owning cleanup/move, borrowed capabilities; Duration literals/parameters для timeout.
 - Отдельный opaque Path carrier: literals/copies/signatures/fields, OS-boundary NUL checks.
 - Text List: literals, declarations/copies, assignment, push, len, index и index assignment.
 - Text List value/view/edit параметры и owned results.
@@ -47,7 +49,7 @@ entry этот единственный layout check заменен собств
 
 Unsupported forms явно дают `SC-CG-301`; неподдержанные target/debug варианты
 дают `SC-CG-303`. В данный slice не входят другие element types List,
-resource/external/local struct forms, Task/Channel,
+resource/external/local struct forms, Task и другие Channel payload types,
 остальные fallible builtins/methods, Memory declaration recovery, move других ресурсов, индексатор самого Text,
 slice/find и остальная builtin surface. Нет silent fallback на legacy carrier.
 Debug source map этот development entrypoint пока не формирует.
@@ -84,6 +86,9 @@ Scalar index/iteration/len и будущий byte_len переключаются
 | Struct method receiver | const/mutable SkUnicodeRecord pointer | Effects выбирают read-only/mutable my; receiver не копируется |
 | File binding/move parameter/result | SkUnicodeFile / out pointer | Единственный FILE owner, без Text region; cleanup закрывает handle |
 | File view/edit parameter | const/mutable SkUnicodeFile pointer | Scoped borrow, без права close/move |
+| Channel(Text) binding/move parameter/result | SkChannel pointer / out pointer | Owning queue, cleanup unread Text payloads |
+| Channel(Text) value parameter | SkChannel pointer | Borrowed scoped capability, без владения очередью |
+| Queue Text message | SkUnicodeText | Независимый immutable heap snapshot до publication |
 | Internal function status | bool | Ошибка allocation проходит вверх; out коммитится только при успехе |
 | Internal failure metadata | Thread-local kind + int64 code | Различает allocation, explicit ErrorCode и non-recoverable runtime failures |
 
@@ -199,6 +204,8 @@ default frontend. Точный scope, OS differences и recovery:
 [File methods](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 Обычные struct methods перенесены с переиспользованием receiver effects и function ABI:
 [methods checkpoint](TEXT_UNICODE_RECORD_METHODS_RU.md).
+Text channel payloads подключены следующим этапом:
+[Channel checkpoint](TEXT_UNICODE_CHANNELS_RU.md).
 
 UTF-8 decoding, byte/scalar lengths, ASCII flag и sparse offsets считаются
 в Rust при codegen. Emitted static block содержит metadata, native size_t index

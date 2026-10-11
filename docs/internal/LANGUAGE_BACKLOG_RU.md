@@ -33,6 +33,10 @@ handle counters. [Checkpoint](TEXT_UNICODE_FILE_RESOURCES_RU.md).
 read-only effects, recursive calls, owned results и danger cleanup. Receiver
 не копируется; value results сохраняют прежнюю стоимость копии.
 [Scope и проверки](TEXT_UNICODE_RECORD_METHODS_RU.md).
+Channel(Text) source forms перенесены: independent snapshots, timed recovery,
+move/borrowed capabilities и cleanup unread/failed publication. Native cancellation
+проверена реальным task; source Task/run/wait еще не подключены.
+[Контракт и проверки](TEXT_UNICODE_CHANNELS_RU.md).
 Cost pass добавляет immutable List slot reuse без копий payload при heap List copy;
 cross-region копии сохраняются. [Измерения и ограничения](TEXT_UNICODE_LIST_COST_RU.md).
 Точный scope и результаты: [журнал миграции](TEXT_UNICODE_MIGRATION_RU.md).
