@@ -10,6 +10,7 @@ pub(super) enum Origin {
 
 #[derive(Clone)]
 struct Flow {
+    cleared: HashSet<usize>,
     active: HashSet<Origin>,
     capabilities: HashMap<String, HashSet<Origin>>,
     values: HashMap<String, HashSet<Origin>>,
@@ -29,6 +30,7 @@ impl Flow {
     fn new(params: &[FunctionParam], sig: &FunctionSig, receiver: Option<&str>) -> Self {
         let active = HashSet::from([Origin::Caller]);
         let mut flow = Self {
+            cleared: HashSet::new(),
             active: active.clone(),
             capabilities: HashMap::new(),
             values: HashMap::new(),
@@ -82,6 +84,41 @@ impl Flow {
 }
 
 impl Contracts<'_> {
+    fn clear_target(&self, name: &str, flow: &Flow) -> HashSet<usize> {
+        if let Some(origins) = flow.capabilities.get(name) {
+            origins
+                .iter()
+                .filter_map(|origin| match origin {
+                    Origin::Argument(index) => Some(*index),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            HashSet::new()
+        }
+    }
+
+    fn clear_effects(&self, stmt: &Statement, flow: &mut Flow) {
+        let mut cleared = HashSet::new();
+        if let Statement::MemoryClear { memory_name, .. } = stmt {
+            cleared.extend(self.clear_target(memory_name, flow));
+        }
+        memory_effects::expressions(stmt, &mut |expr| {
+            memory_effects::calls(expr, &mut |name, args| {
+                if let Some((_, sig)) =
+                    resolve_callable(name, &flow.types, self.functions, self.structs)
+                {
+                    for index in &sig.cleared_memory_params {
+                        if let Some(Expression::VariableReference(name)) = args.get(*index) {
+                            cleared.extend(self.clear_target(name, flow));
+                        }
+                    }
+                }
+            })
+        });
+        flow.cleared.extend(cleared);
+    }
+
     fn expr_type(&self, expr: &Expression, flow: &Flow) -> ValueType {
         match expr {
             Expression::VariableReference(name) => {
@@ -196,6 +233,7 @@ impl Contracts<'_> {
 
     fn merge(&self, flow: &mut Flow, branches: &[Flow]) {
         for branch in branches {
+            flow.cleared.extend(branch.cleared.iter().cloned());
             flow.owned_text.extend(branch.owned_text.iter().cloned());
         }
         for name in flow.values.keys().cloned().collect::<Vec<_>>() {
@@ -215,6 +253,7 @@ impl Contracts<'_> {
         results: &mut HashSet<Origin>,
     ) {
         for statement in statements {
+            self.clear_effects(statement, flow);
             match statement {
                 Statement::MemoryDecl { name, .. } => {
                     flow.capabilities
@@ -395,7 +434,21 @@ impl Contracts<'_> {
                     self.walk(&on_error.statements, &mut recovery, ty, results);
                     self.merge(flow, &[flow.clone(), recovery]);
                 }
+                Statement::OnBlock { body, .. } => self.walk(&body.statements, flow, ty, results),
                 _ => {}
+            }
+            if let Statement::VarDecl {
+                on_error: Some(handler),
+                ..
+            }
+            | Statement::MemoryDecl {
+                on_error: Some(handler),
+                ..
+            } = statement
+            {
+                let mut recovery = flow.clone();
+                self.walk(&handler.statements, &mut recovery, ty, results);
+                self.merge(flow, &[flow.clone(), recovery]);
             }
             if statement_guarantees_termination(statement)
                 || matches!(
@@ -429,18 +482,18 @@ pub(super) fn infer_contracts(
                              params: &[FunctionParam],
                              body: &BlockStatement,
                              receiver: Option<&str>| {
-                let Some(ty) = sig.return_type.as_ref() else {
-                    return;
-                };
-                if !region_relevant(ty, &previous_structs) {
-                    return;
-                }
+                let ty = sig.return_type.as_ref().unwrap_or(&ValueType::Unknown);
                 let mut flow = Flow::new(params, sig, receiver);
                 let mut result = HashSet::new();
                 contracts.walk(&body.statements, &mut flow, ty, &mut result);
                 let before = sig.return_origins.len();
-                sig.return_origins.extend(result);
+                if region_relevant(ty, &previous_structs) {
+                    sig.return_origins.extend(result);
+                }
                 changed |= before != sig.return_origins.len();
+                let before = sig.cleared_memory_params.len();
+                sig.cleared_memory_params.extend(flow.cleared);
+                changed |= before != sig.cleared_memory_params.len();
             };
             match statement {
                 Statement::FunctionDef {

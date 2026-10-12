@@ -597,3 +597,16 @@ drain/drop освобождает непрочитанные managed payloads. T
 false, не fatal failure. Legacy Rust semantic reference сохраняет запрет List
 boundary; default Unicode frontend включает безопасный copy contract.
 [Контракт и проверки](CODEGEN_CONCURRENCY_PAYLOADS_RU.md).
+
+## Memory.clear effects: checkpoint 2026-10-12
+
+KR-048 закрыт общим interprocedural frontend analysis: прямые и скрытые clear
+инвалидируют caller values, включая region-returned factory results. Проверяются
+транзитивные/рекурсивные вызовы, методы, продолжающийся recovery, активные nested
+placements, aliased Memory arguments и региональные временные readers выражений.
+Повторяющийся цикл не читает внешнее значение после очистки его памяти;
+per-iteration construction, heap snapshots и новые factory results разрешены.
+
+Новых runtime allocation/GC/epoch checks нет. Анализ консервативный и не заявляет
+полную borrow theory. Child/static source restoration остаётся отдельной задачей.
+[Контракт и регрессии](MEMORY_CLEAR_EFFECTS_RU.md).

@@ -78,6 +78,7 @@ ROUTE_MAP = [
     ("internal/codegen-units-restore", "internal/CODEGEN_UNITS_RESTORE_RU.md"),
     ("internal/codegen-vector-list-restore", "internal/CODEGEN_VECTOR_LIST_RESTORE_RU.md"),
     ("internal/codegen-concurrency-payloads", "internal/CODEGEN_CONCURRENCY_PAYLOADS_RU.md"),
+    ("internal/memory-clear-effects", "internal/MEMORY_CLEAR_EFFECTS_RU.md"),
     ("internal/text-unicode-migration", "internal/TEXT_UNICODE_MIGRATION_RU.md"),
     ("internal/text-unicode-source-abi", "internal/TEXT_UNICODE_SOURCE_ABI_RU.md"),
     ("internal/text-unicode-tasks", "internal/TEXT_UNICODE_TASKS_RU.md"),

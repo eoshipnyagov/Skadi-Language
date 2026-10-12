@@ -936,3 +936,18 @@ unknown producer returns не добавлялись. Подробности в
 Paired reports — 24 before и 24 after configurations. Clippy -D warnings,
 owned rustfmt, diff check и sanitizer script syntax check прошли.
 Full compiler suite, CLI reinstall, HTML/GUI и hardware smoke не запускались.
+
+## KR-048: clear effects checkpoint 2026-10-12
+
+Дефект закрыт общим Rust frontend analysis для Unicode и legacy reference:
+hidden clear инвалидирует caller values и запрещает очистку active placement.
+Проверяются forwarding/recursion, методы, temporary factory readers, алиасы,
+продолжающийся recovery и повторение циклов. Новых runtime checks/GC нет.
+
+24 активных tests `memory_clear_effects` зелёные Windows O0/O2; 68 selected
+ASan/UBSan tests WSL/GCC12 прошли с leak detection. Оба исходных audit repro
+явно перепроверены: теперь frontend rejection вместо invalid memory access.
+Legal clear/reuse и heap snapshots сохранены; это bounded analysis, не
+доказательство общей memory safety. Установленный CLI обновлён и проверен.
+CLI unit suite: 106/107; известный Unicode debug-probe gate `SC-CG-303` остаётся.
+[Контракт, ограничения и проверки](internal/MEMORY_CLEAR_EFFECTS_RU.md).

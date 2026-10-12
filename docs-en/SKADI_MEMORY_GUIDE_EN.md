@@ -22,6 +22,18 @@ scratch.clear()
 inside `place in` is tied to the active region. Semantic checks reject dangerous
 escapes and use after `clear`.
 
+These rules also apply through functions: if `reset(scratch)` may call
+`scratch.clear()`, previous regional values become unavailable. Methods, nested
+calls and continuing `on error` handlers are included. A fresh result after
+region reuse is valid; old values do not become valid again. An independent
+copy made outside the region before clearing it remains usable.
+
+Do not mix a regional reader and a clear of its storage in one expression's
+arguments. In a repeating loop, construct regional values inside each iteration,
+not before a loop that clears their memory. Conditional clears are checked
+conservatively: `SC-SEM-061` rejects unsafe use even when a particular call
+might not actually clear the region.
+
 ## Loop exits
 
 `break` and `continue` release initialized local owners in the scopes they leave,

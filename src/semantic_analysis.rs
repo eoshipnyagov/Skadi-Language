@@ -8,6 +8,7 @@ use crate::builtins::{
     Builtin, builtin_accepts_arity, builtin_arity_description, builtin_from_name,
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
+mod memory_effects;
 mod regions;
 mod unicode_sources;
 use regions::Origin;
@@ -70,6 +71,7 @@ struct FunctionSig {
     param_types: Vec<ValueType>,
     param_borrows: Vec<BorrowMode>,
     return_origins: HashSet<Origin>,
+    cleared_memory_params: HashSet<usize>,
 }
 
 #[derive(Clone)]
@@ -85,6 +87,7 @@ struct FnContext {
 struct MemoryBinding {
     is_external: bool,
     is_cleared: bool,
+    clear_generation: usize,
     parent: Option<String>,
 }
 
@@ -138,6 +141,7 @@ impl ResourceLifecycle {
 #[derive(Clone, Debug, Default)]
 struct MemoryState {
     active_memory: Option<String>,
+    active_placements: HashSet<String>,
     memories: HashMap<String, MemoryBinding>,
     variable_memory: HashMap<String, HashSet<String>>,
     invalidated_values: HashMap<String, HashSet<String>>,
@@ -311,6 +315,13 @@ fn merge_resource_lifecycles(
     }
     for (name, original_binding) in &original.memories {
         if let Some(binding) = target.memories.get_mut(name) {
+            binding.clear_generation = branches
+                .iter()
+                .map(|branch| {
+                    branch.memories.get(name).unwrap_or(original_binding).clear_generation
+                })
+                .max()
+                .unwrap_or(original_binding.clear_generation);
             binding.is_cleared = branches.iter().any(|branch| {
                 branch
                     .memories
@@ -920,6 +931,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
                 name.clone(),
                 FunctionSig {
                     return_origins: HashSet::new(),
+                    cleared_memory_params: HashSet::new(),
                     is_danger: *is_danger,
                     is_external: *is_external,
                     return_type: if *is_external {
@@ -1190,6 +1202,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
                     m.name.clone(),
                     FunctionSig {
                         return_origins: HashSet::new(),
+                        cleared_memory_params: HashSet::new(),
                         is_danger: m.is_danger,
                         is_external: false,
                         return_type: m
@@ -3424,6 +3437,7 @@ fn analyze_statement(
     fn_ctx: Option<FnContext>,
     in_loop: bool,
 ) -> Result<(), String> {
+    memory_effects::apply(stmt, scope, memory_state, functions, structs)?;
     match stmt {
         Statement::MemoryDecl {
             name,
@@ -3516,6 +3530,7 @@ fn analyze_statement(
                 MemoryBinding {
                     is_external: false,
                     is_cleared: false,
+                    clear_generation: 0,
                     parent: (*kind == crate::ast_nodes::MemoryKind::Child)
                         .then(|| memory_state.active_memory.clone())
                         .flatten(),
@@ -3524,10 +3539,11 @@ fn analyze_statement(
             if let Some(on_error) = on_error {
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory = memory_state.clone();
-                analyze_block(
+                memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -4503,6 +4519,7 @@ fn analyze_statement(
                         MemoryBinding {
                             is_external: true,
                             is_cleared: false,
+                            clear_generation: 0,
                             parent: None,
                         },
                     );
@@ -4712,6 +4729,7 @@ fn analyze_statement(
                 fn_ctx,
                 true,
             )?;
+            memory_effects::check_loop(stmt, &original_memory_state, &loop_memory_state)?;
             if !block_guarantees_termination(body) {
                 ensure_loop_preserves_ownership(stmt, &original_memory_state, &loop_memory_state)?;
             }
@@ -4883,6 +4901,7 @@ fn analyze_statement(
                 fn_ctx,
                 true,
             )?;
+            memory_effects::check_loop(stmt, &original_memory_state, &while_memory_state)?;
             if !block_guarantees_termination(body) {
                 ensure_loop_preserves_ownership(stmt, &original_memory_state, &while_memory_state)?;
             }
@@ -4908,6 +4927,7 @@ fn analyze_statement(
                 fn_ctx,
                 true,
             )?;
+            memory_effects::check_loop(stmt, &original_memory_state, &local_memory_state)?;
             if !block_guarantees_termination(body) {
                 ensure_loop_preserves_ownership(stmt, &original_memory_state, &local_memory_state)?;
             }
@@ -4931,6 +4951,7 @@ fn analyze_statement(
         Statement::PassStatement { .. } => Ok(()),
         Statement::OnErrorBlock { statements, .. }
         | Statement::BlockStatement { statements, .. } => {
+            let original_memory_state = memory_state.clone();
             let mut local_scope = scope.clone();
             let mut local_memory_state = memory_state.clone();
             analyze_statements(
@@ -4943,7 +4964,9 @@ fn analyze_statement(
                 task_context_functions,
                 fn_ctx,
                 in_loop,
-            )
+            )?;
+            merge_resource_lifecycles(memory_state, &[&local_memory_state], &original_memory_state);
+            Ok(())
         }
         Statement::PlaceIn {
             memory_name,
@@ -4991,6 +5014,9 @@ fn analyze_statement(
             let mut place_scope = scope.clone();
             let mut place_memory_state = memory_state.clone();
             place_memory_state.active_memory = Some(memory_name.clone());
+            place_memory_state
+                .active_placements
+                .insert(memory_name.clone());
             analyze_block(
                 body,
                 &mut place_scope,
@@ -5024,10 +5050,11 @@ fn analyze_statement(
             if let Some(on_error) = on_error {
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory = memory_state.clone();
-                analyze_block(
+                memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5059,7 +5086,12 @@ fn analyze_statement(
                     ),
                 ));
             }
-            if memory_state.active_memory.as_deref() == Some(memory_name.as_str()) {
+            let cleared = memory_effects::affected(memory_state, memory_name);
+            if memory_state
+                .active_placements
+                .iter()
+                .any(|active| cleared.contains(active))
+            {
                 return Err(err_at_code(
                     stmt,
                     SEM_MEMORY_RULE,
@@ -5079,37 +5111,7 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let mut cleared = HashSet::from([memory_name.clone()]);
-            loop {
-                let before = cleared.len();
-                for (name, binding) in &memory_state.memories {
-                    if binding
-                        .parent
-                        .as_ref()
-                        .map(|parent| cleared.contains(parent))
-                        .unwrap_or(false)
-                    {
-                        cleared.insert(name.clone());
-                    }
-                }
-                if cleared.len() == before {
-                    break;
-                }
-            }
-            for name in cleared {
-                for (value, dependencies) in &memory_state.variable_memory {
-                    if dependencies.contains(&name) {
-                        memory_state
-                            .invalidated_values
-                            .entry(value.clone())
-                            .or_default()
-                            .insert(name.clone());
-                    }
-                }
-                if let Some(binding) = memory_state.memories.get_mut(&name) {
-                    binding.is_cleared = true;
-                }
-            }
+            memory_effects::invalidate(memory_state, &cleared);
             Ok(())
         }
         Statement::OnBlock {
@@ -5269,10 +5271,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5398,10 +5401,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5468,10 +5472,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5604,10 +5609,11 @@ fn analyze_statement(
             }
             let mut on_error_scope = scope.clone();
             let mut on_error_memory_state = memory_state.clone();
-            analyze_block(
+            memory_effects::recovery(
                 on_error,
                 &mut on_error_scope,
                 &mut on_error_memory_state,
+                memory_state,
                 functions,
                 labels,
                 structs,
@@ -5642,10 +5648,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5744,10 +5751,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5782,10 +5790,11 @@ fn analyze_statement(
                     .insert(channel.to_string(), ResourceLifecycle::Closed);
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5846,10 +5855,11 @@ fn analyze_statement(
                 }
                 let mut on_error_scope = scope.clone();
                 let mut on_error_memory_state = memory_state.clone();
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut on_error_scope,
                     &mut on_error_memory_state,
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5925,10 +5935,11 @@ fn analyze_statement(
             }
             let mut on_error_scope = scope.clone();
             let mut on_error_memory_state = memory_state.clone();
-            analyze_block(
+            memory_effects::recovery(
                 on_error,
                 &mut on_error_scope,
                 &mut on_error_memory_state,
+                memory_state,
                 functions,
                 labels,
                 structs,
@@ -6053,10 +6064,11 @@ fn analyze_statement(
             assign_memory_provenance(memory_state, target, &target_ty, dependencies, structs);
             let mut on_error_scope = scope.clone();
             let mut on_error_memory_state = memory_state.clone();
-            analyze_block(
+            memory_effects::recovery(
                 on_error,
                 &mut on_error_scope,
                 &mut on_error_memory_state,
+                memory_state,
                 functions,
                 labels,
                 structs,
@@ -6278,6 +6290,7 @@ fn analyze_statement(
                             MemoryBinding {
                                 is_external: true,
                                 is_cleared: false,
+                                clear_generation: 0,
                                 parent: None,
                             },
                         );
