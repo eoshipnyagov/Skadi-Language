@@ -3,6 +3,7 @@ use crate::common_types::{Token, TokenKind};
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
 
 mod expressions;
+mod places;
 mod statements;
 
 fn parse_statement_at(

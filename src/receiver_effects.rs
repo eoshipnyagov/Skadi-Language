@@ -3,6 +3,10 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast_nodes::{Expression, Program, Statement};
 
+fn is_my(name: &str) -> bool {
+    name == "my" || name.starts_with("my.")
+}
+
 #[derive(Default)]
 struct Effects {
     writes: bool,
@@ -21,7 +25,7 @@ impl Effects {
 
     fn expression(&mut self, expression: &Expression) {
         match expression {
-            Expression::EditBorrow(name) | Expression::Move(name) => self.writes |= name == "my",
+            Expression::EditBorrow(name) | Expression::Move(name) => self.writes |= is_my(name),
             Expression::Call { name, args } => self.call(name, args),
             Expression::RunTask { call_name, args } => self.call(call_name, args),
             Expression::ListLiteral(items) => {
@@ -83,7 +87,7 @@ impl Effects {
                     }
                 }
                 Statement::Assignment { target, value, .. } => {
-                    self.writes |= target == "my";
+                    self.writes |= is_my(target);
                     self.expression(value);
                 }
                 Statement::FieldAssignment { object, value, .. } => {
@@ -96,15 +100,15 @@ impl Effects {
                     value,
                     ..
                 } => {
-                    self.writes |= target == "my";
+                    self.writes |= is_my(target);
                     self.expression(index);
                     self.expression(value);
                 }
-                Statement::IncDec { target, .. } => self.writes |= target == "my",
+                Statement::IncDec { target, .. } => self.writes |= is_my(target),
                 Statement::ListPush {
                     list_name, value, ..
                 } => {
-                    self.writes |= list_name == "my";
+                    self.writes |= is_my(list_name);
                     self.expression(value);
                 }
                 Statement::ListPopOnError {
@@ -113,7 +117,7 @@ impl Effects {
                     on_error,
                     ..
                 } => {
-                    self.writes |= target == "my" || list_name == "my";
+                    self.writes |= is_my(target) || is_my(list_name);
                     self.statements(&on_error.statements);
                 }
                 Statement::DangerAssignOnError {
@@ -123,7 +127,7 @@ impl Effects {
                     on_error,
                     ..
                 } => {
-                    self.writes |= target == "my";
+                    self.writes |= is_my(target);
                     self.call(call_name, args);
                     self.statements(&on_error.statements);
                 }
@@ -202,8 +206,8 @@ impl Effects {
                 }
                 Statement::BlockStatement { statements, .. }
                 | Statement::OnErrorBlock { statements, .. } => self.statements(statements),
-                Statement::MemoryClear { memory_name, .. } => self.writes |= memory_name == "my",
-                Statement::StopTask { task_name, .. } => self.writes |= task_name == "my",
+                Statement::MemoryClear { memory_name, .. } => self.writes |= is_my(memory_name),
+                Statement::StopTask { task_name, .. } => self.writes |= is_my(task_name),
                 Statement::FunctionDef { .. }
                 | Statement::StructDecl { .. }
                 | Statement::LabelDecl { .. }
@@ -218,6 +222,23 @@ impl Effects {
 }
 
 pub(crate) fn read_only_methods(program: &Program) -> HashSet<String> {
+    let fields: HashMap<_, _> = program
+        .statements
+        .iter()
+        .filter_map(|statement| {
+            if let Statement::StructDecl { name, fields, .. } = statement {
+                Some((
+                    name.as_str(),
+                    fields
+                        .iter()
+                        .map(|field| (field.name.as_str(), field.field_type.as_str()))
+                        .collect::<HashMap<_, _>>(),
+                ))
+            } else {
+                None
+            }
+        })
+        .collect();
     let mut effects = HashMap::new();
     for statement in &program.statements {
         if let Statement::StructDecl { name, methods, .. } = statement {
@@ -227,7 +248,23 @@ pub(crate) fn read_only_methods(program: &Program) -> HashSet<String> {
                 summary.calls = summary
                     .calls
                     .into_iter()
-                    .map(|call| format!("{name}.{call}"))
+                    .map(|call| {
+                        let mut receiver = name.as_str();
+                        let mut parts = call.split('.').peekable();
+                        while let Some(part) = parts.next() {
+                            if parts.peek().is_none() {
+                                return format!("{receiver}.{part}");
+                            }
+                            if let Some(ty) =
+                                fields.get(receiver).and_then(|fields| fields.get(part))
+                            {
+                                receiver = ty.rsplit('.').next().unwrap_or(ty);
+                            } else {
+                                return format!("{name}.{call}");
+                            }
+                        }
+                        format!("{name}.{call}")
+                    })
                     .collect();
                 effects.insert(format!("{name}.{}", method.name), summary);
             }

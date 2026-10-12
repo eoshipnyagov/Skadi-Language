@@ -639,3 +639,11 @@ Replace и TextBytes/TextFromUtf8 подключены к registry, semantic pol
 типы/контейнеры, nominal/control-flow/resource forms, Memory/Canvas Input,
 C ABI/embedded/debugger и общий release gate.
 [Критерии и состояние](RESTORATION_INTEGRATION_STATUS_RU.md).
+
+## Qualified places: checkpoint 2026-10-12
+
+Доступ к полям унифицирован для borrow/index/checked assignment и nested methods.
+Разрешение типов struct fields перенесено после declaration collection;
+readonly/privacy/provenance/clear checks относятся к владельцу пути. Native
+lowering переиспользует field address, без новых alias storage или копий struct.
+[Контракт и evidence](QUALIFIED_PLACES_RU.md).

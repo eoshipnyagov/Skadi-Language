@@ -409,25 +409,23 @@ impl<'a> ExprParser<'a> {
             }
             TokenKind::TypeBool => Ok(Expression::LiteralBool(tok.lexeme == "true")),
             TokenKind::KeywordEdit => {
-                if self.idx >= self.end || self.tokens[self.idx].kind != TokenKind::Identifier {
+                let Some((name, end)) = super::places::path(self.tokens, self.idx, self.end) else {
                     return Err(parse_err(
                         "SC-PARSE-222",
                         "'edit' call argument requires an identifier.",
                     ));
-                }
-                let name = self.tokens[self.idx].lexeme.clone();
-                self.idx += 1;
+                };
+                self.idx = end;
                 Ok(Expression::EditBorrow(name))
             }
             TokenKind::KeywordView => {
-                if self.idx >= self.end || self.tokens[self.idx].kind != TokenKind::Identifier {
+                let Some((name, end)) = super::places::path(self.tokens, self.idx, self.end) else {
                     return Err(parse_err(
                         "SC-PARSE-223",
                         "'view' call argument requires an identifier.",
                     ));
-                }
-                let name = self.tokens[self.idx].lexeme.clone();
-                self.idx += 1;
+                };
+                self.idx = end;
                 Ok(Expression::ViewBorrow(name))
             }
             TokenKind::KeywordMove => {
@@ -443,25 +441,21 @@ impl<'a> ExprParser<'a> {
             }
             TokenKind::Identifier | TokenKind::KeywordMy => {
                 let mut call_name = tok.lexeme.clone();
-                if self.idx + 1 < self.end
-                    && self.tokens[self.idx].kind == TokenKind::OpPunctuation
+                while self.idx + 1 < self.end
                     && self.tokens[self.idx].lexeme == "."
                     && self.tokens[self.idx + 1].kind == TokenKind::Identifier
                 {
-                    let member = self.tokens[self.idx + 1].lexeme.clone();
-                    if self.idx + 2 < self.end
-                        && self.tokens[self.idx + 2].kind == TokenKind::OpPunctuation
-                        && self.tokens[self.idx + 2].lexeme == "("
-                    {
-                        call_name = format!("{}.{}", tok.lexeme, member);
-                        self.idx += 2;
-                    } else {
-                        self.idx += 2;
-                        return Ok(Expression::MemberAccess {
-                            base: tok.lexeme.clone(),
-                            field: member,
-                        });
-                    }
+                    call_name.push('.');
+                    call_name.push_str(&self.tokens[self.idx + 1].lexeme);
+                    self.idx += 2;
+                }
+                if call_name != tok.lexeme
+                    && (self.idx >= self.end || self.tokens[self.idx].lexeme != "(")
+                {
+                    return Ok(Expression::MemberAccess {
+                        base: tok.lexeme.clone(),
+                        field: call_name[tok.lexeme.len() + 1..].to_string(),
+                    });
                 }
                 if self.idx < self.end
                     && self.tokens[self.idx].kind == TokenKind::OpPunctuation

@@ -122,7 +122,7 @@ impl Contracts<'_> {
     fn expr_type(&self, expr: &Expression, flow: &Flow) -> ValueType {
         match expr {
             Expression::VariableReference(name) => {
-                flow.types.get(name).cloned().unwrap_or(ValueType::Unknown)
+                places::lookup(name, &flow.types, self.structs).unwrap_or(ValueType::Unknown)
             }
             Expression::LiteralString(_) => ValueType::Text,
             Expression::Call { name, .. } => {
@@ -131,15 +131,8 @@ impl Contracts<'_> {
                     .unwrap_or(ValueType::Unknown)
             }
             Expression::MemberAccess { base, field } => {
-                if let Some(ValueType::Struct(ty)) = flow.types.get(base) {
-                    self.structs
-                        .get(ty)
-                        .and_then(|info| info.fields.get(field))
-                        .cloned()
-                        .unwrap_or(ValueType::Unknown)
-                } else {
-                    ValueType::Unknown
-                }
+                places::lookup(&format!("{base}.{field}"), &flow.types, self.structs)
+                    .unwrap_or(ValueType::Unknown)
             }
             Expression::Index { base, .. } => match self.expr_type(base, flow) {
                 ValueType::List(inner) => *inner,
@@ -156,8 +149,8 @@ impl Contracts<'_> {
             | Expression::EditBorrow(name)
             | Expression::Move(name) => flow
                 .capabilities
-                .get(name)
-                .or_else(|| flow.values.get(name))
+                .get(places::root(name))
+                .or_else(|| flow.values.get(places::root(name)))
                 .cloned()
                 .unwrap_or_default(),
             Expression::MemberAccess { base, .. } => {

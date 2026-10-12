@@ -79,6 +79,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Одинарные `&` и `\|` | Lexer tokens без рабочей bitwise/logical semantics |
 | Группировка | `(expression)` | Явный приоритет |
 | Вызов | `name(a, b)` | Обычная функция или builtin |
+| Qualified places | `data.items[i] = value`, `view data.field`, `edit data.field`, `data.text = read(path) on error { ... }` | Unicode CLI; nested fields, readonly/hidden/Memory checks |
 | Метод | `value.method(a)` | Метод struct или специальная runtime operation |
 | Поле | `value.field`, `my.field` | Чтение поля |
 | Индекс | `items[i]`, `text[i]` | List element или `Char`; вне диапазона fail-soft |

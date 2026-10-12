@@ -165,7 +165,7 @@ fn reads_expr(expr: &Expression, name: &str) -> bool {
         Expression::VariableReference(value)
         | Expression::ViewBorrow(value)
         | Expression::EditBorrow(value)
-        | Expression::Move(value) => value == name,
+        | Expression::Move(value) => places::root(value) == name,
         Expression::MemberAccess { base, .. } => base == name,
         Expression::Call { name: call, args }
         | Expression::RunTask {
@@ -381,22 +381,17 @@ impl Evaluator<'_> {
             Expression::VariableReference(name)
             | Expression::ViewBorrow(name)
             | Expression::EditBorrow(name) => {
-                self.scope.get(name).cloned().unwrap_or(ValueType::Unknown)
+                places::lookup(name, self.scope, self.structs).unwrap_or(ValueType::Unknown)
             }
             Expression::Call { name, .. } => {
                 resolve_callable(name, self.scope, self.functions, self.structs)
                     .and_then(|(_, sig)| sig.return_type.clone())
                     .unwrap_or(ValueType::Unknown)
             }
-            Expression::MemberAccess { base, field } => match self.scope.get(base) {
-                Some(ValueType::Struct(name)) => self
-                    .structs
-                    .get(name)
-                    .and_then(|info| info.fields.get(field))
-                    .cloned()
-                    .unwrap_or(ValueType::Unknown),
-                _ => ValueType::Unknown,
-            },
+            Expression::MemberAccess { base, field } => {
+                places::lookup(&format!("{base}.{field}"), self.scope, self.structs)
+                    .unwrap_or(ValueType::Unknown)
+            }
             Expression::Index { base, .. } => match self.ty(base) {
                 ValueType::List(inner) => *inner,
                 ValueType::Text => ValueType::Symbol,
@@ -443,7 +438,7 @@ impl Evaluator<'_> {
                 result.regions = self
                     .state
                     .variable_memory
-                    .get(name)
+                    .get(places::root(name))
                     .cloned()
                     .unwrap_or_default();
             }

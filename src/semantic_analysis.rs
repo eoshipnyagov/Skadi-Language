@@ -9,6 +9,7 @@ use crate::builtins::{
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
 mod memory_effects;
+mod places;
 mod regions;
 mod unicode_sources;
 use regions::Origin;
@@ -207,6 +208,7 @@ fn merge_ownership_states(
 }
 
 fn require_owned_resource(state: &MemoryState, name: &str) -> Result<(), String> {
+    let name = places::root(name);
     match state.ownership.get(name) {
         Some(OwnershipBinding {
             state: OwnershipState::Moved,
@@ -572,6 +574,7 @@ fn ensure_external_resources_consumed(
 }
 
 fn read_only_binding_kind(state: &MemoryState, name: &str) -> Option<&'static str> {
+    let name = places::root(name);
     if state.views.contains(name) {
         Some("view parameter")
     } else if state.constants.contains(name) {
@@ -1287,7 +1290,12 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
 
     let resolved_structs = structs.clone();
     for statement in &program.statements {
-        if let Statement::StructDecl { name, methods, .. } = statement {
+        if let Statement::StructDecl { name, methods, fields, .. } = statement {
+            if let Some(info) = structs.get_mut(name) {
+                for field in fields {
+                    info.fields.insert(field.name.clone(), parse_declared_type_name(&field.field_type, &resolved_structs, &nominal_types));
+                }
+            }
             for method in methods {
                 if let Some(sig) = structs
                     .get_mut(name)
@@ -2831,10 +2839,10 @@ fn validate_method_receiver(
     memory_state: &MemoryState,
     structs: &HashMap<String, StructInfo>,
 ) -> Result<(), String> {
-    if let Some((receiver, method)) = name.split_once('.')
+    if let Some((receiver, method)) = name.rsplit_once('.')
         && let Some(kind) = read_only_binding_kind(memory_state, receiver)
-        && let Some(ValueType::Struct(owner)) = scope.get(receiver)
-        && let Some(info) = structs.get(owner)
+        && let Some(ValueType::Struct(owner)) = places::lookup(receiver, scope, structs)
+        && let Some(info) = structs.get(&owner)
         && !info.read_only_methods.contains(method)
     {
         return Err(sem_err(
@@ -2869,6 +2877,10 @@ fn validate_call_args(
                 args.len()
             ),
         ));
+    }
+    if let Some((receiver, _)) = name.rsplit_once('.')
+        && scope.contains_key(places::root(receiver)) {
+        infer_expression_type(&places::expression(receiver),scope,memory_state,functions,structs,fn_ctx)?;
     }
     validate_method_receiver(name, scope, memory_state, structs)?;
     for ((arg, expected_ty), borrow) in args
@@ -2993,10 +3005,10 @@ fn resolve_callable<'a, 'n>(
     functions: &'a HashMap<String, FunctionSig>,
     structs: &'a HashMap<String, StructInfo>,
 ) -> Option<(&'n str, &'a FunctionSig)> {
-    if let Some((receiver, method)) = name.split_once('.')
-        && let Some(ValueType::Struct(ty)) = scope.get(receiver)
+    if let Some((receiver, method)) = name.rsplit_once('.')
+        && let Some(ValueType::Struct(ty)) = places::lookup(receiver, scope, structs)
     {
-        return structs.get(ty)?.methods.get(method).map(|sig| (name, sig));
+        return structs.get(&ty)?.methods.get(method).map(|sig| (name, sig));
     }
     let resolved = resolve_function_name(name, scope, functions)?;
     functions.get(resolved).map(|sig| (resolved, sig))
@@ -3335,6 +3347,7 @@ fn memory_is_external(memory_state: &MemoryState, memory_name: &str) -> bool {
 }
 
 fn cleared_value_memory<'a>(state: &'a MemoryState, name: &str) -> Option<&'a String> {
+    let name = places::root(name);
     if let Some(regions) = state.invalidated_values.get(name) {
         return regions.iter().min();
     }
@@ -3358,6 +3371,7 @@ fn assign_memory_provenance(
     source_memory: HashSet<String>,
     structs: &HashMap<String, StructInfo>,
 ) {
+    if target.contains('.') { return; }
     memory_state.invalidated_values.remove(target);
     if region_relevant(ty, structs) && !source_memory.is_empty() {
         for memory_name in &source_memory {
@@ -4082,14 +4096,7 @@ fn analyze_statement(
         }
         Statement::Assignment { target, value, .. } => {
             let Some(target_ty) = scope.get(target).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        target
-                    ),
-                ));
+                return Err(err_at_code(stmt,SEM_USE_BEFORE_DEF,format!("use-before-definition: '{}' is not defined in current scope.",target)));
             };
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
                 return Err(err_at_code(
@@ -4270,16 +4277,7 @@ fn analyze_statement(
             Ok(())
         }
         Statement::IncDec { target, .. } => {
-            let Some(target_ty) = scope.get(target).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        target
-                    ),
-                ));
-            };
+            let target_ty = infer_expression_type(&places::expression(target),scope,memory_state,functions,structs,fn_ctx.as_ref())?;
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
                 return Err(err_at_code(
                     stmt,
@@ -4378,40 +4376,8 @@ fn analyze_statement(
                 record_task_effects_in_expr(stmt, value, scope, memory_state)?;
                 return Ok(());
             }
-            let ValueType::Struct(owner) = owner_ty else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_TYPE_MISMATCH,
-                    format!(
-                        "field assignment requires struct receiver, got {:?}.",
-                        owner_ty
-                    ),
-                ));
-            };
-            let Some(info) = structs.get(&owner) else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_TYPE_MISMATCH,
-                    format!("unknown struct type '{}'.", owner),
-                ));
-            };
-            let Some(field_ty) = info.fields.get(field).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_TYPE_MISMATCH,
-                    format!("unknown field '{}.{}'.", owner, field),
-                ));
-            };
-            if info.hidden_fields.contains(field) && object != "my" {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_INVALID_CONTEXT,
-                    format!(
-                        "field '{}.{}' is hidden; access it via methods of '{}'.",
-                        owner, field, owner
-                    ),
-                ));
-            }
+            let owner = match &owner_ty { ValueType::Struct(name) => name.clone(), _ => format!("{:?}", owner_ty) };
+            let field_ty = places::field_type(owner_ty, field, object, structs)?;
             let value_ty = infer_expression_type(
                 value,
                 scope,
@@ -4432,7 +4398,7 @@ fn analyze_statement(
             }
             let source_memory = if matches!(
                 field_ty,
-                ValueType::Text | ValueType::Path | ValueType::Struct(_)
+                ValueType::Text | ValueType::Path | ValueType::List(_) | ValueType::Struct(_)
             ) {
                 memory_state
                     .variable_memory
@@ -5232,6 +5198,10 @@ fn analyze_statement(
             on_error,
             ..
         } => {
+            let resolved_target = places::target_type(target, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            if let Some(kind) = read_only_binding_kind(memory_state, target) {
+                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{target}' cannot be reassigned.")));
+            }
             if let Some((file_name, "read_all")) = call_name.split_once('.')
                 && scope.get(file_name) == Some(&ValueType::File)
             {
@@ -5245,13 +5215,7 @@ fn analyze_statement(
                     structs,
                     fn_ctx.as_ref(),
                 )?;
-                let Some(target_type) = scope.get(target) else {
-                    return Err(err_at_code(
-                        stmt,
-                        SEM_USE_BEFORE_DEF,
-                        format!("use-before-definition: '{}' is not defined.", target),
-                    ));
-                };
+                let target_type = &resolved_target;
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
                     return Err(err_at_code(
                         stmt,
@@ -5304,13 +5268,7 @@ fn analyze_statement(
                         ),
                     ));
                 };
-                let Some(target_type) = scope.get(target) else {
-                    return Err(err_at_code(
-                        stmt,
-                        SEM_USE_BEFORE_DEF,
-                        format!("use-before-definition: '{}' is not defined.", target),
-                    ));
-                };
+                let target_type = &resolved_target;
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
                     return Err(err_at_code(
                         stmt,
@@ -5382,13 +5340,7 @@ fn analyze_statement(
                         ));
                     }
                 }
-                let Some(target_ty) = scope.get(target) else {
-                    return Err(err_at_code(
-                        stmt,
-                        SEM_USE_BEFORE_DEF,
-                        format!("use-before-definition: '{}' is not defined.", target),
-                    ));
-                };
+                let target_ty = &resolved_target;
                 if !can_assign(target_ty, &element_ty) {
                     return Err(err_at_code(
                         stmt,
@@ -5428,13 +5380,7 @@ fn analyze_statement(
                         ),
                     ));
                 }
-                let Some(target_ty) = scope.get(target) else {
-                    return Err(err_at_code(
-                        stmt,
-                        SEM_USE_BEFORE_DEF,
-                        format!("use-before-definition: '{}' is not defined.", target),
-                    ));
-                };
+                let target_ty = &resolved_target;
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
                     return Err(err_at_code(
                         stmt,
@@ -5497,13 +5443,7 @@ fn analyze_statement(
                     structs,
                     fn_ctx.as_ref(),
                 )?;
-                let target_ty = scope.get(target).ok_or_else(|| {
-                    err_at_code(
-                        stmt,
-                        SEM_USE_BEFORE_DEF,
-                        format!("use-before-definition: '{target}' is not defined."),
-                    )
-                })?;
+                let target_ty = &resolved_target;
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
                     return Err(err_at_code(
                         stmt,
@@ -5521,10 +5461,11 @@ fn analyze_statement(
                         ),
                     ));
                 }
-                return analyze_block(
+                return memory_effects::recovery(
                     on_error,
                     &mut scope.clone(),
                     &mut memory_state.clone(),
+                    memory_state,
                     functions,
                     labels,
                     structs,
@@ -5561,19 +5502,7 @@ fn analyze_statement(
                     ),
                 ));
             }
-            if !scope.contains_key(target) {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        target
-                    ),
-                ));
-            }
-            let target_type = scope
-                .get(target)
-                .expect("validated danger assignment target must exist");
+            let target_type = &resolved_target;
             let Some(return_type) = sig.return_type.as_ref() else {
                 return Err(err_at_code(
                     stmt,
@@ -5951,16 +5880,10 @@ fn analyze_statement(
         Statement::ListPush {
             list_name, value, ..
         } => {
-            let Some(list_ty) = scope.get(list_name).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        list_name
-                    ),
-                ));
-            };
+            let list_ty = infer_expression_type(&places::expression(list_name), scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            if let Some(kind) = read_only_binding_kind(memory_state, list_name) {
+                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", list_name)));
+            }
             let value_ty = infer_expression_type(
                 value,
                 scope,
@@ -6006,26 +5929,14 @@ fn analyze_statement(
             on_error,
             ..
         } => {
-            let Some(target_ty) = scope.get(target).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        target
-                    ),
-                ));
-            };
-            let Some(list_ty) = scope.get(list_name).cloned() else {
-                return Err(err_at_code(
-                    stmt,
-                    SEM_USE_BEFORE_DEF,
-                    format!(
-                        "use-before-definition: '{}' is not defined in current scope.",
-                        list_name
-                    ),
-                ));
-            };
+            let target_ty = places::target_type(target, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            if let Some(kind) = read_only_binding_kind(memory_state, target) {
+                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", target)));
+            }
+            let list_ty = infer_expression_type(&places::expression(list_name), scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            if let Some(kind) = read_only_binding_kind(memory_state, list_name) {
+                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", list_name)));
+            }
             let elem_ty = match list_ty {
                 ValueType::List(elem_ty) => (*elem_ty).clone(),
                 other => {
@@ -6049,16 +5960,16 @@ fn analyze_statement(
             let dependencies = memory_state
                 .variable_memory
                 .get(if is_legacy_byte_string(&target_ty) {
-                    target
+                    places::root(target)
                 } else {
-                    list_name
+                    places::root(list_name)
                 })
                 .cloned()
                 .unwrap_or_default();
             ensure_memory_sink_compatible(
                 stmt,
                 memory_state,
-                memory_state.variable_memory.get(target),
+                memory_state.variable_memory.get(places::root(target)),
                 &dependencies,
             )?;
             assign_memory_provenance(memory_state, target, &target_ty, dependencies, structs);
@@ -7237,6 +7148,9 @@ fn infer_expression_type(
             Ok(ValueType::List(Box::new(elem_ty)))
         }
         Expression::VariableReference(name) => {
+            if name.contains('.') {
+                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
+            }
             if let Some(ty) = builtin_constant_type(name) {
                 Ok(ty)
             } else {
@@ -7281,6 +7195,9 @@ fn infer_expression_type(
                     ),
                 ));
             }
+            if name.contains('.') {
+                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
+            }
             scope.get(name).cloned().ok_or_else(|| {
                 sem_err(
                     SEM_USE_BEFORE_DEF,
@@ -7301,6 +7218,9 @@ fn infer_expression_type(
                         name, region
                     ),
                 ));
+            }
+            if name.contains('.') {
+                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
             }
             scope.get(name).cloned().ok_or_else(|| {
                 sem_err(
@@ -7331,7 +7251,7 @@ fn infer_expression_type(
             }
             Ok(ty)
         }
-        Expression::MemberAccess { base, .. } => {
+        Expression::MemberAccess { base, field } => {
             if let Expression::MemberAccess { field, .. } = expr {
                 if base == "Color" && is_color_constant(field) {
                     return Ok(ValueType::Color);
@@ -7399,69 +7319,7 @@ fn infer_expression_type(
                     )
                 })?
             };
-            if let Expression::MemberAccess { field, .. } = expr {
-                let input_field = match (&owner_ty, field.as_str()) {
-                    (ValueType::Window, "input") => Some(ValueType::Input),
-                    (ValueType::Input, "mouse") => Some(ValueType::MouseInput),
-                    (ValueType::MouseInput, "position" | "delta") => Some(ValueType::Vec2),
-                    (ValueType::MouseInput, "wheel") => Some(ValueType::Float),
-                    (ValueType::ButtonState, "down" | "pressed" | "released") => {
-                        Some(ValueType::Bool)
-                    }
-                    _ => None,
-                };
-                if let Some(ty) = input_field {
-                    return Ok(ty);
-                }
-                if vector_dimension(&owner_ty).is_some() {
-                    let valid_field = match &owner_ty {
-                        ValueType::Vec2 => matches!(field.as_str(), "x" | "y"),
-                        ValueType::Vec3 => matches!(field.as_str(), "x" | "y" | "z"),
-                        ValueType::Vec4 => matches!(field.as_str(), "x" | "y" | "z" | "w"),
-                        _ => false,
-                    };
-                    if valid_field {
-                        return Ok(ValueType::Float);
-                    }
-                    return Err(sem_err(
-                        SEM_TYPE_MISMATCH,
-                        format!("unknown vector field '{:?}.{}'.", owner_ty, field),
-                    ));
-                }
-                let ValueType::Struct(owner) = owner_ty else {
-                    return Err(sem_err(
-                        SEM_TYPE_MISMATCH,
-                        format!(
-                            "member access requires struct receiver, got {:?}.",
-                            owner_ty
-                        ),
-                    ));
-                };
-                let Some(info) = structs.get(&owner) else {
-                    return Err(sem_err(
-                        SEM_TYPE_MISMATCH,
-                        format!("unknown struct type '{}'.", owner),
-                    ));
-                };
-                let Some(ft) = info.fields.get(field) else {
-                    return Err(sem_err(
-                        SEM_TYPE_MISMATCH,
-                        format!("unknown field '{}.{}'.", owner, field),
-                    ));
-                };
-                if info.hidden_fields.contains(field) && base != "my" {
-                    return Err(sem_err(
-                        SEM_INVALID_CONTEXT,
-                        format!(
-                            "field '{}.{}' is hidden; access it via methods of '{}'.",
-                            owner, field, owner
-                        ),
-                    ));
-                }
-                Ok(ft.clone())
-            } else {
-                Ok(ValueType::Unknown)
-            }
+            places::field_type(owner_ty, field, base, structs)
         }
         Expression::Index { base, index } => {
             let base_ty =
@@ -9013,11 +8871,11 @@ fn infer_expression_type(
                     Builtin::Canvas => Ok(ValueType::Canvas),
                 };
             }
-            if let Some((base, method)) = name.split_once('.') {
+            if let Some((base, method)) = name.rsplit_once('.') {
                 // Distinguish struct method calls (`obj.method`) from qualified function
                 // calls (`module.symbol`). For now module-qualified calls resolve to
                 // plain function names during semantic/codegen fallback.
-                let base_is_receiver = base == "my" || scope.contains_key(base);
+                let base_is_receiver = base == "my" || scope.contains_key(places::root(base));
                 if base_is_receiver {
                     let owner_ty = if base == "my" {
                         if let Some(ctx) = fn_ctx {
@@ -9045,15 +8903,7 @@ fn infer_expression_type(
                                 ),
                             ));
                         }
-                        scope.get(base).cloned().ok_or_else(|| {
-                            sem_err(
-                                SEM_USE_BEFORE_DEF,
-                                format!(
-                                    "use-before-definition: '{}' is not defined in current scope.",
-                                    base
-                                ),
-                            )
-                        })?
+                        infer_expression_type(&places::expression(base),scope,memory_state,functions,structs,fn_ctx)?
                     };
                     let ValueType::Struct(owner) = owner_ty else {
                         return Err(sem_err(
@@ -9073,6 +8923,9 @@ fn infer_expression_type(
                             format!("unknown method '{}.{}'.", owner, method),
                         ));
                     };
+                    if sig.is_danger {
+                        return Err(sem_err(SEM_INVALID_CONTEXT,format!("danger fn call '{name}' requires 'on error'; it cannot be used as an ordinary expression.")));
+                    }
                     validate_method_receiver(name, scope, memory_state, structs)?;
                     if args.len() != sig.param_types.len() {
                         return Err(sem_err(
@@ -9665,7 +9518,7 @@ fn infer_expression_memory_provenance(
         | Expression::ViewBorrow(name)
         | Expression::Move(name) => Ok(memory_state
             .variable_memory
-            .get(name)
+            .get(places::root(name))
             .cloned()
             .unwrap_or_default()),
         Expression::MemberAccess { base, .. } => Ok(memory_state

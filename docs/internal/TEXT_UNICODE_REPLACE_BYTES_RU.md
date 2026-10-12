@@ -68,9 +68,9 @@ Builtin inventory требует ordinary/boundary/negative observations для 
 
 При проверке fields дополнительно обнаружены неполные qualified-lvalue формы:
 `record.bytes[i] = ...`, `view record.bytes` и checked assignment прямо в field.
-Они не заменены silent fallback и отмечены в общем плане для следующего
-frontend прохода. Текущие byte-field tests проверяют чтение field, whole-field
-assignment и самостоятельные копии через уже поддержанные формы.
+Они восстановлены следующим [qualified places checkpoint](QUALIFIED_PLACES_RU.md),
+без silent fallback. Byte-field regression теперь использует прямую indexed
+запись, borrow поля и checked field assignment, а не промежуточные bindings.
 
 Итог checkpoint: 14 новых native tests Windows O0/O2; те же cases и 15
 join/Symbol tests прошли WSL GCC12 ASan/UBSan с leak detection. Byte Task/Channel

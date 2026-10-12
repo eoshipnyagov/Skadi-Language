@@ -108,6 +108,37 @@ fn default_cli_reports_coded_composition_type_and_checked_context_errors() {
 }
 
 #[test]
+fn default_cli_uses_qualified_field_borrows_indexes_and_checked_targets() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        r#"
+struct Data { u8 List bytes Text text }
+fn change(edit u8 List bytes) { bytes[0] = 66 }
+new Data data = {bytes = text_bytes("ABC"), text = "old"}
+data.bytes[0] = 65
+change(edit data.bytes)
+data.text = text_from_utf8(data.bytes) on error { return 1 }
+output(data.text)
+"#,
+    );
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    let output = cli(&workspace.0, &["run"]);
+    success(&output);
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == "BBC"),
+        "{output:?}"
+    );
+}
+
+#[test]
 fn default_cli_runs_list_tasks_and_record_channels_without_mutable_aliasing() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());

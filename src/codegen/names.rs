@@ -180,8 +180,8 @@ fn type_name(value: &mut String) {
 
 fn call(name: &mut String, args: &mut [Expression]) {
     // Bare callees have their own function namespace, including external ABI names.
-    if let Some((receiver, method)) = name.split_once('.') {
-        *name = format!("{}.{}", identifier(receiver), identifier(method));
+    if name.contains('.') {
+        path(name);
     }
     for arg in args {
         expression(arg);
@@ -193,10 +193,10 @@ fn expression(expr: &mut Expression) {
         Expression::VariableReference(name)
         | Expression::EditBorrow(name)
         | Expression::ViewBorrow(name)
-        | Expression::Move(name) => *name = identifier(name),
+        | Expression::Move(name) => path(name),
         Expression::MemberAccess { base, field } => {
-            *base = identifier(base);
-            *field = identifier(field);
+            path(base);
+            path(field);
         }
         Expression::Call { name, args }
         | Expression::RunTask {
@@ -290,7 +290,7 @@ fn statements(stmts: &mut [Statement]) {
                 value,
                 ..
             } => {
-                *target = identifier(target);
+                path(target);
                 expression(index);
                 expression(value);
             }
@@ -301,15 +301,15 @@ fn statements(stmts: &mut [Statement]) {
             | Statement::MemoryClear {
                 memory_name: target,
                 ..
-            } => *target = identifier(target),
+            } => path(target),
             Statement::FieldAssignment {
                 object,
                 field,
                 value,
                 ..
             } => {
-                *object = identifier(object);
-                *field = identifier(field);
+                path(object);
+                path(field);
                 expression(value);
             }
             Statement::FunctionDef {
@@ -415,7 +415,7 @@ fn statements(stmts: &mut [Statement]) {
                 on_error,
                 ..
             } => {
-                *target = identifier(target);
+                path(target);
                 call(call_name, args);
                 block(on_error);
             }
@@ -431,7 +431,7 @@ fn statements(stmts: &mut [Statement]) {
             Statement::ListPush {
                 list_name, value, ..
             } => {
-                *list_name = identifier(list_name);
+                path(list_name);
                 expression(value);
             }
             Statement::ListPopOnError {
@@ -440,8 +440,8 @@ fn statements(stmts: &mut [Statement]) {
                 on_error,
                 ..
             } => {
-                *target = identifier(target);
-                *list_name = identifier(list_name);
+                path(target);
+                path(list_name);
                 block(on_error);
             }
             Statement::PlaceIn {

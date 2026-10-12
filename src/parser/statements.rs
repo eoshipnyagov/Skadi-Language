@@ -1164,24 +1164,17 @@ fn parse_call_expression(
             "danger call expected 'name(...)'.",
         ));
     }
-    if tokens[start].kind() != TokenKind::Identifier {
+    if !matches!(
+        tokens[start].kind(),
+        TokenKind::Identifier | TokenKind::KeywordMy
+    ) {
         return Err(parse_err(
             "SC-PARSE-133",
             "danger call must start with function name.",
         ));
     }
-    let (call_name, open_index) = if start + 3 < end
-        && tokens[start + 1].lexeme == "."
-        && tokens[start + 2].kind() == TokenKind::Identifier
-        && tokens[start + 3].lexeme == "("
-    {
-        (
-            format!("{}.{}", tokens[start].lexeme, tokens[start + 2].lexeme),
-            start + 3,
-        )
-    } else {
-        (tokens[start].lexeme.clone(), start + 1)
-    };
+    let (call_name, open_index) = super::places::path(tokens, start, end)
+        .ok_or_else(|| parse_err("SC-PARSE-133", "danger call must start with function name."))?;
     if tokens[open_index].lexeme != "(" {
         return Err(parse_err(
             "SC-PARSE-134",
@@ -1194,7 +1187,10 @@ fn parse_call_expression(
 
     // Checked statement calls share the nested List/struct argument grammar.
     let Expression::Call { args, .. } = parse_expression_range(tokens, start, end)? else {
-        return Err(parse_err("SC-PARSE-132", "danger call expected 'name(...)'."));
+        return Err(parse_err(
+            "SC-PARSE-132",
+            "danger call expected 'name(...)'.",
+        ));
     };
     Ok((call_name, args))
 }
@@ -1275,6 +1271,148 @@ pub fn parse_identifier_led_statement(
             && i + 1 < line_end
             && tokens[i + 1].lexeme == "error"
     });
+
+    if let Some((path, cursor)) = super::places::path(tokens, start_index, line_end)
+        && path.contains('.')
+    {
+        if on_idx.is_none()
+            && cursor + 1 == line_end
+            && tokens[cursor].kind() == TokenKind::OpIncDec
+        {
+            return Ok((
+                Statement::IncDec {
+                    target: path,
+                    is_increment: tokens[cursor].lexeme == "++",
+                    loc,
+                },
+                line_end - start_index,
+            ));
+        }
+        if cursor < line_end && tokens[cursor].kind() == TokenKind::OpAssignment {
+            let (object, field) = path.split_once('.').unwrap();
+            if let Some(on_idx) = on_idx {
+                if tokens[cursor].lexeme != "=" {
+                    return Err(parse_err(
+                        "SC-PARSE-131",
+                        "checked assignment requires '='.",
+                    ));
+                }
+                let open = on_idx + 2;
+                if open >= tokens.len() || tokens[open].lexeme != "{" {
+                    return Err(parse_err("SC-PARSE-136", "on error expected '{'."));
+                }
+                let end = find_block_end(tokens, open)?;
+                let on_error = Box::new(BlockStatement {
+                    statements: parse_statements_range(tokens, open + 1, end)?,
+                });
+                let (call_name, args) = parse_call_expression(tokens, cursor + 1, on_idx)?;
+                let statement = if let Some(list_name) =
+                    call_name.strip_suffix(".pop").filter(|_| args.is_empty())
+                {
+                    Statement::ListPopOnError {
+                        target: path,
+                        list_name: list_name.to_string(),
+                        on_error,
+                        loc,
+                    }
+                } else {
+                    Statement::DangerAssignOnError {
+                        target: path,
+                        call_name,
+                        args,
+                        on_error,
+                        loc,
+                    }
+                };
+                return Ok((statement, end + 1 - start_index));
+            }
+            let mut value = parse_expression_range(tokens, cursor + 1, line_end)?;
+            if tokens[cursor].lexeme != "=" {
+                let op = tokens[cursor]
+                    .lexeme
+                    .strip_suffix('=')
+                    .ok_or_else(|| parse_err("SC-PARSE-131", "invalid assignment operator."))?;
+                value = Expression::BinaryOp {
+                    op: op.to_string(),
+                    left: Box::new(Expression::MemberAccess {
+                        base: object.to_string(),
+                        field: field.to_string(),
+                    }),
+                    right: Some(Box::new(value)),
+                };
+            }
+            return Ok((
+                Statement::FieldAssignment {
+                    object: object.to_string(),
+                    field: field.to_string(),
+                    value: Box::new(value),
+                    loc,
+                },
+                line_end - start_index,
+            ));
+        }
+        if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "[" {
+            let mut depth = 1usize;
+            let mut end = cursor + 1;
+            while end < line_end {
+                match tokens[end].lexeme.as_str() {
+                    "[" => depth += 1,
+                    "]" => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                end += 1;
+            }
+            if end >= line_end || end + 1 >= line_end || tokens[end + 1].lexeme != "=" {
+                return Err(parse_err(
+                    "SC-PARSE-131",
+                    "expected '] =' in indexed assignment.",
+                ));
+            }
+            return Ok((
+                Statement::IndexAssignment {
+                    target: path,
+                    index: Box::new(parse_expression_range(tokens, cursor + 1, end)?),
+                    value: Box::new(parse_expression_range(tokens, end + 2, line_end)?),
+                    loc,
+                },
+                line_end - start_index,
+            ));
+        }
+        if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "(" {
+            if path.ends_with(".push") {
+                let Expression::Call { mut args, .. } =
+                    parse_expression_range(tokens, start_index, line_end)?
+                else {
+                    unreachable!()
+                };
+                if args.len() != 1 {
+                    return Err(parse_err("SC-PARSE-132", "push expects one argument."));
+                }
+                return Ok((
+                    Statement::ListPush {
+                        list_name: path.strip_suffix(".push").unwrap().to_string(),
+                        value: Box::new(args.remove(0)),
+                        loc,
+                    },
+                    line_end - start_index,
+                ));
+            }
+            if path.matches('.').count() > 1 {
+                return Ok((
+                    Statement::ExpressionStatement {
+                        expr: Box::new(parse_expression_range(tokens, start_index, line_end)?),
+                        loc,
+                    },
+                    line_end - start_index,
+                ));
+            }
+        }
+    }
 
     if on_idx.is_none()
         && start_index + 1 < line_end
@@ -1437,6 +1575,19 @@ pub fn parse_identifier_led_statement(
         {
             let target = tokens[start_index].lexeme.clone();
             let (call_name, args) = parse_call_expression(tokens, start_index + 2, on_idx)?;
+            if let Some(list_name) = call_name.strip_suffix(".pop").filter(|_| args.is_empty()) {
+                return Ok((
+                    Statement::ListPopOnError {
+                        target,
+                        list_name: list_name.to_string(),
+                        on_error: Box::new(BlockStatement {
+                            statements: on_error_statements,
+                        }),
+                        loc,
+                    },
+                    block_end + 1 - start_index,
+                ));
+            }
             return Ok((
                 Statement::DangerAssignOnError {
                     target,

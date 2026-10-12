@@ -97,6 +97,10 @@ call and cannot cross a `run` boundary.
 
 ## Text, List, filesystem, and I/O
 
+The Unicode CLI supports qualified field places: `data.items[i] = value`,
+`view/edit data.field`, checked field assignment and nested receiver methods.
+Readonly, hidden-field and Memory lifetime checks apply to the root owner.
+
 | Builtin | Signature | Result |
 |---|---|---|
 | `len` | `Text\|List` | `Int` |

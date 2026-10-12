@@ -391,8 +391,8 @@ impl Lowerer {
         self.parse_type(Some(name.unwrap_or("Int")))
     }
     fn callable(&self, name: &str) -> Result<(Function, Option<Expression>), String> {
-        if let Some((receiver, method)) = name.split_once('.')
-            && let Ok(variable) = self.variable(receiver)
+        if let Some((receiver, method)) = name.rsplit_once('.')
+            && let Ok(variable) = self.place(receiver)
             && let Type::Record(id) = variable.ty
         {
             let qualified = format!("{}.{method}", self.records[id].name);
@@ -1111,7 +1111,7 @@ impl Lowerer {
                 if let Some(value) = self.numeric_constant(name) {
                     return Ok(value);
                 }
-                let variable = self.variable(name)?;
+                let variable = self.place(name)?;
                 if variable.ty.owned() {
                     Ok(Value {
                         ty: variable.ty,

@@ -61,11 +61,9 @@ fn decode(view u8 List bytes) returns Text {
 }
 new Data first = {bytes = text_bytes("Я中🙂"), value = "old"}
 new Data copied = first
-new Text decoded = text_from_utf8(first.bytes) on error { return 1 }
-first.value = decoded
-first.bytes = [65]
-new u8 List original = copied.bytes
-output(first.value, "|", decode(view original), "|", copied.value)
+first.value = text_from_utf8(first.bytes) on error { return 1 }
+first.bytes[0] = 65
+output(first.value, "|", decode(view copied.bytes), "|", copied.value)
 "#,
         &["Я中🙂|Я中🙂|old"],
     );
