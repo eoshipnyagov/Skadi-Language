@@ -160,9 +160,9 @@ fn change(edit Path List names) returns Path {
     names = ["replacement"]
     return "tail"
 }
-fn join(Path first, Path second) returns Path { return fs.join(first, second) }
+fn join_path(Path first, Path second) returns Path { return fs.join(first, second) }
 new Path List names = ["old"]
-output(join(names[0], change(edit names)), "|", names[0])
+output(join_path(names[0], change(edit names)), "|", names[0])
 "#,
         &[],
         |_| {},

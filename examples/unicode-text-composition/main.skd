@@ -1,0 +1,21 @@
+new Text List parts = split("Я||中🙂", "|") on error {
+    return 1
+}
+
+new Text message = join(parts, " / ")
+
+new Symbol mark = symbol_from_code(9733) on error {
+    return 2
+}
+
+output(symbol_text(mark), ": ", message)
+
+parts[0] = "changed"
+
+output(len(message), " scalars, ", byte_len(message), " UTF-8 bytes")
+
+mark = symbol_from_text("ab") on error {
+    output("Expected conversion error")
+}
+
+output("Still: ", symbol_text(mark), " (", symbol_code(mark), ")")

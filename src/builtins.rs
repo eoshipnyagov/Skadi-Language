@@ -6,6 +6,11 @@ pub enum Builtin {
     Find,
     Slice,
     Split,
+    Join,
+    SymbolText,
+    SymbolFromText,
+    SymbolCode,
+    SymbolFromCode,
     Concat,
     FsList,
     FsIsDir,
@@ -111,6 +116,41 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::Join,
+        name: "join",
+        arity: 2,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::SymbolText,
+        name: "symbol_text",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::SymbolFromText,
+        name: "symbol_from_text",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::SymbolCode,
+        name: "symbol_code",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::SymbolFromCode,
+        name: "symbol_from_code",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::Split,
         name: "split",

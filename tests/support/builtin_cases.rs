@@ -17,6 +17,11 @@ fn case(name: &'static str, body: &str, invalid: &str) -> Case {
 // Each registry entry has executable assertions, not just a mention in a source file.
 pub fn cases() -> Vec<Case> {
     let mut cases = vec![
+        case("join", "output(join([\"a\", \"b\"], \"|\") == \"a|b\")\noutput(join([], \"|\") == \"\")", "join([1], \"|\")"),
+        case("symbol_text", "new Symbol symbol = \"Я\"\noutput(symbol_text(symbol) == \"Я\")\noutput(byte_len(symbol_text(\"\\0\")) == 1)", "symbol_text(1)"),
+        case("symbol_code", "output(symbol_code(\"Я\") == 1071)\noutput(symbol_code(\"\\0\") == 0)", "symbol_code(true)"),
+        case("symbol_from_text", "new Symbol symbol = symbol_from_text(\"Я\") on error { return 1 }\noutput(symbol == \"Я\")\nsymbol = symbol_from_text(\"ab\") on error { output(symbol == \"Я\") }", "new Symbol symbol = symbol_from_text(1) on error { return 1 }"),
+        case("symbol_from_code", "new Symbol symbol = symbol_from_code(1071) on error { return 1 }\noutput(symbol == \"Я\")\nsymbol = symbol_from_code(55296) on error { output(symbol == \"Я\") }", "new Symbol symbol = symbol_from_code(true) on error { return 1 }"),
         case("split", "new Text List parts = split(\"a,,b,\", \",\") on error { return 1 }\noutput(len(parts) == 4)\noutput(parts[1] == \"\" and parts[3] == \"\")", "new Text List parts = split(true, \",\") on error { return 1 }"),
         case("byte_len", "output(byte_len(\"Я\") == 2)\noutput(byte_len(\"\") == 0)", "byte_len([1])"),
         case("len", "output(len(\"abc\") == 3)\noutput(len(\"\") == 0)", "len(1)"),

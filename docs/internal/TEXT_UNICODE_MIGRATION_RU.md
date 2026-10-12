@@ -610,3 +610,19 @@ per-iteration construction, heap snapshots и новые factory results раз�
 Новых runtime allocation/GC/epoch checks нет. Анализ консервативный и не заявляет
 полную borrow theory. Child/static source restoration остаётся отдельной задачей.
 [Контракт и регрессии](MEMORY_CLEAR_EFFECTS_RU.md).
+
+## Join и Symbol conversions: checkpoint 2026-10-12
+
+Join подключён без нового синтаксиса и без цепочки concat. Результат строится
+одним выделением из сохранённых длин и sparse checkpoints; обычный List read
+не копирует массив. Editable separator expression получает предварительный
+snapshot слотов для защиты от позднего rebind/set/growth, включая formal aliases.
+
+SymbolText/Code и checked Text/Code->Symbol подключены к builtin registry,
+semantic validation и отдельному unicode_lowering/text.rs. UTF-8/NUL и полные
+u64 коды проверяются без скрытого сужения, старый target сохраняется при failure.
+Task/Channel(Symbol) используют уже восстановленный scalar ABI.
+
+[Контракт, стоимость, пример и тесты](TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
+Replace и byte conversions остаются следующим текстовым участком;
+Symbol/Char/record/nested Lists по-прежнему отдельно gated.

@@ -51,6 +51,60 @@ fn compiler() -> bool {
 }
 
 #[test]
+fn default_cli_composes_unicode_text_and_preserves_failed_symbol_conversions() {
+    let workspace = Workspace::new();
+    success(&cli(&workspace.0, &["init"]));
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-text-composition/main.skd"),
+    );
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(
+            std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none(),
+            "native CLI tests require a compiler"
+        );
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in [
+            "★: Я /  / 中🙂",
+            "9 scalars, 15 UTF-8 bytes",
+            "Expected conversion error",
+            "Still: ★ (9733)",
+        ] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn default_cli_reports_coded_composition_type_and_checked_context_errors() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    for source in [
+        "output(join([1], \"|\"))",
+        "new Symbol letter = symbol_from_code(65)",
+        "new Text text = \"Я\"\noutput(symbol_code(text))",
+    ] {
+        workspace.write("src/main.skd", source);
+        let output = cli(&workspace.0, &["check"]);
+        assert!(!output.status.success(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("stage=semantic") && stderr.contains("SC-SEM-"),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
 fn default_cli_runs_list_tasks_and_record_channels_without_mutable_aliasing() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());

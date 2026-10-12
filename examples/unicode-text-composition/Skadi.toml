@@ -1,0 +1,6 @@
+[package]
+name = "unicode_text_composition"
+version = "0.1.0"
+
+[build]
+entry = "main.skd"

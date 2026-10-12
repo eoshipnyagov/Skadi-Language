@@ -22,7 +22,9 @@ Symbol хранится как uint32_t с гарантией допустимо
 contextual one-scalar literals, value/view/edit ABI, результаты функций,
 record fields, сравнения и UTF-8 output через stack buffer из четырех байтов.
 Переменный Text/Char/Int не преобразуется в Symbol неявно.
-Symbol List/Task/Channel и явные code/text conversions — следующий этап.
+Task/Channel(Symbol) подключены следующим concurrency checkpoint;
+Symbol List остаётся gated. Явные code/text conversions подключены
+[checkpoint join/Symbol](TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
 
 ## Владение и ошибки
 
@@ -68,5 +70,6 @@ unicode-text и five-worker pipeline проверены через устано�
 
 Find/contains подключены следующим [search checkpoint](TEXT_UNICODE_SEARCH_RU.md).
 Split подключен следующим [checkpoint](TEXT_UNICODE_SPLIT_RU.md).
-Остались join/replace, явные Symbol conversions и другие type/builtin
+Join и явные Symbol conversions подключены следующим [checkpoint](TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
+Остались replace, byte conversions и другие type/builtin
 surfaces. Они не подменяются legacy lowering.

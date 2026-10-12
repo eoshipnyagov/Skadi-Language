@@ -6,7 +6,8 @@
 CLI в текущих исходниках использует новый Unicode backend с неполной пока
 поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
-scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
+scalar len/index/iterate/slice/find/contains, checked split, join и явные Symbol conversions;
+replace и byte conversions ещё
 переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
 bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
 Bool, units и VecN также поддержаны. Task/Channel принимают эти value-safe типы,
@@ -165,18 +166,23 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | `len` | `len(Text\|List)` | `Int` | Stable |
 | `byte_len` | `byte_len(Text\|Path)` | `Int`, число bytes | Unicode rollout; O(1) |
 | `split` | `split(Text, Text)` | `Text List` | Unicode rollout; `on error`, пустые поля сохраняются |
+| `join` | `join(Text List, Text)` | `Text` | Unicode rollout; разделитель между элементами, пустой допустим |
+| `symbol_text` | `symbol_text(Symbol)` | `Text` | Unicode rollout; один scalar value в UTF-8 |
+| `symbol_code` | `symbol_code(Symbol)` | `u32` | Unicode rollout; без аллокации |
+| `symbol_from_text` | `symbol_from_text(Text)` | `Symbol` | Unicode rollout; ровно один scalar, `on error` |
+| `symbol_from_code` | `symbol_from_code(integer)` | `Symbol` | Unicode rollout; проверка диапазона и суррогатов, `on error` |
 | `contains` | `contains(Text, Text)` | `Bool` | Stable |
 | `find` | `find(Text, Text)` | `Int` | Stable |
 | `slice` | `slice(Text, Int, Int)` | `Text` | Stable |
 | `concat` | `concat(Text, Text)` | `Text` | Stable |
-| `args` | `args()` | `Text List` | Stable |
+| `args` | `args()` | `Text List` | Unicode CLI требует `on error` |
 | `output` | `output(printable, ...)` | `Int` | Stable; 1+ аргументов без неявных разделителей, один перевод строки |
-| `input` | `input(Text)` | `Text` | Stable |
-| `read` | `read(Text\|Path)` | `Text` | Stable |
+| `input` | `input(Text)` | `Text` | Unicode CLI требует `on error` |
+| `read` | `read(Text\|Path)` | `Text` | Unicode CLI требует `on error` |
 | `write` | `write(Text\|Path, Text)` | `Int` | Stable |
 | `fs.open` | `fs.open(Text\|Path, FileMode)` | `File` | Experimental; только typed declaration + `on error` |
-| `fs.list` | `fs.list(Text\|Path)` | `Text List` | Stable |
-| `fs.join` | `fs.join(Text\|Path, Text)` | `Text` | Stable |
+| `fs.list` | `fs.list(Text\|Path)` | `Path List` | Unicode CLI требует `on error` |
+| `fs.join` | `fs.join(Text\|Path, Text\|Path)` | `Path` | Unicode CLI; лексическое соединение путей |
 | `fs.is_dir` | `fs.is_dir(Text\|Path)` | `Bool` | Stable |
 | `file.read_all` | `file.read_all()` | `Text` | Experimental; `on error`, owner/edit |
 | `file.write` | `file.write(Text)` | без результата | Experimental; `on error`, owner/edit |

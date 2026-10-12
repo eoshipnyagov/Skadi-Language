@@ -134,8 +134,28 @@ split("aaaaa", "aa") дает ["", "", "a"]. Неявного trim или уда
 элементов нет. Поля owned, не substring views; замена исходного Text не меняет их.
 При ошибке присваивания прежний список сохраняется. [Контракт split](internal/TEXT_UNICODE_SPLIT_RU.md).
 
-Join/replace и явные Symbol conversions пока не подключены к новому source
-backend. [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
+Join и явные Symbol conversions подключены. Join возвращает самостоятельный
+Text, сохраняет пустые поля и допускает пустой separator. Как concat, он не
+требует `on error`; ошибки памяти используют текущую placement/danger boundary.
+
+```skadi
+new Text List parts = split("Я||中🙂", "|") on error { return 1 }
+output(join(parts, " / ")) // Я /  / 中🙂
+new Symbol mark = symbol_from_code(9733) on error { return 2 }
+output(symbol_text(mark), " code=", symbol_code(mark))
+mark = symbol_from_text("ab") on error { output("expected one scalar") }
+// mark retains its previous value
+```
+
+`symbol_from_text` принимает ровно один Unicode scalar, не grapheme cluster.
+`symbol_from_code` принимает Int/fixed integers без предварительного сужения
+до u32 и отклоняет отрицательные значения, суррогаты и коды выше U+10FFFF.
+Оба требуют `on error`. Symbol -> Text/code — явные обычные операции; Char,
+Path, Text variables и числа не превращаются в Symbol неявно.
+
+Replace и byte conversions пока остаются дальнейшими участками.
+[Контракт join/Symbol](internal/TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
+[Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
 [поиск](internal/TEXT_UNICODE_SEARCH_RU.md).
 
 Обычные процессы CLI получают новый carrier целиком. Legacy Rust codegen API

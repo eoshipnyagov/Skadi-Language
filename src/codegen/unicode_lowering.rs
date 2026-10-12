@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 mod channels;
 pub(super) mod numbers;
+mod text;
 mod units;
 mod vectors;
 use numbers::Integer;
@@ -1824,6 +1825,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.text_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.vector_call(name, args)? {
                     return Ok(value);
                 }

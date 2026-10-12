@@ -32,6 +32,10 @@ class SyntaxHighlightingTests(unittest.TestCase):
         self.assertIn((Name.Builtin, "byte_len"), tokens)
         self.assertIsNotNone(re.search(grammar_pattern("builtins"), 'split(text, ",")'))
         self.assertIn((Name.Builtin, "split"), docs_tokens('split(text, ",")'))
+        for name in ("join", "symbol_text", "symbol_code", "symbol_from_text", "symbol_from_code"):
+            with self.subTest(builtin=name):
+                self.assertIsNotNone(re.search(grammar_pattern("builtins"), f"{name}(value)"))
+                self.assertIn((Name.Builtin, name), docs_tokens(f"{name}(value)"))
 
     def test_vscode_covers_current_lexical_forms(self) -> None:
         char = grammar_pattern("char-literals")

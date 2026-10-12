@@ -13,8 +13,15 @@ mod registry {
 
 use builtin_cases::cases;
 
+fn unicode_only(name: &str) -> bool {
+    matches!(
+        name,
+        "split" | "join" | "symbol_text" | "symbol_code" | "symbol_from_text" | "symbol_from_code"
+    )
+}
+
 fn contract_codegen(name: &str, source: &str) -> Result<String, String> {
-    if name == "split" {
+    if unicode_only(name) {
         // New checked Text operations belong to the Unicode backend, not the frozen reference ABI.
         let program = v01::parser::parse_program(&v01::lexer::lex(source).unwrap())?;
         v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
@@ -145,7 +152,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
     let mut source = String::new();
     let mut expected = Vec::new();
     for (index, case) in cases.iter().enumerate() {
-        if matches!(case.name, "args" | "split") {
+        if case.name == "args" || unicode_only(case.name) {
             continue;
         } // KR-002 tracks use inside a user function.
         source.push_str(&format!(
@@ -154,7 +161,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
         ));
     }
     for (index, case) in cases.iter().enumerate() {
-        if case.name == "split" {
+        if unicode_only(case.name) {
             continue;
         }
         source.push_str(&format!("output(\"{}\")\n", case.name));
@@ -179,7 +186,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
         let run = support::execute(&exe, &workspace.0, &["alpha", ""], "hello\n\n");
         support::assert_lines(&run, &expected);
     }
-    for case in cases.iter().filter(|case| case.name == "split") {
+    for case in cases.iter().filter(|case| unicode_only(case.name)) {
         let source = format!(
             "fn contract() returns Int {{\n{}\nreturn 0\n}}\ncontract()\n",
             case.body

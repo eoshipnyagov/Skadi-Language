@@ -102,18 +102,23 @@ call and cannot cross a `run` boundary.
 | `len` | `Text\|List` | `Int` |
 | `byte_len` | `Text\|Path` | `Int`, UTF-8/OS byte length |
 | `split` | `Text, Text` | `Text List`; requires `on error`, preserves empty fields |
+| `join` | `Text List, Text` | `Text`; separators only between elements, empty separator allowed |
+| `symbol_text` | `Symbol` | `Text` containing one Unicode scalar |
+| `symbol_code` | `Symbol` | `u32`, without allocation |
+| `symbol_from_text` | `Text` | `Symbol`; exactly one scalar, requires `on error` |
+| `symbol_from_code` | integer | `Symbol`; checked range/surrogates, requires `on error` |
 | `contains` | `Text, Text` | `Bool` |
 | `find` | `Text, Text` | `Int` |
 | `slice` | `Text, Int, Int` | `Text` |
 | `concat` | `Text, Text` | `Text` |
-| `args` | none | `Text List` |
+| `args` | none | `Text List`; Unicode CLI requires `on error` |
 | `output` | one or more `Int\|Float\|Bool\|Char\|Text` values | `Int`; no implicit separators, one newline |
-| `input` | `Text` | `Text` |
-| `read` | `Text\|Path` | `Text` |
+| `input` | `Text` | `Text`; Unicode CLI requires `on error` |
+| `read` | `Text\|Path` | `Text`; Unicode CLI requires `on error` |
 | `write` | `Text\|Path, Text` | `Int` |
 | `fs.open` | `Text\|Path, FileMode` | `File`; typed declaration plus `on error` |
-| `fs.list` | `Text\|Path` | `Text List` |
-| `fs.join` | `Text\|Path, Text` | `Text` |
+| `fs.list` | `Text\|Path` | `Path List`; Unicode CLI requires `on error` |
+| `fs.join` | `Text\|Path, Text\|Path` | `Path`; lexical path composition |
 | `fs.is_dir` | `Text\|Path` | `Bool` |
 | `file.read_all` | none | `Text`; `on error`, owner/edit |
 | `file.write` | `Text` | no value; `on error`, owner/edit |
@@ -129,6 +134,9 @@ Find returns the first scalar position or -1; contains checks the same exact
 substring, including NUL. Search uses constant scratch space without allocation.
 Split returns owned Text List fields, including empty fields; empty separators,
 allocation failure, and List profile limits require an on error handler.
+Join produces independent Text, permits empty separators and does not require
+a direct `on error`. SymbolFromText/Code are checked; SymbolText/Code are ordinary
+explicit conversions. See the [Unicode rollout status](unicode-rollout.en.md).
 The remaining Text operations are not migrated yet; a listing here does not
 imply CLI support. Index bounds errors are SC-RT-355, never a NUL
 sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).

@@ -100,7 +100,7 @@ pub fn compile_frontend_with_options(
     // Validate with the same Text/Path policy that emits this whole program.
     let codegen = transpile_unicode_program_to_c_with_options(&program, codegen_options).map_err(|e| {
         if e.starts_with("Semantic error") {
-            format!("[SC-SEM-000] stage=semantic: {e}\nhint: follow Unicode Text/Path types and handle checked input/read/args/fs.list with 'on error'.")
+            format!("[SC-SEM-000] stage=semantic: {e}\nhint: follow Unicode Text/Path/Symbol types and handle checked input/read/args/fs.list/split/symbol_from_text/symbol_from_code with 'on error'.")
         } else {
             format!("[SC-CG-000] stage=codegen: {e}\nhint: Unicode is the default CLI backend; this form/target may not be migrated yet. No legacy fallback is performed.")
         }

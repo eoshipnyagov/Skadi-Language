@@ -78,4 +78,5 @@ Cost checks 1/64/1024/8192 fields запрещают повторную validati
 tests прошли. Clippy с -D warnings, syntax/docs consistency checks чистые.
 Полный language suite и HTML build не запускались.
 
-Join/replace и явные Symbol conversions остаются следующими участками.
+Join и явные Symbol conversions подключены следующим
+[checkpoint](TEXT_UNICODE_JOIN_SYMBOLS_RU.md); replace и byte conversions остаются.

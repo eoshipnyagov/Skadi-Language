@@ -41,6 +41,7 @@ Skadi surface.
 - core type names, constants, and canonical aliases (`Bool`, `Char`, `PI`, `TAU`, `EPSILON`)
 - builtins (`output`, `read`, `contains`, `len`, `byte_len`, `slice`, `split`, `find`, `concat`, `args`, `fs.*`, math core)
 - Unicode scalar `Symbol` type; highlighting is a syntax aid, not a guarantee that every form is migrated to the current CLI backend
+- Unicode composition/conversions: `join`, `symbol_text`, `symbol_code`, `symbol_from_text`, `symbol_from_code`
 - member calls/access (`.push()`, `.pop()`, `.field`, and custom methods like `.inc()`)
 - struct literal field names, `ByteSize`, memory size literals and
   `memory.child`/`memory.static`

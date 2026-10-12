@@ -8012,9 +8012,28 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
-                    Builtin::Split => Err(sem_err(
+                    Builtin::Join | Builtin::SymbolText | Builtin::SymbolCode
+                        if unicode_sources::enabled() =>
+                    {
+                        unicode_sources::validate(
+                            builtin, args, scope, memory_state, functions, structs, fn_ctx,
+                        )
+                    }
+                    Builtin::Split
+                    | Builtin::Join
+                    | Builtin::SymbolText
+                    | Builtin::SymbolCode
+                    | Builtin::SymbolFromText
+                    | Builtin::SymbolFromCode => Err(sem_err(
                         SEM_INVALID_CONTEXT,
-                        "builtin 'split' requires the Unicode Text backend and an 'on error' handler.".to_string(),
+                        format!(
+                            "builtin '{name}' requires the Unicode Text backend{}.",
+                            if matches!(builtin, Builtin::Split | Builtin::SymbolFromText | Builtin::SymbolFromCode) {
+                                " and an 'on error' handler"
+                            } else {
+                                ""
+                            }
+                        ),
                     )),
                     Builtin::Len | Builtin::ByteLen => {
                         let arg_ty = infer_expression_type(

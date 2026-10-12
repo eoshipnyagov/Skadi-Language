@@ -27,6 +27,7 @@ pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
         Builtin::Read | Builtin::Input => Some(ValueType::Text),
         Builtin::Args | Builtin::Split => Some(ValueType::List(Box::new(ValueType::Text))),
         Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Path))),
+        Builtin::SymbolFromText | Builtin::SymbolFromCode => Some(ValueType::Symbol),
         _ => None,
     }
 }
@@ -46,6 +47,11 @@ pub(super) fn validate(
         Builtin::Args => "args",
         Builtin::FsList => "fs.list",
         Builtin::Split => "split",
+        Builtin::Join => "join",
+        Builtin::SymbolText => "symbol_text",
+        Builtin::SymbolCode => "symbol_code",
+        Builtin::SymbolFromText => "symbol_from_text",
+        Builtin::SymbolFromCode => "symbol_from_code",
         _ => unreachable!(),
     };
     if !builtin_accepts_arity(builtin, args.len()) {
@@ -58,7 +64,65 @@ pub(super) fn validate(
             ),
         ));
     }
-    if builtin == Builtin::Split {
+    if builtin == Builtin::Join {
+        let list = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        let separator =
+            infer_expression_type(&args[1], scope, memory, functions, structs, context)?;
+        let empty = matches!(&args[0], Expression::ListLiteral(items) if items.is_empty());
+        if (!empty && list != ValueType::List(Box::new(ValueType::Text)))
+            || separator != ValueType::Text
+        {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!(
+                    "builtin 'join' expects (Text List, Text), got {:?} and {:?}.",
+                    list, separator
+                ),
+            ));
+        }
+        return Ok(ValueType::Text);
+    } else if matches!(builtin, Builtin::SymbolText | Builtin::SymbolCode) {
+        let ty = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        validate_expression_for_target(
+            &ValueType::Symbol,
+            &args[0],
+            scope,
+            memory,
+            functions,
+            structs,
+            context,
+        )?;
+        if !can_assign_expression(&ValueType::Symbol, &ty, &args[0]) {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!("builtin '{name}' expects Symbol, got {:?}.", ty),
+            ));
+        }
+        return Ok(if builtin == Builtin::SymbolCode {
+            ValueType::U32
+        } else {
+            ValueType::Text
+        });
+    } else if builtin == Builtin::SymbolFromCode {
+        let ty = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        if !is_integer_type(&ty) {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!(
+                    "builtin 'symbol_from_code' expects an integer code, got {:?}.",
+                    ty
+                ),
+            ));
+        }
+    } else if builtin == Builtin::SymbolFromText {
+        let ty = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        if ty != ValueType::Text {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!("builtin 'symbol_from_text' expects Text, got {:?}.", ty),
+            ));
+        }
+    } else if builtin == Builtin::Split {
         for argument in args {
             let ty = infer_expression_type(argument, scope, memory, functions, structs, context)?;
             if ty != ValueType::Text {
