@@ -54,11 +54,11 @@ fn accepts_element_types_and_edit_borrow() {
 struct Item {
     Int value
 }
-fn replace(edit Int List values) {
+fn replace_value(edit Int List values) {
     values[0] = values[1]
 }
 new Int List values = [1, 2]
-replace(edit values)
+replace_value(edit values)
 new Text List names = ["old"]
 names[0] = concat("ne", "w")
 new Float List fractions = [0.5]

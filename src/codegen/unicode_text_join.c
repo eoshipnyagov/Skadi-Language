@@ -1,25 +1,33 @@
 /* Validated parts carry their own lengths and sparse UTF-8 checkpoints.
    Build only the final allocation; do not repeatedly concatenate or remeasure. */
-static bool sk_unicode_join_span(SkUnicodeTextBlock *block, SkUtf8View span,
+static bool sk_unicode_append_span(SkUnicodeTextBlock *block, SkUtf8View span,
+                                   size_t byte_start, size_t byte_end,
+                                   size_t scalar_start, size_t scalar_end,
                                  size_t *bytes, size_t *scalars, size_t *checkpoint,
                                  SkUnicodeTextError *error) {
     unsigned char *data = (unsigned char*)sk_unicode_text_data(block);
-    if (span.info.bytes) memcpy(data + *bytes, span.data, span.info.bytes);
-    size_t end = *scalars + span.info.scalars;
+    size_t length = byte_end - byte_start;
+    if (length) memcpy(data + *bytes, span.data + byte_start, length);
+    size_t end = *scalars + (scalar_end - scalar_start);
     while (*checkpoint < block->info.checkpoints) {
         size_t global = (*checkpoint + 1) * SK_UTF8_STRIDE;
         if (global >= end) break;
-        size_t local = global - *scalars, at = local;
+        size_t local = scalar_start + (global - *scalars), at = local;
         if (!span.info.ascii) {
             size_t ignored; SkUtf8Error utf8;
             if (!sk_utf8_slice_bounds(&span, sk_utf8_bound_unsigned(local),
                                       sk_utf8_bound_unsigned(local), &at, &ignored, &utf8))
                 return sk_unicode_text_error(error, SK_UNICODE_TEXT_INVALID_UTF8, utf8.byte_offset);
         }
-        ((size_t*)(block + 1))[(*checkpoint)++] = *bytes + at;
+        ((size_t*)(block + 1))[(*checkpoint)++] = *bytes + (at - byte_start);
     }
-    *bytes += span.info.bytes; *scalars = end;
+    *bytes += length; *scalars = end;
     return true;
+}
+static bool sk_unicode_join_span(SkUnicodeTextBlock *block, SkUtf8View span,
+                                 size_t *bytes, size_t *scalars, size_t *checkpoint,
+                                 SkUnicodeTextError *error) {
+    return sk_unicode_append_span(block,span,0,span.info.bytes,0,span.info.scalars,bytes,scalars,checkpoint,error);
 }
 static bool sk_unicode_join(SkUnicodeTextBinding *target, const SkUnicodeTextList *parts,
                             SkUnicodeTextArgument separator, SkUnicodeTextError *error) {

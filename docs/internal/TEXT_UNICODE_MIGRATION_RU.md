@@ -626,3 +626,16 @@ Task/Channel(Symbol) используют уже восстановленный 
 [Контракт, стоимость, пример и тесты](TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
 Replace и byte conversions остаются следующим текстовым участком;
 Symbol/Char/record/nested Lists по-прежнему отдельно gated.
+
+## Replace и UTF-8 byte conversions: checkpoint 2026-10-12
+
+Replace и TextBytes/TextFromUtf8 подключены к registry, semantic policy и
+модульному lowering. Согласованная семантика empty needle/scalar boundaries,
+строгая UTF-8 validation, independent byte arrays и transactional targets
+проверяется native/oracle/cost/OOM tests, а не byte reference fallback.
+[Контракт и проверки](TEXT_UNICODE_REPLACE_BYTES_RU.md).
+
+Полная цель восстановления ещё не достигнута: следующий слой — оставшиеся
+типы/контейнеры, nominal/control-flow/resource forms, Memory/Canvas Input,
+C ABI/embedded/debugger и общий release gate.
+[Критерии и состояние](RESTORATION_INTEGRATION_STATUS_RU.md).

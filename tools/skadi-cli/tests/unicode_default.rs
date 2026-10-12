@@ -78,6 +78,9 @@ fn default_cli_composes_unicode_text_and_preserves_failed_symbol_conversions() {
             "9 scalars, 15 UTF-8 bytes",
             "Expected conversion error",
             "Still: ★ (9733)",
+            "Bytes: 11; saved: Я||中🙂",
+            "Expected UTF-8 error",
+            "Preserved: Я||中🙂",
         ] {
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }

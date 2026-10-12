@@ -1192,27 +1192,10 @@ fn parse_call_expression(
         return Err(parse_err("SC-PARSE-135", "danger call expected ')'."));
     }
 
-    let mut args = Vec::new();
-    let mut arg_start = open_index + 1;
-    let mut depth = 0usize;
-    let mut i = open_index + 1;
-    while i < end - 1 {
-        let t = &tokens[i];
-        if t.lexeme == "(" {
-            depth += 1;
-        } else if t.lexeme == ")" {
-            depth = depth.saturating_sub(1);
-        } else if t.lexeme == "," && depth == 0 {
-            if arg_start < i {
-                args.push(parse_expression_range(tokens, arg_start, i)?);
-            }
-            arg_start = i + 1;
-        }
-        i += 1;
-    }
-    if arg_start < end - 1 {
-        args.push(parse_expression_range(tokens, arg_start, end - 1)?);
-    }
+    // Checked statement calls share the nested List/struct argument grammar.
+    let Expression::Call { args, .. } = parse_expression_range(tokens, start, end)? else {
+        return Err(parse_err("SC-PARSE-132", "danger call expected 'name(...)'."));
+    };
     Ok((call_name, args))
 }
 

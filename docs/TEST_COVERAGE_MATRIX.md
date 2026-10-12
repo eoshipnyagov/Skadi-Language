@@ -139,7 +139,7 @@ KR-007/011/018/024 активны; nested List fields по-прежнему gate
 Новые наборы `builtin_contracts`, `composition_contracts`, `method_contracts`
 и `numeric_contracts` добавляют наблюдения результата на ordinary/`-O2`
 сборках; `runtime_sanitizer_contracts` добавляет отдельный ASan/UBSan сценарий.
-Каталог проверяется на полноту по 93 включённым builtins, а не по упоминанию
+Каталог проверяется на полноту по 96 включённым builtins, а не по упоминанию
 имён в тестовых файлах. Это минимальный порог, а не 100% coverage claim.
 
 [Расширенный sanitizer audit](sanitizer-audit.md) выполнен в Ubuntu/WSL2:

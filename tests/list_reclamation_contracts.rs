@@ -90,7 +90,7 @@ output(peak_allocations())
 fn retired_node_is_held_by_a_reader_not_by_list_history() {
     run(
         r#"
-fn replace(Text before, edit Text List words) {
+fn replace_value(Text before, edit Text List words) {
     new Int i = 0
     while i < 4096 { words[0] = "dog"
         i = i + 1 }
@@ -98,7 +98,7 @@ fn replace(Text before, edit Text List words) {
     output(live_allocations())
 }
 new Text List words = ["cat"]
-replace(words[0], edit words)
+replace_value(words[0], edit words)
 output(live_allocations())
 output(peak_allocations())
 "#,
@@ -137,13 +137,13 @@ fn partial_struct_set_failure_rolls_back_prepared_snapshot_ownership() {
         source: r#"
 label ErrorCode { Ok = 0 NoMemory = 1 }
 struct Item { Text a Path b }
-danger fn replace(edit Item List items) {
+danger fn replace_value(edit Item List items) {
     items[0] = {a = "new", b = "different"}
     return
 }
 new Item List items = [{a = "cat", b = "root"}]
 audit_alloc(1)
-replace(edit items) on error { output("caught") }
+replace_value(edit items) on error { output("caught") }
 new Item saved = items[0]
 output(saved.a)
 output(saved.b)

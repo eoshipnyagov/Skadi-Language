@@ -25,9 +25,9 @@ fn run(source: &str, expected: &[&str]) {
 fn text_argument_outlives_replacement_inside_a_nested_edit_call() {
     run(
         r#"
-fn replace(edit Text List words) { words[0] = "dog" }
+fn replace_value(edit Text List words) { words[0] = "dog" }
 fn forward(Text observed, edit Text List words) {
-    replace(edit words)
+    replace_value(edit words)
     output(observed)
     output(words[0])
 }
@@ -174,7 +174,10 @@ fn text_parameter_currently_uses_call_scoped_storage_not_an_eager_copy() {
     let c = support::generate(
         "fn inspect(Text observed, edit Text List words) { words[0] = \"dog\"\noutput(observed) }\nnew Text List words = [\"cat\"]\ninspect(words[0], edit words)",
     );
-    assert!(c.contains(" = sk_text_owner(observed, false);"));
+    assert!(!c.contains(" = sk_text_owner(observed, false);"));
     assert!(!c.contains("sk_text_dup(observed)"));
-    assert!(c.contains("inspect(sk_temp_read_text(sk_list_text_get(&words, 0)), &words)"));
+    assert!(c.contains("sk_user_fn_inspect(SkTextArgument __sk_text_argument_observed"));
+    assert!(c.contains(
+        "sk_user_fn_inspect(sk_text_argument_guard(sk_list_text_argument(&words, 0)), &words)"
+    ));
 }

@@ -71,17 +71,17 @@ fn text_iteration_uses_slot_metadata_instead_of_entry_strlen() {
 fn sized_index_slice_and_parameters_survive_mutating_sibling_calls() {
     native(
         r#"
-fn replace(edit Text List words) returns Int { words = ["x"]
+fn replace_value(edit Text List words) returns Int { words = ["x"]
     return 0 }
 fn inspect(Text text, Int ignored) returns Bool {
     return (len(text) == 6 and text[5] == 'f') or (len(text) == 1 and text[0] == 'x')
 }
 new Text List words = ["abcdef"]
-output(inspect(words[0], replace(edit words)))
+output(inspect(words[0], replace_value(edit words)))
 words = ["abcdef"]
-output(words[0][replace(edit words)] == 'a' or words[0][0] == 'x')
+output(words[0][replace_value(edit words)] == 'a' or words[0][0] == 'x')
 words = ["abcdef"]
-new Text piece = slice(words[0], replace(edit words), 1)
+new Text piece = slice(words[0], replace_value(edit words), 1)
 output(piece == "a" or piece == "x")
 "#,
         &["true", "true", "true"],

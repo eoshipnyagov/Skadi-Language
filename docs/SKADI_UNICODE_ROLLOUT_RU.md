@@ -153,7 +153,19 @@ mark = symbol_from_text("ab") on error { output("expected one scalar") }
 Оба требуют `on error`. Symbol -> Text/code — явные обычные операции; Char,
 Path, Text variables и числа не превращаются в Symbol неявно.
 
-Replace и byte conversions пока остаются дальнейшими участками.
+Replace и byte conversions подключены:
+
+```skadi
+new Text value = replace("Я||中🙂", "|", " / ")
+new u8 List bytes = text_bytes(value)
+new Text saved = text_from_utf8(bytes) on error { return 1 }
+saved = text_from_utf8([255]) on error { output("invalid UTF-8") }
+// saved keeps the previous Text
+```
+
+Пустой needle у replace вставляет replacement между scalars и по краям.
+TextBytes не добавляет C-терминатор; TextFromUtf8 валидирует изменяемый byte array
+и не сохраняет с ним alias. [Контракт replace/bytes](internal/TEXT_UNICODE_REPLACE_BYTES_RU.md).
 [Контракт join/Symbol](internal/TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
 [Базовый API](internal/TEXT_UNICODE_SCALAR_API_RU.md),
 [поиск](internal/TEXT_UNICODE_SEARCH_RU.md).

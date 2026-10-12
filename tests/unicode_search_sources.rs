@@ -113,14 +113,14 @@ fn later_needle_evaluation_cannot_invalidate_haystack_or_list_slot() {
         r#"
 fn change(edit Text text) returns Text { text = "changed"
     return "中" }
-fn replace(edit Text List words) returns Text { words = ["changed"]
+fn replace_value(edit Text List words) returns Text { words = ["changed"]
     return "🙂" }
 new Text text = concat("Я", "中🙂")
 output(find(text, change(edit text)), "|", text)
 text = concat("Я", "中🙂")
 output(contains(text, change(edit text)), "|", text)
 new Text List words = [concat("Я", "中🙂")]
-output(find(words[0], replace(edit words)), "|", words[0])
+output(find(words[0], replace_value(edit words)), "|", words[0])
 output(contains(concat("Я", "中🙂"), concat("中", "🙂")))
 "#,
         &["1|changed", "true|changed", "2|changed", "true"],

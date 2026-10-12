@@ -191,7 +191,7 @@ fn join_cost_is_one_result_allocation_without_validation_or_list_copy() {
         .replace("void *allocation = sk_alloc_bytes_in(region, bytes);", "if (test_armed) ++test_allocations; void *allocation = sk_alloc_bytes_in(region, bytes);")
         .replace("size_t start = *cursor, at = start;", "if (test_armed) ++test_decodes; size_t start = *cursor, at = start;")
         .replace("if (length > max_bytes)", "if (test_armed) ++test_measures; if (length > max_bytes)")
-        .replace("unsigned char *data = (unsigned char*)sk_unicode_text_data(block);\n    if (span.info.bytes)", "unsigned char *data = (unsigned char*)sk_unicode_text_data(block);\n    if (test_armed) { ++test_spans; test_bytes += span.info.bytes; }\n    if (span.info.bytes)");
+        .replace("size_t length = byte_end - byte_start;", "size_t length = byte_end - byte_start;\n    if (test_armed) { ++test_spans; test_bytes += length; }");
     let c = format!(
         r#"
 #include <stddef.h>
@@ -423,14 +423,14 @@ output(joined)
 fn late_edits_preserve_the_original_list_and_separator_snapshot() {
     run(
         r#"
-fn replace(edit Text List words) returns Text {
+fn replace_value(edit Text List words) returns Text {
     words[0] = "changed"
     words.push("extra")
     words = ["replaced"]
     return "|"
 }
 fn through_alias(view Text List first, edit Text List second) returns Text {
-    return join(first, replace(edit second))
+    return join(first, replace_value(edit second))
 }
 struct Entry {
     Text List words
@@ -438,7 +438,7 @@ struct Entry {
         return ":" }
 }
 new Text List words = ["Я", "中🙂"]
-output(join(words, replace(edit words)), "|", words[0])
+output(join(words, replace_value(edit words)), "|", words[0])
 words = ["one", "two"]
 output(through_alias(view words, edit words), "|", words[0])
 new Entry entry = {words = ["first", "second"]}

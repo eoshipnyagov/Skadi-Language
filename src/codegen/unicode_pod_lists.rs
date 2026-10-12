@@ -112,5 +112,11 @@ static bool sk_unicode_pod_list_{suffix}_take(SkUnicodePodList_{suffix} *target,
 }}
 "#));
     }
+    if elements
+        .iter()
+        .any(|element| ELEMENTS[*element] == Type::Fixed(Integer::U8))
+    {
+        out.push_str(include_str!("unicode_text_bytes.c"));
+    }
     out
 }

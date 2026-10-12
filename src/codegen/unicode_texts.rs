@@ -14,6 +14,7 @@ pub(super) fn emit_memory_bridge(out: &mut String, shared_threads: bool) {
     out.push_str(include_str!("unicode_text_search.c"));
     out.push_str(include_str!("unicode_text_split.c"));
     out.push_str(include_str!("unicode_text_join.c"));
+    out.push_str(include_str!("unicode_text_replace.c"));
     out.push_str(include_str!("unicode_symbols.c"));
 }
 

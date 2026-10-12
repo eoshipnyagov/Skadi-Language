@@ -103,6 +103,9 @@ call and cannot cross a `run` boundary.
 | `byte_len` | `Text\|Path` | `Int`, UTF-8/OS byte length |
 | `split` | `Text, Text` | `Text List`; requires `on error`, preserves empty fields |
 | `join` | `Text List, Text` | `Text`; separators only between elements, empty separator allowed |
+| `replace` | `Text, Text, Text` | `Text`; all nonoverlapping matches, empty needle inserts at scalar boundaries |
+| `text_bytes` | `Text` | Independent u8 List, without a C terminator |
+| `text_from_utf8` | `u8 List` | Validated independent Text, requires `on error` |
 | `symbol_text` | `Symbol` | `Text` containing one Unicode scalar |
 | `symbol_code` | `Symbol` | `u32`, without allocation |
 | `symbol_from_text` | `Text` | `Symbol`; exactly one scalar, requires `on error` |

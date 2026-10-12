@@ -28,6 +28,7 @@ pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
         Builtin::Args | Builtin::Split => Some(ValueType::List(Box::new(ValueType::Text))),
         Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Path))),
         Builtin::SymbolFromText | Builtin::SymbolFromCode => Some(ValueType::Symbol),
+        Builtin::TextFromUtf8 => Some(ValueType::Text),
         _ => None,
     }
 }
@@ -48,6 +49,9 @@ pub(super) fn validate(
         Builtin::FsList => "fs.list",
         Builtin::Split => "split",
         Builtin::Join => "join",
+        Builtin::Replace => "replace",
+        Builtin::TextBytes => "text_bytes",
+        Builtin::TextFromUtf8 => "text_from_utf8",
         Builtin::SymbolText => "symbol_text",
         Builtin::SymbolCode => "symbol_code",
         Builtin::SymbolFromText => "symbol_from_text",
@@ -64,7 +68,54 @@ pub(super) fn validate(
             ),
         ));
     }
-    if builtin == Builtin::Join {
+    if matches!(builtin, Builtin::Replace | Builtin::TextBytes) {
+        for argument in args {
+            let ty = infer_expression_type(argument, scope, memory, functions, structs, context)?;
+            if ty != ValueType::Text {
+                return Err(sem_err(
+                    SEM_TYPE_MISMATCH,
+                    format!("builtin '{name}' expects Text operands, got {:?}.", ty),
+                ));
+            }
+        }
+        return Ok(if builtin == Builtin::TextBytes {
+            ValueType::List(Box::new(ValueType::U8))
+        } else {
+            ValueType::Text
+        });
+    } else if builtin == Builtin::TextFromUtf8 {
+        let ty = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        let literal = if let Expression::ListLiteral(items) = &args[0] {
+            for item in items {
+                let item_ty =
+                    infer_expression_type(item, scope, memory, functions, structs, context)?;
+                validate_expression_for_target(
+                    &ValueType::U8,
+                    item,
+                    scope,
+                    memory,
+                    functions,
+                    structs,
+                    context,
+                )?;
+                if !can_assign_expression(&ValueType::U8, &item_ty, item) {
+                    return Err(sem_err(
+                        SEM_TYPE_MISMATCH,
+                        "builtin 'text_from_utf8' requires u8 List elements.".to_string(),
+                    ));
+                }
+            }
+            true
+        } else {
+            false
+        };
+        if !literal && ty != ValueType::List(Box::new(ValueType::U8)) {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!("builtin 'text_from_utf8' expects u8 List, got {:?}.", ty),
+            ));
+        }
+    } else if builtin == Builtin::Join {
         let list = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
         let separator =
             infer_expression_type(&args[1], scope, memory, functions, structs, context)?;

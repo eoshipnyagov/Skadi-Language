@@ -358,13 +358,13 @@ fn e2e_text_list_store_preserves_snapshots_after_source_cleanup() {
         return;
     };
     let source = r#"
-fn replace(edit Text List words) {
+fn replace_value(edit Text List words) {
     new Text temporary = concat("re", "placed")
     words[0] = temporary
 }
 new Text List words = ["original", "other"]
 new Text saved = words[0]
-replace(edit words)
+replace_value(edit words)
 output(words[0])
 output(saved)
 words[1] = words[0]

@@ -39,6 +39,78 @@ impl Lowerer {
         args: &[Expression],
     ) -> Result<Option<Value>, String> {
         let value = match (name, args) {
+            ("replace", [text, needle, replacement]) => {
+                let text = self.expression(text)?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text replace source"));
+                }
+                let text = self.argument(&text);
+                let needle = self.expression(needle)?;
+                if needle.ty != Type::Text {
+                    return Err(self.error("non-Text replace needle"));
+                }
+                let needle = self.argument(&needle);
+                let replacement = self.expression(replacement)?;
+                if replacement.ty != Type::Text {
+                    return Err(self.error("non-Text replace replacement"));
+                }
+                let replacement = self.argument(&replacement);
+                let result = self.temporary();
+                self.require(format!(
+                    "sk_unicode_replace(&{result},{text},{needle},{replacement},NULL)"
+                ));
+                Value {
+                    ty: Type::Text,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                }
+            }
+            ("text_bytes", [text]) => {
+                let text = self.expression(text)?;
+                if text.ty != Type::Text {
+                    return Err(self.error("non-Text text_bytes source"));
+                }
+                let text = self.argument(&text);
+                let ty = self.parse_type(Some("u8 List"))?;
+                let result = self.temporary_type(ty, "sk_mem_current()");
+                self.require(format!("sk_unicode_text_bytes(&{result},{text},NULL)"));
+                Value {
+                    ty,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                }
+            }
+            ("text_from_utf8", [bytes]) => {
+                let ty = self.parse_type(Some("u8 List"))?;
+                let bytes = self.expression_as(bytes, Some(ty))?;
+                if bytes.ty != ty {
+                    return Err(self.error("non-u8 List text_from_utf8 source"));
+                }
+                // No later argument can mutate this array before the synchronous read.
+                if let Type::PodList(element) = ty
+                    && !self.pod_lists.contains(&element)
+                {
+                    self.pod_lists.push(element);
+                }
+                let result = self.temporary();
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!(
+                        "sk_unicode_text_from_utf8(&{result},({}).data,({}).length,&{error})",
+                        bytes.code, bytes.code
+                    ),
+                    &error,
+                );
+                Value {
+                    ty: Type::Text,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                }
+            }
             ("join", [parts, separator]) => {
                 let mut parts = self.expression_as(parts, Some(Type::TextList))?;
                 if parts.ty != Type::TextList {

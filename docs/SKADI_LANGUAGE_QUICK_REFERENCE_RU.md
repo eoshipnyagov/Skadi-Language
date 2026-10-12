@@ -7,8 +7,7 @@ CLI в текущих исходниках использует новый Unico
 поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
 проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
 scalar len/index/iterate/slice/find/contains, checked split, join и явные Symbol conversions;
-replace и byte conversions ещё
-переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
+replace и UTF-8 byte conversions также подключены. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
 bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
 Bool, units и VecN также поддержаны. Task/Channel принимают эти value-safe типы,
 поддержанные List и structs с ними как независимые snapshots.
@@ -167,6 +166,9 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | `byte_len` | `byte_len(Text\|Path)` | `Int`, число bytes | Unicode rollout; O(1) |
 | `split` | `split(Text, Text)` | `Text List` | Unicode rollout; `on error`, пустые поля сохраняются |
 | `join` | `join(Text List, Text)` | `Text` | Unicode rollout; разделитель между элементами, пустой допустим |
+| `replace` | `replace(Text, Text, Text)` | `Text` | Unicode rollout; все неперекрывающиеся matches, включая empty needle |
+| `text_bytes` | `text_bytes(Text)` | `u8 List` | Самостоятельный array без C-терминатора |
+| `text_from_utf8` | `text_from_utf8(u8 List)` | `Text` | Строгая UTF-8 validation, `on error` |
 | `symbol_text` | `symbol_text(Symbol)` | `Text` | Unicode rollout; один scalar value в UTF-8 |
 | `symbol_code` | `symbol_code(Symbol)` | `u32` | Unicode rollout; без аллокации |
 | `symbol_from_text` | `symbol_from_text(Text)` | `Symbol` | Unicode rollout; ровно один scalar, `on error` |

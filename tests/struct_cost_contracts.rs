@@ -88,12 +88,12 @@ fn subtree_partial_copy_failure_preserves_parent_source_and_metadata() {
 label ErrorCode { Ok = 0 Failed = 1 }
 struct Leaf { Text first Text second }
 struct Parent { Text untouched Leaf leaf }
-danger fn replace(edit Parent target, view Leaf source) { target.leaf = source
+danger fn replace_value(edit Parent target, view Leaf source) { target.leaf = source
     return }
 new Parent target = {untouched = "keep", leaf = {first = "old", second = "stable"}}
 new Leaf source = {first = "new", second = "value"}
 audit_alloc(1)
-replace(edit target, view source) on error { output("failed") }
+replace_value(edit target, view source) on error { output("failed") }
 new Leaf saved = target.leaf
 output(target.untouched)
 output(saved.first)

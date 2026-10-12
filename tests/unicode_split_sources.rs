@@ -120,13 +120,13 @@ fn later_separator_evaluation_keeps_original_text_and_list_slot() {
         r#"
 fn change(edit Text text) returns Text { text = "changed"
     return "中" }
-fn replace(edit Text List words) returns Text { words = ["changed"]
+fn replace_value(edit Text List words) returns Text { words = ["changed"]
     return "中" }
 new Text text = concat("Я", "中🙂")
 new Text List parts = split(text, change(edit text)) on error { return 1 }
 output(parts[0], "|", parts[1], "|", text)
 new Text List words = [concat("Я", "中🙂")]
-parts = split(words[0], replace(edit words)) on error { return 2 }
+parts = split(words[0], replace_value(edit words)) on error { return 2 }
 output(parts[0], "|", parts[1], "|", words[0])
 "#,
         &["Я|🙂|changed", "Я|🙂|changed"],

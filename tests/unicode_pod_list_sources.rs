@@ -144,14 +144,14 @@ iterate positions as item { output(item.x, "|", item.z) }
 fn later_arguments_and_index_side_effects_do_not_use_stale_list_storage() {
     run(
         r#"
-fn replace(edit Int List values) returns Int {
+fn replace_value(edit Int List values) returns Int {
     values = [9,8]
     return 0
 }
 fn observe(Int List values, Int ignored) { output(values[0]) }
 new Int List values = [1,2]
-observe(values, replace(edit values))
-values[replace(edit values)] = 7
+observe(values, replace_value(edit values))
+values[replace_value(edit values)] = 7
 output(values[0])
 new Int seen = 0
 iterate values as item {

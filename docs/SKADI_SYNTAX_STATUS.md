@@ -151,6 +151,7 @@
 - `find` - `Stable`
 - `slice` - `Stable`
 - `concat` - `Stable`
+- `replace`, `text_bytes`, `text_from_utf8` — `Experimental`, Unicode CLI; [контракт](internal/TEXT_UNICODE_REPLACE_BYTES_RU.md).
 - `byte_len`, `split`, `join` и `symbol_text`/`symbol_code`/`symbol_from_text`/`symbol_from_code` — `Experimental`, Unicode CLI; [актуальный контракт](internal/TEXT_UNICODE_JOIN_SYMBOLS_RU.md).
 - `fs.list` - `Stable`
 - `fs.is_dir` - `Stable`

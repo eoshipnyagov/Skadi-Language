@@ -351,13 +351,13 @@ fn position(edit Int hits) returns Int {
     hits = hits + 1
     return 0
 }
-fn replace(edit Text List words) returns Text {
+fn replace_value(edit Text List words) returns Text {
     words = ["new", "tail"]
     return concat("stored", " value")
 }
 new Int hits = 0
 new Text List words = ["old"]
-words[position(edit hits)] = replace(edit words)
+words[position(edit hits)] = replace_value(edit words)
 output(words[0], "|", words[1], "|", hits)
 "#,
         &["stored value|tail|1"],

@@ -95,14 +95,14 @@ struct Item {
     fn rename(Text before) { my.name = "dog"
         output(before) }
 }
-fn replace(Text before, edit Item item) {
+fn replace_value(Text before, edit Item item) {
     new Item replacement = {name = "ox"}
     item = replacement
     output(before)
 }
 new Item item = {name = "cat"}
 item.rename(item.name)
-replace(item.name, edit item)
+replace_value(item.name, edit item)
 output(item.name)
 "#,
         &["cat", "dog", "ox"],
@@ -271,17 +271,17 @@ fn list_array_and_struct_literal_text_fields_survive_sibling_mutation() {
     run(
         r#"
 struct Pair { Text a Text b }
-fn replace(edit Text current) returns Text { current = "dog"
+fn replace_value(edit Text current) returns Text { current = "dog"
     return "!" }
 fn inspect(Text List words) returns Bool { return words[0] == "cat" or words[0] == "dog" }
 new Text text = concat("ca", "t")
 new Text List words = []
-words = [text, replace(edit text)]
+words = [text, replace_value(edit text)]
 output(words[0] == "cat" or words[0] == "dog")
 text = concat("ca", "t")
-output(inspect([text, replace(edit text)]))
+output(inspect([text, replace_value(edit text)]))
 text = concat("ca", "t")
-new Pair pair = {a = text, b = replace(edit text)}
+new Pair pair = {a = text, b = replace_value(edit text)}
 output(pair.a == "cat" or pair.a == "dog")
 output(pair.b)
 "#,
@@ -294,7 +294,7 @@ fn struct_list_array_payloads_survive_a_mutating_sibling() {
     run(
         r#"
 struct Item { Text name }
-fn replace(edit Item item) returns Item { item.name = "dog"
+fn replace_value(edit Item item) returns Item { item.name = "dog"
     return item }
 fn inspect(Item List items) returns Bool {
     new Item first = items[0]
@@ -302,10 +302,10 @@ fn inspect(Item List items) returns Bool {
 }
 new Item item = {name = "cat"}
 new Item List items = []
-items = [item, replace(edit item)]
+items = [item, replace_value(edit item)]
 output(inspect(items))
 item.name = "cat"
-output(inspect([item, replace(edit item)]))
+output(inspect([item, replace_value(edit item)]))
 "#,
         &["true", "true"],
     );
@@ -316,11 +316,11 @@ fn value_struct_text_fields_are_protected_before_parameter_copy() {
     run(
         r#"
 struct Item { Text name }
-fn replace(edit Item item) returns Int { item.name = "dog"
+fn replace_value(edit Item item) returns Int { item.name = "dog"
     return 0 }
 fn inspect(Int token, Item before) returns Bool { return before.name == "cat" or before.name == "dog" }
 new Item item = {name = "cat"}
-output(inspect(replace(edit item), item))
+output(inspect(replace_value(edit item), item))
 "#,
         &["true"],
     );
@@ -330,11 +330,11 @@ output(inspect(replace(edit item), item))
 fn argument_evaluation_before_function_entry_preserves_any_c_order() {
     run(
         r#"
-fn replace(edit Text List words) returns Int { words = ["dog"]
+fn replace_value(edit Text List words) returns Int { words = ["dog"]
     return 0 }
 fn inspect(Int token, Text before) returns Bool { return before == "cat" or before == "dog" }
 new Text List words = ["cat"]
-output(inspect(replace(edit words), words[0]))
+output(inspect(replace_value(edit words), words[0]))
 "#,
         &["true"],
     );
@@ -344,19 +344,19 @@ output(inspect(replace(edit words), words[0]))
 fn builtin_text_operands_survive_mutating_sibling_expressions() {
     run(
         r#"
-fn replace(edit Text List words) returns Text { words = ["dog"]
+fn replace_value(edit Text List words) returns Text { words = ["dog"]
     return "!" }
 fn index(edit Text List words) returns Int { words = ["dog"]
     return 0 }
 new Text List words = ["cat"]
-new Text joined = concat(replace(edit words), words[0])
+new Text joined = concat(replace_value(edit words), words[0])
 output(joined == "!cat" or joined == "!dog")
 words = ["cat"]
-output(contains(replace(edit words), words[0]))
+output(contains(replace_value(edit words), words[0]))
 words = ["cat"]
-output(find(replace(edit words), words[0]))
+output(find(replace_value(edit words), words[0]))
 words = ["cat"]
-output(replace(edit words) == words[0])
+output(replace_value(edit words) == words[0])
 words = ["cat"]
 new Text part = slice(words[0], index(edit words), 3)
 output(part == "cat" or part == "dog")

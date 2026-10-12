@@ -8012,7 +8012,7 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
-                    Builtin::Join | Builtin::SymbolText | Builtin::SymbolCode
+                    Builtin::Join | Builtin::Replace | Builtin::TextBytes | Builtin::SymbolText | Builtin::SymbolCode
                         if unicode_sources::enabled() =>
                     {
                         unicode_sources::validate(
@@ -8021,6 +8021,9 @@ fn infer_expression_type(
                     }
                     Builtin::Split
                     | Builtin::Join
+                    | Builtin::Replace
+                    | Builtin::TextBytes
+                    | Builtin::TextFromUtf8
                     | Builtin::SymbolText
                     | Builtin::SymbolCode
                     | Builtin::SymbolFromText
@@ -8028,7 +8031,7 @@ fn infer_expression_type(
                         SEM_INVALID_CONTEXT,
                         format!(
                             "builtin '{name}' requires the Unicode Text backend{}.",
-                            if matches!(builtin, Builtin::Split | Builtin::SymbolFromText | Builtin::SymbolFromCode) {
+                            if matches!(builtin, Builtin::Split | Builtin::TextFromUtf8 | Builtin::SymbolFromText | Builtin::SymbolFromCode) {
                                 " and an 'on error' handler"
                             } else {
                                 ""

@@ -3,6 +3,30 @@ use v01::lexer::lex;
 use v01::parser::parse_program;
 
 #[test]
+fn checked_statement_calls_share_nested_argument_grammar() {
+    let source = r#"
+target = checked([1, 2], {value = [3, 4]}, nested([5, 6])) on error { pass }
+checked([1, 2], {value = [3, 4]}, nested([5, 6])) on error { pass }
+"#;
+    let program = parse_program(&lex(source).unwrap()).unwrap();
+    for statement in &program.statements {
+        let args = match statement {
+            Statement::DangerAssignOnError { args, .. }
+            | Statement::DangerCallOnError { args, .. } => args,
+            _ => panic!("expected checked call"),
+        };
+        assert_eq!(args.len(), 3);
+        assert!(matches!(&args[0], Expression::ListLiteral(items) if items.len() == 2));
+        assert!(
+            matches!(&args[1], Expression::StructConstruction { fields } if matches!(fields.get("value").map(Box::as_ref),Some(Expression::ListLiteral(items)) if items.len() == 2))
+        );
+        assert!(
+            matches!(&args[2], Expression::Call { args, .. } if args.len() == 1 && matches!(&args[0],Expression::ListLiteral(items) if items.len() == 2))
+        );
+    }
+}
+
+#[test]
 fn parses_label_and_struct_top_level() {
     let src = r#"
 label Status {

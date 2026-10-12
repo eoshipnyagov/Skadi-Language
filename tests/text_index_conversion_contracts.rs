@@ -40,12 +40,12 @@ output(block[len(block)] == '\0')
 fn cached_lengths_follow_replacement_edit_and_struct_fields() {
     run(
         r#"
-fn replace(edit Text value) { value = concat("long", "er") }
+fn replace_value(edit Text value) { value = concat("long", "er") }
 fn inspect(view Text value) returns Int { return len(value) }
 struct Item { Text name }
 new Text value = "x"
 new Item item = {name = value}
-replace(edit value)
+replace_value(edit value)
 output(len(value))
 output(value[5])
 output(inspect(view value))

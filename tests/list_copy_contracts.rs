@@ -338,14 +338,14 @@ fn nested_container_fields_have_an_explicit_codegen_gate() {
 fn edit_assignment_preserves_the_original_allocator_inside_scratch_placement() {
     run(
         r#"
-fn replace(edit Int List target, view Int List source) {
+fn replace_value(edit Int List target, view Int List source) {
     target = source
 }
 new Int List target = [99]
 new Int List source = [1, 2]
 Memory scratch = memory(1b)
 place in scratch {
-    replace(edit target, view source)
+    replace_value(edit target, view source)
     target = [7, 8]
 }
 scratch.clear()

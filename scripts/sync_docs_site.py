@@ -75,6 +75,8 @@ ROUTE_MAP = [
     ("internal/text-unicode-search", "internal/TEXT_UNICODE_SEARCH_RU.md"),
     ("internal/text-unicode-split", "internal/TEXT_UNICODE_SPLIT_RU.md"),
     ("internal/text-unicode-join-symbols", "internal/TEXT_UNICODE_JOIN_SYMBOLS_RU.md"),
+    ("internal/text-unicode-replace-bytes", "internal/TEXT_UNICODE_REPLACE_BYTES_RU.md"),
+    ("internal/restoration-integration-status", "internal/RESTORATION_INTEGRATION_STATUS_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
     ("internal/text-unicode-list-cost", "internal/TEXT_UNICODE_LIST_COST_RU.md"),
     ("internal/text-unicode-source-io", "internal/TEXT_UNICODE_SOURCE_IO_RU.md"),

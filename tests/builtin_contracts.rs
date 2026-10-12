@@ -16,7 +16,15 @@ use builtin_cases::cases;
 fn unicode_only(name: &str) -> bool {
     matches!(
         name,
-        "split" | "join" | "symbol_text" | "symbol_code" | "symbol_from_text" | "symbol_from_code"
+        "replace"
+            | "text_bytes"
+            | "text_from_utf8"
+            | "split"
+            | "join"
+            | "symbol_text"
+            | "symbol_code"
+            | "symbol_from_text"
+            | "symbol_from_code"
     )
 }
 

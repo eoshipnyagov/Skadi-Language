@@ -45,7 +45,7 @@ pub fn ownership() -> Vec<Case> {
         ),
         case(
             "edit_list_index",
-            "fn replace(edit Int List values) {\nvalues[0] = 42\n}\nnew Int List values = [1]\nreplace(edit values)\noutput(values[0])",
+            "fn replace_value(edit Int List values) {\nvalues[0] = 42\n}\nnew Int List values = [1]\nreplace_value(edit values)\noutput(values[0])",
             &["42"],
         ),
         case(

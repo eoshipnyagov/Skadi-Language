@@ -67,7 +67,7 @@ fn replacement(edit Int visits) returns Text {{
     {value_failure}
     return "dog"
 }}
-danger fn replace(edit Text List words, edit Int visits) returns Int {{
+danger fn replace_value(edit Text List words, edit Int visits) returns Int {{
     words[choose_index(edit visits)] = replacement(edit visits)
     return 42
 }}
@@ -76,7 +76,7 @@ place in space {{
     new Text List words = ["cat"]
     new Int visits = 0
     new Int result = 7
-    result = replace(edit words, edit visits) on error {{ output("caught") }}
+    result = replace_value(edit words, edit visits) on error {{ output("caught") }}
     output(visits)
     output(result)
     output(words[0])
@@ -102,13 +102,13 @@ fn nested_edit_calls_stop_at_the_nearest_placement_boundary() {
     run(
         &format!(
             r#"
-fn replace(edit Text List words) returns Int {{
+fn replace_value(edit Text List words) returns Int {{
     words[0] = "{LONG}"
     output("unexpected inner")
     return 42
 }}
 fn forward(edit Text List words) returns Int {{
-    new Int result = replace(edit words)
+    new Int result = replace_value(edit words)
     output("unexpected outer")
     return result
 }}
@@ -144,14 +144,14 @@ fn plain_replace(edit Text List words) returns Int {{
 fn forward_replace(edit Text List words) returns Int {{
     return plain_replace(edit words)
 }}
-danger fn replace(edit Text List words) returns Int {{
+danger fn replace_value(edit Text List words) returns Int {{
     return forward_replace(edit words)
 }}
 Memory space = memory.static(256b)
 place in space {{
     new Text List words = ["cat"]
     new Int result = 7
-    result = replace(edit words) on error {{ output("caught") }}
+    result = replace_value(edit words) on error {{ output("caught") }}
     output(result)
     output(words[0])
 }} on error {{ output("unexpected place error") }}
@@ -199,7 +199,7 @@ fn value(edit Int count) returns Text { count = count + 1
     return "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz" }
 label ErrorCode { Ok = 0
     NoMemory = 1 }
-danger fn replace(edit Text List words, edit Int count) returns Int {
+danger fn replace_value(edit Text List words, edit Int count) returns Int {
     words[choose_index(edit count)] = value(edit count)
     output("unexpected")
     return 42
@@ -211,7 +211,7 @@ place in space {
     new Text List words = ["cat"]
     new Int result = 7
     audit_alloc(skipped)
-    result = replace(edit words, edit visits) on error { output("oom") }
+    result = replace_value(edit words, edit visits) on error { output("oom") }
     output(visits)
     output(words[0])
     output(audit_hits())
@@ -256,7 +256,7 @@ fn failure_releases_moved_parameters_and_local_regions() {
     run(
         &format!(
             r#"
-fn replace(move Canvas frame, edit Text List words) returns Int {{
+fn replace_value(move Canvas frame, edit Text List words) returns Int {{
     Memory temporary = memory(1kb)
     words[0] = "{LONG}"
     output("unexpected")
@@ -266,7 +266,7 @@ Canvas frame = canvas(2, 2)
 Memory space = memory.static(256b)
 place in space {{
     new Text List words = ["cat"]
-    new Int result = replace(move frame, edit words)
+    new Int result = replace_value(move frame, edit words)
     output("unexpected placement")
 }} on error {{ output("oom") }}
 space.clear()
@@ -283,7 +283,7 @@ fn danger_function_handles_heap_failure_without_an_active_region() {
         source: r#"
 label ErrorCode { Ok = 0
     NoMemory = 1 }
-danger fn replace(edit Text List words) returns Int {
+danger fn replace_value(edit Text List words) returns Int {
     words[0] = "dog"
     output("unexpected")
     return 42
@@ -291,7 +291,7 @@ danger fn replace(edit Text List words) returns Int {
 new Text List words = ["cat"]
 new Int result = 7
 audit_alloc(0)
-result = replace(edit words) on error { output("caught") }
+result = replace_value(edit words) on error { output("caught") }
 output(result)
 output(words[0])
 output(audit_hits())
@@ -314,7 +314,7 @@ fn implicit_failure_recovery_respects_task_join_boundaries() {
         let source = format!(
             r#"
 fn worker() {{ sleep(1ms) }}
-fn replace(edit Text List words) returns Int {{
+fn replace_value(edit Text List words) returns Int {{
     Task job = run worker()
     {before}
     words[0] = "{LONG}"
@@ -324,7 +324,7 @@ fn replace(edit Text List words) returns Int {{
 Memory space = memory.static(256b)
 place in space {{
     new Text List words = ["cat"]
-    new Int result = replace(edit words)
+    new Int result = replace_value(edit words)
     output("unexpected")
 }} on error {{ output("oom") }}
 space.clear()

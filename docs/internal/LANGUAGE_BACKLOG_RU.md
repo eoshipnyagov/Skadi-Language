@@ -17,6 +17,9 @@ Memory capacity expression/on error. Numeric/unit containers ещё gated.
 закрывает KR-049 scaled normalization. [Scope](CODEGEN_VECTOR_LIST_RESTORE_RU.md).
 Concurrency checkpoint подключает List Task boundaries и typed Channel payloads
 через independent snapshots. [Контракт](CODEGEN_CONCURRENCY_PAYLOADS_RU.md).
+Join/Symbol conversions и replace/UTF-8 byte conversions подключены следующими
+checkpoint-ами. Текущая цель шире этих slices:
+[восстановление и интеграция](RESTORATION_INTEGRATION_STATUS_RU.md).
 
 ## LG-TEXT-001: Unicode Text и минимальный Symbol
 

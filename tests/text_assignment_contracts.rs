@@ -240,9 +240,9 @@ saved = "done"
 fn path_replacement_and_edit_share_the_text_ownership_contract() {
     run(
         r#"
-fn replace(edit Path value) { value = fs.join("root", "file") }
+fn replace_value(edit Path value) { value = fs.join("root", "file") }
 new Path saved = "initial"
-replace(edit saved)
+replace_value(edit saved)
 new Path copy = saved
 saved = "other"
 output(len(copy) > 4)
@@ -259,12 +259,12 @@ fn heap_copy_failure_is_atomic_inside_a_danger_edit() {
         name: "text assignment copy failure",
         source: r#"
 label ErrorCode { Ok = 0 Failed = 1 }
-danger fn replace(edit Text value, Text source) { value = source
+danger fn replace_value(edit Text value, Text source) { value = source
     return }
 new Text value = concat("o", "ld")
 new Text source = concat("n", "ew")
 audit_alloc(0)
-replace(edit value, source) on error { output("failed") }
+replace_value(edit value, source) on error { output("failed") }
 output(value)
 output(source)
 output(audit_hits())
@@ -376,13 +376,13 @@ fn bounded_region_assignment_failure_keeps_the_existing_value() {
     run(
         r#"
 label ErrorCode { Ok = 0 Failed = 1 }
-danger fn replace(edit Text value, Text source) { value = source
+danger fn replace_value(edit Text value, Text source) { value = source
     return }
 Memory arena = memory.static(64b)
 place in arena {
     new Text value = "old"
     new Text source = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
-    replace(edit value, source) on error { output("failed") }
+    replace_value(edit value, source) on error { output("failed") }
     output(value)
     value = "literal"
     output(value)

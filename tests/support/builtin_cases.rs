@@ -17,6 +17,9 @@ fn case(name: &'static str, body: &str, invalid: &str) -> Case {
 // Each registry entry has executable assertions, not just a mention in a source file.
 pub fn cases() -> Vec<Case> {
     let mut cases = vec![
+        case("replace", "output(replace(\"aaaaa\", \"aa\", \"b\") == \"bba\")\noutput(replace(\"ab\", \"\", \"-\") == \"-a-b-\")", "replace(true, \"a\", \"b\")"),
+        case("text_bytes", "new u8 List bytes = text_bytes(\"Я\\0\")\noutput(len(bytes) == 3)\noutput(bytes[0] == 208 and bytes[2] == 0)", "text_bytes(1)"),
+        case("text_from_utf8", "new Text text = text_from_utf8([208, 175]) on error { return 1 }\noutput(text == \"Я\")\ntext = text_from_utf8([255]) on error { output(text == \"Я\") }", "new Text text = text_from_utf8([true]) on error { return 1 }"),
         case("join", "output(join([\"a\", \"b\"], \"|\") == \"a|b\")\noutput(join([], \"|\") == \"\")", "join([1], \"|\")"),
         case("symbol_text", "new Symbol symbol = \"Я\"\noutput(symbol_text(symbol) == \"Я\")\noutput(byte_len(symbol_text(\"\\0\")) == 1)", "symbol_text(1)"),
         case("symbol_code", "output(symbol_code(\"Я\") == 1071)\noutput(symbol_code(\"\\0\") == 0)", "symbol_code(true)"),

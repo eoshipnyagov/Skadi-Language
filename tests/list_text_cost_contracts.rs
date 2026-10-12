@@ -175,7 +175,7 @@ fn reuse_does_not_consume_heap_failure_but_foreign_copy_is_atomic() {
         name: "list_proven_reuse_then_foreign_oom",
         source: r#"
 label ErrorCode { Ok = 0 NoMemory = 1 }
-danger fn replace(edit Text List words, view Text List foreign) {
+danger fn replace_value(edit Text List words, view Text List foreign) {
     words[0] = foreign[0]
     return
 }
@@ -185,7 +185,7 @@ audit_alloc(0)
 words[0] = words[1]
 words.push(words[1])
 output(audit_hits())
-replace(edit words, view foreign) on error { output("caught") }
+replace_value(edit words, view foreign) on error { output("caught") }
 output(audit_hits())
 output(words[0])
 output(words[2])

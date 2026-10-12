@@ -61,12 +61,12 @@ struct Item {
 }
 fn change(Item item) returns Item { item.name = concat(item.name, "!")
     return item }
-fn replace(edit Item item) { item.name = "edited" }
+fn replace_value(edit Item item) { item.name = "edited" }
 new Item first = {name = "hello"}
 new Item second = change(first)
 first.rename("changed")
 output(second.name)
-replace(edit second)
+replace_value(edit second)
 new Text saved = second.value()
 second.name = "later"
 output(saved)
@@ -202,12 +202,12 @@ fn struct_assignment_copy_failure_is_atomic_and_cleans_partial_snapshots() {
         source: r#"
 label ErrorCode { Ok = 0 Failed = 1 }
 struct Item { Text first Text second }
-danger fn replace(edit Item target, view Item source) { target = source
+danger fn replace_value(edit Item target, view Item source) { target = source
     return }
 new Item target = {first = "old", second = "keep"}
 new Item source = {first = "new", second = "value"}
 audit_alloc(1)
-replace(edit target, view source) on error { output("failed") }
+replace_value(edit target, view source) on error { output("failed") }
 output(target.first)
 output(target.second)
 output(source.first)

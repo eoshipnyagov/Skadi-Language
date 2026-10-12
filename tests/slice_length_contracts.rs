@@ -51,10 +51,10 @@ fn replacement_and_struct_field_lengths_are_current() {
         r#"
 struct Item { Text name }
 fn cut(view Text value) returns Text { return slice(value, 1, 4) }
-fn replace(edit Text value) { value = "world" }
+fn replace_value(edit Text value) { value = "world" }
 new Text text = "x"
 new Item item = {name = text}
-replace(edit text)
+replace_value(edit text)
 item.name = text
 new Text direct_slice = slice(text, 1, 4)
 new Text field = slice(item.name, 1, 4)

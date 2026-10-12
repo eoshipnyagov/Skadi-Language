@@ -7,6 +7,9 @@ pub enum Builtin {
     Slice,
     Split,
     Join,
+    Replace,
+    TextBytes,
+    TextFromUtf8,
     SymbolText,
     SymbolFromText,
     SymbolCode,
@@ -116,6 +119,27 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::Replace,
+        name: "replace",
+        arity: 3,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::TextBytes,
+        name: "text_bytes",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::TextFromUtf8,
+        name: "text_from_utf8",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::Join,
         name: "join",
