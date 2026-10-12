@@ -27,15 +27,16 @@ actions TUI. Обычное format работает независимо от co
 - Обычные структуры, поля, методы, borrowed receiver и owned результаты.
 - Danger/on error, ErrorCode, Memory placement и cleanup.
 - Checked read/input/args/fs.list; file write, fs.join/is_dir и owning File.
-- Channel(Text), send/receive/try_send, timed operations, close и move.
-- Task(Text/Path/Int/Bool/Float/f64/Angle/fixed integers/Duration), value-safe struct/POD tasks, run/wait/stop,
+- Channel для Text/Path, scalar numeric/Bool/Symbol/FileMode/units/VecN/Color/Rect,
+  поддержанных List и обычных value-safe structs; send/receive/try_send, timeout, close/move.
+- Task для тех же value-safe типов, включая List и structs с List; run/wait/stop,
   stopping и timed wait; [контракт](internal/TEXT_UNICODE_TASKS_RU.md).
 - Vec2/3/4: fields, +/-/negation, scalar multiply/divide, dot/length/length_sq,
   normalize/distance/distance_sq, cross(Vec3); function/record/Task ABI.
   Rect/Color и Canvas с text/measure_text; desktop Window presenter.
 - Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
   сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
-  результатах, полях и output, но не как Task/List/Channel payload.
+  результатах, полях, output, Task и Channel, но не как List element.
 - Find/contains: точный поиск Unicode/NUL, символьная позиция первого совпадения
   или -1, линейная работа без heap scratch allocation.
 - Split(Text, Text) -> Text List с on error: сохраняет пустые поля, отклоняет
@@ -65,8 +66,8 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Symbol/Char/Color/Rect List, struct/nested List и Task(List) payloads,
-Channel payloads кроме Text, external C ABI,
+Symbol/Char/Color/Rect List, struct/nested List, Char и input/enum payloads,
+external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
@@ -151,3 +152,8 @@ Time/Duration/ByteSize, векторы и POD List уже подключены.
 type/container/builtin surfaces; затем преобразования Text.
 [Векторный пример](../examples/unicode-vectors/README.md) сочетает Vec2 List,
 Canvas и Unicode Text без обязательного окна.
+
+Согласованный перенос List в Task/Channel создаёт самостоятельный heap backing,
+не shared mutable alias. Immutable Text slots могут удерживаться atomic references.
+[Контракт и примеры](SKADI_CONCURRENCY_PAYLOADS_RU.md),
+[пять workers](../examples/unicode-concurrency-payloads/README.md).

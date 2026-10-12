@@ -9,11 +9,13 @@ CLI в текущих исходниках использует новый Unico
 scalar len/index/iterate/slice/find/contains и checked split; остальные текстовые операции еще
 переносятся. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
 bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
-Bool, units и VecN также поддержаны; Channel пока только Text.
+Bool, units и VecN также поддержаны. Task/Channel принимают эти value-safe типы,
+поддержанные List и structs с ними как независимые snapshots.
 Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on error также
-подключены. Их List forms готовы, Channel forms пока нет. Вывод units требует
+подключены, включая List/Channel forms. Вывод units требует
 as_nanoseconds/as_bytes, без скрытого форматирования.
 Старый Rust reference backend сохраняет байтовую семантику.
+[Передача payloads в задачах и каналах](SKADI_CONCURRENCY_PAYLOADS_RU.md).
 
 Статусы:
 

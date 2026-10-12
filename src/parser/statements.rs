@@ -1013,7 +1013,23 @@ pub fn parse_return_statement(tokens: &[Token], start_index: usize) -> ParseResu
         ));
     }
 
-    let mut cursor = expr_start;
+    let cursor = expression_statement_end(tokens, expr_start);
+    let value = if cursor > expr_start {
+        Some(Box::new(parse_expression_range(
+            tokens, expr_start, cursor,
+        )?))
+    } else {
+        None
+    };
+
+    Ok((
+        Statement::ReturnStatement { value, loc },
+        (cursor - start_index).max(1),
+    ))
+}
+
+fn expression_statement_end(tokens: &[Token], start: usize) -> usize {
+    let mut cursor = start;
     let mut depth_curly = 0usize;
     let mut depth_round = 0usize;
     let mut depth_square = 0usize;
@@ -1046,18 +1062,7 @@ pub fn parse_return_statement(tokens: &[Token], start_index: usize) -> ParseResu
         cursor += 1;
     }
 
-    let value = if cursor > expr_start {
-        Some(Box::new(parse_expression_range(
-            tokens, expr_start, cursor,
-        )?))
-    } else {
-        None
-    };
-
-    Ok((
-        Statement::ReturnStatement { value, loc },
-        (cursor - start_index).max(1),
-    ))
+    cursor
 }
 
 pub fn parse_assignment_statement(tokens: &[Token], start_index: usize) -> ParseResult<Statement> {
@@ -1081,13 +1086,7 @@ pub fn parse_assignment_statement(tokens: &[Token], start_index: usize) -> Parse
     }
     let target_name = tokens[start_index].lexeme.clone();
     let assignment_op = tokens[start_index + 1].lexeme.clone();
-    let mut cursor = start_index + 2;
-    while cursor < tokens.len() {
-        if tokens[cursor].kind() == TokenKind::NewLine || tokens[cursor].lexeme == "}" {
-            break;
-        }
-        cursor += 1;
-    }
+    let cursor = expression_statement_end(tokens, start_index + 2);
     let mut value = parse_expression_range(tokens, start_index + 2, cursor)?;
     if assignment_op != "=" {
         let op = assignment_op
@@ -1139,13 +1138,7 @@ pub fn parse_task_or_channel_declaration(
             "capability declaration expected '=' after name.",
         ));
     }
-    let mut cursor = name_index + 2;
-    while cursor < tokens.len()
-        && tokens[cursor].kind() != TokenKind::NewLine
-        && tokens[cursor].lexeme != "}"
-    {
-        cursor += 1;
-    }
+    let cursor = expression_statement_end(tokens, name_index + 2);
     let value = parse_expression_range(tokens, name_index + 2, cursor)?;
     Ok((
         Statement::VarDecl {

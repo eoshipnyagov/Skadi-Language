@@ -51,6 +51,34 @@ fn compiler() -> bool {
 }
 
 #[test]
+fn default_cli_runs_list_tasks_and_record_channels_without_mutable_aliasing() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-concurrency-payloads/main.skd"),
+    );
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in [
+            "Task snapshots: 30",
+            "Messages: 5; total: 30",
+            "Unicode snapshots: true",
+            "Caller: 100|caller only",
+        ] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
 fn default_check_uses_unicode_semantics_and_never_falls_back() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());
@@ -67,7 +95,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
     );
     for source in [
         "new Symbol List symbols = [\"a\"]",
-        "Channel(Int) messages = channel(1)",
+        "Channel(Char) messages = channel(1)",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);

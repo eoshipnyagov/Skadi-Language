@@ -314,7 +314,7 @@ output(saved)
     ).replace(
         "SkChannel *channel = calloc(1,sizeof(*channel));", "SkChannel *channel = __sku_calloc(1,sizeof(*channel));",
     ).replace(
-        "channel->buffer = calloc((size_t)capacity,sizeof(SkUnicodeText));", "channel->buffer = __sku_calloc((size_t)capacity,sizeof(SkUnicodeText));",
+        "channel->buffer = calloc((size_t)capacity,element_size);", "channel->buffer = __sku_calloc((size_t)capacity,element_size);",
     ).replace(
         "int main(void) {", "int main(int argc, char **argv) {\n__sku_budget = argc > 1 ? (size_t)strtoull(argv[1],NULL,10) : 0;",
     );
@@ -402,8 +402,8 @@ output(value)
 #[test]
 fn unmigrated_payloads_stay_gated_while_default_backend_stays_legacy() {
     for source in [
-        "Channel(Int) messages = channel(1)",
-        "fn echo(Symbol text) returns Symbol { return text }\nTask(Symbol) task = run echo(\"Я\")\nnew Symbol text = wait task",
+        "Channel(Char) messages = channel(1)",
+        "fn echo(Char text) returns Char { return text }\nTask(Char) task = run echo('a')\nnew Char text = wait task",
     ] {
         let error =
             v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())

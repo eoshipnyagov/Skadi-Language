@@ -4,7 +4,7 @@
 
 Checkpoint 2026-10-12: scalar ByteSize, функции/поля/Task и вычисляемая dynamic
 Memory capacity с on error доступны в default Unicode CLI, включая ByteSize List.
-ByteSize Channel и memory.child/static пока не перенесены. Расширенные примеры ниже описывают общий
+ByteSize Channel также подключён; memory.child/static пока не перенесены. Расширенные примеры ниже описывают общий
 контракт; [rollout](SKADI_UNICODE_ROLLOUT_RU.md) задаёт фактический CLI scope.
 
 `ByteSize` - nominal-тип количества байтов. Он не является alias для `Int` и не

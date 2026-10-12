@@ -47,6 +47,7 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
                     | Type::Unit
                     | Type::File
                     | Type::ChannelText
+                    | Type::Channel(_)
                     | Type::Canvas
                     | Type::Window
                     | Type::Task(_)

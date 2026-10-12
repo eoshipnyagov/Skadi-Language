@@ -3105,6 +3105,9 @@ fn is_value_safe_channel_message(ty: &ValueType, structs: &HashMap<String, Struc
                     .all(|field_ty| is_value_safe_channel_message(field_ty, structs))
             })
             .unwrap_or(false),
+        ValueType::List(inner) if unicode_sources::enabled() => {
+            is_value_safe_channel_message(inner, structs)
+        }
         ValueType::List(_)
         | ValueType::Buffer(_)
         | ValueType::Canvas
@@ -3164,8 +3167,10 @@ fn is_task_safe_boundary_type(
             })
             .unwrap_or(false),
         ValueType::Channel(inner) => allow_channel && is_value_safe_channel_message(inner, structs),
-        // Lists have mutable backing storage in the current runtime. Passing their
-        // representation by value would create a cross-task mutable alias.
+        // Unicode boundaries clone List backing; the legacy reference ABI cannot do this safely.
+        ValueType::List(inner) if unicode_sources::enabled() => {
+            is_task_safe_boundary_type(inner, structs, false)
+        }
         ValueType::List(_)
         | ValueType::Buffer(_)
         | ValueType::Memory

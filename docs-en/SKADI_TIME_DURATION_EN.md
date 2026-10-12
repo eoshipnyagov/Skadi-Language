@@ -4,8 +4,7 @@ Status: experimental runtime MVP in the current `v1.2` line.
 
 Checkpoint 2026-10-12: scalar Time/Duration, functions, fields and Task values
 are available in the default Unicode CLI, including Time/Duration Lists.
-Channels are not migrated yet; channel examples below describe the general
-contract, not the current CLI gate.
+Time/Duration Channels are also supported.
 
 Elapsed rejects an i64-overflowing difference from an artificially shifted
 timestamp with SC-RT-320 before subtraction. Direct output(Time/Duration)

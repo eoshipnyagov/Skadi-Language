@@ -1,0 +1,73 @@
+struct Report {
+    Int List values
+    Text List labels
+}
+
+fn analyze(Int List samples, Text List labels, Channel(Report) reports) returns Report {
+    new Int total = 0
+    iterate samples as value {
+        total = total + value
+    }
+    samples.push(total)
+    new Report report = {labels = labels, values = samples}
+    reports.send(report) on error {
+        return report
+    }
+    return report
+}
+
+new Int List samples = [1, 2, 3]
+
+new Text List labels = ["Я中🙂", "samples"]
+
+Channel(Report) reports = channel(5)
+
+Task(Report) first = run analyze(samples, labels, reports)
+
+Task(Report) second = run analyze(samples, labels, reports)
+
+Task(Report) third = run analyze(samples, labels, reports)
+
+Task(Report) fourth = run analyze(samples, labels, reports)
+
+Task(Report) fifth = run analyze(samples, labels, reports)
+
+samples[0] = 100
+
+labels[0] = "caller only"
+
+new Report one = wait first
+
+new Report two = wait second
+
+new Report three = wait third
+
+new Report four = wait fourth
+
+new Report five = wait fifth
+
+output("Task snapshots: ", one.values[3] + two.values[3] + three.values[3] + four.values[3] + five.values[3])
+
+new Int messages = 0
+
+new Int total = 0
+
+new Bool unicode_ok = true
+
+while messages < 5 {
+    new Report report = {labels = [], values = []}
+    report = reports.receive_for(0ns) on error {
+        return 1
+    }
+    total = total + report.values[3]
+    unicode_ok = unicode_ok and report.labels[0] == "Я中🙂"
+    messages++
+}
+
+reports.close()
+
+output("Messages: ", messages, "; total: ", total)
+
+output("Unicode snapshots: ", unicode_ok)
+
+output("Caller: ", samples[0], "|", labels[0])

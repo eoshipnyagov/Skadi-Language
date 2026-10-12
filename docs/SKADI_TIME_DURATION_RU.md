@@ -3,8 +3,7 @@
 Статус: experimental runtime MVP текущей линии `v1.2`.
 
 Checkpoint 2026-10-12: scalar Time/Duration, функции, поля и Task values доступны
-в default Unicode CLI, включая Time/Duration List. Channel пока не перенесён;
-channel-примеры ниже описывают общий контракт, не текущий CLI gate.
+в default Unicode CLI, включая Time/Duration List и Channel.
 [Актуальная поверхность](SKADI_UNICODE_ROLLOUT_RU.md).
 
 Этот слой добавляет два nominal-типа:

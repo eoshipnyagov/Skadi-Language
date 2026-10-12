@@ -12,17 +12,17 @@ static bool sk_unicode_channel_take(SkChannel **target, SkChannel **source, SkUn
 }
 /* Construction remains fatal at the source level, but the lowerer can unwind
    existing owners before reporting a native allocation/setup failure. */
-static SkChannel *sk_unicode_channel_create(int64_t capacity, int *code) {
+static SkChannel *sk_unicode_channel_create_typed(int64_t capacity, size_t element_size, void (*drop_value)(void*), int *code) {
     *code = 312;
-    if (capacity <= 0 || (uint64_t)capacity > SIZE_MAX/sizeof(SkUnicodeText)) return NULL;
+    if (capacity <= 0 || !element_size || (uint64_t)capacity > SIZE_MAX/element_size) return NULL;
     *code = 311;
     SkChannel *channel = calloc(1,sizeof(*channel));
     if (!channel) return NULL;
-    channel->buffer = calloc((size_t)capacity,sizeof(SkUnicodeText));
+    channel->buffer = calloc((size_t)capacity,element_size);
     if (!channel->buffer) { free(channel); return NULL; }
-    channel->capacity = (size_t)capacity; channel->element_size = sizeof(SkUnicodeText);
+    channel->capacity = (size_t)capacity; channel->element_size = element_size;
     channel->references = 1;
-    channel->drop_value = sk_unicode_payload_drop;
+    channel->drop_value = drop_value;
     *code = 313;
 #ifdef _WIN32
     if (!InitializeCriticalSectionAndSpinCount(&channel->lock,0)) { free(channel->buffer); free(channel); return NULL; }
@@ -33,4 +33,7 @@ static SkChannel *sk_unicode_channel_create(int64_t capacity, int *code) {
     if (pthread_cond_init(&channel->not_full,NULL)) { pthread_cond_destroy(&channel->not_empty); pthread_mutex_destroy(&channel->lock); free(channel->buffer); free(channel); return NULL; }
 #endif
     *code = 0; return channel;
+}
+static SkChannel *sk_unicode_channel_create(int64_t capacity, int *code) {
+    return sk_unicode_channel_create_typed(capacity,sizeof(SkUnicodeText),sk_unicode_payload_drop,code);
 }

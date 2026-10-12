@@ -44,7 +44,7 @@ impl Entry {
         for (index, ty) in self.params.iter().enumerate().rev() {
             if ty.managed() {
                 c.push_str(&format!("{}(&context->arg_{index});\n", ty.helper("drop")));
-            } else if *ty == Type::ChannelText {
+            } else if ty.channel_payload().is_some() {
                 c.push_str(&format!(
                     "sk_channel_destroy(context->arg_{index}); context->arg_{index} = NULL;\n"
                 ));
@@ -62,7 +62,7 @@ impl Entry {
             arguments.push(match ty {
                 Type::Text => format!("sk_unicode_argument(context->arg_{index}.value)"),
                 Type::Path => format!("sk_unicode_path_argument(context->arg_{index})"),
-                Type::Record(_) => {
+                Type::Record(_) | Type::TextList | Type::PathList | Type::PodList(_) => {
                     c.push_str(&format!("{} argument_{index} = context->arg_{index}; context->arg_{index} = {}(NULL);\n",ty.c(),ty.helper("empty")));
                     format!("argument_{index}")
                 }

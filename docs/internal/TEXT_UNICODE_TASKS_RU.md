@@ -90,9 +90,13 @@ Checkpoint 2026-10-12 добавляет fixed numeric, f64 и Angle captures/re
 через общий scalar ABI. Проверки числового участка описаны
 в [журнале восстановления](CODEGEN_NUMERIC_RESTORE_RU.md).
 
-Task method entries, borrowed entry parameters, Symbol payloads,
-другие Channel types и embedded пока gated. Scalar Text API и остальные core
-builtins переносятся следующими участками.
+Task method entries, borrowed entry parameters и embedded пока gated.
 
 Следующий checkpoint подключает Time и ByteSize captures/results, а также
 Duration arithmetic в timeout expressions. [Units slice](CODEGEN_UNITS_RESTORE_RU.md).
+
+Checkpoint 2026-10-12: Symbol/FileMode, поддержанные List и record-with-List
+captures/results подключены; Lists имеют самостоятельный heap backing.
+Text slots могут безопасно удерживаться atomic references, не shared mutation.
+Channel capabilities любых поддержанных payload types используют прежние leases.
+[Точный scope и cost](CODEGEN_CONCURRENCY_PAYLOADS_RU.md).

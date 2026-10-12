@@ -242,7 +242,7 @@ fn unsupported_payloads_and_wrong_element_assignments_remain_coded() {
     }
     for source in [
         "new Symbol List values = [\"a\"]",
-        "Channel(Int) messages = channel(1)",
+        "Channel(Char) messages = channel(1)",
     ] {
         assert!(generate(source).unwrap_err().contains("SC-CG-301"));
     }

@@ -3,6 +3,10 @@
 Статус: experimental systems surface `v1.2`, доступный в текущем компиляторе и
 C backend.
 
+Текущий Unicode CLI также принимает List/struct-with-List payloads с независимым
+heap backing. [Передача значений, snapshots и стоимость](SKADI_CONCURRENCY_PAYLOADS_RU.md)
+уточняет actual rollout scope; shared mutable aliases не появляются.
+
 Skadi использует модель задач и обмена сообщениями. Пользователь работает с
 `Task` и `Channel(T)`, а не с платформенными дескрипторами потоков. На Windows и
 POSIX host каждая запущенная задача сейчас выполняется в отдельном native thread.

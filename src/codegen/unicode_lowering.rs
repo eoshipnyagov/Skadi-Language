@@ -1,5 +1,6 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
+mod channels;
 pub(super) mod numbers;
 mod units;
 mod vectors;
@@ -17,10 +18,11 @@ pub(super) enum Type {
     Path,
     TextList,
     PathList,
-    PodList(TaskValue),
+    PodList(usize),
     File,
     FileMode,
     ChannelText,
+    Channel(TaskValue),
     Duration,
     Time,
     ByteSize,
@@ -49,6 +51,11 @@ pub(super) enum TaskValue {
     Unit,
     Text,
     Path,
+    TextList,
+    PathList,
+    PodList(usize),
+    Symbol,
+    FileMode,
     Int,
     Bool,
     Float,
@@ -71,6 +78,11 @@ impl TaskValue {
             Type::Unit => Self::Unit,
             Type::Text => Self::Text,
             Type::Path => Self::Path,
+            Type::TextList => Self::TextList,
+            Type::PathList => Self::PathList,
+            Type::PodList(element) => Self::PodList(element),
+            Type::Symbol => Self::Symbol,
+            Type::FileMode => Self::FileMode,
             Type::Int => Self::Int,
             Type::Bool => Self::Bool,
             Type::Float => Self::Float,
@@ -94,6 +106,11 @@ impl TaskValue {
             Self::Unit => Type::Unit,
             Self::Text => Type::Text,
             Self::Path => Type::Path,
+            Self::TextList => Type::TextList,
+            Self::PathList => Type::PathList,
+            Self::PodList(element) => Type::PodList(element),
+            Self::Symbol => Type::Symbol,
+            Self::FileMode => Type::FileMode,
             Self::Int => Type::Int,
             Self::Bool => Type::Bool,
             Self::Float => Type::Float,
@@ -147,7 +164,18 @@ impl Type {
                 if !super::unicode_pod_lists::ELEMENTS.contains(&element) {
                     return Err(format!("List element type '{name}'"));
                 }
-                Ok(Self::PodList(TaskValue::from_type(element).unwrap()))
+                Ok(Self::PodList(
+                    super::unicode_pod_lists::ELEMENTS
+                        .iter()
+                        .position(|ty| *ty == element)
+                        .unwrap(),
+                ))
+            }
+            Some(name) if name.starts_with("Channel(") && name.ends_with(')') => {
+                let ty = Self::parse(Some(&name[8..name.len() - 1]))?;
+                TaskValue::from_type(ty)
+                    .map(Self::Channel)
+                    .ok_or_else(|| format!("channel payload '{name}'"))
             }
             Some(name) => Integer::parse(name)
                 .map(Self::Fixed)
@@ -162,11 +190,11 @@ impl Type {
             Self::PathList => "SkUnicodePathList".into(),
             Self::PodList(element) => format!(
                 "SkUnicodePodList_{}",
-                super::unicode_pod_lists::suffix(element)
+                super::unicode_pod_lists::suffix_for(element)
             ),
             Self::File => "SkUnicodeFile".into(),
             Self::FileMode => "SkUnicodeFileMode".into(),
-            Self::ChannelText => "SkChannel *".into(),
+            Self::ChannelText | Self::Channel(_) => "SkChannel *".into(),
             Self::Time | Self::Duration | Self::ByteSize => "int64_t".into(),
             Self::Float => "float".into(),
             Self::F64 => "double".into(),
@@ -207,10 +235,10 @@ impl Type {
             Self::PathList => format!("sk_unicode_path_list_{operation}"),
             Self::PodList(element) => format!(
                 "sk_unicode_pod_list_{}_{operation}",
-                super::unicode_pod_lists::suffix(element)
+                super::unicode_pod_lists::suffix_for(element)
             ),
             Self::File => format!("sk_unicode_file_{operation}"),
-            Self::ChannelText => format!("sk_unicode_channel_{operation}"),
+            Self::ChannelText | Self::Channel(_) => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
             Self::Task(_) => format!("sk_unicode_task_{operation}"),
@@ -235,7 +263,7 @@ impl Type {
         match self {
             Self::TextList => Some(Self::Text),
             Self::PathList => Some(Self::Path),
-            Self::PodList(element) => Some(element.ty()),
+            Self::PodList(element) => Some(super::unicode_pod_lists::ELEMENTS[element]),
             _ => None,
         }
     }
@@ -245,7 +273,7 @@ impl Type {
     fn linear(self) -> bool {
         matches!(
             self,
-            Self::File | Self::ChannelText | Self::Canvas | Self::Window
+            Self::File | Self::ChannelText | Self::Channel(_) | Self::Canvas | Self::Window
         )
     }
     fn slot_source(self, code: &str) -> String {
@@ -309,7 +337,8 @@ struct Lowerer {
     needs_unsigned_units: bool,
     needs_vectors: bool,
     needs_vector_lengths: bool,
-    pod_lists: Vec<TaskValue>,
+    pod_lists: Vec<usize>,
+    channel_payloads: Vec<Type>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
@@ -324,6 +353,19 @@ struct Lowerer {
 
 impl Lowerer {
     fn parse_type(&self, name: Option<&str>) -> Result<Type, String> {
+        if let Some(inner) = name
+            .and_then(|name| name.strip_prefix("Channel("))
+            .and_then(|name| name.strip_suffix(')'))
+        {
+            let ty = self.parse_type(Some(inner))?;
+            return if ty == Type::Text {
+                Ok(Type::ChannelText)
+            } else {
+                TaskValue::from_type(ty)
+                    .map(Type::Channel)
+                    .ok_or_else(|| self.error("Channel payload type"))
+            };
+        }
         if let Some(inner) = name
             .and_then(|name| name.strip_prefix("Task("))
             .and_then(|name| name.strip_suffix(')'))
@@ -982,7 +1024,8 @@ impl Lowerer {
                     entry.context, entry.context
                 ));
                 for (index, (ty, arg)) in entry.params.iter().zip(args).enumerate() {
-                    if *ty == Type::ChannelText && !matches!(arg, Expression::VariableReference(_))
+                    if ty.channel_payload().is_some()
+                        && !matches!(arg, Expression::VariableReference(_))
                     {
                         return Err(self.error("task channel capture requires a named binding"));
                     }
@@ -993,8 +1036,8 @@ impl Lowerer {
                     let target = format!("{context}->arg_{index}");
                     if ty.managed() {
                         // A task owns an independent heap capture, never a caller frame's borrow.
-                        self.assign_managed(&target, &value, false);
-                    } else if *ty == Type::ChannelText {
+                        self.assign_managed(&target, &value, value.owned);
+                    } else if ty.channel_payload().is_some() {
                         self.require(format!("sk_channel_retain({})", value.code));
                         self.write(format!("{target} = {};", value.code));
                     } else {
@@ -1438,6 +1481,9 @@ impl Lowerer {
             }
             Expression::Call { name, args } if name == "channel" && args.len() == 1 => {
                 if expected != Some(Type::ChannelText) {
+                    return self.typed_channel_create(expected, &args[0]);
+                }
+                if expected != Some(Type::ChannelText) {
                     return Err(self.error("channel payload type outside Text"));
                 }
                 self.needs_channels = true;
@@ -1472,12 +1518,16 @@ impl Lowerer {
             }
             Expression::Call { name, args }
                 if name.split_once('.').is_some_and(|(base, _)| {
-                    self.variable(base).is_ok_and(|v| v.ty == Type::ChannelText)
+                    self.variable(base)
+                        .is_ok_and(|v| v.ty.channel_payload().is_some())
                 }) =>
             {
                 self.needs_channels = true;
                 let (base, method) = name.split_once('.').unwrap();
                 let channel = self.variable(base)?;
+                if channel.ty != Type::ChannelText {
+                    return self.typed_channel_method(channel, method, args);
+                }
                 match (method, args.as_slice()) {
                     ("close", []) => {
                         Ok(self.scalar(Type::Bool, format!("sk_channel_close({})", channel.code)))
@@ -2038,6 +2088,30 @@ impl Lowerer {
                         return Ok(self.scalar(
                             Type::Bool,
                             format!("sk_unicode_compare({left},{right}) {op} 0"),
+                        ));
+                    }
+                    if matches!(left.ty, Type::Color | Type::Rect)
+                        && matches!(op.as_str(), "==" | "!=")
+                    {
+                        let fields = if left.ty == Type::Color {
+                            ["r", "g", "b", "a"]
+                        } else {
+                            ["x", "y", "width", "height"]
+                        };
+                        let equal = fields
+                            .iter()
+                            .map(|field| {
+                                format!("({}).{field} == ({}).{field}", left.code, right.code)
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" && ");
+                        return Ok(self.scalar(
+                            Type::Bool,
+                            if op == "==" {
+                                equal
+                            } else {
+                                format!("!({equal})")
+                            },
                         ));
                     }
                     let code = match op.as_str() {
@@ -2735,11 +2809,15 @@ impl Lowerer {
             let value = match (ty, param.borrow) {
                 (Type::Text, BorrowMode::Value) => format!("SkUnicodeTextArgument {name}"),
                 (Type::Path, BorrowMode::Value) => format!("SkUnicodePathArgument {name}"),
-                (Type::ChannelText, BorrowMode::View) => format!("SkChannel *const *{name}"),
+                (Type::ChannelText | Type::Channel(_), BorrowMode::View) => {
+                    format!("SkChannel *const *{name}")
+                }
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
-                (Type::File | Type::ChannelText, BorrowMode::Move) => format!("{} {name}", ty.c()),
+                (Type::File | Type::ChannelText | Type::Channel(_), BorrowMode::Move) => {
+                    format!("{} {name}", ty.c())
+                }
                 _ => return Err(self.error("move parameter")),
             };
             params.push(value);
@@ -2868,6 +2946,7 @@ pub fn transpile_unicode_carrier_slice(
         needs_vectors: false,
         needs_vector_lengths: false,
         pod_lists: Vec::new(),
+        channel_payloads: Vec::new(),
         scopes: Vec::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
@@ -2948,7 +3027,7 @@ pub fn transpile_unicode_carrier_slice(
             .collect::<Result<Vec<_>, _>>()?;
         if params
             .iter()
-            .any(|ty| TaskValue::from_type(*ty).is_none() && *ty != Type::ChannelText)
+            .any(|ty| TaskValue::from_type(*ty).is_none() && ty.channel_payload().is_none())
         {
             return Err(lower.error("task capture type"));
         }
@@ -2979,7 +3058,7 @@ pub fn transpile_unicode_carrier_slice(
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
                 let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
-                    || (ty == Type::ChannelText && param.borrow == BorrowMode::Value);
+                    || (ty.channel_payload().is_some() && param.borrow == BorrowMode::Value);
                 let code = if matches!(ty, Type::Text | Type::Path) && !external {
                     let local = lower.id();
                     lower.write(format!(
@@ -2994,7 +3073,7 @@ pub fn transpile_unicode_carrier_slice(
                         .push(format!("{}(&{local});", ty.helper("drop")));
                     local
                 } else if external
-                    && !(ty == Type::ChannelText && param.borrow == BorrowMode::Value)
+                    && !(ty.channel_payload().is_some() && param.borrow == BorrowMode::Value)
                 {
                     format!("(*{code})")
                 } else {
@@ -3060,6 +3139,22 @@ pub fn transpile_unicode_carrier_slice(
         lower.write("return 0;");
     }
     lower.write("}");
+    let signature_types = lower
+        .functions
+        .values()
+        .flat_map(|function| {
+            std::iter::once(function.result).chain(
+                function
+                    .params
+                    .iter()
+                    .filter_map(|param| lower.parameter_type(param.param_type.as_deref()).ok()),
+            )
+        })
+        .collect::<Vec<_>>();
+    let channels = lower.needs_channels
+        || signature_types
+            .iter()
+            .any(|ty| ty.channel_payload().is_some());
     let mut prelude = format!(
         "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\n#include <math.h>\n#include <time.h>\n#include <errno.h>\ntypedef {} SkInt;\n",
         options.int_width.c_type()
@@ -3083,7 +3178,11 @@ pub fn transpile_unicode_carrier_slice(
     if lower.needs_vectors {
         super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
     }
-    let visual = super::c::program_uses_visual_runtime(&program);
+    let visual = super::c::program_uses_visual_runtime(&program)
+        || lower
+            .channel_payloads
+            .iter()
+            .any(|ty| matches!(ty, Type::Color | Type::Rect));
     let window = super::c::program_uses_window_runtime(&program);
     if window || lower.needs_time {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");
@@ -3094,14 +3193,6 @@ pub fn transpile_unicode_carrier_slice(
     if lower.needs_time {
         super::runtime_time::emit_time_runtime(&mut prelude, options.target);
     }
-    let channels = lower.needs_channels
-        || lower.functions.values().any(|function| {
-            function.result == Type::ChannelText
-                || function
-                    .params
-                    .iter()
-                    .any(|param| param.param_type.as_deref() == Some("Channel(Text)"))
-        });
     let tasks = lower.needs_tasks || !lower.task_entries.is_empty();
     if channels || tasks {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
@@ -3162,8 +3253,9 @@ pub fn transpile_unicode_carrier_slice(
     if tasks {
         prelude.push_str(include_str!("unicode_tasks.c"));
     }
+    let payload_code = super::unicode_payload_channels::emit(&lower.channel_payloads);
     Ok(format!(
-        "{prelude}\n{record_code}\n{}\n{}",
+        "{prelude}\n{record_code}\n{payload_code}\n{}\n{}",
         lower.literals, lower.output
     ))
 }

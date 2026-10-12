@@ -40,11 +40,14 @@ pub(super) fn suffix(value: TaskValue) -> String {
     }
     .into()
 }
-pub(super) fn emit(elements: &[TaskValue]) -> String {
+pub(super) fn suffix_for(index: usize) -> String {
+    suffix(TaskValue::from_type(ELEMENTS[index]).unwrap())
+}
+pub(super) fn emit(elements: &[usize]) -> String {
     let mut out = String::new();
     for element in elements {
-        let suffix = suffix(*element);
-        let c = element.ty().c();
+        let suffix = suffix_for(*element);
+        let c = ELEMENTS[*element].c();
         out.push_str(&format!(r#"
 typedef struct {{ {c} *data; size_t length, capacity; SkMemoryRegion *region; }} SkUnicodePodList_{suffix};
 static SkUnicodePodList_{suffix} sk_unicode_pod_list_{suffix}_empty(SkMemoryRegion *region) {{

@@ -15,6 +15,8 @@ Memory capacity expression/on error. Numeric/unit containers ещё gated.
 [Состояние units](CODEGEN_UNITS_RESTORE_RU.md).
 Следующий checkpoint подключает Vec2/3/4 и POD List для numeric/Bool/units/VecN,
 закрывает KR-049 scaled normalization. [Scope](CODEGEN_VECTOR_LIST_RESTORE_RU.md).
+Concurrency checkpoint подключает List Task boundaries и typed Channel payloads
+через independent snapshots. [Контракт](CODEGEN_CONCURRENCY_PAYLOADS_RU.md).
 
 ## LG-TEXT-001: Unicode Text и минимальный Symbol
 

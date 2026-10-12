@@ -581,3 +581,19 @@ Storage содержит значения непосредственно: без
 UTF-8 обходов. Copy transactional, same-region take без allocation; heap copy
 непустого List делает одно выделение. Symbol/Char и aggregate Lists, Task(List),
 Channel payloads кроме Text пока gated. [Scope/cost/tests](CODEGEN_VECTOR_LIST_RESTORE_RU.md).
+
+## Concurrency payloads: checkpoint 2026-10-12
+
+По подтверждённому контракту List проходит Task boundary как самостоятельная
+heap-копия. Mutable array не разделяется; Text List immutable slots могут
+безопасно переиспользоваться с atomic references. List, record-with-List и
+Symbol/FileMode Task ABI подключены; worker получает ownership input array
+без второй копии в function parameter. Partial capture/return/OOM cleanup проверен.
+
+Channel typed payloads подключены через общий create/raw queue/lease/wakeup
+runtime: scalars, units, geometry, Path, поддержанные List и обычные structs.
+Publication передаёт очередь owning snapshot, failed publication освобождает его;
+drain/drop освобождает непрочитанные managed payloads. Try_send отказ/OOM даёт
+false, не fatal failure. Legacy Rust semantic reference сохраняет запрет List
+boundary; default Unicode frontend включает безопасный copy contract.
+[Контракт и проверки](CODEGEN_CONCURRENCY_PAYLOADS_RU.md).

@@ -17,6 +17,7 @@ mod temporaries;
 mod texts;
 mod unicode_lowering;
 mod unicode_pod_lists;
+mod unicode_payload_channels;
 mod unicode_records;
 mod unicode_tasks;
 mod unicode_texts;

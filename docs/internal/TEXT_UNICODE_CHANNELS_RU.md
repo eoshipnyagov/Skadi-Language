@@ -1,7 +1,8 @@
 # Unicode Text: source Channel(Text)
 
 Дата: 2026-10-11. Development checkpoint через `transpile_unicode_carrier_slice`.
-CLI/default backend не переключены; scalar Text API и source Task lowering впереди.
+Это исторический Text-only checkpoint. CLI уже использует Unicode backend;
+scalar Text API и Task подключены следующими этапами.
 
 ## Зачем каналу отдельный перенос Text
 
@@ -118,5 +119,6 @@ Unicode helper с другим ABI. Runtime ради этого не менял�
 
 Полный language/CLI suite не запускался. Desktop-only gate сохранен. Source
 Task/run/wait/stop/stopping перенесены последующим [checkpoint](TEXT_UNICODE_TASKS_RU.md).
-Остальные Channel payload types пока gated. Unicode channel теперь держит counted
+Typed scalar/List/struct payloads подключены последующим
+[checkpoint](CODEGEN_CONCURRENCY_PAYLOADS_RU.md). Unicode channel держит counted
 lease до task join; scope exit owner закрывает очередь, не освобождая live borrowed storage.
