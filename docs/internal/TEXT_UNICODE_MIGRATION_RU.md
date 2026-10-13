@@ -745,3 +745,12 @@ overflow depth не портит caller frames. Step выбирает остан
 Настоящие socket/CLI breakpoint и stepping tests, imported module и five-worker
 smoke прошли. Deep watches/stop-the-world/native C debugging этим не обещаются.
 [Контракт и evidence](UNICODE_DEBUG_MAPS_RU.md).
+
+## Host Interrupt: checkpoint 2026-10-13
+
+Periodic source capability и bounded handler используют common runtime и raw
+ISR-safe try_send, без managed payload/temp/debug path. Channel captures имеют
+leases до timer stop/join, затем release context. Host ожидание отменяется event/
+condition при destroy, включая very long/i64-max period без signed overflow.
+Запреты interrupt context и duplicate bind SC-RT-320 сохраняются.
+[Проверки и явно незавершённый ESP-IDF остаток](UNICODE_HOST_INTERRUPTS_RU.md).

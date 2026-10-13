@@ -182,17 +182,16 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "Interrupt timer = interrupts.periodic(10ms)",
-        "Channel(Int) ticks = channel(1)\nInterrupt timer = interrupts.periodic(10ms)\non interrupt timer { ticks.try_send(1) }",
+        "new Int i = 0\nfor (i = 0; i < 1; i++) { pass }",
+        "new Int i = 0\nfor (i = 0; i < 1; i++) { output(i) }",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            stderr.contains("stage=codegen")
-                && stderr.contains("SC-CG-301")
-                && stderr.contains("No legacy fallback"),
+            stderr.contains("stage=semantic") && stderr.contains("SC-SEM-040")
+                && stderr.contains("parse/format compatibility"),
             "{stderr}"
         );
     }
@@ -265,16 +264,17 @@ output(len(arguments))
 }
 
 #[test]
-fn unported_interrupt_quick_run_keeps_explicit_frontend_failure() {
+fn host_interrupt_quick_run_uses_default_source_lowering() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());
     workspace.write("src/main.skd", "output(\"hello\")");
-    workspace.write("math.skd", "Interrupt timer = interrupts.periodic(10ms)");
+    workspace.write("math.skd", "Channel(Int) ticks = channel(2)\nInterrupt timer = interrupts.periodic(2ms)\non interrupt timer { ticks.try_send(1) }\nnew Int value = ticks.receive()\nticks.close()\noutput(value)");
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
-    assert!(!quick.status.success());
+    success(&quick);
     assert!(
-        String::from_utf8_lossy(&quick.stderr).contains("SC-CG-301"),
-        "{quick:?}"
+        String::from_utf8_lossy(&quick.stdout)
+            .lines()
+            .any(|line| line == "1")
     );
 }
 

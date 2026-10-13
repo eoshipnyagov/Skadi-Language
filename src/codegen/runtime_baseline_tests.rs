@@ -90,12 +90,13 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
         (
             "interrupt_desktop",
             CTarget::Desktop,
-            (3933, 7854258737325724383),
+            // Interrupt leases and interruptible host sleeps are intentional runtime changes.
+            (5644, 1742965619981697340),
         ),
         (
             "interrupt_esp_idf",
             CTarget::EspIdf,
-            (6173, 4458426387860884512),
+            (6391, 4291260547815276522),
         ),
     ] {
         let mut out = String::new();

@@ -62,6 +62,8 @@ actions TUI. Обычное format работает независимо от co
 - Source maps для build и debugger probes для desktop debug; imported breakpoints,
   step/continue и TLS frames/locals используют новый backend. Text previews
   сохраняют Unicode/NUL, unsigned values не сужаются.
+- Host periodic Interrupt/on interrupt с ISR-safe try_send fixed values,
+  owning capture leases и responsive shutdown. GPIO/ESP-IDF source ещё не перенесены.
 
 Новый project template использует только этот участок: greeting и Text List
 этапов check/build/run. Обычный new -> check -> build -> run остается рабочим.

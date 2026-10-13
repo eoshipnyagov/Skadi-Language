@@ -38,6 +38,7 @@ typedef struct {
     int gpio_pin;
     SkInterruptHandler handler;
     void *context;
+    void (*release_context)(void*);
     bool started;
     gptimer_handle_t timer;
 } SkInterrupt;
@@ -155,7 +156,8 @@ static void sk_interrupt_destroy(SkInterrupt *interrupt) {
         if (interrupt->started
             && gpio_isr_handler_remove((gpio_num_t)interrupt->gpio_pin) != ESP_OK)
             sk_interrupt_panic("GPIO ISR handler removal failed");
-        free(interrupt->context);
+        if (interrupt->release_context) interrupt->release_context(interrupt->context);
+        else free(interrupt->context);
         free(interrupt);
         return;
     }
@@ -167,7 +169,8 @@ static void sk_interrupt_destroy(SkInterrupt *interrupt) {
     }
     if (gptimer_del_timer(interrupt->timer) != ESP_OK)
         sk_interrupt_panic("hardware timer destroy failed");
-    free(interrupt->context);
+    if (interrupt->release_context) interrupt->release_context(interrupt->context);
+    else free(interrupt->context);
     free(interrupt);
 }
 
@@ -188,13 +191,16 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("    int64_t period_ns;\n");
     out.push_str("    SkInterruptHandler handler;\n");
     out.push_str("    void *context;\n");
+    out.push_str("    void (*release_context)(void*);\n");
     out.push_str("    bool started;\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    HANDLE thread;\n");
+    out.push_str("    HANDLE stop_event;\n");
     out.push_str("    volatile LONG stopping;\n");
     out.push_str("#else\n");
     out.push_str("    pthread_t thread;\n");
     out.push_str("    pthread_mutex_t lock;\n");
+    out.push_str("    pthread_cond_t stopped;\n");
     out.push_str("    bool stopping;\n");
     out.push_str("#endif\n");
     out.push_str("} SkInterrupt;\n\n");
@@ -213,16 +219,15 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("    return stopping;\n");
     out.push_str("#endif\n");
     out.push_str("}\n\n");
-    out.push_str("static void sk_interrupt_sleep(int64_t duration_ns) {\n");
+    out.push_str("static void sk_interrupt_sleep(SkInterrupt *interrupt) {\n");
+    out.push_str("    int64_t remaining = interrupt->period_ns;\n    while (remaining > 0 && !sk_interrupt_is_stopping(interrupt)) {\n    int64_t duration_ns = remaining > INT64_C(86400000000000) ? INT64_C(86400000000000) : remaining;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    DWORD millis = (DWORD)((duration_ns + 999999LL) / 1000000LL);\n");
-    out.push_str("    Sleep(millis > 0 ? millis : 1);\n");
+    out.push_str("    DWORD millis = (DWORD)(((uint64_t)duration_ns + 999999ULL) / 1000000ULL);\n");
+    out.push_str("    DWORD status = WaitForSingleObject(interrupt->stop_event, millis);\n    if (status == WAIT_OBJECT_0) return;\n    if (status != WAIT_TIMEOUT) sk_interrupt_panic(\"interrupt sleep failed\");\n");
     out.push_str("#else\n");
-    out.push_str("    struct timespec request;\n");
-    out.push_str("    request.tv_sec = (time_t)(duration_ns / 1000000000LL);\n");
-    out.push_str("    request.tv_nsec = (long)(duration_ns % 1000000000LL);\n");
-    out.push_str("    while (nanosleep(&request, &request) != 0 && errno == EINTR) {}\n");
+    out.push_str("    struct timespec deadline;\n    if (clock_gettime(CLOCK_REALTIME, &deadline)) sk_interrupt_panic(\"interrupt clock failed\");\n    deadline.tv_sec += (time_t)(duration_ns / INT64_C(1000000000));\n    deadline.tv_nsec += (long)(duration_ns % INT64_C(1000000000));\n    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }\n    if (pthread_mutex_lock(&interrupt->lock)) sk_interrupt_panic(\"interrupt sleep lock failed\");\n    while (!interrupt->stopping) {\n        int status = pthread_cond_timedwait(&interrupt->stopped, &interrupt->lock, &deadline);\n        if (status == ETIMEDOUT) break;\n        if (status) sk_interrupt_panic(\"interrupt wait failed\");\n    }\n    if (pthread_mutex_unlock(&interrupt->lock)) sk_interrupt_panic(\"interrupt sleep unlock failed\");\n");
     out.push_str("#endif\n");
+    out.push_str("    remaining -= duration_ns;\n    }\n");
     out.push_str("}\n\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("static DWORD WINAPI sk_interrupt_thread_main(LPVOID opaque) {\n");
@@ -231,7 +236,7 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("#endif\n");
     out.push_str("    SkInterrupt *interrupt = (SkInterrupt*)opaque;\n");
     out.push_str("    while (!sk_interrupt_is_stopping(interrupt)) {\n");
-    out.push_str("        sk_interrupt_sleep(interrupt->period_ns);\n");
+    out.push_str("        sk_interrupt_sleep(interrupt);\n");
     out.push_str("        if (!sk_interrupt_is_stopping(interrupt)) interrupt->handler(interrupt->context);\n");
     out.push_str("    }\n");
     out.push_str("#if defined(_WIN32)\n");
@@ -245,8 +250,9 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("    SkInterrupt *interrupt = (SkInterrupt*)calloc(1, sizeof(SkInterrupt));\n");
     out.push_str("    if (!interrupt) sk_interrupt_panic(\"interrupt allocation failed\");\n");
     out.push_str("    interrupt->period_ns = period_ns;\n");
-    out.push_str("#if !defined(_WIN32)\n");
+    out.push_str("#if defined(_WIN32)\n    interrupt->stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);\n    if (!interrupt->stop_event) { free(interrupt); sk_interrupt_panic(\"interrupt stop event failed\"); }\n#else\n");
     out.push_str("    if (pthread_mutex_init(&interrupt->lock, NULL) != 0) { free(interrupt); sk_interrupt_panic(\"interrupt mutex initialization failed\"); }\n");
+    out.push_str("    if (pthread_cond_init(&interrupt->stopped, NULL)) { pthread_mutex_destroy(&interrupt->lock); free(interrupt); sk_interrupt_panic(\"interrupt condition initialization failed\"); }\n");
     out.push_str("#endif\n");
     out.push_str("    return interrupt;\n");
     out.push_str("}\n\n");
@@ -269,19 +275,21 @@ fn emit_desktop_interrupt_runtime(out: &mut String) {
     out.push_str("    if (interrupt->started) {\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("        InterlockedExchange(&interrupt->stopping, 1);\n");
+    out.push_str("        SetEvent(interrupt->stop_event);\n");
     out.push_str("        WaitForSingleObject(interrupt->thread, INFINITE);\n");
     out.push_str("        CloseHandle(interrupt->thread);\n");
     out.push_str("#else\n");
     out.push_str("        if (pthread_mutex_lock(&interrupt->lock) != 0) sk_interrupt_panic(\"interrupt stop lock failed\");\n");
     out.push_str("        interrupt->stopping = true;\n");
+    out.push_str("        pthread_cond_broadcast(&interrupt->stopped);\n");
     out.push_str("        if (pthread_mutex_unlock(&interrupt->lock) != 0) sk_interrupt_panic(\"interrupt stop unlock failed\");\n");
     out.push_str("        if (pthread_join(interrupt->thread, NULL) != 0) sk_interrupt_panic(\"interrupt join failed\");\n");
     out.push_str("#endif\n");
     out.push_str("    }\n");
-    out.push_str("#if !defined(_WIN32)\n");
+    out.push_str("#if defined(_WIN32)\n    CloseHandle(interrupt->stop_event);\n#else\n    pthread_cond_destroy(&interrupt->stopped);\n");
     out.push_str("    pthread_mutex_destroy(&interrupt->lock);\n");
     out.push_str("#endif\n");
-    out.push_str("    free(interrupt->context);\n");
+    out.push_str("    if (interrupt->release_context) interrupt->release_context(interrupt->context);\n    else free(interrupt->context);\n");
     out.push_str("    free(interrupt);\n");
     out.push_str("}\n\n");
     out.push_str("static SkInterrupt* sk_interrupt_move(SkInterrupt **source) {\n");

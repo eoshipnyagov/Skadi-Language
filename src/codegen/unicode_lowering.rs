@@ -5,6 +5,7 @@ mod control;
 mod debug;
 mod ffi;
 mod input;
+mod interrupts;
 mod memory;
 pub(super) mod numbers;
 mod text;
@@ -51,6 +52,7 @@ pub(super) enum Type {
     Vec4,
     Canvas,
     Window,
+    Interrupt,
     Task(TaskValue),
     Record(usize),
     ExternalRecord(usize),
@@ -210,6 +212,7 @@ impl Type {
             Some("Vec4") => Ok(Self::Vec4),
             Some("Canvas") => Ok(Self::Canvas),
             Some("Window") => Ok(Self::Window),
+            Some("Interrupt") => Ok(Self::Interrupt),
             Some("Task") => Ok(Self::Task(TaskValue::Unit)),
             Some("Int") => Ok(Self::Int),
             Some("Symbol") => Ok(Self::Symbol),
@@ -272,6 +275,7 @@ impl Type {
             Self::Vec4 => "Vec4".into(),
             Self::Canvas => "SkCanvas".into(),
             Self::Window => "SkWindow".into(),
+            Self::Interrupt => "SkInterrupt *".into(),
             Self::Task(_) => "SkUnicodeTask *".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::ExternalRecord(id) => format!("SkUnicodeExternalRecord_{id}"),
@@ -316,6 +320,7 @@ impl Type {
             Self::ChannelText | Self::Channel(_) => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
+            Self::Interrupt => format!("sk_unicode_interrupt_{operation}"),
             Self::Task(_) => format!("sk_unicode_task_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
             Self::ExternalResource(id) => format!("sk_unicode_external_resource_{id}_{operation}"),
@@ -360,6 +365,7 @@ impl Type {
                 | Self::Canvas
                 | Self::Window
                 | Self::ExternalResource(_)
+                | Self::Interrupt
         )
     }
     fn slot_source(self, code: &str) -> String {
@@ -410,6 +416,9 @@ struct Lowerer {
     debug_probes: bool,
     statement_collisions: HashMap<(u32, u32), usize>,
     source_map: Vec<super::CodegenSourceMapEntry>,
+    needs_interrupts: bool,
+    interrupt_context: bool,
+    interrupt_code: String,
     literals: String,
     next: usize,
     functions: HashMap<String, Function>,
@@ -669,7 +678,7 @@ impl Lowerer {
             .ok_or_else(|| self.error(format!("binding '{name}' outside its local scope")))
     }
     fn bind(&mut self, name: &str, variable: Variable) {
-        if self.debug_probes {
+        if self.debug_probes && !self.interrupt_context {
             self.debug_local(name, &variable);
             self.cleanup.last_mut().unwrap().push(format!(
                 "sk_debug_remove_local(\"{}\");",
@@ -1125,6 +1134,12 @@ impl Lowerer {
         expected: Option<Type>,
         read_index: bool,
     ) -> Result<Value, String> {
+        if self.interrupt_context
+            && let Expression::Call { name, args } = expression
+            && let Some(value) = self.interrupt_call(name, args)?
+        {
+            return Ok(value);
+        }
         if let Some(Type::Fixed(kind)) = expected
             && let Some(value) = super::numeric_support::signed_integer_literal(expression)
         {
@@ -2044,6 +2059,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.interrupt_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.input_call(name, args)? {
                     return Ok(value);
                 }
@@ -2363,6 +2381,11 @@ impl Lowerer {
         self.begin_nodes(statement_nodes(statement));
     }
     fn begin_nodes(&mut self, nodes: usize) {
+        if self.interrupt_context {
+            self.frame = None;
+            self.temps.clear();
+            return;
+        }
         let frame = self.id();
         let entries = self.id();
         self.write(format!("SkTempFrame {frame}; SkTempEntry {entries}[{}]; sk_temp_begin(&{frame}, {entries}, {});", nodes*2+4, nodes*2+4));
@@ -2399,11 +2422,11 @@ impl Lowerer {
             .or_insert(1);
         let id = format!("SK-STMT@{}:{}#{}", loc.line, loc.column, collision);
         self.write(format!("/* {id} */"));
-        if self.debug_probes {
-            self.write(format!("sk_debug_probe(\"{id}\");"));
+        if self.debug_probes && !self.interrupt_context {
+                self.write(format!("sk_debug_probe(\"{id}\");"));
         }
         self.statement_body(statement)?;
-        if self.debug_probes {
+        if self.debug_probes && !self.interrupt_context {
             self.debug_statement_update(statement);
         }
         self.write(format!("/* SK-END@{id} */"));
@@ -2421,6 +2444,9 @@ impl Lowerer {
     fn statement_body(&mut self, statement: &Statement) -> Result<(), String> {
         self.line = statement.location().line;
         self.col = statement.location().column;
+        if self.interrupt_statement(statement)? {
+            return Ok(());
+        }
         if self.when_statement(statement)? {
             return Ok(());
         }
@@ -3208,6 +3234,9 @@ pub(super) fn transpile_unicode_with_map(
         debug_probes: options.debug_probes,
         statement_collisions: HashMap::new(),
         source_map: Vec::new(),
+        needs_interrupts: false,
+        interrupt_context: false,
+        interrupt_code: String::new(),
         literals: String::new(),
         next: 0,
         functions: HashMap::new(),
@@ -3539,12 +3568,16 @@ pub(super) fn transpile_unicode_with_map(
         super::runtime_time::emit_time_runtime(&mut prelude, options.target);
     }
     let tasks = lower.needs_tasks || !lower.task_entries.is_empty();
-    if channels || tasks {
+    if channels || tasks || lower.needs_interrupts {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
         super::runtime_tasks::emit_task_runtime(&mut prelude, options);
         if channels {
             super::runtime_channels::emit_unicode_channel_runtime(&mut prelude);
         }
+    }
+    if lower.needs_interrupts {
+        prelude.push_str("#define SK_INTERRUPT_ATTR\n");
+        super::runtime_interrupts::emit_interrupt_runtime(&mut prelude, options.target);
     }
     super::unicode_texts::emit_codec(&mut prelude);
     prelude.push_str(super::temporaries::RUNTIME);
@@ -3571,6 +3604,9 @@ pub(super) fn transpile_unicode_with_map(
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
+    if lower.needs_interrupts {
+        prelude.push_str(include_str!("unicode_interrupts.c"));
+    }
     prelude.push_str(&ffi::declarations(&lower.records));
     prelude.push_str(&super::unicode_nominals::declarations(&lower.nominals));
     prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
@@ -3600,8 +3636,8 @@ pub(super) fn transpile_unicode_with_map(
     let payload_code = super::unicode_payload_channels::emit(&lower.channel_payloads);
     let record_code = super::unicode_records::emit(&lower.records, &lower.aggregate_lists)?;
     let c_code = format!(
-        "{prelude}\n{record_code}\n{payload_code}\n{}\n{}",
-        lower.literals, lower.output
+        "{prelude}\n{record_code}\n{payload_code}\n{}\n{}\n{}",
+        lower.literals, lower.interrupt_code, lower.output
     );
     let markers = c_code
         .lines()
