@@ -4,6 +4,8 @@ use super::unicode_lowering::Type;
 pub(super) fn suffix(ty: Type) -> String {
     match ty {
         Type::Record(id) => format!("record_{id}"),
+        Type::ExternalRecord(id) => format!("external_record_{id}"),
+        Type::ExternalRecordList(id) => format!("list_external_record_{id}"),
         Type::PodList(element) => format!("list_{}", super::unicode_pod_lists::suffix_for(element)),
         Type::AggregateList(id) => format!("aggregate_list_{id}"),
         Type::Nominal(id) => format!("nominal_{id}"),

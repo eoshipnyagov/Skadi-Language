@@ -429,17 +429,18 @@ int main(void) {{
 }
 
 #[test]
-fn record_fields_outside_the_slice_have_coded_gates() {
+fn local_record_layouts_use_the_same_owned_unicode_container_contract() {
     for source in [
         "local struct Row { Text List names }",
         "local struct Row { Int name }",
     ] {
         let program = support::frontend(source).unwrap();
-        let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())
-            .unwrap_err();
-        assert!(
-            error.contains("SC-CG-301") && error.contains("Row"),
-            "{error}"
-        );
+        let c =
+            v01::codegen::transpile_unicode_carrier_slice(&program, Default::default()).unwrap();
+        assert!(c.contains("SkUnicodeRecord_0"));
     }
+    run(
+        "local struct Row { Text List names }\nnew Row row = {names = [\"Я\"]}\noutput(row.names[0])",
+        &["Я"],
+    );
 }

@@ -24,11 +24,22 @@ pub(super) fn parse(
         .position(|record| {
             Some(record.name.as_str()) == name.map(|name| name.rsplit('.').next().unwrap_or(name))
         })
-        .map(Type::Record)
+        .map(|id| {
+            if records[id].resource {
+                Type::ExternalResource(id)
+            } else if records[id].external {
+                Type::ExternalRecord(id)
+            } else {
+                Type::Record(id)
+            }
+        })
         .ok_or_else(|| format!("unsupported type '{}'", name.unwrap_or("void")))
 }
 
 pub(super) fn list_of(element: Type, elements: &mut Vec<Type>) -> Result<Type, String> {
+    if let Type::ExternalRecord(id) = element {
+        return Ok(Type::ExternalRecordList(id));
+    }
     if let Type::Nominal(id) = element {
         return Ok(Type::NominalList(id));
     }

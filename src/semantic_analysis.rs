@@ -2878,6 +2878,15 @@ fn validate_call_args(
             ),
         ));
     }
+    for (index, arg) in args.iter().enumerate() {
+        if let Expression::ViewBorrow(resource) | Expression::EditBorrow(resource) = arg
+            && matches!(places::lookup(resource, scope, structs), Some(ValueType::ExternalResource(_)))
+            && args.iter().enumerate().any(|(other, arg)|
+                other != index && expression_moves_owner(arg, resource))
+        {
+            return Err(sem_err(SEM_INVALID_CONTEXT,format!("borrowed resource '{resource}' cannot also be moved by another argument of '{name}'; finish the borrowed call before transferring ownership.")));
+        }
+    }
     if let Some((receiver, _)) = name.rsplit_once('.')
         && scope.contains_key(places::root(receiver)) {
         infer_expression_type(&places::expression(receiver),scope,memory_state,functions,structs,fn_ctx)?;
@@ -2978,6 +2987,23 @@ fn validate_call_args(
         }
     }
     Ok(())
+}
+
+fn expression_moves_owner(expression: &Expression, resource: &str) -> bool {
+    match expression {
+        Expression::Move(name) => name == resource,
+        Expression::Call { args, .. } | Expression::RunTask { args, .. }
+        | Expression::ListLiteral(args) => args.iter().any(|arg| expression_moves_owner(arg, resource)),
+        Expression::BinaryOp { left, right, .. } => expression_moves_owner(left, resource)
+            || right.as_deref().is_some_and(|right| expression_moves_owner(right, resource)),
+        Expression::Index { base, index } => expression_moves_owner(base, resource)
+            || expression_moves_owner(index, resource),
+        Expression::StructConstruction { fields } => fields.values()
+            .any(|value| expression_moves_owner(value, resource)),
+        Expression::WaitTask { timeout, .. } => timeout.as_deref()
+            .is_some_and(|timeout| expression_moves_owner(timeout, resource)),
+        _ => false,
+    }
 }
 
 fn resolve_function_name<'a>(

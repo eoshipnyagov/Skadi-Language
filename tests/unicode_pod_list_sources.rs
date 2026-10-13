@@ -249,7 +249,8 @@ fn unsupported_payloads_and_wrong_element_assignments_remain_coded() {
         "local struct Row { Text value }\nnew Row List values = []",
         "local struct Row { Int value }\nfn make() returns Row List { return [] }",
     ] {
-        assert!(generate(source).unwrap_err().contains("SC-CG-301"));
+        let c = generate(source).unwrap();
+        assert!(c.contains("SkUnicodeAggregateList_0"));
     }
 }
 

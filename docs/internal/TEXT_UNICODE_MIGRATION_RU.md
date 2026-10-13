@@ -719,3 +719,17 @@ Const observation signatures исправлены в shared runtime, не отк
 qualifier warnings. Win32 hidden-window tests подтверждают delivery и frame edges;
 POSIX evidence ограничено compile/headless. Семантика кадров не переработана.
 [Контракт, платформенные границы и проверки](UNICODE_CANVAS_INPUT_RU.md).
+
+## Native C ABI/resources: checkpoint 2026-10-13
+
+External prototypes/native calls не используют internal status/out ABI обычных
+Skadi functions. Foreign C layouts отделены от owning records; Buffer borrowing
+использует актуальные pointer/length без копии backing. Opaque resource view/edit
+и consuming move подключены без guessed destructor, с checked factory/out rules.
+Local functions/structs используют общую реализацию, module privacy сохраняется.
+
+Native scalar inventory, foreign layouts/value snapshots, checked failures,
+resource lifetime negatives, late argument effects и no-allocation Buffer reads
+проверены. Запрещён borrow owner, перемещаемого другим argument expression;
+регрессионный parser gate new Buffer(T) восстановлен.
+[Контракт и evidence](UNICODE_C_ABI_RESTORE_RU.md).

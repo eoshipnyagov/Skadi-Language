@@ -11,6 +11,16 @@ impl Type {
 }
 impl Lowerer {
     fn channel_prefix(&mut self, payload: Type) -> String {
+        if let Type::NominalList(id) = payload
+            && !self.nominal_lists.contains(&id)
+        {
+            self.nominal_lists.push(id);
+        }
+        if let Type::ExternalRecordList(id) = payload
+            && !self.external_record_lists.contains(&id)
+        {
+            self.external_record_lists.push(id);
+        }
         self.needs_channels = true;
         if !self.channel_payloads.contains(&payload) {
             self.channel_payloads.push(payload);

@@ -182,8 +182,8 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "external struct Reading { i32 value }",
-        "external fn native_value() returns i32",
+        "Interrupt timer = interrupts.periodic(10ms)",
+        "Channel(Int) ticks = channel(1)\nInterrupt timer = interrupts.periodic(10ms)\non interrupt timer { ticks.try_send(1) }",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);
@@ -275,10 +275,7 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
         String::from_utf8_lossy(&debug.stderr).contains("SC-CG-303"),
         "{debug:?}"
     );
-    workspace.write(
-        "math.skd",
-        "external fn native_value() returns i32\noutput(native_value())",
-    );
+    workspace.write("math.skd", "Interrupt timer = interrupts.periodic(10ms)");
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
     assert!(
@@ -600,6 +597,51 @@ fn canvas_input_example_builds_through_default_cli_and_headless_key_program_runs
             stdout.lines().any(|line| line == "W") && stdout.lines().any(|line| line == "2"),
             "{output:?}"
         );
+    }
+}
+
+#[test]
+fn native_c_abi_project_and_unicode_text_share_the_default_cli_pipeline() {
+    let workspace = Workspace::new();
+    workspace.write(
+        "Skadi.toml",
+        include_str!("../../../examples/c-abi/Skadi.toml"),
+    );
+    workspace.write(
+        "src/sensor.skd",
+        include_str!("../../../examples/c-abi/src/sensor.skd"),
+    );
+    workspace.write(
+        "native/sensor.c",
+        include_str!("../../../examples/c-abi/native/sensor.c"),
+    );
+    workspace.write(
+        "src/main.skd",
+        &format!(
+            "{}\nnew Text text = \"Я\\0🙂\"\noutput(len(text), \"|\", byte_len(text))\n",
+            include_str!("../../../examples/c-abi/src/main.skd")
+        ),
+    );
+    success(&cli(&workspace.0, &["format"]));
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    let output = cli(&workspace.0, &["run"]);
+    success(&output);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in [
+        "Calibrated reading: 400",
+        "Reading valid: true",
+        "Packet checksum: 60 -> 63",
+        "Opaque handle value: 400 -> 405",
+        "Handle allocation failed",
+        "3|7",
+    ] {
+        assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
     }
 }
 

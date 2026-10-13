@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 mod channels;
 mod control;
+mod ffi;
 mod input;
 mod memory;
 pub(super) mod numbers;
@@ -51,6 +52,10 @@ pub(super) enum Type {
     Window,
     Task(TaskValue),
     Record(usize),
+    ExternalRecord(usize),
+    ExternalRecordList(usize),
+    ExternalResource(usize),
+    Buffer(usize),
     Int,
     Symbol,
     Char,
@@ -93,6 +98,8 @@ pub(super) enum TaskValue {
     Key,
     MouseButton,
     Record(usize),
+    ExternalRecord(usize),
+    ExternalRecordList(usize),
 }
 impl TaskValue {
     pub(super) fn from_type(ty: Type) -> Option<Self> {
@@ -129,6 +136,8 @@ impl TaskValue {
             Type::Key => Self::Key,
             Type::MouseButton => Self::MouseButton,
             Type::Record(id) => Self::Record(id),
+            Type::ExternalRecord(id) => Self::ExternalRecord(id),
+            Type::ExternalRecordList(id) => Self::ExternalRecordList(id),
             _ => return None,
         })
     }
@@ -166,6 +175,8 @@ impl TaskValue {
             Self::Key => Type::Key,
             Self::MouseButton => Type::MouseButton,
             Self::Record(id) => Type::Record(id),
+            Self::ExternalRecord(id) => Type::ExternalRecord(id),
+            Self::ExternalRecordList(id) => Type::ExternalRecordList(id),
         }
     }
 }
@@ -262,6 +273,10 @@ impl Type {
             Self::Window => "SkWindow".into(),
             Self::Task(_) => "SkUnicodeTask *".into(),
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
+            Self::ExternalRecord(id) => format!("SkUnicodeExternalRecord_{id}"),
+            Self::ExternalRecordList(id) => format!("SkUnicodePodList_external_record_{id}"),
+            Self::ExternalResource(id) => format!("SkUnicodeExternalResource_{id}"),
+            Self::Buffer(_) => unreachable!("Buffer is only a native parameter descriptor"),
             Self::Int => "SkInt".into(),
             Self::Symbol => "uint32_t".into(),
             Self::Char => "uint8_t".into(),
@@ -280,6 +295,7 @@ impl Type {
                 | Self::PodList(_)
                 | Self::AggregateList(_)
                 | Self::NominalList(_)
+                | Self::ExternalRecordList(_)
                 | Self::Record(_)
         )
     }
@@ -301,6 +317,10 @@ impl Type {
             Self::Window => format!("sk_unicode_window_{operation}"),
             Self::Task(_) => format!("sk_unicode_task_{operation}"),
             Self::Record(id) => format!("sk_unicode_record_{id}_{operation}"),
+            Self::ExternalResource(id) => format!("sk_unicode_external_resource_{id}_{operation}"),
+            Self::ExternalRecordList(id) => {
+                format!("sk_unicode_pod_list_external_record_{id}_{operation}")
+            }
             _ => unreachable!("managed helper"),
         }
     }
@@ -323,6 +343,7 @@ impl Type {
             Self::PathList => Some(Self::Path),
             Self::PodList(element) => Some(super::unicode_pod_lists::ELEMENTS[element]),
             Self::NominalList(id) => Some(Self::Nominal(id)),
+            Self::ExternalRecordList(id) => Some(Self::ExternalRecord(id)),
             _ => None,
         }
     }
@@ -332,7 +353,12 @@ impl Type {
     fn linear(self) -> bool {
         matches!(
             self,
-            Self::File | Self::ChannelText | Self::Channel(_) | Self::Canvas | Self::Window
+            Self::File
+                | Self::ChannelText
+                | Self::Channel(_)
+                | Self::Canvas
+                | Self::Window
+                | Self::ExternalResource(_)
         )
     }
     fn slot_source(self, code: &str) -> String {
@@ -347,6 +373,8 @@ impl Type {
 pub(super) struct Record {
     pub name: String,
     pub fields: Vec<(String, Type)>,
+    pub external: bool,
+    pub resource: bool,
 }
 
 #[derive(Clone)]
@@ -361,6 +389,7 @@ struct Function {
     params: Vec<FunctionParam>,
     result: Type,
     danger: bool,
+    external: bool,
 }
 #[derive(Clone)]
 struct Recovery {
@@ -388,6 +417,7 @@ struct Lowerer {
     records: Vec<Record>,
     nominals: Vec<super::unicode_nominals::Nominal>,
     nominal_lists: Vec<usize>,
+    external_record_lists: Vec<usize>,
     needs_args: bool,
     needs_channels: bool,
     needs_canvas_text: bool,
@@ -415,6 +445,17 @@ struct Lowerer {
 
 impl Lowerer {
     fn parse_type(&mut self, name: Option<&str>) -> Result<Type, String> {
+        if let Some(inner) = name
+            .and_then(|name| name.strip_prefix("Buffer("))
+            .and_then(|name| name.strip_suffix(')'))
+        {
+            let ty = Type::parse(Some(inner)).map_err(|form| self.error(form))?;
+            let id = super::unicode_pod_lists::ELEMENTS
+                .iter()
+                .position(|element| *element == ty)
+                .ok_or_else(|| self.error("unsupported native Buffer element"))?;
+            return Ok(Type::Buffer(id));
+        }
         if let Some(inner) = name
             .and_then(|name| name.strip_prefix("Channel("))
             .and_then(|name| name.strip_suffix(')'))
@@ -516,7 +557,7 @@ impl Lowerer {
                 variable.ty = Type::Float;
                 continue;
             }
-            let Type::Record(id) = variable.ty else {
+            let (Type::Record(id) | Type::ExternalRecord(id)) = variable.ty else {
                 return Err(self.error("non-record member access"));
             };
             let ty = self.records[id]
@@ -538,6 +579,11 @@ impl Lowerer {
         }
     }
     fn temporary_type(&mut self, ty: Type, region: &str) -> String {
+        if let Type::ExternalRecordList(id) = ty
+            && !self.external_record_lists.contains(&id)
+        {
+            self.external_record_lists.push(id);
+        }
         if let Type::NominalList(id) = ty
             && !self.nominal_lists.contains(&id)
         {
@@ -1331,10 +1377,16 @@ impl Lowerer {
                 Ok(self.scalar(ty, format!("({}){{{}}}", ty.c(), components.join(","))))
             }
             Expression::StructConstruction { fields } => {
-                let Some(Type::Record(id)) = expected else {
+                let Some(ty @ (Type::Record(id) | Type::ExternalRecord(id))) = expected else {
                     return Err(self.error("record constructor without expected type"));
                 };
-                let result = self.temporary_type(Type::Record(id), "sk_mem_current()");
+                let result = if ty.managed() {
+                    self.temporary_type(ty, "sk_mem_current()")
+                } else {
+                    let result = self.id();
+                    self.write(format!("{} {result} = {{0}};", ty.c()));
+                    result
+                };
                 let mut keys = fields.keys().collect::<Vec<_>>();
                 keys.sort();
                 for field in keys {
@@ -1364,9 +1416,9 @@ impl Lowerer {
                     }
                 }
                 Ok(Value {
-                    ty: Type::Record(id),
+                    ty,
                     code: result,
-                    owned: true,
+                    owned: ty.managed(),
                     literal: false,
                 })
             }
@@ -1438,7 +1490,10 @@ impl Lowerer {
                         literal: false,
                     });
                 }
-                if matches!(base.ty, Type::PodList(_) | Type::NominalList(_)) {
+                if matches!(
+                    base.ty,
+                    Type::PodList(_) | Type::NominalList(_) | Type::ExternalRecordList(_)
+                ) {
                     return Ok(
                         self.scalar(element, format!("({}).data[{}]", base.code, index.code))
                     );
@@ -1998,6 +2053,9 @@ impl Lowerer {
                 if let Some(receiver) = receiver {
                     args.insert(0, receiver);
                 }
+                if function.external {
+                    return self.external_call(&function, &args);
+                }
                 if args.len() != function.params.len() {
                     return Err(self.error("call arity mismatch"));
                 }
@@ -2482,7 +2540,10 @@ impl Lowerer {
                         literal: false,
                     };
                     self.assign_managed(&local, &value, false);
-                } else if matches!(collection.ty, Type::PodList(_) | Type::NominalList(_)) {
+                } else if matches!(
+                    collection.ty,
+                    Type::PodList(_) | Type::NominalList(_) | Type::ExternalRecordList(_)
+                ) {
                     self.write(format!(
                         "{} {local} = ({collection_code}).data[{index}];",
                         element.c()
@@ -2959,6 +3020,9 @@ impl Lowerer {
         Ok(())
     }
     fn signature(&mut self, function: &Function, names: &[String]) -> Result<String, String> {
+        if function.external {
+            return self.external_signature(function, names);
+        }
         let mut params = Vec::new();
         for (param, name) in function.params.iter().zip(names) {
             let ty = self.parameter_type(param.param_type.as_deref())?;
@@ -2971,7 +3035,7 @@ impl Lowerer {
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
-                (Type::File | Type::ChannelText | Type::Channel(_), BorrowMode::Move) => {
+                (ty, BorrowMode::Move) if ty.linear() => {
                     format!("{} {name}", ty.c())
                 }
                 _ => return Err(self.error("move parameter")),
@@ -3109,6 +3173,7 @@ pub fn transpile_unicode_carrier_slice(
         records,
         nominals,
         nominal_lists: Vec::new(),
+        external_record_lists: Vec::new(),
         needs_args: false,
         needs_channels: false,
         needs_canvas_text: false,
@@ -3145,20 +3210,20 @@ pub fn transpile_unicode_carrier_slice(
             returns,
             is_danger,
             is_external,
-            is_local,
             ..
         } = statement
         {
             lower.line = statement.location().line;
             lower.col = statement.location().column;
-            if *is_external || *is_local {
-                return Err(lower.error("external/local function"));
-            }
             let result = lower.parse_type(returns.as_deref())?;
             if result == Type::Memory {
                 return Err(lower.error("Memory return"));
             }
-            let code = lower.id();
+            let code = if *is_external {
+                name.clone()
+            } else {
+                lower.id()
+            };
             lower.functions.insert(
                 name.clone(),
                 Function {
@@ -3166,6 +3231,7 @@ pub fn transpile_unicode_carrier_slice(
                     params: params.clone(),
                     result,
                     danger: *is_danger,
+                    external: *is_external,
                 },
             );
         }
@@ -3225,6 +3291,9 @@ pub fn transpile_unicode_carrier_slice(
         } = statement
         {
             let function = lower.functions[name].clone();
+            if function.external {
+                continue;
+            }
             let names = params.iter().map(|_| lower.id()).collect::<Vec<_>>();
             lower.result = function.result;
             lower.danger = function.danger;
@@ -3334,6 +3403,11 @@ pub fn transpile_unicode_carrier_slice(
         .chain(lower.aggregate_lists.iter().copied())
         .collect::<Vec<_>>();
     for ty in declared_lists {
+        if let Type::ExternalRecordList(id) = ty
+            && !lower.external_record_lists.contains(&id)
+        {
+            lower.external_record_lists.push(id);
+        }
         if let Type::NominalList(id) = ty
             && !lower.nominal_lists.contains(&id)
         {
@@ -3425,8 +3499,16 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
+    prelude.push_str(&ffi::declarations(&lower.records));
     prelude.push_str(&super::unicode_nominals::declarations(&lower.nominals));
     prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
+    prelude.push_str(&super::unicode_pod_lists::emit_named(
+        &lower
+            .external_record_lists
+            .iter()
+            .map(|id| (format!("external_record_{id}"), Type::ExternalRecord(*id)))
+            .collect::<Vec<_>>(),
+    ));
     prelude.push_str(&super::unicode_pod_lists::emit_named(
         &lower
             .nominal_lists

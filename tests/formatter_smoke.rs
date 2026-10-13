@@ -190,6 +190,27 @@ wait worker_task
 }
 
 #[test]
+fn formatter_preserves_import_positions_aliases_and_ignores_import_text_inside_strings() {
+    let source = "output(\"before\")\nimport   \"./native.skd\"   as   native\nnew Text text=\"import \\\"inside\\\"\"\nimport \"package/api.skd\"\noutput(text)\n";
+    let formatted = format_source(source).unwrap();
+    assert!(
+        formatted.find("before").unwrap()
+            < formatted.find("import \"./native.skd\" as native").unwrap()
+    );
+    assert!(
+        formatted.find("new Text text").unwrap()
+            < formatted.find("import \"package/api.skd\"").unwrap()
+    );
+    assert!(formatted.contains("import \\\"inside\\\""));
+    assert_eq!(format_source(&formatted).unwrap(), formatted);
+    assert!(
+        format_source("import \"./native.skd\" as\n")
+            .unwrap_err()
+            .contains("SC-PARSE-003")
+    );
+}
+
+#[test]
 fn formats_variadic_output_without_changing_argument_spacing() {
     let source = "output(\"count: \",count,\", ready=\",true)\n";
     let formatted = format_source(source).expect("format should succeed");

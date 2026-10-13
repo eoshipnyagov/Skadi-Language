@@ -56,6 +56,9 @@ actions TUI. Обычное format работает независимо от co
   bit_* и wrapping_* для fixed-width integers. Text/List index и slice принимают
   целочисленные типы без сужения большого unsigned значения.
 - Поддержанные формы в импортированных модулях, aliases и local dependencies.
+- Bounded C ABI: external scalar/danger fn, C-layout structs, opaque resources и
+  view/edit Buffer(T) из fixed scalar Lists. Native manifest compile/run,
+  local functions/structs и foreign value List/Task/Channel поддержаны.
 
 Новый project template использует только этот участок: greeting и Text List
 этапов check/build/run. Обычный new -> check -> build -> run остается рабочим.
@@ -75,8 +78,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-External C ABI,
-неподдержанных task payload/entry forms и остальных встроенных операций.
+Неподдержанных task payload/entry forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
 Embedded/cross-target codegen и debugger probes тоже пока не подключены:

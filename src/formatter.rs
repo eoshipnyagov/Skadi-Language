@@ -2,6 +2,7 @@ use crate::ast_nodes::{
     BlockStatement, BorrowMode, Expression, ForLoopStyle, FunctionParam, Program, Statement,
     StructMethod,
 };
+use crate::common_types::TokenKind;
 use crate::lexer::lex;
 use crate::parser::parse_program;
 
@@ -9,8 +10,64 @@ const INDENT: &str = "    ";
 
 pub fn format_source(source: &str) -> Result<String, String> {
     let tokens = lex(source).map_err(|err| err.to_string())?;
-    let program = parse_program(&tokens)?;
-    format_program(&program)
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut cursor = 0;
+    let mut depth = 0;
+    while cursor < tokens.len() {
+        let token = &tokens[cursor];
+        let line_start = cursor == 0 || tokens[cursor - 1].kind() == TokenKind::NewLine;
+        if depth == 0
+            && line_start
+            && token.lexeme == "import"
+            && tokens
+                .get(cursor + 1)
+                .is_some_and(|token| token.kind() == TokenKind::TypeString)
+        {
+            let end = tokens[cursor..]
+                .iter()
+                .position(|token| token.kind() == TokenKind::NewLine)
+                .map_or(tokens.len(), |offset| cursor + offset);
+            let directive = &tokens[cursor..end];
+            let valid = directive.len() == 2
+                || directive.len() == 4
+                    && directive[2].lexeme == "as"
+                    && directive[3].kind() == TokenKind::Identifier;
+            if !valid || directive[1].lexeme.contains('\n') {
+                return Err(format!(
+                    "Parse error at line {}, col {}: [SC-PARSE-003] expected import \"path\" with optional 'as alias'.",
+                    token.line, token.col
+                ));
+            }
+            if start < cursor {
+                let formatted = format_program(&parse_program(&tokens[start..cursor])?)?;
+                if !formatted.trim().is_empty() {
+                    parts.push(formatted.trim_end().to_string());
+                }
+            }
+            let mut import = format!("import {}", directive[1].lexeme);
+            if directive.len() == 4 {
+                import.push_str(&format!(" as {}", directive[3].lexeme));
+            }
+            parts.push(import);
+            cursor = end;
+            start = end;
+            continue;
+        }
+        if token.kind() == TokenKind::OpPunctuation {
+            if token.lexeme == "{" {
+                depth += 1;
+            } else if token.lexeme == "}" {
+                depth -= 1;
+            }
+        }
+        cursor += 1;
+    }
+    let formatted = format_program(&parse_program(&tokens[start..])?)?;
+    if !formatted.trim().is_empty() {
+        parts.push(formatted.trim_end().to_string());
+    }
+    Ok(format!("{}\n", parts.join("\n\n")))
 }
 
 pub fn format_program(program: &Program) -> Result<String, String> {

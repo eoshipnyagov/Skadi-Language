@@ -1764,6 +1764,16 @@ fn parse_variable_declaration(
         idx = next;
     }
 
+    if declared_type
+        .as_deref()
+        .is_some_and(|name| name.starts_with("Buffer("))
+    {
+        return Err(parse_err(
+            "SC-PARSE-140",
+            "Buffer(T) is call-scoped and may only appear in external fn parameters.",
+        ));
+    }
+
     if idx >= tokens.len() || tokens[idx].kind() != TokenKind::Identifier {
         return Err(parse_err(
             "SC-PARSE-139",

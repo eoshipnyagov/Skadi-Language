@@ -24,17 +24,14 @@ pub(super) fn collect(
         .collect::<Vec<_>>();
     let mut records = declarations
         .iter()
-        .map(|(name, ..)| Record {
+        .map(|(name, _, external, resource, _)| Record {
             name: (*name).clone(),
             fields: Vec::new(),
+            external: **external,
+            resource: **resource,
         })
         .collect::<Vec<_>>();
-    for (id, (name, fields, external, resource, local)) in declarations.into_iter().enumerate() {
-        if *external || *resource || *local {
-            return Err(format!(
-                "[SC-CG-301] Unicode carrier slice does not support external/resource/local record '{name}'."
-            ));
-        }
+    for (id, (name, fields, _, _, _)) in declarations.into_iter().enumerate() {
         for field in fields {
             let ty = super::unicode_aggregate_lists::parse(Some(&field.field_type), &records, nominals, lists)
                 .map_err(|_| format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type))?;
@@ -125,6 +122,9 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
     let mut order = Vec::new();
     let mut state = vec![0; records.len()];
     for id in 0..records.len() {
+        if records[id].external {
+            continue;
+        }
         visit(id, records, &mut state, &mut order)?;
     }
     let mut out = String::new();
@@ -134,6 +134,9 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
     }
     out.push_str(&super::unicode_aggregate_lists::declarations(lists));
     for id in &order {
+        if records[*id].external {
+            continue;
+        }
         let ty = Type::Record(*id);
         let c = ty.c();
         out.push_str(&format!("struct {c} {{ SkMemoryRegion *__sku_region;\n"));
@@ -143,12 +146,18 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
         out.push_str("};\n");
     }
     for id in &order {
+        if records[*id].external {
+            continue;
+        }
         let ty = Type::Record(*id);
         let c = ty.c();
         out.push_str(&format!("static {c} {}(SkMemoryRegion *);\nstatic void {}({c} *);\nstatic bool {}({c} *, const {c} *);\nstatic bool {}({c} *, {c} *);\n",ty.helper("empty"),ty.helper("drop"),ty.helper("copy"),ty.helper("take")));
     }
     let mut resources = vec![false; records.len()];
     for id in order {
+        if records[id].external {
+            continue;
+        }
         let ty = Type::Record(id);
         let c = ty.c();
         let fields = &records[id].fields;
@@ -160,6 +169,7 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
             | Type::PodList(_)
             | Type::AggregateList(_) => true,
             Type::NominalList(_) => true,
+            Type::ExternalRecordList(_) => true,
             Type::Record(child) => resources[*child],
             _ => false,
         });
@@ -209,6 +219,10 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
                     ty.helper("copy")
                 )),
                 Type::NominalList(_) => Some(format!(
+                    "{}(&fresh.{field}, &source->{field}, NULL)",
+                    ty.helper("copy")
+                )),
+                Type::ExternalRecordList(_) => Some(format!(
                     "{}(&fresh.{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
