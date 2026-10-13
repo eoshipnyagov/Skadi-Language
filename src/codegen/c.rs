@@ -5015,7 +5015,7 @@ fn generated_line(out: &str) -> u32 {
     out.bytes().filter(|byte| *byte == b'\n').count() as u32 + 1
 }
 
-fn statement_kind(statement: &Statement) -> &'static str {
+pub(super) fn statement_kind(statement: &Statement) -> &'static str {
     match statement {
         Statement::VarDecl { .. } => "variable_declaration",
         Statement::MemoryDecl { .. } => "memory_declaration",

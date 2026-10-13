@@ -30,8 +30,10 @@ typedef struct {
 
 static SK_THREAD_LOCAL SkDebugFrame sk_debug_frames[SK_DEBUG_MAX_FRAMES];
 static SK_THREAD_LOCAL size_t sk_debug_frame_count = 0;
+static SK_THREAD_LOCAL size_t sk_debug_overflow_frames = 0;
 static int sk_debug_initialized = 0;
 static int sk_debug_step_mode = 0;
+static unsigned long long sk_debug_step_thread = 0;
 static const char *sk_debug_breakpoints = NULL;
 
 #if defined(_WIN32)
@@ -96,13 +98,14 @@ static void sk_debug_copy(char *target, size_t capacity, const char *value) {
 
 static void sk_debug_enter(const char *function_name) {
     SkDebugFrame *frame;
-    if (sk_debug_frame_count >= SK_DEBUG_MAX_FRAMES) return;
+    if (sk_debug_frame_count >= SK_DEBUG_MAX_FRAMES) { ++sk_debug_overflow_frames; return; }
     frame = &sk_debug_frames[sk_debug_frame_count++];
     memset(frame, 0, sizeof(*frame));
     sk_debug_copy(frame->function_name, sizeof(frame->function_name), function_name);
 }
 
 static void sk_debug_leave(void) {
+    if (sk_debug_overflow_frames) { --sk_debug_overflow_frames; return; }
     if (sk_debug_frame_count > 0) sk_debug_frame_count--;
 }
 
@@ -121,11 +124,24 @@ static SkDebugLocal *sk_debug_find_local(SkDebugFrame *frame, const char *name) 
 }
 
 static void sk_debug_set_local(const char *name, const char *type_name, const char *value) {
+    if (sk_debug_overflow_frames) return;
     SkDebugLocal *local = sk_debug_find_local(sk_debug_current_frame(), name);
     if (local == NULL) return;
     sk_debug_copy(local->name, sizeof(local->name), name);
     sk_debug_copy(local->type_name, sizeof(local->type_name), type_name);
     sk_debug_copy(local->value, sizeof(local->value), value);
+}
+
+static void sk_debug_remove_local(const char *name) {
+    if (sk_debug_overflow_frames) return;
+    SkDebugFrame *frame=sk_debug_current_frame();
+    size_t length=strlen(name);
+    for(size_t i=0;i<frame->local_count;) {
+        if(strcmp(frame->locals[i].name,name)==0 || (strncmp(frame->locals[i].name,name,length)==0 && frame->locals[i].name[length]=='.')) {
+            memmove(&frame->locals[i],&frame->locals[i+1],(frame->local_count-i-1)*sizeof(frame->locals[0]));
+            --frame->local_count;
+        } else ++i;
+    }
 }
 
 static void sk_debug_local_i64(const char *name, const char *type_name, long long value) {
@@ -298,6 +314,7 @@ static void sk_debug_terminal_stop(const char *statement_id) {
         }
         if (strcmp(command, "s") == 0 || strcmp(command, "step") == 0) {
             sk_debug_step_mode = 1;
+            sk_debug_step_thread = sk_debug_thread_id();
             return;
         }
         if (strcmp(command, "q") == 0 || strcmp(command, "quit") == 0) exit(0);
@@ -307,6 +324,9 @@ static void sk_debug_terminal_stop(const char *statement_id) {
 
 static void sk_debug_probe(const char *statement_id) {
     char command[64];
+    if (sk_debug_overflow_frames) return;
+    SkDebugFrame *frame=sk_debug_current_frame();
+    sk_debug_copy(frame->statement_id,sizeof(frame->statement_id),statement_id);
     sk_debug_lock();
     if (!sk_debug_initialized) {
         const char *step = getenv("SKADI_DEBUG_STEP");
@@ -315,7 +335,7 @@ static void sk_debug_probe(const char *statement_id) {
         sk_debug_open_transport();
         sk_debug_initialized = 1;
     }
-    if (!sk_debug_step_mode && !sk_debug_has_breakpoint(statement_id)) {
+    if (!(sk_debug_step_mode && (!sk_debug_step_thread || sk_debug_step_thread == sk_debug_thread_id())) && !sk_debug_has_breakpoint(statement_id)) {
         sk_debug_unlock();
         return;
     }
@@ -331,7 +351,7 @@ static void sk_debug_probe(const char *statement_id) {
         sk_debug_unlock();
         return;
     }
-    if (strcmp(command, "STEP") == 0) sk_debug_step_mode = 1;
+    if (strcmp(command, "STEP") == 0) { sk_debug_step_mode = 1; sk_debug_step_thread = sk_debug_thread_id(); }
     else if (strcmp(command, "QUIT") == 0) exit(0);
     else sk_debug_step_mode = 0;
     sk_debug_unlock();

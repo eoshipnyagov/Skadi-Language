@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 mod channels;
 mod control;
+mod debug;
 mod ffi;
 mod input;
 mod memory;
@@ -406,6 +407,9 @@ struct Value {
 
 struct Lowerer {
     output: String,
+    debug_probes: bool,
+    statement_collisions: HashMap<(u32, u32), usize>,
+    source_map: Vec<super::CodegenSourceMapEntry>,
     literals: String,
     next: usize,
     functions: HashMap<String, Function>,
@@ -665,6 +669,13 @@ impl Lowerer {
             .ok_or_else(|| self.error(format!("binding '{name}' outside its local scope")))
     }
     fn bind(&mut self, name: &str, variable: Variable) {
+        if self.debug_probes {
+            self.debug_local(name, &variable);
+            self.cleanup.last_mut().unwrap().push(format!(
+                "sk_debug_remove_local(\"{}\");",
+                super::names::display_name(name)
+            ));
+        }
         self.scopes
             .last_mut()
             .unwrap()
@@ -2380,6 +2391,34 @@ impl Lowerer {
         Ok(())
     }
     fn statement(&mut self, statement: &Statement) -> Result<(), String> {
+        let loc = statement.location();
+        let collision = self
+            .statement_collisions
+            .entry((loc.line, loc.column))
+            .and_modify(|count| *count += 1)
+            .or_insert(1);
+        let id = format!("SK-STMT@{}:{}#{}", loc.line, loc.column, collision);
+        self.write(format!("/* {id} */"));
+        if self.debug_probes {
+            self.write(format!("sk_debug_probe(\"{id}\");"));
+        }
+        self.statement_body(statement)?;
+        if self.debug_probes {
+            self.debug_statement_update(statement);
+        }
+        self.write(format!("/* SK-END@{id} */"));
+        self.source_map.push(super::CodegenSourceMapEntry {
+            statement_id: id,
+            statement_kind: super::c::statement_kind(statement),
+            source_line: loc.line,
+            source_col: loc.column,
+            generated_start_line: 0,
+            generated_end_line: 0,
+        });
+        Ok(())
+    }
+
+    fn statement_body(&mut self, statement: &Statement) -> Result<(), String> {
         self.line = statement.location().line;
         self.col = statement.location().column;
         if self.when_statement(statement)? {
@@ -3125,6 +3164,13 @@ pub fn transpile_unicode_carrier_slice(
     program: &Program,
     options: CodegenOptions,
 ) -> Result<String, String> {
+    transpile_unicode_with_map(program, options).map(|output| output.c_code)
+}
+
+pub(super) fn transpile_unicode_with_map(
+    program: &Program,
+    options: CodegenOptions,
+) -> Result<super::CodegenOutput, String> {
     crate::semantic_analysis::semantic_analyze_unicode_sources(program)?;
     // This slice owns recursive Text List fields, unlike the legacy preflight.
     // Preserve all its other numeric/target checks rather than bypassing the gate.
@@ -3139,11 +3185,8 @@ pub fn transpile_unicode_carrier_slice(
         }
     }
     super::c::ensure_codegen_supported_with_options(&preflight, options)?;
-    if options.target != CTarget::Desktop || options.debug_probes {
-        return Err(
-            "[SC-CG-303] Unicode carrier source slice supports desktop without debug probes only."
-                .into(),
-        );
+    if options.target != CTarget::Desktop {
+        return Err("[SC-CG-303] Unicode carrier source slice supports desktop only.".into());
     }
     let program = super::names::lower(program);
     let nominals = super::unicode_nominals::collect(&program);
@@ -3162,6 +3205,9 @@ pub fn transpile_unicode_carrier_slice(
     }
     let mut lower = Lowerer {
         output: String::new(),
+        debug_probes: options.debug_probes,
+        statement_collisions: HashMap::new(),
+        source_map: Vec::new(),
         literals: String::new(),
         next: 0,
         functions: HashMap::new(),
@@ -3301,6 +3347,17 @@ pub fn transpile_unicode_carrier_slice(
             lower.cleanup.push(Vec::new());
             let signature = lower.signature(&function, &names)?;
             lower.write(format!("{signature} {{"));
+            if lower.debug_probes {
+                lower.write(format!(
+                    "sk_debug_enter(\"{}\");",
+                    super::names::display_name(name)
+                ));
+                lower
+                    .cleanup
+                    .last_mut()
+                    .unwrap()
+                    .push("sk_debug_leave();".into());
+            }
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
                 let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
@@ -3354,6 +3411,14 @@ pub fn transpile_unicode_carrier_slice(
     lower.write("int main(void) {");
     lower.scopes.push(HashMap::new());
     lower.cleanup.push(Vec::new());
+    if lower.debug_probes {
+        lower.write("sk_debug_enter(\"<main>\");");
+        lower
+            .cleanup
+            .last_mut()
+            .unwrap()
+            .push("sk_debug_leave();".into());
+    }
     for statement in &program.statements {
         if !matches!(
             statement,
@@ -3429,6 +3494,10 @@ pub fn transpile_unicode_carrier_slice(
     );
     prelude.push_str("#include <float.h>\n");
     super::runtime_memory::emit_thread_local_support(&mut prelude);
+    if lower.debug_probes {
+        prelude.push_str("#if defined(_WIN32)\n#include <winsock2.h>\n#include <ws2tcpip.h>\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <sys/socket.h>\n#include <netinet/in.h>\n#include <arpa/inet.h>\n#include <unistd.h>\n#endif\n");
+        prelude.push_str(include_str!("debug_runtime.c"));
+    }
     super::runtime_numbers::emit_numeric_runtime(&mut prelude, options.int_width);
     if lower.needs_math {
         super::runtime_numbers::emit_math_runtime(&mut prelude);
@@ -3496,6 +3565,9 @@ pub fn transpile_unicode_carrier_slice(
         prelude.push_str(include_str!("unicode_channels.c"));
     }
     prelude.push_str(include_str!("unicode_paths.c"));
+    if lower.debug_probes {
+        prelude.push_str(include_str!("unicode_debug_preview.c"));
+    }
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
@@ -3527,8 +3599,28 @@ pub fn transpile_unicode_carrier_slice(
     }
     let payload_code = super::unicode_payload_channels::emit(&lower.channel_payloads);
     let record_code = super::unicode_records::emit(&lower.records, &lower.aggregate_lists)?;
-    Ok(format!(
+    let c_code = format!(
         "{prelude}\n{record_code}\n{payload_code}\n{}\n{}",
         lower.literals, lower.output
-    ))
+    );
+    let markers = c_code
+        .lines()
+        .enumerate()
+        .filter_map(|(line, text)| {
+            text.strip_prefix("/* ")
+                .and_then(|text| text.strip_suffix(" */"))
+                .map(|id| (id.to_string(), line as u32 + 1))
+        })
+        .collect::<HashMap<_, _>>();
+    for entry in &mut lower.source_map {
+        entry.generated_start_line = markers[&entry.statement_id];
+        entry.generated_end_line = markers[&format!("SK-END@{}", entry.statement_id)];
+    }
+    lower
+        .source_map
+        .sort_by_key(|entry| entry.generated_start_line);
+    Ok(super::CodegenOutput {
+        c_code,
+        source_map: lower.source_map,
+    })
 }

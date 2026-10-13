@@ -733,3 +733,15 @@ resource lifetime negatives, late argument effects и no-allocation Buffer reads
 проверены. Запрещён borrow owner, перемещаемого другим argument expression;
 регрессионный parser gate new Buffer(T) восстановлен.
 [Контракт и evidence](UNICODE_C_ABI_RESTORE_RU.md).
+
+## Source maps/debugger: checkpoint 2026-10-13
+
+Default backend возвращает actual generated ranges и стабильные statement IDs;
+CLI import origins и location table используются без legacy substitution.
+Debugger probes/frames подключены к cleanup path, bounded locals previews
+сохраняют Unicode/NUL/u64. Scope exit удаляет expired entries; beyond frame limit
+overflow depth не портит caller frames. Step выбирает остановленный thread.
+
+Настоящие socket/CLI breakpoint и stepping tests, imported module и five-worker
+smoke прошли. Deep watches/stop-the-world/native C debugging этим не обещаются.
+[Контракт и evidence](UNICODE_DEBUG_MAPS_RU.md).

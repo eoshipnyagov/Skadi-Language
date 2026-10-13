@@ -265,16 +265,10 @@ output(len(arguments))
 }
 
 #[test]
-fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
+fn unported_interrupt_quick_run_keeps_explicit_frontend_failure() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());
     workspace.write("src/main.skd", "output(\"hello\")");
-    let debug = cli(&workspace.0, &["debug"]);
-    assert!(!debug.status.success());
-    assert!(
-        String::from_utf8_lossy(&debug.stderr).contains("SC-CG-303"),
-        "{debug:?}"
-    );
     workspace.write("math.skd", "Interrupt timer = interrupts.periodic(10ms)");
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());

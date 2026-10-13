@@ -59,6 +59,9 @@ actions TUI. Обычное format работает независимо от co
 - Bounded C ABI: external scalar/danger fn, C-layout structs, opaque resources и
   view/edit Buffer(T) из fixed scalar Lists. Native manifest compile/run,
   local functions/structs и foreign value List/Task/Channel поддержаны.
+- Source maps для build и debugger probes для desktop debug; imported breakpoints,
+  step/continue и TLS frames/locals используют новый backend. Text previews
+  сохраняют Unicode/NUL, unsigned values не сужаются.
 
 Новый project template использует только этот участок: greeting и Text List
 этапов check/build/run. Обычный new -> check -> build -> run остается рабочим.
@@ -81,13 +84,12 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 Неподдержанных task payload/entry forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
-Embedded/cross-target codegen и debugger probes тоже пока не подключены:
-SC-CG-303 сообщает unsupported target/debug mode. Другие неподдержанные формы
+Embedded/cross-target codegen пока не подключён:
+SC-CG-303 сообщает unsupported target. Другие неподдержанные формы
 дают SC-CG-301. Check не обещает успешную сборку формы, которую codegen отклоняет.
 
-Source map у нового backend еще не реализован: build metadata может содержать
-пустой debug map, debugger отказывает явно. Старые probes/map не подставляются
-к новому generated C.
+Source maps и probes подключены напрямую к новому generated C. Карта использует
+actual C ranges и CLI import origins, не старые byte-Text probes/map.
 
 ## Символьный Text API и оставшиеся операции
 

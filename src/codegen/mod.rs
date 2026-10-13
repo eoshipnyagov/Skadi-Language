@@ -39,8 +39,5 @@ pub fn transpile_unicode_program_to_c_with_options(
     program: &crate::ast_nodes::Program,
     options: CodegenOptions,
 ) -> Result<CodegenOutput, String> {
-    Ok(CodegenOutput {
-        c_code: unicode_lowering::transpile_unicode_carrier_slice(program, options)?,
-        source_map: Vec::new(),
-    })
+    unicode_lowering::transpile_unicode_with_map(program, options)
 }

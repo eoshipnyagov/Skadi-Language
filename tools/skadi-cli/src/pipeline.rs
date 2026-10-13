@@ -946,7 +946,11 @@ local label State {
             .expect("write entry");
 
         let frontend = compile_frontend(&entry).expect("frontend output");
-        assert!(frontend.debug_map.is_empty());
+        assert!(!frontend.debug_map.is_empty());
+        assert!(frontend.debug_map.iter().any(|map|map.source_path==fs::canonicalize(&util).unwrap()));
+        for map in &frontend.debug_map {
+            assert_eq!(frontend.c_code.lines().nth(map.generated_start_line as usize-1).unwrap(),format!("/* {} */",map.statement_id));
+        }
         assert!(frontend.c_code.contains("SkUnicodeTextBinding"));
         assert!(!frontend.c_code.contains("sk_debug_probe("));
 
@@ -956,8 +960,12 @@ local label State {
                 debug_probes: true,
                 ..CodegenOptions::default()
             },
-        ).err().expect("debug probes must not fall back to the legacy backend");
-        assert!(debug_frontend.contains("SC-CG-303"));
+        ).expect("Unicode debug probes must use actual source map");
+        assert!(debug_frontend.c_code.contains("SkUnicodeTextBinding"));
+        assert!(debug_frontend.c_code.contains("sk_debug_probe("));
+        for map in &debug_frontend.debug_map {
+            assert_eq!(debug_frontend.c_code.lines().nth(map.generated_start_line as usize-1).unwrap(),format!("/* {} */",map.statement_id));
+        }
 
         let _ = fs::remove_dir_all(root);
     }
