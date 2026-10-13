@@ -6,9 +6,9 @@ fn captures(statements: &[Statement], out: &mut Vec<String>) {
             Statement::ExpressionStatement { expr, .. } => {
                 if let Expression::Call { name, .. } = expr.as_ref()
                     && let Some((receiver, "try_send")) = name.rsplit_once('.')
-                        && !out.iter().any(|name| name == receiver)
-                    {
-                        out.push(receiver.into());
+                    && !out.iter().any(|name| name == receiver)
+                {
+                    out.push(receiver.into());
                 }
             }
             Statement::IfStatement {
@@ -45,6 +45,32 @@ impl Lowerer {
         name: &str,
         args: &[Expression],
     ) -> Result<Option<Value>, String> {
+        if name == "interrupts.gpio" {
+            self.needs_interrupts = true;
+            let pin = self.expression(&args[0])?;
+            let (
+                Expression::MemberAccess { field: edge, .. },
+                Expression::MemberAccess { field: pull, .. },
+            ) = (&args[1], &args[2])
+            else {
+                return Err(self.error("GPIO edge/pull constants"));
+            };
+            let code = if pin.ty.numeric_unsigned() {
+                format!("({0}>INT64_MAX?INT64_C(-1):(int64_t){0})", pin.code)
+            } else {
+                pin.code
+            };
+            let result = self.temporary_type(Type::Interrupt, "NULL");
+            self.write(format!(
+                "{result}=sk_interrupt_gpio({code},InterruptEdge_{edge},GpioPull_{pull});"
+            ));
+            return Ok(Some(Value {
+                ty: Type::Interrupt,
+                code: result,
+                owned: true,
+                literal: false,
+            }));
+        }
         if name == "interrupts.periodic" {
             self.needs_interrupts = true;
             let period = self.expression(&args[0])?;
@@ -118,8 +144,7 @@ impl Lowerer {
             .iter()
             .map(|name| self.place(name))
             .collect::<Result<Vec<_>, _>>()?;
-        self.interrupt_code
-            .push_str("typedef struct {\n");
+        self.interrupt_code.push_str("typedef struct {\n");
         for index in 0..names.len() {
             self.interrupt_code
                 .push_str(&format!("SkChannel *channel_{index};\n"));

@@ -49,7 +49,8 @@ ASan/UBSan проверяют lifetime/shutdown; TSan — producer после ow
 Reference embedded/runtime tests сохранены, fingerprints updated для intentional
 lease/cancellable-wait изменений, не для обхода failing native test.
 
-Official CLI quick-run host interrupt выполняется default backend. Но GPIO,
-ESP-IDF app_main/static RTOS storage и SDK compile evidence в новом source path
-ещё требуют восстановления. Нельзя считать host simulation доказательством
-работоспособности ESP32 hardware или завершением общей цели.
+Official CLI quick-run host interrupt выполняется default backend. На этом
+checkpoint ESP-IDF source path ещё требовал восстановления; последующее
+[ESP-IDF восстановление и SDK evidence](UNICODE_EMBEDDED_RESTORE_RU.md) описаны
+отдельно. Host simulation и SDK compile не доказывают работу ESP32 hardware
+или завершение общей цели.

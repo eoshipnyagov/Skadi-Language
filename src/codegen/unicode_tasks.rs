@@ -56,7 +56,7 @@ impl Entry {
                 self.result.helper("drop")
             ));
         }
-        c.push_str(&format!("free(context);\n}}\nstatic void {}(SkTask *native, void *opaque) {{\n(void)native;\n{} *context = opaque;\n",self.worker,self.context));
+        c.push_str(&format!("sk_unicode_task_release_storage(task);\n}}\nstatic void {}(SkTask *native, void *opaque) {{\n(void)native;\n{} *context = opaque;\n",self.worker,self.context));
         let mut arguments = Vec::new();
         for (index, ty) in self.params.iter().enumerate() {
             arguments.push(match ty {

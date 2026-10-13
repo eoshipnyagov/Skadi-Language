@@ -88,6 +88,48 @@ fn default_cli_composes_unicode_text_and_preserves_failed_symbol_conversions() {
 }
 
 #[test]
+fn embedded_prepare_uses_unicode_for_static_and_dynamic_target_profiles() {
+    let workspace = Workspace::new();
+    for allocation in ["static", "dynamic"] {
+        workspace.write("Skadi.toml", &format!("{}\n[embedded]\nchip = \"esp32\"\nallocation = \"{allocation}\"\ntask_stack_bytes = 3072\ntask_priority = 3\ntask_core = \"0\"\n",manifest()));
+        workspace.write("src/main.skd", "fn echo(Channel(Int) ticks) returns Int { return ticks.receive() }\nChannel(Int) ticks = channel(3)\nTask(Int) worker = run echo(ticks)\nInterrupt timer = interrupts.periodic(10ms)\non interrupt timer { ticks.try_send(1) }\nnew Int value = wait worker\noutput(\"Я🙂: \",value)\n");
+        success(&cli(&workspace.0, &["embedded", "prepare"]));
+        let root = workspace.0.join("build/esp32-idf");
+        let c = fs::read_to_string(root.join("main/skadi_program.c")).unwrap();
+        for shape in [
+            "void app_main(void)",
+            "SkUnicodeTextBinding",
+            "#define SKADI_TASK_STACK_BYTES 3072",
+            "#define SKADI_TASK_PRIORITY 3",
+            "#define SKADI_TASK_CORE 0",
+            "gptimer_new_timer(",
+        ] {
+            assert!(c.contains(shape), "missing {shape}");
+        }
+        assert!(!c.contains("pthread_") && !c.contains("int main(void)"));
+        if allocation == "static" {
+            assert!(c.contains("sk_unicode_task_allocate_static(&"));
+            assert!(c.contains("sk_unicode_channel_create_static_typed(&"));
+        } else {
+            assert!(!c.contains("sk_unicode_task_allocate_static(&"));
+        }
+        let cmake = fs::read_to_string(root.join("main/CMakeLists.txt")).unwrap();
+        assert!(cmake.contains("esp_driver_gptimer") && cmake.contains("esp_driver_gpio"));
+    }
+    workspace.write("src/main.skd", "Channel(Text) values = channel(3)");
+    workspace.write(
+        "Skadi.toml",
+        &format!("{}\n[embedded]\nallocation = \"static\"\n", manifest()),
+    );
+    let output = cli(&workspace.0, &["embedded", "prepare"]);
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("SC-CG-303"),
+        "{output:?}"
+    );
+}
+
+#[test]
 fn default_cli_reports_coded_composition_type_and_checked_context_errors() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());
@@ -190,7 +232,8 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            stderr.contains("stage=semantic") && stderr.contains("SC-SEM-040")
+            stderr.contains("stage=semantic")
+                && stderr.contains("SC-SEM-040")
                 && stderr.contains("parse/format compatibility"),
             "{stderr}"
         );

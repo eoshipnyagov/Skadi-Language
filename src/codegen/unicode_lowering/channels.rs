@@ -45,6 +45,7 @@ impl Lowerer {
             .channel_payload()
             .ok_or_else(|| self.error("channel payload type"))?;
         let prefix = self.channel_prefix(payload);
+        let capacity_expression = capacity;
         let capacity = self.expression(capacity)?;
         if !capacity.ty.integer() {
             return Err(self.error("non-integer channel capacity"));
@@ -59,9 +60,27 @@ impl Lowerer {
         };
         let result = self.temporary_type(ty, "NULL");
         let error = self.id();
-        self.write(format!(
-            "int {error}=0; {result} = {prefix}_create({code},&{error});"
-        ));
+        if self.options.target == CTarget::EspIdf
+            && self.options.embedded.allocation == super::super::RuntimeAllocation::Static
+        {
+            let Expression::LiteralInt(capacity) = capacity_expression else {
+                return Err(self.error("static channel capacity"));
+            };
+            let storage = self.id();
+            let queue = self.id();
+            let items = self.id();
+            let slot = self.id();
+            let drop = if payload.managed() {
+                format!("{prefix}_drop")
+            } else {
+                "NULL".into()
+            };
+            self.write(format!("static SkChannel {storage}; static StaticQueue_t {queue}; static SkUnicodeStaticSlot {slot} = SK_UNICODE_STATIC_SLOT_INITIALIZER; static uint8_t {items}[{capacity} * sizeof({})]; int {error}=0; {result}=sk_unicode_channel_create_static_typed(&{slot},&{storage},&{queue},{items},{code},sizeof({}),{drop},&{error});",payload.c(),payload.c()));
+        } else {
+            self.write(format!(
+                "int {error}=0; {result} = {prefix}_create({code},&{error});"
+            ));
+        }
         self.write(format!("if (!{result}) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_CHANNEL_FATAL,{error}}};"));
         self.propagate_failure();
         self.write("}");

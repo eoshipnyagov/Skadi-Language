@@ -3,7 +3,7 @@ use super::{CTarget, CodegenOptions};
 
 pub(super) fn emit_channel_runtime(out: &mut String, options: CodegenOptions) {
     if options.target == CTarget::EspIdf {
-        emit_esp_idf_channel_runtime(out);
+        emit_esp_idf_channel_runtime(out, false);
     } else {
         emit_desktop_channel_runtime(out, false);
     }
@@ -13,7 +13,15 @@ pub(super) fn emit_unicode_channel_runtime(out: &mut String) {
     emit_desktop_channel_runtime(out, true);
 }
 
-fn emit_esp_idf_channel_runtime(out: &mut String) {
+pub(super) fn emit_unicode_channel_runtime_with_options(out: &mut String, options: CodegenOptions) {
+    if options.target != CTarget::EspIdf {
+        emit_unicode_channel_runtime(out);
+        return;
+    }
+    emit_esp_idf_channel_runtime(out, true);
+}
+
+fn emit_esp_idf_channel_runtime(out: &mut String, leased: bool) {
     out.push_str(
         r#"typedef enum {
     SK_CHANNEL_OK = 0,
@@ -32,7 +40,12 @@ typedef struct SkChannel {
     size_t active_senders;
     portMUX_TYPE lock;
     bool owns_storage;
-} SkChannel;
+"#,
+    );
+    if leased {
+        out.push_str("    size_t references;\n    SkUnicodeStaticSlot *slot;\n");
+    }
+    out.push_str(r#"} SkChannel;
 
 static void sk_channel_panic(const char *code, const char *message) {
     fprintf(stderr, "Runtime error: [%s] %s\n", code, message);
@@ -64,7 +77,11 @@ static SkChannel* sk_channel_create(int64_t capacity_value, size_t element_size)
     channel->capacity = (size_t)capacity_value;
     channel->element_size = element_size;
     channel->lock = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
-    channel->owns_storage = true;
+    channel->owns_storage = true;"#);
+    if leased {
+        out.push_str("\n    channel->references = 1;");
+    }
+    out.push_str(r#"
     channel->queue = xQueueCreate((UBaseType_t)channel->capacity, (UBaseType_t)element_size);
     if (!channel->queue) { free(channel); sk_channel_panic("SC-RT-311", "channel queue allocation failed"); }
     return channel;
@@ -84,7 +101,11 @@ static SkChannel* sk_channel_create_static(
     channel->capacity = (size_t)capacity_value;
     channel->element_size = element_size;
     channel->lock = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
-    channel->owns_storage = false;
+    channel->owns_storage = false;"#);
+    if leased {
+        out.push_str("\n    channel->references = 1;");
+    }
+    out.push_str(r#"
     channel->queue = xQueueCreateStatic(
         (UBaseType_t)channel->capacity,
         (UBaseType_t)element_size,
@@ -210,13 +231,26 @@ static bool sk_channel_close(SkChannel *channel) {
 }
 
 static void sk_channel_destroy(SkChannel *channel) {
-    if (!channel) return;
+    if (!channel) return;"#);
+    if leased {
+        out.push_str("\n    taskENTER_CRITICAL(&channel->lock);\n    bool last = --channel->references == 0;\n    taskEXIT_CRITICAL(&channel->lock);\n    if (!last) return;");
+    }
+    out.push_str(
+        r#"
     if (channel->drop_value) {
         _Alignas(max_align_t) unsigned char value[channel->element_size];
         while (xQueueReceive(channel->queue, value, 0) == pdTRUE) channel->drop_value(value);
     }
     vQueueDelete(channel->queue);
-    if (channel->owns_storage) free(channel);
+    if (channel->owns_storage) free(channel);"#,
+    );
+    if leased {
+        out.push_str(
+            "\n    else if (channel->slot) sk_unicode_static_slot_release(channel->slot);",
+        );
+    }
+    out.push_str(
+        r#"
 }
 
 static SkChannel* sk_channel_move(SkChannel **source) {
@@ -228,6 +262,9 @@ static SkChannel* sk_channel_move(SkChannel **source) {
 
 "#,
     );
+    if leased {
+        out.push_str("static bool sk_channel_retain(SkChannel *channel) {\n    if (!channel) return false;\n    taskENTER_CRITICAL(&channel->lock);\n    bool allowed = channel->references && channel->references != SIZE_MAX;\n    if (allowed) ++channel->references;\n    taskEXIT_CRITICAL(&channel->lock);\n    return allowed;\n}\n");
+    }
 }
 
 fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {

@@ -412,6 +412,7 @@ struct Value {
 }
 
 struct Lowerer {
+    options: CodegenOptions,
     output: String,
     debug_probes: bool,
     statement_collisions: HashMap<(u32, u32), usize>,
@@ -1175,10 +1176,18 @@ impl Lowerer {
                     return Err(self.error("Task result mismatch"));
                 }
                 let task = self.temporary_type(entry.task_type, "NULL");
-                self.write(format!(
-                    "{task} = sk_unicode_task_allocate(sizeof({}), {});",
-                    entry.context, entry.release
-                ));
+                if self.options.target == CTarget::EspIdf
+                    && self.options.embedded.allocation == super::RuntimeAllocation::Static
+                {
+                    let storage = self.id();
+                    let slot = self.id();
+                    self.write(format!("static {} {storage}; static SkUnicodeStaticSlot {slot} = SK_UNICODE_STATIC_SLOT_INITIALIZER; {task} = sk_unicode_task_allocate_static(&{slot},&{storage},sizeof({storage}),{});",entry.context,entry.release));
+                } else {
+                    self.write(format!(
+                        "{task} = sk_unicode_task_allocate(sizeof({}), {});",
+                        entry.context, entry.release
+                    ));
+                }
                 self.write(format!("if (!{task}) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_TASK_FATAL,301}};"));
                 self.propagate_failure();
                 self.write("}");
@@ -2423,7 +2432,7 @@ impl Lowerer {
         let id = format!("SK-STMT@{}:{}#{}", loc.line, loc.column, collision);
         self.write(format!("/* {id} */"));
         if self.debug_probes && !self.interrupt_context {
-                self.write(format!("sk_debug_probe(\"{id}\");"));
+            self.write(format!("sk_debug_probe(\"{id}\");"));
         }
         self.statement_body(statement)?;
         if self.debug_probes && !self.interrupt_context {
@@ -3211,9 +3220,6 @@ pub(super) fn transpile_unicode_with_map(
         }
     }
     super::c::ensure_codegen_supported_with_options(&preflight, options)?;
-    if options.target != CTarget::Desktop {
-        return Err("[SC-CG-303] Unicode carrier source slice supports desktop only.".into());
-    }
     let program = super::names::lower(program);
     let nominals = super::unicode_nominals::collect(&program);
     let mut aggregate_lists = Vec::new();
@@ -3230,6 +3236,7 @@ pub(super) fn transpile_unicode_with_map(
         }
     }
     let mut lower = Lowerer {
+        options,
         output: String::new(),
         debug_probes: options.debug_probes,
         statement_collisions: HashMap::new(),
@@ -3521,6 +3528,13 @@ pub(super) fn transpile_unicode_with_map(
         "#include <stdio.h>\n#include <stdlib.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <limits.h>\n#include <math.h>\n#include <time.h>\n#include <errno.h>\ntypedef {} SkInt;\n",
         options.int_width.c_type()
     );
+    if options.target == CTarget::EspIdf {
+        prelude.push_str("#include \"freertos/FreeRTOS.h\"\n#include \"freertos/task.h\"\n#include \"freertos/queue.h\"\n#include \"freertos/semphr.h\"\n#include \"esp_timer.h\"\n#include \"esp_attr.h\"\n#include \"esp_err.h\"\n#include \"driver/gptimer.h\"\n#include \"driver/gpio.h\"\n#include \"esp_intr_alloc.h\"\n#define SK_INTERRUPT_ATTR IRAM_ATTR\n");
+        prelude.push_str(&format!("#define SKADI_STATIC_RUNTIME {}\n#define SKADI_TASK_STACK_BYTES {}\n#define SKADI_TASK_PRIORITY {}\n#define SKADI_TASK_CORE {}\n",usize::from(options.embedded.allocation==super::RuntimeAllocation::Static),options.embedded.task_stack_bytes,options.embedded.task_priority,if options.embedded.task_core<0 {"tskNO_AFFINITY".to_string()}else{options.embedded.task_core.to_string()}));
+    }
+    if options.target == CTarget::EspIdf {
+        prelude.push_str(include_str!("unicode_static_slots.c"));
+    }
     prelude.push_str("#include <float.h>\n");
     super::runtime_memory::emit_thread_local_support(&mut prelude);
     if lower.debug_probes {
@@ -3558,7 +3572,7 @@ pub(super) fn transpile_unicode_with_map(
             )
         });
     let window = super::c::program_uses_window_runtime(&program);
-    if window || lower.needs_time {
+    if (window || lower.needs_time) && options.target == CTarget::Desktop {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");
     }
     if visual {
@@ -3569,14 +3583,21 @@ pub(super) fn transpile_unicode_with_map(
     }
     let tasks = lower.needs_tasks || !lower.task_entries.is_empty();
     if channels || tasks || lower.needs_interrupts {
-        prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
-        super::runtime_tasks::emit_task_runtime(&mut prelude, options);
+        if options.target == CTarget::Desktop {
+            prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#else\n#include <pthread.h>\n#include <errno.h>\n#include <time.h>\n#endif\n");
+        }
+        super::runtime_tasks::emit_unicode_task_runtime(&mut prelude, options);
         if channels {
-            super::runtime_channels::emit_unicode_channel_runtime(&mut prelude);
+            super::runtime_channels::emit_unicode_channel_runtime_with_options(
+                &mut prelude,
+                options,
+            );
         }
     }
     if lower.needs_interrupts {
-        prelude.push_str("#define SK_INTERRUPT_ATTR\n");
+        if options.target == CTarget::Desktop {
+            prelude.push_str("#define SK_INTERRUPT_ATTR\n");
+        }
         super::runtime_interrupts::emit_interrupt_runtime(&mut prelude, options.target);
     }
     super::unicode_texts::emit_codec(&mut prelude);
@@ -3595,7 +3616,11 @@ pub(super) fn transpile_unicode_with_map(
     }
     if channels {
         super::unicode_texts::emit_channel_bridge(&mut prelude);
-        prelude.push_str(include_str!("unicode_channels.c"));
+        prelude.push_str(if options.target == CTarget::EspIdf {
+            include_str!("unicode_channels_esp.c")
+        } else {
+            include_str!("unicode_channels.c")
+        });
     }
     prelude.push_str(include_str!("unicode_paths.c"));
     if lower.debug_probes {
@@ -3628,6 +3653,15 @@ pub(super) fn transpile_unicode_with_map(
     prelude.push_str(include_str!("unicode_arguments.c"));
     if lower.needs_args {
         lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
+    }
+    if options.target == CTarget::EspIdf {
+        lower.output = lower.output.replace(
+            "int main(void) {",
+            "static int sk_unicode_application(void) {",
+        );
+        lower
+            .output
+            .push_str("\nvoid app_main(void) { (void)sk_unicode_application(); }\n");
     }
     prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL, SK_UNICODE_FAILURE_TASK_TIMEOUT, SK_UNICODE_FAILURE_TASK_FATAL, SK_UNICODE_FAILURE_TASK_WORKER } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
     if tasks {

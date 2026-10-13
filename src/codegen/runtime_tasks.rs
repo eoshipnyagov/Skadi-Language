@@ -3,13 +3,21 @@ use super::{CTarget, CodegenOptions};
 
 pub(super) fn emit_task_runtime(out: &mut String, options: CodegenOptions) {
     if options.target == CTarget::EspIdf {
-        emit_esp_idf_task_runtime(out);
+        emit_esp_idf_task_runtime(out, false);
     } else {
         emit_desktop_task_runtime(out);
     }
 }
 
-fn emit_esp_idf_task_runtime(out: &mut String) {
+pub(super) fn emit_unicode_task_runtime(out: &mut String, options: CodegenOptions) {
+    if options.target == CTarget::EspIdf {
+        emit_esp_idf_task_runtime(out, true);
+    } else {
+        emit_desktop_task_runtime(out);
+    }
+}
+
+fn emit_esp_idf_task_runtime(out: &mut String, safe_reclaim: bool) {
     out.push_str(
         r#"typedef TaskHandle_t SkPlatformThread;
 
@@ -55,7 +63,13 @@ static void sk_task_panic(const char *code, const char *message) {
     fprintf(stderr, "Runtime error: [%s] %s\n", code, message);
     abort();
 }
-
+"#,
+    );
+    if safe_reclaim {
+        // ESP-IDF defers TCB/stack cleanup if deletion catches a task on another core.
+        out.push_str("\nstatic void sk_task_delete_completed(SkTask *task) {\n    while (eTaskGetState(task->thread) != eSuspended) vTaskDelay(1);\n    vTaskDelete(task->thread);\n    task->thread = NULL;\n}\n");
+    }
+    out.push_str(r#"
 static void sk_task_platform_entry(void *raw) {
 #if SKADI_STATIC_RUNTIME
     SkTask *task = (SkTask*)raw;
@@ -181,9 +195,13 @@ static void sk_task_join(SkTask *task) {
     if (!task || !task->started || task->joined) sk_task_panic("SC-RT-303", "invalid task state at wait");
     if (xSemaphoreTake(task->completion, portMAX_DELAY) != pdTRUE)
         sk_task_panic("SC-RT-302", "task join failed");
-    vTaskDelete(task->thread);
-    task->thread = NULL;
-#if !SKADI_STATIC_RUNTIME
+"#);
+    if safe_reclaim {
+        out.push_str("    sk_task_delete_completed(task);\n");
+    } else {
+        out.push_str("    vTaskDelete(task->thread);\n    task->thread = NULL;\n");
+    }
+    out.push_str(r#"#if !SKADI_STATIC_RUNTIME
     vSemaphoreDelete(task->completion);
 #endif
     task->completion = NULL;
@@ -197,9 +215,13 @@ static bool sk_task_join_for(SkTask *task, int64_t timeout_ns) {
     TickType_t ticks = timeout_ns == 0 ? 0 : pdMS_TO_TICKS(millis);
     if (timeout_ns > 0 && ticks == 0) ticks = 1;
     if (xSemaphoreTake(task->completion, ticks) != pdTRUE) return false;
-    vTaskDelete(task->thread);
-    task->thread = NULL;
-#if !SKADI_STATIC_RUNTIME
+"#);
+    if safe_reclaim {
+        out.push_str("    sk_task_delete_completed(task);\n");
+    } else {
+        out.push_str("    vTaskDelete(task->thread);\n    task->thread = NULL;\n");
+    }
+    out.push_str(r#"#if !SKADI_STATIC_RUNTIME
     vSemaphoreDelete(task->completion);
 #endif
     task->completion = NULL;

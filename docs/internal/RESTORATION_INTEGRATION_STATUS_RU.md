@@ -2,7 +2,7 @@
 
 Текущая цель: завершить перенос реализованной поверхности на Unicode backend
 и интеграцию в CLI, не подменять её несколькими успешно перенесёнными функциями.
-Дата сверки: 2026-10-13. Источники: журнал Unicode migration, действующие
+Дата сверки: 2026-10-14. Источники: журнал Unicode migration, действующие
 контракты, explicit codegen gates и frontend/native/CLI tests.
 
 ## Поверхности и необходимое доказательство
@@ -15,7 +15,7 @@
 | Memory | Dynamic/child/static source lowering, on error и aligned static buffer; provenance/clear и allocator restoration; [проверки](UNICODE_MEMORY_REGIONS_RU.md) | Общий gate и target-specific compile evidence после восстановления embedded source lowering |
 | Canvas | Software drawing/text и Windows presenter; Input/MouseInput/ButtonState/Key/MouseButton, Lists/Task/Channel; headless и реальный Win32 delivery [проверены](UNICODE_CANVAS_INPUT_RU.md) | Общий maintained example gate; POSIX GUI не заявляется этим восстановлением |
 | C ABI и пакеты | External scalar/danger/struct/resource/Buffer source, foreign value snapshots; native manifest compile/run и [проверки](UNICODE_C_ABI_RESTORE_RU.md) | Final gate packages/targets/showcases; C code остаётся trusted boundary |
-| Embedded/Interrupt | Shared platform runtimes; host periodic source/ISR-safe try_send, capture leases и cancellable shutdown [проверены](UNICODE_HOST_INTERRUPTS_RU.md) | ESP-IDF source/GPIO/static profile, cross compile gates; hardware testing отдельно |
+| Embedded/Interrupt | Host periodic/ISR-safe try_send, leases/shutdown; ESP-IDF app_main/GPIO/static Task/Channel source и реальные dynamic/static SDK builds [проверены](UNICODE_EMBEDDED_RESTORE_RU.md) | Final CLI/showcase target gate; hardware execution отдельно, не выдается за SDK compile |
 | Debug/tooling | Unicode source maps/probes, TCP locals и scope cleanup; imported breakpoints и five-worker [smoke](UNICODE_DEBUG_MAPS_RU.md) | Полный CLI/TUI gate и docs synchronization; native C stepping не заявляется |
 | Архитектура lowering | Shared runtime вынесен, новые adapters модульны | Удалить временные byte-Text bridges из пользовательского пути после восстановления, не возвращать fallback |
 | Документация/примеры | Rollout/status/контракты, пользовательский каталог, HTML | Убрать противоречивые текущие обещания, синхронизировать RU/EN, подсветку и maintained examples |
