@@ -105,14 +105,12 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install musl linker
+      - name: Select linker for Rust self-contained musl runtime
         if: contains(matrix.target, 'linux-musl')
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
           linker_key="CARGO_TARGET_$(echo '${{ matrix.target }}' | tr '[:lower:]-' '[:upper:]_')_LINKER"
-          echo "$linker_key=musl-gcc" >> "$GITHUB_ENV"
+          echo "$linker_key=gcc" >> "$GITHUB_ENV"
 
       - name: Build release binary
         run: cargo build --release --locked -p skadi-cli --target ${{ matrix.target }}

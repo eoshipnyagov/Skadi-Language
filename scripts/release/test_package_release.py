@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sys
+import struct
 import tarfile
 import tempfile
 import unittest
@@ -16,7 +17,16 @@ from package_release import (
     sha256,
     workspace_version,
     write_checksums,
+    validate_static_musl,
 )
+
+
+def elf_fixture(machine: int = 62, segment_type: int = 1, dynamic_tag: int = 0) -> bytes:
+    # Structural ELF fixture for archive/guard tests, not an executable smoke substitute.
+    ident = b"\x7fELF\x02\x01\x01" + b"\0" * 9
+    header = struct.pack("<16sHHIQQQIHHHHHH", ident, 3, machine, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    segment = struct.pack("<IIQQQQQQ", segment_type, 0, 120, 0, 0, 16, 16, 8)
+    return header + segment + struct.pack("<qQ", dynamic_tag, 0)
 
 
 class PackageReleaseTests(unittest.TestCase):
@@ -24,7 +34,7 @@ class PackageReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             binary = root / "skadi-cli"
-            binary.write_bytes(b"test-skadi-binary")
+            binary.write_bytes(elf_fixture())
             version = workspace_version()
 
             first = root / "first"
@@ -74,6 +84,29 @@ class PackageReleaseTests(unittest.TestCase):
     def test_version_normalization_accepts_tag_prefix(self) -> None:
         version = workspace_version()
         self.assertEqual(normalize_version(f"v{version}"), version)
+
+
+    def test_musl_accepts_static_pie_and_rejects_runtime_loader_dependencies(self) -> None:
+        target = "x86_64-unknown-linux-musl"
+        validate_static_musl(elf_fixture(), target)
+        validate_static_musl(elf_fixture(segment_type=2), target)
+        validate_static_musl(elf_fixture(machine=183), "aarch64-unknown-linux-musl")
+        for payload, message in [(elf_fixture(segment_type=3), "dynamic interpreter"),
+                                 (elf_fixture(segment_type=2, dynamic_tag=1), "shared library"),
+                                 (elf_fixture(machine=183), "architecture"),
+                                 (elf_fixture()[:100], "truncated"),
+                                 (b"not an ELF", "ELF64")]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                validate_static_musl(payload, target)
+
+    def test_musl_packaging_rejects_dynamic_binary_before_writing_an_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary = root / "skadi"
+            binary.write_bytes(elf_fixture(segment_type=3))
+            with self.assertRaisesRegex(ValueError, "dynamic interpreter"):
+                package(binary, "x86_64-unknown-linux-musl", workspace_version(), root / "dist")
+            self.assertEqual(list((root / "dist").iterdir()), [])
 
 
 if __name__ == "__main__":

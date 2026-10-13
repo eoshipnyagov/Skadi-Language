@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import re
+import struct
 import tarfile
 import zipfile
 
@@ -33,9 +34,39 @@ def workspace_version() -> str:
     return normalize_version(match.group(1))
 
 
+def validate_static_musl(payload: bytes, target: str) -> None:
+    if not target.endswith("-linux-musl"):
+        return
+    if len(payload) < 64 or payload[:7] != b"\x7fELF\x02\x01\x01":
+        raise ValueError("musl release requires a little-endian ELF64 executable")
+    header = struct.unpack_from("<16sHHIQQQIHHHHHH", payload)
+    machine = {"x86_64": 62, "aarch64": 183}.get(target.split("-")[0])
+    if header[1] not in (2, 3) or machine is None or header[2] != machine:
+        raise ValueError(f"ELF executable architecture does not match target {target}")
+    offset, entry_size, count = header[5], header[9], header[10]
+    if entry_size < 56 or offset + entry_size * count > len(payload):
+        raise ValueError("truncated ELF program headers in musl release")
+    for index in range(count):
+        segment = struct.unpack_from("<IIQQQQQQ", payload, offset + index * entry_size)
+        if segment[0] == 3:  # PT_INTERP: a static PIE must not request an OS loader.
+            raise ValueError("musl release must be static: ELF requests a dynamic interpreter")
+        if segment[0] == 2:  # PT_DYNAMIC is legal for static PIE, DT_NEEDED is not.
+            start, size = segment[2], segment[5]
+            if start + size > len(payload) or size % 16:
+                raise ValueError("truncated ELF dynamic table in musl release")
+            for cursor in range(start, start + size, 16):
+                tag, _ = struct.unpack_from("<qQ", payload, cursor)
+                if tag == 0:
+                    break
+                if tag == 1:
+                    raise ValueError("musl release must be static: ELF requires a shared library")
+
+
 def release_entries(binary: Path, version: str, target: str) -> list[tuple[str, bytes, int]]:
     if not binary.is_file():
         raise FileNotFoundError(f"release binary does not exist: {binary}")
+    payload = binary.read_bytes()
+    validate_static_musl(payload, target)
     binary_name = "skadi-cli.exe" if "windows" in target else "skadi-cli"
     root_name = f"skadi-cli-v{version}-{target}"
     source_files = [
@@ -44,7 +75,7 @@ def release_entries(binary: Path, version: str, target: str) -> list[tuple[str, 
         ("CHANGELOG.md", ROOT / "CHANGELOG.md"),
     ]
     entries = [
-        (f"{root_name}/{binary_name}", binary.read_bytes(), 0o755),
+        (f"{root_name}/{binary_name}", payload, 0o755),
         (f"{root_name}/VERSION", f"{version}\n".encode(), 0o644),
     ]
     for archive_name, source in source_files:
