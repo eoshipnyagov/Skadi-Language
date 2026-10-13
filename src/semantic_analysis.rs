@@ -3118,20 +3118,33 @@ fn type_contains_channel(ty: &ValueType) -> bool {
 }
 
 fn is_value_safe_channel_message(ty: &ValueType, structs: &HashMap<String, StructInfo>) -> bool {
+    channel_message_is_safe(ty, structs, &mut Vec::new())
+}
+
+fn channel_message_is_safe(
+    ty: &ValueType,
+    structs: &HashMap<String, StructInfo>,
+    visiting: &mut Vec<String>,
+) -> bool {
     if type_contains_memory(ty) || type_contains_task(ty) || type_contains_channel(ty) {
         return false;
     }
     match ty {
-        ValueType::Struct(name) => structs
-            .get(name)
-            .map(|info| {
-                info.fields
-                    .values()
-                    .all(|field_ty| is_value_safe_channel_message(field_ty, structs))
-            })
-            .unwrap_or(false),
+        ValueType::Struct(name) => {
+            if visiting.contains(name) {
+                return true;
+            }
+            let Some(info) = structs.get(name) else {
+                return false;
+            };
+            visiting.push(name.clone());
+            let safe = info.fields.values()
+                .all(|field_ty| channel_message_is_safe(field_ty, structs, visiting));
+            visiting.pop();
+            safe
+        }
         ValueType::List(inner) if unicode_sources::enabled() => {
-            is_value_safe_channel_message(inner, structs)
+            channel_message_is_safe(inner, structs, visiting)
         }
         ValueType::List(_)
         | ValueType::Buffer(_)
@@ -3148,6 +3161,15 @@ fn is_task_safe_boundary_type(
     ty: &ValueType,
     structs: &HashMap<String, StructInfo>,
     allow_channel: bool,
+) -> bool {
+    task_boundary_is_safe(ty, structs, allow_channel, &mut Vec::new())
+}
+
+fn task_boundary_is_safe(
+    ty: &ValueType,
+    structs: &HashMap<String, StructInfo>,
+    allow_channel: bool,
+    visiting: &mut Vec<String>,
 ) -> bool {
     match ty {
         ValueType::Int
@@ -3183,18 +3205,23 @@ fn is_task_safe_boundary_type(
         | ValueType::FileMode
         | ValueType::Label(_)
         | ValueType::Tag(_) => true,
-        ValueType::Struct(name) => structs
-            .get(name)
-            .map(|info| {
-                info.fields
-                    .values()
-                    .all(|field_ty| is_task_safe_boundary_type(field_ty, structs, false))
-            })
-            .unwrap_or(false),
+        ValueType::Struct(name) => {
+            if visiting.contains(name) {
+                return true;
+            }
+            let Some(info) = structs.get(name) else {
+                return false;
+            };
+            visiting.push(name.clone());
+            let safe = info.fields.values()
+                .all(|field_ty| task_boundary_is_safe(field_ty, structs, false, visiting));
+            visiting.pop();
+            safe
+        }
         ValueType::Channel(inner) => allow_channel && is_value_safe_channel_message(inner, structs),
         // Unicode boundaries clone List backing; the legacy reference ABI cannot do this safely.
         ValueType::List(inner) if unicode_sources::enabled() => {
-            is_task_safe_boundary_type(inner, structs, false)
+            task_boundary_is_safe(inner, structs, false, visiting)
         }
         ValueType::List(_)
         | ValueType::Buffer(_)

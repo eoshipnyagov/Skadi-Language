@@ -5,6 +5,7 @@ pub(super) fn suffix(ty: Type) -> String {
     match ty {
         Type::Record(id) => format!("record_{id}"),
         Type::PodList(element) => format!("list_{}", super::unicode_pod_lists::suffix_for(element)),
+        Type::AggregateList(id) => format!("aggregate_list_{id}"),
         Type::TextList => "list_text".into(),
         Type::PathList => "list_path".into(),
         Type::Path => "path".into(),

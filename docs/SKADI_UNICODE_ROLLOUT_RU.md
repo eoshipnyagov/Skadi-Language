@@ -1,6 +1,6 @@
 # Текущий переход CLI на Unicode Text
 
-Обновлено: 2026-10-12. Это состояние сборки из текущих исходников,
+Обновлено: 2026-10-13. Это состояние сборки из текущих исходников,
 не обещание полного набора возможностей опубликованного релиза.
 
 **CLI использует новый Unicode carrier backend по умолчанию.** Решение принято
@@ -22,7 +22,8 @@ actions TUI. Обычное format работает независимо от co
 - Функции, if/while/loop, checked integer arithmetic, числовые сравнения и
   арифметика Float/f64/Angle, включая функции, поля и value/view/edit параметры.
 - Text/Path List и POD List: Int/Bool, fixed integers, Float/f32/f64, Angle,
-  Time/Duration/ByteSize и Vec2/3/4. Literal/push/pop/index/set/iterate,
+  Time/Duration/ByteSize, Vec2/3/4, Symbol/Char/Color/Rect/FileMode. Также struct
+  и nested Lists. Literal/push/pop/index/set/iterate,
   value/view/edit параметры, owned results и поля обычных структур.
 - Обычные структуры, поля, методы, borrowed receiver и owned результаты.
 - Danger/on error, ErrorCode, Memory placement и cleanup.
@@ -36,7 +37,8 @@ actions TUI. Обычное format работает независимо от co
   Rect/Color и Canvas с text/measure_text; desktop Window presenter.
 - Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
   сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
-  результатах, полях, output, Task и Channel, но не как List element.
+  результатах, полях, output, Task, Channel и List. Char остаётся raw byte типом
+  с ASCII-литералами, отдельно от Unicode Symbol.
 - Find/contains: точный поиск Unicode/NUL, символьная позиция первого совпадения
   или -1, линейная работа без heap scratch allocation.
 - Split(Text, Text) -> Text List с on error: сохраняет пустые поля, отклоняет
@@ -66,8 +68,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Symbol/Char/Color/Rect List, struct/nested List, Char и input/enum payloads,
-external C ABI,
+Input/enum payloads, external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 

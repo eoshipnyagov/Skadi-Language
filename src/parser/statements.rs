@@ -147,20 +147,17 @@ fn parse_parenthesized_type_name(tokens: &[Token], start: usize) -> Option<(Stri
 }
 
 fn parse_type_name_at(tokens: &[Token], start: usize) -> Option<(String, usize)> {
-    if let Some(parsed) = parse_parenthesized_type_name(tokens, start) {
-        return Some(parsed);
+    let (mut name, mut next) = parse_parenthesized_type_name(tokens, start).or_else(|| {
+        parse_qualified_identifier(tokens, start).map(|(name, consumed)| (name, start + consumed))
+    })?;
+    while next < tokens.len()
+        && tokens[next].kind() == TokenKind::Identifier
+        && tokens[next].lexeme == "List"
+    {
+        name.push_str(" List");
+        next += 1;
     }
-    if let Some((qualified, consumed)) = parse_qualified_identifier(tokens, start) {
-        let next = start + consumed;
-        if next < tokens.len()
-            && tokens[next].kind() == TokenKind::Identifier
-            && tokens[next].lexeme == "List"
-        {
-            return Some((format!("{qualified} List"), next + 1));
-        }
-        return Some((qualified, next));
-    }
-    None
+    Some((name, next))
 }
 
 fn find_block_end(tokens: &[Token], open_brace_index: usize) -> Result<usize, String> {
@@ -1757,25 +1754,14 @@ fn parse_variable_declaration(
     // new x = 1
     // new Int x = 1
     // new i32 List xs = [1, 2, 3]
-    if let Some((type_name, type_consumed)) = parse_qualified_identifier(tokens, idx)
-        && idx + type_consumed + 1 < tokens.len()
-        && tokens[idx + type_consumed].kind() == TokenKind::Identifier
-        && tokens[idx + type_consumed + 1].kind() == TokenKind::OpAssignment
-        && tokens[idx + type_consumed + 1].lexeme == "="
+    if let Some((type_name, next)) = parse_type_name_at(tokens, idx)
+        && next + 1 < tokens.len()
+        && tokens[next].kind() == TokenKind::Identifier
+        && tokens[next + 1].kind() == TokenKind::OpAssignment
+        && tokens[next + 1].lexeme == "="
     {
         declared_type = Some(type_name);
-        idx += type_consumed;
-    }
-    if let Some((elem_type, type_consumed)) = parse_qualified_identifier(tokens, idx)
-        && idx + type_consumed + 2 < tokens.len()
-        && tokens[idx + type_consumed].kind() == TokenKind::Identifier
-        && tokens[idx + type_consumed].lexeme == "List"
-        && tokens[idx + type_consumed + 1].kind() == TokenKind::Identifier
-        && tokens[idx + type_consumed + 2].kind() == TokenKind::OpAssignment
-        && tokens[idx + type_consumed + 2].lexeme == "="
-    {
-        declared_type = Some(format!("{} List", elem_type));
-        idx += type_consumed + 1;
+        idx = next;
     }
 
     if idx >= tokens.len() || tokens[idx].kind() != TokenKind::Identifier {

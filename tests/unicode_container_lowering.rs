@@ -431,7 +431,7 @@ int main(void) {{
 #[test]
 fn record_fields_outside_the_slice_have_coded_gates() {
     for source in [
-        "struct Item { Int value }\nstruct Row { Item List value }",
+        "local struct Row { Text List names }",
         "local struct Row { Int name }",
     ] {
         let program = support::frontend(source).unwrap();

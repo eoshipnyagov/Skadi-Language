@@ -1,9 +1,8 @@
 //! Recursive field ownership for the staged Unicode carrier lowerer.
 use super::unicode_lowering::{Record, Type};
 use crate::ast_nodes::{BorrowMode, FunctionParam, Program, Statement};
-use std::collections::HashMap;
 
-pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
+pub(super) fn collect(program: &Program, lists: &mut Vec<Type>) -> Result<Vec<Record>, String> {
     let declarations = program
         .statements
         .iter()
@@ -19,28 +18,22 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
             _ => None,
         })
         .collect::<Vec<_>>();
-    let names = declarations
+    let mut records = declarations
         .iter()
-        .enumerate()
-        .map(|(id, (name, ..))| ((*name).clone(), id))
-        .collect::<HashMap<_, _>>();
-    let mut records = Vec::new();
-    for (name, fields, external, resource, local) in declarations {
+        .map(|(name, ..)| Record {
+            name: (*name).clone(),
+            fields: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    for (id, (name, fields, external, resource, local)) in declarations.into_iter().enumerate() {
         if *external || *resource || *local {
             return Err(format!(
                 "[SC-CG-301] Unicode carrier slice does not support external/resource/local record '{name}'."
             ));
         }
-        let mut result = Record {
-            name: name.clone(),
-            fields: Vec::new(),
-        };
         for field in fields {
-            let ty = Type::parse(Some(&field.field_type)).or_else(|_| {
-                names.get(field.field_type.rsplit('.').next().unwrap_or(&field.field_type)).copied().map(Type::Record).ok_or_else(|| {
-                    format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type)
-                })
-            })?;
+            let ty = super::unicode_aggregate_lists::parse(Some(&field.field_type), &records, lists)
+                .map_err(|_| format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type))?;
             if matches!(
                 ty,
                 Type::Memory
@@ -56,9 +49,8 @@ pub(super) fn collect(program: &Program) -> Result<Vec<Record>, String> {
                     "[SC-CG-301] Unicode carrier slice does not support this field in '{name}'."
                 ));
             }
-            result.fields.push((field.name.clone(), ty));
+            records[id].fields.push((field.name.clone(), ty));
         }
-        records.push(result);
     }
     Ok(records)
 }
@@ -103,7 +95,7 @@ pub(super) fn flatten_methods(program: &Program) -> Program {
     program
 }
 
-pub(super) fn emit(records: &[Record]) -> Result<String, String> {
+pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String> {
     fn visit(
         id: usize,
         records: &[Record],
@@ -132,22 +124,42 @@ pub(super) fn emit(records: &[Record]) -> Result<String, String> {
         visit(id, records, &mut state, &mut order)?;
     }
     let mut out = String::new();
+    for id in 0..records.len() {
+        let c = Type::Record(id).c();
+        out.push_str(&format!("typedef struct {c} {c};\n"));
+    }
+    out.push_str(&super::unicode_aggregate_lists::declarations(lists));
+    for id in &order {
+        let ty = Type::Record(*id);
+        let c = ty.c();
+        out.push_str(&format!("struct {c} {{ SkMemoryRegion *__sku_region;\n"));
+        for (field, ty) in &records[*id].fields {
+            out.push_str(&format!("{} {field};\n", ty.c()));
+        }
+        out.push_str("};\n");
+    }
+    for id in &order {
+        let ty = Type::Record(*id);
+        let c = ty.c();
+        out.push_str(&format!("static {c} {}(SkMemoryRegion *);\nstatic void {}({c} *);\nstatic bool {}({c} *, const {c} *);\nstatic bool {}({c} *, {c} *);\n",ty.helper("empty"),ty.helper("drop"),ty.helper("copy"),ty.helper("take")));
+    }
     let mut resources = vec![false; records.len()];
     for id in order {
         let ty = Type::Record(id);
         let c = ty.c();
         let fields = &records[id].fields;
         resources[id] = fields.iter().any(|(_, ty)| match ty {
-            Type::Text | Type::Path | Type::TextList | Type::PathList | Type::PodList(_) => true,
+            Type::Text
+            | Type::Path
+            | Type::TextList
+            | Type::PathList
+            | Type::PodList(_)
+            | Type::AggregateList(_) => true,
             Type::Record(child) => resources[*child],
             _ => false,
         });
-        out.push_str("typedef struct { SkMemoryRegion *__sku_region;\n");
-        for (field, ty) in fields {
-            out.push_str(&format!("{} {field};\n", ty.c()));
-        }
         out.push_str(&format!(
-            "}} {c};\nstatic {c} {}(SkMemoryRegion *region) {{\n{c} value = {{0}};\n",
+            "static {c} {}(SkMemoryRegion *region) {{\n{c} value = {{0}};\n",
             ty.helper("empty")
         ));
         out.push_str(if resources[id] {
@@ -179,7 +191,11 @@ pub(super) fn emit(records: &[Record]) -> Result<String, String> {
                     "{}(&fresh.{field}, source->{field}.value, NULL)",
                     ty.helper("copy")
                 )),
-                Type::TextList | Type::PathList | Type::Path | Type::PodList(_) => Some(format!(
+                Type::TextList
+                | Type::PathList
+                | Type::Path
+                | Type::PodList(_)
+                | Type::AggregateList(_) => Some(format!(
                     "{}(&fresh.{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
@@ -200,5 +216,6 @@ pub(super) fn emit(records: &[Record]) -> Result<String, String> {
         }
         out.push_str(&format!("{}(target); *target = fresh; return true;\n}}\nstatic bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\nif (target->__sku_region == source->__sku_region) {{ {}(target); *target = *source; *source = {}(source->__sku_region); return true; }}\nif (!{}(target, source)) return false;\n{}(source); *source = {}(source->__sku_region); return true;\n}}\n",ty.helper("drop"),ty.helper("take"),ty.helper("drop"),ty.helper("empty"),ty.helper("copy"),ty.helper("drop"),ty.helper("empty")));
     }
+    out.push_str(&super::unicode_aggregate_lists::emit(lists));
     Ok(out)
 }

@@ -182,8 +182,8 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "new Symbol List symbols = [\"a\"]",
-        "Channel(Char) messages = channel(1)",
+        "label State { Ready = 0 }",
+        "Memory arena = memory.static(1kb)",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);
@@ -277,7 +277,7 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
     );
     workspace.write(
         "math.skd",
-        "new Symbol List values = [\"a\"]\noutput(len(values))",
+        "label State { Ready = 0 }\noutput(\"unsupported\")",
     );
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
@@ -491,6 +491,32 @@ fn default_cli_runs_scalar_lists_and_owned_frame_snapshots() {
         success(&output);
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in ["Я|中|A", "true|1", "A|C"] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn default_cli_runs_record_and_nested_lists_through_owned_task_channel_boundaries() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-aggregate-lists/main.skd"),
+    );
+    success(&cli(&workspace.0, &["format"]));
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in ["Я|10|11", "3|2", "7"] {
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }
     }

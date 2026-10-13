@@ -246,8 +246,8 @@ fn unsupported_payloads_and_wrong_element_assignments_remain_coded() {
         assert!(generate(source).unwrap_err().contains("SC-SEM-"));
     }
     for source in [
-        "struct Row { Text value }\nnew Row List values = []",
-        "struct Row { Int value }\nfn make() returns Row List { return [] }",
+        "local struct Row { Text value }\nnew Row List values = []",
+        "local struct Row { Int value }\nfn make() returns Row List { return [] }",
     ] {
         assert!(generate(source).unwrap_err().contains("SC-CG-301"));
     }

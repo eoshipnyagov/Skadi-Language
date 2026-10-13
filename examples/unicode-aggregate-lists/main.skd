@@ -1,0 +1,31 @@
+struct Row {
+    Text name
+    Int List scores
+}
+
+fn calculate(Row List rows) returns Row List {
+    new Row first = rows[0]
+    first.scores[0] = first.scores[0] + 1
+    rows[0] = first
+    return rows
+}
+
+new Row List original = [{name = "Я", scores = [10, 20]}, {name = "🙂", scores = [30]}]
+Task(Row List) worker = run calculate(original)
+new Row List calculated = wait worker
+Channel(Row List) results = channel(1)
+results.send(calculated)
+calculated[0] = {name = "changed", scores = [99]}
+new Row List snapshot = results.receive()
+results.close()
+
+new Row before = original[0]
+new Row after = snapshot[0]
+output(before.name, "|", before.scores[0], "|", after.scores[0])
+
+new Int List List matrix = [[1, 2], [3, 4]]
+output(matrix[1][0], "|", len(matrix[0]))
+new Int List row = matrix[0]
+row[0] = 7
+matrix[0] = row
+output(matrix[0][0])

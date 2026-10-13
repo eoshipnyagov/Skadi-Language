@@ -20,6 +20,7 @@ pub(super) enum Type {
     TextList,
     PathList,
     PodList(usize),
+    AggregateList(usize),
     File,
     FileMode,
     ChannelText,
@@ -56,6 +57,7 @@ pub(super) enum TaskValue {
     TextList,
     PathList,
     PodList(usize),
+    AggregateList(usize),
     Symbol,
     Char,
     FileMode,
@@ -84,6 +86,7 @@ impl TaskValue {
             Type::TextList => Self::TextList,
             Type::PathList => Self::PathList,
             Type::PodList(element) => Self::PodList(element),
+            Type::AggregateList(element) => Self::AggregateList(element),
             Type::Symbol => Self::Symbol,
             Type::Char => Self::Char,
             Type::FileMode => Self::FileMode,
@@ -113,6 +116,7 @@ impl TaskValue {
             Self::TextList => Type::TextList,
             Self::PathList => Type::PathList,
             Self::PodList(element) => Type::PodList(element),
+            Self::AggregateList(element) => Type::AggregateList(element),
             Self::Symbol => Type::Symbol,
             Self::Char => Type::Char,
             Self::FileMode => Type::FileMode,
@@ -199,6 +203,7 @@ impl Type {
                 super::unicode_pod_lists::suffix_for(element)
             ),
             Self::File => "SkUnicodeFile".into(),
+            Self::AggregateList(id) => format!("SkUnicodeAggregateList_{id}"),
             Self::FileMode => "SkUnicodeFileMode".into(),
             Self::ChannelText | Self::Channel(_) => "SkChannel *".into(),
             Self::Time | Self::Duration | Self::ByteSize => "int64_t".into(),
@@ -231,6 +236,7 @@ impl Type {
                 | Self::TextList
                 | Self::PathList
                 | Self::PodList(_)
+                | Self::AggregateList(_)
                 | Self::Record(_)
         )
     }
@@ -245,6 +251,7 @@ impl Type {
                 super::unicode_pod_lists::suffix_for(element)
             ),
             Self::File => format!("sk_unicode_file_{operation}"),
+            Self::AggregateList(id) => format!("sk_unicode_aggregate_list_{id}_{operation}"),
             Self::ChannelText | Self::Channel(_) => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
@@ -345,6 +352,7 @@ struct Lowerer {
     needs_vectors: bool,
     needs_vector_lengths: bool,
     pod_lists: Vec<usize>,
+    aggregate_lists: Vec<Type>,
     channel_payloads: Vec<Type>,
     scopes: Vec<HashMap<String, Variable>>,
     cleanup: Vec<Vec<String>>,
@@ -359,7 +367,7 @@ struct Lowerer {
 }
 
 impl Lowerer {
-    fn parse_type(&self, name: Option<&str>) -> Result<Type, String> {
+    fn parse_type(&mut self, name: Option<&str>) -> Result<Type, String> {
         if let Some(inner) = name
             .and_then(|name| name.strip_prefix("Channel("))
             .and_then(|name| name.strip_suffix(')'))
@@ -382,19 +390,17 @@ impl Lowerer {
                 .map(Type::Task)
                 .ok_or_else(|| self.error("Task result type"));
         }
-        Type::parse(name).or_else(|form| {
-            self.records
-                .iter()
-                .position(|record| {
-                    Some(record.name.as_str())
-                        == name.map(|name| name.rsplit('.').next().unwrap_or(name))
-                })
-                .map(Type::Record)
-                .ok_or_else(|| self.error(form))
-        })
+        super::unicode_aggregate_lists::parse(name, &self.records, &mut self.aggregate_lists)
+            .map_err(|form| self.error(form))
     }
-    fn parameter_type(&self, name: Option<&str>) -> Result<Type, String> {
+    fn parameter_type(&mut self, name: Option<&str>) -> Result<Type, String> {
         self.parse_type(Some(name.unwrap_or("Int")))
+    }
+    fn element(&self, ty: Type) -> Option<Type> {
+        match ty {
+            Type::AggregateList(id) => Some(self.aggregate_lists[id]),
+            ty => ty.element(),
+        }
     }
     fn callable(&self, name: &str) -> Result<(Function, Option<Expression>), String> {
         if let Some((receiver, method)) = name.rsplit_once('.')
@@ -975,13 +981,18 @@ impl Lowerer {
         expression: &Expression,
         expected: Option<Type>,
     ) -> Result<Value, String> {
-        let value = self.expression_inner(expression, expected)?;
+        let value = self.expression_inner(expression, expected, false)?;
         Ok(self.numeric_coerce(value, expected))
+    }
+    // An immediate read may use the slot directly; an escaping value owns a snapshot.
+    fn expression_read(&mut self, expression: &Expression) -> Result<Value, String> {
+        self.expression_inner(expression, None, true)
     }
     fn expression_inner(
         &mut self,
         expression: &Expression,
         expected: Option<Type>,
+        read_index: bool,
     ) -> Result<Value, String> {
         if let Some(Type::Fixed(kind)) = expected
             && let Some(value) = super::numeric_support::signed_integer_literal(expression)
@@ -1154,28 +1165,24 @@ impl Lowerer {
                 }
             }
             Expression::ListLiteral(items) => {
-                let inferred_path = expected.is_none()
-                    && match items.first() {
-                        Some(Expression::VariableReference(name)) => {
-                            self.variable(name)?.ty == Type::Path
-                        }
-                        Some(Expression::MemberAccess { base, field }) => {
-                            self.member(base, field)?.ty == Type::Path
-                        }
-                        Some(Expression::Call { name, .. }) => {
-                            name == "fs.join"
-                                || self
-                                    .callable(name)
-                                    .is_ok_and(|(function, _)| function.result == Type::Path)
-                        }
-                        _ => false,
-                    };
-                let ty = expected.unwrap_or(if inferred_path {
-                    Type::PathList
+                let mut first = if expected.is_none() {
+                    items
+                        .first()
+                        .map(|item| self.expression(item))
+                        .transpose()?
                 } else {
-                    Type::TextList
-                });
-                let Some(element) = ty.element() else {
+                    None
+                };
+                let ty = if let Some(expected) = expected {
+                    expected
+                } else {
+                    super::unicode_aggregate_lists::list_of(
+                        first.as_ref().map_or(Type::Text, |value| value.ty),
+                        &mut self.aggregate_lists,
+                    )
+                    .map_err(|error| self.error(error))?
+                };
+                let Some(element) = self.element(ty) else {
                     return Err(self.error("unsupported List literal type"));
                 };
                 let result = self.temporary_type(ty, "sk_mem_current()");
@@ -1185,13 +1192,21 @@ impl Lowerer {
                     items.len()
                 ));
                 for item in items {
-                    let value = self.expression_as(item, Some(element))?;
+                    let value = if let Some(first) = first.take() {
+                        first
+                    } else {
+                        self.expression_as(item, Some(element))?
+                    };
                     if value.ty != element {
                         return Err(self.error("List element type"));
                     }
                     self.require(format!(
                         "{}(&{result}, {}, NULL)",
-                        ty.helper("push"),
+                        ty.helper(if matches!(ty, Type::AggregateList(_)) && value.owned {
+                            "push_take"
+                        } else {
+                            "push"
+                        }),
                         ty.slot_source(&value.code)
                     ));
                 }
@@ -1259,7 +1274,11 @@ impl Lowerer {
                 })
             }
             Expression::Index { base, index } => {
-                let base = self.expression(base)?;
+                let base = if expression_is_readonly(index) {
+                    self.expression_read(base)?
+                } else {
+                    self.expression(base)?
+                };
                 if base.ty == Type::Text {
                     let argument = self.argument(&base);
                     let index = self.expression(index)?;
@@ -1290,15 +1309,38 @@ impl Lowerer {
                     self.write("}");
                     return Ok(result);
                 }
-                let element = base
-                    .ty
-                    .element()
+                let element = self
+                    .element(base.ty)
                     .ok_or_else(|| self.error("non-List index"))?;
                 let index = self.expression(index)?;
                 if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
                 }
                 self.list_bounds(&base.code, &index.code, index.ty.numeric_unsigned());
+                if matches!(base.ty, Type::AggregateList(_)) {
+                    if read_index {
+                        return Ok(Value {
+                            ty: element,
+                            code: format!("({}).data[{}]", base.code, index.code),
+                            owned: false,
+                            literal: false,
+                        });
+                    }
+                    let result = self.temporary_type(element, "sk_mem_current()");
+                    let value = Value {
+                        ty: element,
+                        code: format!("({}).data[{}]", base.code, index.code),
+                        owned: false,
+                        literal: false,
+                    };
+                    self.assign_managed(&result, &value, false);
+                    return Ok(Value {
+                        ty: element,
+                        code: result,
+                        owned: true,
+                        literal: false,
+                    });
+                }
                 if matches!(base.ty, Type::PodList(_)) {
                     return Ok(
                         self.scalar(element, format!("({}).data[{}]", base.code, index.code))
@@ -1752,11 +1794,11 @@ impl Lowerer {
             Expression::Call { name, args }
                 if matches!(name.as_str(), "len" | "byte_len") && args.len() == 1 =>
             {
-                let value = self.expression(&args[0])?;
+                let value = self.expression_read(&args[0])?;
                 if value.ty == Type::Path {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).bytes", value.code)));
                 }
-                if value.ty.element().is_some() {
+                if self.element(value.ty).is_some() {
                     return Ok(self.scalar(Type::Int, format!("(SkInt)({}).length", value.code)));
                 }
                 if value.ty != Type::Text {
@@ -2318,9 +2360,8 @@ impl Lowerer {
                     self.write("}");
                     return Ok(());
                 }
-                let element = collection
-                    .ty
-                    .element()
+                let element = self
+                    .element(collection.ty)
                     .ok_or_else(|| self.error("non-List iteration"))?;
                 let collection_code = if collection.owned {
                     let owner = self.id();
@@ -2355,7 +2396,24 @@ impl Lowerer {
                     .last_mut()
                     .unwrap()
                     .push(format!("sk_temp_end(&{frame});"));
-                if matches!(collection.ty, Type::PodList(_)) {
+                if matches!(collection.ty, Type::AggregateList(_)) {
+                    self.write(format!(
+                        "{} {local} = {}(sk_mem_current());",
+                        element.c(),
+                        element.helper("empty")
+                    ));
+                    self.cleanup
+                        .last_mut()
+                        .unwrap()
+                        .push(format!("{}(&{local});", element.helper("drop")));
+                    let value = Value {
+                        ty: element,
+                        code: format!("({collection_code}).data[{index}]"),
+                        owned: false,
+                        literal: false,
+                    };
+                    self.assign_managed(&local, &value, false);
+                } else if matches!(collection.ty, Type::PodList(_)) {
                     self.write(format!(
                         "{} {local} = ({collection_code}).data[{index}];",
                         element.c()
@@ -2365,7 +2423,7 @@ impl Lowerer {
                 } else {
                     self.write(format!("SkUnicodePathBinding {local} = {{({collection_code}).data[{index}].data,({collection_code}).data[{index}].bytes,sk_mem_current(),true}};"));
                 }
-                if element.managed() {
+                if element.managed() && !matches!(collection.ty, Type::AggregateList(_)) {
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -2410,7 +2468,7 @@ impl Lowerer {
             } => {
                 let target = self.place(target)?;
                 let list = self.place(list_name)?;
-                if list.ty.element() != Some(target.ty) {
+                if self.element(list.ty) != Some(target.ty) {
                     return Err(self.error("List pop target/source type"));
                 }
                 self.write(format!(
@@ -2733,9 +2791,8 @@ impl Lowerer {
                 ..
             } => {
                 let target = self.place(target)?;
-                let element = target
-                    .ty
-                    .element()
+                let element = self
+                    .element(target.ty)
                     .ok_or_else(|| self.error("non-List index assignment"))?;
                 let index = self.expression(index)?;
                 if !index.ty.integer() {
@@ -2758,9 +2815,8 @@ impl Lowerer {
                 list_name, value, ..
             } => {
                 let target = self.place(list_name)?;
-                let element = target
-                    .ty
-                    .element()
+                let element = self
+                    .element(target.ty)
                     .ok_or_else(|| self.error("non-List push"))?;
                 let value = self.expression_as(value, Some(element))?;
                 if value.ty != element {
@@ -2820,7 +2876,7 @@ impl Lowerer {
         self.end();
         Ok(())
     }
-    fn signature(&self, function: &Function, names: &[String]) -> Result<String, String> {
+    fn signature(&mut self, function: &Function, names: &[String]) -> Result<String, String> {
         let mut params = Vec::new();
         for (param, name) in function.params.iter().zip(names) {
             let ty = self.parameter_type(param.param_type.as_deref())?;
@@ -2852,6 +2908,28 @@ impl Lowerer {
                 params.join(",")
             }
         ))
+    }
+}
+
+fn expression_is_readonly(expression: &Expression) -> bool {
+    match expression {
+        Expression::VariableReference(_)
+        | Expression::MemberAccess { .. }
+        | Expression::LiteralInt(_)
+        | Expression::LiteralFloat(_)
+        | Expression::LiteralBool(_)
+        | Expression::LiteralChar(_)
+        | Expression::LiteralString(_)
+        | Expression::LiteralDuration { .. }
+        | Expression::LiteralByteSize { .. }
+        | Expression::LiteralAngle { .. } => true,
+        Expression::BinaryOp { left, right, .. } => {
+            expression_is_readonly(left) && right.as_deref().is_none_or(expression_is_readonly)
+        }
+        Expression::Index { base, index } => {
+            expression_is_readonly(base) && expression_is_readonly(index)
+        }
+        _ => false,
     }
 }
 
@@ -2908,7 +2986,7 @@ pub fn transpile_unicode_carrier_slice(
     for statement in &mut preflight.statements {
         if let Statement::StructDecl { fields, .. } = statement {
             for field in fields {
-                if Type::parse(Some(&field.field_type)).is_ok_and(|ty| ty.element().is_some()) {
+                if field.field_type.ends_with(" List") {
                     field.field_type = "Text".into();
                 }
             }
@@ -2922,8 +3000,8 @@ pub fn transpile_unicode_carrier_slice(
         );
     }
     let program = super::names::lower(program);
-    let records = super::unicode_records::collect(&program)?;
-    let record_code = super::unicode_records::emit(&records)?;
+    let mut aggregate_lists = Vec::new();
+    let records = super::unicode_records::collect(&program, &mut aggregate_lists)?;
     let program = super::unicode_records::flatten_methods(&program);
     let mut error_codes = HashMap::new();
     for statement in &program.statements {
@@ -2964,6 +3042,7 @@ pub fn transpile_unicode_carrier_slice(
         needs_vectors: false,
         needs_vector_lengths: false,
         pod_lists: Vec::new(),
+        aggregate_lists,
         channel_payloads: Vec::new(),
         scopes: Vec::new(),
         cleanup: Vec::new(),
@@ -3017,7 +3096,8 @@ pub fn transpile_unicode_carrier_slice(
         if let Statement::FunctionDef { name, params, .. } = statement {
             let function = lower.functions[name].clone();
             let names = params.iter().map(|_| lower.id()).collect::<Vec<_>>();
-            lower.write(format!("{};", lower.signature(&function, &names)?));
+            let signature = lower.signature(&function, &names)?;
+            lower.write(format!("{signature};"));
         }
     }
     let mut task_code = String::new();
@@ -3072,7 +3152,8 @@ pub fn transpile_unicode_carrier_slice(
             lower.danger = function.danger;
             lower.scopes.push(HashMap::new());
             lower.cleanup.push(Vec::new());
-            lower.write(format!("{} {{", lower.signature(&function, &names)?));
+            let signature = lower.signature(&function, &names)?;
+            lower.write(format!("{signature} {{"));
             for (param, code) in params.iter().zip(names) {
                 let ty = lower.parameter_type(param.param_type.as_deref())?;
                 let external = matches!(param.borrow, BorrowMode::View | BorrowMode::EditMutable)
@@ -3157,18 +3238,29 @@ pub fn transpile_unicode_carrier_slice(
         lower.write("return 0;");
     }
     lower.write("}");
-    let signature_types = lower
-        .functions
-        .values()
-        .flat_map(|function| {
-            std::iter::once(function.result).chain(
-                function
-                    .params
-                    .iter()
-                    .filter_map(|param| lower.parameter_type(param.param_type.as_deref()).ok()),
-            )
-        })
+    let functions = lower.functions.values().cloned().collect::<Vec<_>>();
+    let mut signature_types = Vec::new();
+    for function in functions {
+        signature_types.push(function.result);
+        for param in function.params {
+            signature_types.push(lower.parameter_type(param.param_type.as_deref())?);
+        }
+    }
+    // Include dependencies of unused signatures and nested containers before runtime selection.
+    let declared_lists = lower
+        .records
+        .iter()
+        .flat_map(|record| record.fields.iter().map(|(_, ty)| *ty))
+        .chain(signature_types.iter().copied())
+        .chain(lower.aggregate_lists.iter().copied())
         .collect::<Vec<_>>();
+    for ty in declared_lists {
+        if let Type::PodList(element) = ty
+            && !lower.pod_lists.contains(&element)
+        {
+            lower.pod_lists.push(element);
+        }
+    }
     let channels = lower.needs_channels
         || signature_types
             .iter()
@@ -3245,26 +3337,6 @@ pub fn transpile_unicode_carrier_slice(
     }
     prelude.push_str(include_str!("unicode_paths.c"));
     prelude.push_str(include_str!("unicode_path_list.c"));
-    // Unused record/function signatures still need their typed container declarations.
-    let declared_lists = lower
-        .records
-        .iter()
-        .flat_map(|record| record.fields.iter().map(|(_, ty)| *ty))
-        .chain(lower.functions.values().flat_map(|function| {
-            std::iter::once(function.result).chain(
-                function
-                    .params
-                    .iter()
-                    .filter_map(|param| Type::parse(param.param_type.as_deref()).ok()),
-            )
-        }));
-    for ty in declared_lists {
-        if let Type::PodList(element) = ty
-            && !lower.pod_lists.contains(&element)
-        {
-            lower.pod_lists.push(element);
-        }
-    }
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
     prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
@@ -3278,6 +3350,7 @@ pub fn transpile_unicode_carrier_slice(
         prelude.push_str(include_str!("unicode_tasks.c"));
     }
     let payload_code = super::unicode_payload_channels::emit(&lower.channel_payloads);
+    let record_code = super::unicode_records::emit(&lower.records, &lower.aggregate_lists)?;
     Ok(format!(
         "{prelude}\n{record_code}\n{payload_code}\n{}\n{}",
         lower.literals, lower.output

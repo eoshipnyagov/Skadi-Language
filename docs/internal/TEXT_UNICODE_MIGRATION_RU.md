@@ -664,4 +664,18 @@ Unicode scalar. Неявного Char/Symbol/Text conversion нет. Пусты�
 Проверки: `unicode_scalar_containers`, расширенный `unicode_pod_list_sources`,
 default CLI flow для `examples/unicode-scalar-lists/main.skd`. Старые упоминания
 gates выше относятся к соответствующим историческим checkpoints, а не к текущей
-поддержке. Struct и nested Lists ещё требуют отдельного восстановления.
+поддержке. Struct и nested Lists восстановлены следующим checkpoint.
+
+## Aggregate Lists: checkpoint 2026-10-13
+
+Struct и nested Lists подключены через per-program type registry и отдельный
+ownership module. Общий parser type reader принимает повторные List suffixes.
+Глубокие snapshots сохраняются при получении самостоятельного значения;
+немедленные len/index reads не копируют внутренние массивы, если следующий индекс
+не содержит потенциально изменяющего вызова. Recursive List trees имеют конечные
+typed layouts и boundary analysis с visited path.
+
+Copy/set/pop сохраняют targets при OOM; pop into ancestor сначала отделяет child.
+Regional destructor безопасен после clear/destroy без обхода недействительного
+backing. Новых alias capabilities или GC нет.
+[Контракт, стоимость, ограничения формы и проверки](UNICODE_AGGREGATE_LISTS_RU.md).

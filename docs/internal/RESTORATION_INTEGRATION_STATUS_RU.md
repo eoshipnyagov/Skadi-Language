@@ -9,8 +9,8 @@
 
 | Участок | Текущее evidence | Осталось до общей приёмки |
 | --- | --- | --- |
-| Text/Symbol | Scalar API, search/split/join, явные Symbol conversions | Replace и UTF-8 byte conversions завершаются текущим checkpoint; проверить полную composition/error/cost интеграцию |
-| Контейнеры | Text/Path, numeric/units/vector и Symbol/Char/Color/Rect/FileMode POD List; independent Task/Channel snapshots; qualified field lvalues | Struct и nested Lists; literal/index/set/push/pop/iterate/copy/return/field/boundary coverage |
+| Text/Symbol | Scalar API, search/split/join/replace, Symbol conversions и UTF-8 bytes; composition/error/cost tests | Общая release integration и отсутствие противоречивых текущих обещаний |
+| Контейнеры | Text/Path, scalar/POD, struct и nested Lists; independent Task/Channel snapshots; qualified field lvalues; [контракт и проверки](UNICODE_AGGREGATE_LISTS_RU.md) | Общий gate maintained programs; nominal/input container types после восстановления соответствующих типов |
 | Управление потоком и nominal types | If/while/iterate/loop, danger/ErrorCode | Общие label/tag и when/is; local/resource forms, не только ErrorCode |
 | Memory | Dynamic capacity/on error, provenance/clear effects | Child/static на новом source backend, сохранение placement/cleanup/error contracts |
 | Canvas | Software drawing, text, Windows presenter | Input/MouseInput/ButtonState/Key/MouseButton source forms и их ABI/loop behavior |
