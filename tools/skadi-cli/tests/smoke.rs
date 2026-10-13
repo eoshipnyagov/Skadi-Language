@@ -307,13 +307,18 @@ fn new_check_and_optional_build_run_smoke() {
         assert!(
             debug_map["entries"]
                 .as_array()
-                .is_some_and(|entries| entries.is_empty())
+                .is_some_and(|entries| !entries.is_empty())
         );
-        assert!(debug_map["entries"].as_array().is_some_and(|entries| {
-            entries
-                .iter()
-                .all(|entry| entry["statement_id"].is_string())
-        }));
+        let generated_c = fs::read_to_string(build_dir.join("hello_smoke.c")).unwrap();
+        let lines = generated_c.lines().collect::<Vec<_>>();
+        for entry in debug_map["entries"].as_array().unwrap() {
+            let id = entry["statement_id"].as_str().expect("statement id");
+            let start = entry["generated"]["start_line"].as_u64().unwrap() as usize;
+            let end = entry["generated"]["end_line"].as_u64().unwrap() as usize;
+            assert!(start > 0 && end >= start && end <= lines.len());
+            assert!(lines[start - 1].contains(id));
+            assert!(lines[end - 1].contains(&format!("SK-END@{id}")));
+        }
 
         let run = run_cli(&project_dir, &["run"]);
         assert!(run.status.success(), "run failed: {}", stderr_text(&run));
@@ -569,7 +574,7 @@ fn quick_run_executes_one_file_without_manifest_and_forwards_arguments() {
 
     fs::write(
         temp.join("hello.skd"),
-        r#"new Text List cli_args = args()
+        r#"new Text List cli_args = args() on error { return 1 }
 output("single file")
 output(len(cli_args))
 iterate cli_args as cli_arg {

@@ -1,6 +1,6 @@
 # Текущий переход CLI на Unicode Text
 
-Обновлено: 2026-10-13. Это состояние сборки из текущих исходников,
+Обновлено: 2026-10-14. Это состояние сборки из текущих исходников,
 не обещание полного набора возможностей опубликованного релиза.
 
 **CLI использует новый Unicode carrier backend по умолчанию.** Решение принято
@@ -63,7 +63,11 @@ actions TUI. Обычное format работает независимо от co
   step/continue и TLS frames/locals используют новый backend. Text previews
   сохраняют Unicode/NUL, unsigned values не сужаются.
 - Host periodic Interrupt/on interrupt с ISR-safe try_send fixed values,
-  owning capture leases и responsive shutdown. GPIO/ESP-IDF source ещё не перенесены.
+  owning capture leases и responsive shutdown.
+- ESP-IDF app_main, GPTimer/GPIO interrupts, static/dynamic Task/Channel control
+  storage и manifest stack/priority/core. Обе модели прошли настоящую SDK-сборку;
+  [evidence и границы](internal/UNICODE_EMBEDDED_RESTORE_RU.md). Запуск на плате
+  этим не подтверждается.
 
 Новый project template использует только этот участок: greeting и Text List
 этапов check/build/run. Обычный new -> check -> build -> run остается рабочим.
@@ -80,15 +84,17 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 относительно directory, fs.join — Path. Переменные Text и Path не смешиваются
 неявно; OS paths с NUL отвергаются.
 
-## Что временно недоступно
+## Ограничения платформ и общая приёмка
 
-Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Неподдержанных task payload/entry forms и остальных встроенных операций.
-Это миграционный долг, не отмена этих частей дизайна языка.
+ESP-IDF явно отклоняет host args/input/file/directory I/O, Canvas/Window и
+debugger probes с SC-CG-303. Static channel capacity должна быть literal
+(SC-CG-304); static Text/Path channels требуют dynamic allocation (SC-CG-303).
+Это target contracts, не общий запрет embedded codegen и не fallback.
 
-Embedded/cross-target codegen пока не подключён:
-SC-CG-303 сообщает unsupported target. Другие неподдержанные формы
-дают SC-CG-301. Check не обещает успешную сборку формы, которую codegen отклоняет.
+Legacy for(init; condition; update) остаётся parse/format-only compatibility:
+используйте canonical while/iterate. Полная restoration/integration ещё не
+объявлена завершённой: требуются общий compiler/CLI gate и maintained programs,
+документация, release/installed artifact audit. [Реестр приёмки](internal/RESTORATION_INTEGRATION_STATUS_RU.md).
 
 Source maps и probes подключены напрямую к новому generated C. Карта использует
 actual C ranges и CLI import origins, не старые byte-Text probes/map.
@@ -194,8 +200,8 @@ Task captures/results, базовый символьный Text API, scalar nume
 Time/Duration/ByteSize, векторы и POD List уже подключены.
 [Числовой пример](../examples/unicode-numeric/README.md) работает через quick-run
 и project check/build/run. [Пример времени и памяти](../examples/unicode-units/README.md)
-сочетает nominal units, Task, Memory и Text. Следующие участки: оставшиеся
-type/container/builtin surfaces; затем преобразования Text.
+сочетает nominal units, Task, Memory и Text. Основная существующая поверхность
+восстановлена; последующий этап — общий integration gate, не новый Text API.
 [Векторный пример](../examples/unicode-vectors/README.md) сочетает Vec2 List,
 Canvas и Unicode Text без обязательного окна.
 

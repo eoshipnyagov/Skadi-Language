@@ -1,4 +1,4 @@
-/* Memory-backed carrier plumbing. Public Text lowering is migrated separately.
+/* Memory-backed Unicode Text bindings and arguments.
    Region identity belongs to bindings/containers, including empty values. */
 typedef struct {
     SkUnicodeText value;

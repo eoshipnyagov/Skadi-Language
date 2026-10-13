@@ -34,7 +34,7 @@ pub use c::{
     transpile_program_to_c, transpile_program_to_c_with_map, transpile_program_to_c_with_options,
 };
 
-/// Default CLI backend during the Unicode rollout. Unsupported forms never fall back.
+/// Default checked Unicode backend. Target restrictions never fall back to byte Text.
 pub fn transpile_unicode_program_to_c_with_options(
     program: &crate::ast_nodes::Program,
     options: CodegenOptions,

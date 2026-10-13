@@ -86,6 +86,7 @@ ROUTE_MAP = [
     ("internal/unicode-debug-maps", "internal/UNICODE_DEBUG_MAPS_RU.md"),
     ("internal/unicode-host-interrupts", "internal/UNICODE_HOST_INTERRUPTS_RU.md"),
     ("internal/unicode-embedded-restore", "internal/UNICODE_EMBEDDED_RESTORE_RU.md"),
+    ("internal/unicode-runtime-cleanup", "internal/UNICODE_RUNTIME_CLEANUP_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
     ("internal/text-unicode-list-cost", "internal/TEXT_UNICODE_LIST_COST_RU.md"),
     ("internal/text-unicode-source-io", "internal/TEXT_UNICODE_SOURCE_IO_RU.md"),

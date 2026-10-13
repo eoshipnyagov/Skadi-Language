@@ -10,14 +10,14 @@
 | Участок | Текущее evidence | Осталось до общей приёмки |
 | --- | --- | --- |
 | Text/Symbol | Scalar API, search/split/join/replace, Symbol conversions и UTF-8 bytes; composition/error/cost tests | Общая release integration и отсутствие противоречивых текущих обещаний |
-| Контейнеры | Text/Path, scalar/POD, struct и nested Lists; independent Task/Channel snapshots; qualified field lvalues; [контракт и проверки](UNICODE_AGGREGATE_LISTS_RU.md) | Общий gate maintained programs; nominal/input container types после восстановления соответствующих типов |
+| Контейнеры | Text/Path, scalar/POD, struct/nested/nominal/Input Lists; independent Task/Channel snapshots и qualified field lvalues; [контракт и проверки](UNICODE_AGGREGATE_LISTS_RU.md) | Общий gate maintained programs и container composition |
 | Управление потоком и nominal types | If/while/iterate/loop, danger/ErrorCode; общие label/tag и when/is; local fn/struct и explicit foreign resource ownership | Общий integration gate и сверка остальных source ownership forms |
 | Memory | Dynamic/child/static source lowering, on error и aligned static buffer; provenance/clear и allocator restoration; [проверки](UNICODE_MEMORY_REGIONS_RU.md) | Общий gate и target-specific compile evidence после восстановления embedded source lowering |
 | Canvas | Software drawing/text и Windows presenter; Input/MouseInput/ButtonState/Key/MouseButton, Lists/Task/Channel; headless и реальный Win32 delivery [проверены](UNICODE_CANVAS_INPUT_RU.md) | Общий maintained example gate; POSIX GUI не заявляется этим восстановлением |
 | C ABI и пакеты | External scalar/danger/struct/resource/Buffer source, foreign value snapshots; native manifest compile/run и [проверки](UNICODE_C_ABI_RESTORE_RU.md) | Final gate packages/targets/showcases; C code остаётся trusted boundary |
 | Embedded/Interrupt | Host periodic/ISR-safe try_send, leases/shutdown; ESP-IDF app_main/GPIO/static Task/Channel source и реальные dynamic/static SDK builds [проверены](UNICODE_EMBEDDED_RESTORE_RU.md) | Final CLI/showcase target gate; hardware execution отдельно, не выдается за SDK compile |
 | Debug/tooling | Unicode source maps/probes, TCP locals и scope cleanup; imported breakpoints и five-worker [smoke](UNICODE_DEBUG_MAPS_RU.md) | Полный CLI/TUI gate и docs synchronization; native C stepping не заявляется |
-| Архитектура lowering | Shared runtime вынесен, новые adapters модульны | Удалить временные byte-Text bridges из пользовательского пути после восстановления, не возвращать fallback |
+| Архитектура lowering | Shared runtimes и модульные adapters; byte-Text owners/helpers исключены из default source, reference API явно отделён; [очистка и проверки](UNICODE_RUNTIME_CLEANUP_RU.md) | Общий integration gate всех runtime consumers, без fallback |
 | Документация/примеры | Rollout/status/контракты, пользовательский каталог, HTML | Убрать противоречивые текущие обещания, синхронизировать RU/EN, подсветку и maintained examples |
 
 Отдельные исторические paragraphs и legacy tests не являются доказательством

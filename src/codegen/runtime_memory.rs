@@ -9,6 +9,14 @@ pub(super) fn emit_thread_local_support(out: &mut String) {
 }
 
 pub(super) fn emit_memory_runtime(out: &mut String) {
+    emit_memory_runtime_impl(out, true);
+}
+
+pub(super) fn emit_unicode_memory_runtime(out: &mut String) {
+    emit_memory_runtime_impl(out, false);
+}
+
+fn emit_memory_runtime_impl(out: &mut String, byte_text: bool) {
     out.push_str(
         r#"typedef union {
     long double long_double_value;
@@ -211,7 +219,11 @@ static void* sk_alloc_bytes(size_t size) {
     return sk_alloc_bytes_in(sk_mem_current(), size);
 }
 
-static char* sk_text_alloc(size_t size) {
+"#,
+    );
+    if byte_text {
+        out.push_str(
+            r#"static char* sk_text_alloc(size_t size) {
     return (char*)sk_alloc_bytes(size + 1);
 }
 
@@ -225,7 +237,11 @@ static char* sk_text_dup(const char *s) {
     return out;
 }
 
-static void sk_free_text(void *ptr) {
+"#,
+        );
+    }
+    out.push_str(
+        r#"static void sk_free_text(void *ptr) {
     sk_temp_forget(ptr);
     SkAllocHeader *header = sk_header_from_ptr(ptr);
     if (!header) return;
@@ -234,13 +250,18 @@ static void sk_free_text(void *ptr) {
     free(header);
 }
 
-static bool sk_text_equal(const char *left, const char *right) {
+"#,
+    );
+    if byte_text {
+        out.push_str(
+            r#"static bool sk_text_equal(const char *left, const char *right) {
     if (left == right) return true;
     if (!left || !right) return false;
     return strcmp(left, right) == 0;
 }
 
 "#,
-    );
-    out.push_str(super::texts::RUNTIME);
+        );
+        out.push_str(super::texts::RUNTIME);
+    }
 }

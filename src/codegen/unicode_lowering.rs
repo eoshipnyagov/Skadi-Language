@@ -3602,8 +3602,8 @@ pub(super) fn transpile_unicode_with_map(
     }
     super::unicode_texts::emit_codec(&mut prelude);
     prelude.push_str(super::temporaries::RUNTIME);
-    super::runtime_memory::emit_memory_runtime(&mut prelude);
-    super::unicode_texts::emit_memory_bridge(&mut prelude, channels || tasks);
+    super::runtime_memory::emit_unicode_memory_runtime(&mut prelude);
+    super::unicode_texts::emit_text_runtime(&mut prelude, channels || tasks);
     if visual {
         prelude.push_str(include_str!("unicode_canvas.c"));
         if window {
@@ -3615,7 +3615,7 @@ pub(super) fn transpile_unicode_with_map(
         prelude.push_str("\nstatic SkCanvasTextView sk_canvas_unicode_text_argument(SkUnicodeTextArgument text) { return (SkCanvasTextView){text.view.data,text.view.info.bytes}; }\n");
     }
     if channels {
-        super::unicode_texts::emit_channel_bridge(&mut prelude);
+        super::unicode_texts::emit_text_payload_runtime(&mut prelude);
         prelude.push_str(if options.target == CTarget::EspIdf {
             include_str!("unicode_channels_esp.c")
         } else {
@@ -3649,9 +3649,12 @@ pub(super) fn transpile_unicode_with_map(
             .map(|id| (format!("nominal_{id}"), Type::Nominal(*id)))
             .collect::<Vec<_>>(),
     ));
-    prelude.push_str(include_str!("unicode_filesystem.c"));
-    prelude.push_str(include_str!("unicode_arguments.c"));
+    let (uses_fs_list, uses_fs_is_dir, _) = super::c::program_uses_fs_runtime(&program);
+    if uses_fs_list || uses_fs_is_dir {
+        prelude.push_str(include_str!("unicode_filesystem.c"));
+    }
     if lower.needs_args {
+        prelude.push_str(include_str!("unicode_arguments.c"));
         lower.output = lower.output.replace("int main(void) {","int main(int argc, char **argv) {\nsk_unicode_process_argc = argc; sk_unicode_process_argv = argv;");
     }
     if options.target == CTarget::EspIdf {

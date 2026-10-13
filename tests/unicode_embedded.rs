@@ -82,6 +82,18 @@ fn target_restrictions_remain_frontend_or_codegen_errors_before_sdk() {
             "SC-CG-304",
         ),
         ("Channel(Text) values = channel(3)", "SC-CG-303"),
+        (
+            "new Path List names = []\nnames = fs.list(\".\") on error { pass }",
+            "SC-CG-303",
+        ),
+        (
+            "new Text List values = []\nvalues = args() on error { pass }",
+            "SC-CG-303",
+        ),
+        (
+            "new Text value = \"old\"\nvalue = read(\"data.txt\") on error { pass }",
+            "SC-CG-303",
+        ),
     ] {
         let error = generate(source, RuntimeAllocation::Static).unwrap_err();
         assert!(error.contains(code), "{error}");

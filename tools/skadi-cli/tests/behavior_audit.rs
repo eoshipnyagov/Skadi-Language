@@ -44,7 +44,7 @@ fn manifest(root: &Path, entry: &str) {
 fn e2e_quick_run_relative_file_spaces_and_exact_arguments() {
     let workspace = support::Workspace::new();
     fs::create_dir(workspace.0.join("source files")).unwrap();
-    fs::write(workspace.0.join("source files/hello world.skd"), "new Text List values = args()\noutput(len(values))\niterate values as value { output(value) }\n").unwrap();
+    fs::write(workspace.0.join("source files/hello world.skd"), "new Text List values = args() on error { return 1 }\noutput(len(values))\niterate values as value { output(value) }\n").unwrap();
     quick(
         &workspace.0,
         "source files/hello world.skd",
@@ -94,7 +94,7 @@ fn kr028_file_read_unicode_filename() {
     fs::write(workspace.0.join(name), "hello").unwrap();
     fs::write(
         workspace.0.join("main.skd"),
-        format!("new Text text = read(\"{name}\")\noutput(text)\n"),
+        format!("new Text text = read(\"{name}\") on error {{ return 1 }}\noutput(text)\n"),
     )
     .unwrap();
     quick(&workspace.0, "main.skd", &[], &["hello"]);

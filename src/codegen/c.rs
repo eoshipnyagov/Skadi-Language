@@ -2499,12 +2499,12 @@ pub fn transpile_program_to_c_with_options(
     if needs_memory_runtime {
         out.push_str(super::temporaries::RUNTIME);
         emit_memory_runtime(&mut out);
-        super::unicode_texts::emit_memory_bridge(
+        super::unicode_texts::emit_text_runtime(
             &mut out,
             needs_task_runtime || needs_interrupt_runtime,
         );
         if needs_channel_runtime {
-            super::unicode_texts::emit_channel_bridge(&mut out);
+            super::unicode_texts::emit_text_payload_runtime(&mut out);
         }
     }
     if needs_symbol_runtime {
@@ -3224,7 +3224,7 @@ fn expression_uses_fs_call(expr: &Expression) -> (bool, bool, bool) {
     )
 }
 
-fn program_uses_fs_runtime(program: &Program) -> (bool, bool, bool) {
+pub(super) fn program_uses_fs_runtime(program: &Program) -> (bool, bool, bool) {
     let uses = |predicate: fn(&Expression) -> bool| {
         program
             .statements
@@ -9653,9 +9653,17 @@ fn stmt_uses_expression(stmt: &Statement, expression_matches: fn(&Expression) ->
                     })
                     .unwrap_or(false)
         }
-        Statement::DangerAssignOnError { args, on_error, .. }
-        | Statement::DangerCallOnError { args, on_error, .. } => {
-            args.iter().any(expression_matches)
+        Statement::DangerAssignOnError {
+            call_name, args, on_error, ..
+        }
+        | Statement::DangerCallOnError {
+            call_name, args, on_error, ..
+        } => {
+            expression_matches(&Expression::Call {
+                name: call_name.clone(),
+                args: args.clone(),
+            })
+                || args.iter().any(expression_matches)
                 || on_error
                     .statements
                     .iter()

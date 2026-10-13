@@ -37,6 +37,42 @@ output(saved, "|", original)
 }
 
 #[test]
+fn default_unicode_source_has_no_legacy_byte_text_runtime() {
+    let c = generate("new Text text = concat(\"Я\", \"🙂\")\noutput(text, len(text))");
+    for legacy in [
+        "SkTextOwner",
+        "SkTextArgument",
+        "sk_text_dup(",
+        "sk_text_dup_heap(",
+        "sk_text_equal(",
+        "sk_text_assign(",
+        "sk_text_argument_raw(",
+    ] {
+        assert!(
+            !c.contains(legacy),
+            "legacy runtime leaked into Unicode source: {legacy}"
+        );
+    }
+    assert!(c.contains("SkUnicodeTextBinding") && c.contains("SkUnicodeTextArgument"));
+    assert!(
+        !c.contains("strlen("),
+        "{}",
+        c.lines()
+            .filter(|line| line.contains("strlen("))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let reference = v01::codegen::transpile_program_to_c(
+        &support::frontend("new Text text = \"reference\"\noutput(text)").unwrap(),
+    );
+    assert!(reference.contains("SkTextOwner") && reference.contains("SkTextArgument"));
+    run(
+        "new Text text = concat(\"Я\", \"🙂\")\noutput(text, len(text))",
+        &["Я🙂2"],
+    );
+}
+
+#[test]
 fn source_literals_have_static_metadata_and_readonly_calls_do_not_allocate() {
     let source = r#"
 fn size(Text value) returns Int { return len(value) }
