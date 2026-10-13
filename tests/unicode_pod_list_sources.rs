@@ -56,13 +56,18 @@ fn every_supported_pod_element_has_literal_index_push_pop_and_copy_coverage() {
         ("Duration", "1ns"),
         ("Time", "now()"),
         ("ByteSize", "1tb"),
+        ("Symbol", "\"Я\""),
+        ("Char", "'A'"),
+        ("Color", "Color.terminal_blue"),
+        ("Rect", "rect(1, 2, 3, 4)"),
+        ("FileMode", "FileMode.Read"),
     ]
     .iter()
     .enumerate()
     {
         source.push_str(&format!("fn element{i}() returns Int {{\nnew {ty} value = {value}\nnew {ty} List list = [value]\nnew {ty} List copy = list\nlist.push(value)\nnew {ty} last = value\nlast = list.pop() on error {{ return 1 }}\noutput(len(list)==1 and len(copy)==1 and list[0]==value and copy[0]==last)\nreturn 0\n}}\nelement{i}()\n"));
     }
-    run(&source, &["true"; 17]);
+    run(&source, &["true"; 22]);
 }
 #[test]
 fn lists_sort_and_copy_without_aliasing_saved_elements() {
@@ -241,8 +246,8 @@ fn unsupported_payloads_and_wrong_element_assignments_remain_coded() {
         assert!(generate(source).unwrap_err().contains("SC-SEM-"));
     }
     for source in [
-        "new Symbol List values = [\"a\"]",
-        "Channel(Char) messages = channel(1)",
+        "struct Row { Text value }\nnew Row List values = []",
+        "struct Row { Int value }\nfn make() returns Row List { return [] }",
     ] {
         assert!(generate(source).unwrap_err().contains("SC-CG-301"));
     }

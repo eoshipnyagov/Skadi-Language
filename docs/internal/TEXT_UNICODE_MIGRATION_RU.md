@@ -647,3 +647,21 @@ C ABI/embedded/debugger и общий release gate.
 readonly/privacy/provenance/clear checks относятся к владельцу пути. Native
 lowering переиспользует field address, без новых alias storage или копий struct.
 [Контракт и evidence](QUALIFIED_PLACES_RU.md).
+
+## Scalar/POD Lists: checkpoint 2026-10-13
+
+Symbol, Char, Color, Rect и FileMode Lists подключены к существующему typed POD
+storage. Чтение и замена элемента не выделяют память и не декодируют UTF-8;
+копирование создаёт самостоятельный массив. Push имеет амортизированную O(1)
+стоимость, copy и перенос между регионами стоят O(n). Task/Channel используют
+тот же owning snapshot contract, включая structs с такими полями.
+
+Char остаётся байтом с ASCII-литералами и raw byte output, Symbol представляет
+Unicode scalar. Неявного Char/Symbol/Text conversion нет. Пустые Color/Rect Lists
+и неиспользуемые struct fields получают нужные C declarations без требования
+предварительно вызвать visual constructor.
+
+Проверки: `unicode_scalar_containers`, расширенный `unicode_pod_list_sources`,
+default CLI flow для `examples/unicode-scalar-lists/main.skd`. Старые упоминания
+gates выше относятся к соответствующим историческим checkpoints, а не к текущей
+поддержке. Struct и nested Lists ещё требуют отдельного восстановления.

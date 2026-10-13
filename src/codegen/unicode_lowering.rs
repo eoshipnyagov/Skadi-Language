@@ -42,6 +42,7 @@ pub(super) enum Type {
     Record(usize),
     Int,
     Symbol,
+    Char,
     Bool,
     Memory,
     Unit,
@@ -56,6 +57,7 @@ pub(super) enum TaskValue {
     PathList,
     PodList(usize),
     Symbol,
+    Char,
     FileMode,
     Int,
     Bool,
@@ -83,6 +85,7 @@ impl TaskValue {
             Type::PathList => Self::PathList,
             Type::PodList(element) => Self::PodList(element),
             Type::Symbol => Self::Symbol,
+            Type::Char => Self::Char,
             Type::FileMode => Self::FileMode,
             Type::Int => Self::Int,
             Type::Bool => Self::Bool,
@@ -111,6 +114,7 @@ impl TaskValue {
             Self::PathList => Type::PathList,
             Self::PodList(element) => Type::PodList(element),
             Self::Symbol => Type::Symbol,
+            Self::Char => Type::Char,
             Self::FileMode => Type::FileMode,
             Self::Int => Type::Int,
             Self::Bool => Type::Bool,
@@ -157,6 +161,7 @@ impl Type {
             Some("Task") => Ok(Self::Task(TaskValue::Unit)),
             Some("Int") => Ok(Self::Int),
             Some("Symbol") => Ok(Self::Symbol),
+            Some("Char" | "char") => Ok(Self::Char),
             Some("Bool" | "bool") => Ok(Self::Bool),
             Some("Memory") => Ok(Self::Memory),
             None => Ok(Self::Unit),
@@ -212,6 +217,7 @@ impl Type {
             Self::Record(id) => format!("SkUnicodeRecord_{id}"),
             Self::Int => "SkInt".into(),
             Self::Symbol => "uint32_t".into(),
+            Self::Char => "uint8_t".into(),
             Self::Bool => "bool".into(),
             Self::Memory => "SkMemoryRegion *".into(),
             Self::Unit => "void".into(),
@@ -1079,6 +1085,9 @@ impl Lowerer {
                     .map_err(|error| self.error(format!("invalid Symbol literal ({error:?})")))?;
                 Ok(self.scalar(Type::Symbol, format!("UINT32_C({})", scalar.code())))
             }
+            Expression::LiteralChar(value) => {
+                Ok(self.scalar(Type::Char, format!("UINT8_C({})", *value as u32)))
+            }
             Expression::LiteralString(raw) => self.literal(raw),
             Expression::LiteralInt(value) => {
                 Ok(self.scalar(Type::Int, format!("((SkInt){value})")))
@@ -1145,21 +1154,22 @@ impl Lowerer {
                 }
             }
             Expression::ListLiteral(items) => {
-                let inferred_path = match items.first() {
-                    Some(Expression::VariableReference(name)) => {
-                        self.variable(name)?.ty == Type::Path
-                    }
-                    Some(Expression::MemberAccess { base, field }) => {
-                        self.member(base, field)?.ty == Type::Path
-                    }
-                    Some(Expression::Call { name, .. }) => {
-                        name == "fs.join"
-                            || self
-                                .callable(name)
-                                .is_ok_and(|(function, _)| function.result == Type::Path)
-                    }
-                    _ => false,
-                };
+                let inferred_path = expected.is_none()
+                    && match items.first() {
+                        Some(Expression::VariableReference(name)) => {
+                            self.variable(name)?.ty == Type::Path
+                        }
+                        Some(Expression::MemberAccess { base, field }) => {
+                            self.member(base, field)?.ty == Type::Path
+                        }
+                        Some(Expression::Call { name, .. }) => {
+                            name == "fs.join"
+                                || self
+                                    .callable(name)
+                                    .is_ok_and(|(function, _)| function.result == Type::Path)
+                        }
+                        _ => false,
+                    };
                 let ty = expected.unwrap_or(if inferred_path {
                     Type::PathList
                 } else {
@@ -1787,6 +1797,10 @@ impl Lowerer {
                             self.write(format!("unsigned char {bytes}[4]; size_t {bytes}_length;"));
                             self.write(format!("if (!sk_utf8_encode({}, {bytes}, &{bytes}_length, NULL) || fwrite({bytes},1,{bytes}_length,stdout) != {bytes}_length) {status} = 1;", value.code));
                         }
+                        Type::Char => self.write(format!(
+                            "if (fputc((unsigned char){},stdout)==EOF) {status}=1;",
+                            value.code
+                        )),
                         Type::Int => self.write(format!(
                             "if (printf(\"%lld\", (long long){}) < 0) {status} = 1;",
                             value.code
@@ -3183,6 +3197,12 @@ pub fn transpile_unicode_carrier_slice(
         super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
     }
     let visual = super::c::program_uses_visual_runtime(&program)
+        || lower.pod_lists.iter().any(|element| {
+            matches!(
+                super::unicode_pod_lists::ELEMENTS[*element],
+                Type::Color | Type::Rect
+            )
+        })
         || lower
             .channel_payloads
             .iter()
@@ -3245,9 +3265,9 @@ pub fn transpile_unicode_carrier_slice(
             lower.pod_lists.push(element);
         }
     }
-    prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
+    prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
     prelude.push_str(include_str!("unicode_filesystem.c"));
     prelude.push_str(include_str!("unicode_arguments.c"));
     if lower.needs_args {

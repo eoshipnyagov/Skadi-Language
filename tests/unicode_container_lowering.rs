@@ -430,7 +430,10 @@ int main(void) {{
 
 #[test]
 fn record_fields_outside_the_slice_have_coded_gates() {
-    for source in ["struct Row { Symbol List value }", "struct Row { Char name }"] {
+    for source in [
+        "struct Item { Int value }\nstruct Row { Item List value }",
+        "local struct Row { Int name }",
+    ] {
         let program = support::frontend(source).unwrap();
         let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())
             .unwrap_err();

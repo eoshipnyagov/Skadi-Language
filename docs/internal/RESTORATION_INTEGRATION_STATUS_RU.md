@@ -2,7 +2,7 @@
 
 Текущая цель: завершить перенос реализованной поверхности на Unicode backend
 и интеграцию в CLI, не подменять её несколькими успешно перенесёнными функциями.
-Дата сверки: 2026-10-12. Источники: журнал Unicode migration, действующие
+Дата сверки: 2026-10-13. Источники: журнал Unicode migration, действующие
 контракты, explicit codegen gates и frontend/native/CLI tests.
 
 ## Поверхности и необходимое доказательство
@@ -10,7 +10,7 @@
 | Участок | Текущее evidence | Осталось до общей приёмки |
 | --- | --- | --- |
 | Text/Symbol | Scalar API, search/split/join, явные Symbol conversions | Replace и UTF-8 byte conversions завершаются текущим checkpoint; проверить полную composition/error/cost интеграцию |
-| Контейнеры | Text/Path и numeric/units/vector POD List, independent Task/Channel snapshots; qualified field lvalues восстановлены отдельным checkpoint | Symbol/Char/Color/Rect, struct и nested Lists; literal/index/set/push/pop/iterate/copy/return/field/boundary coverage |
+| Контейнеры | Text/Path, numeric/units/vector и Symbol/Char/Color/Rect/FileMode POD List; independent Task/Channel snapshots; qualified field lvalues | Struct и nested Lists; literal/index/set/push/pop/iterate/copy/return/field/boundary coverage |
 | Управление потоком и nominal types | If/while/iterate/loop, danger/ErrorCode | Общие label/tag и when/is; local/resource forms, не только ErrorCode |
 | Memory | Dynamic capacity/on error, provenance/clear effects | Child/static на новом source backend, сохранение placement/cleanup/error contracts |
 | Canvas | Software drawing, text, Windows presenter | Input/MouseInput/ButtonState/Key/MouseButton source forms и их ABI/loop behavior |

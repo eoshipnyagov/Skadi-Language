@@ -1,0 +1,27 @@
+struct Frame {
+    Symbol List title
+    Color List colors
+    Rect List boxes
+}
+
+fn repaint(Frame frame) returns Frame {
+    frame.title[0] = "中"
+    frame.colors[0] = Color.terminal_blue
+    return frame
+}
+
+new Frame frame = {title = ["Я", "🙂"], colors = [Color.red], boxes = [rect(1, 2, 3, 4)]}
+Task(Frame) worker = run repaint(frame)
+new Frame rendered = wait worker
+Channel(Frame) frames = channel(1)
+frames.send(rendered)
+rendered.title[0] = "A"
+new Frame snapshot = frames.receive()
+frames.close()
+output(frame.title[0], "|", snapshot.title[0], "|", rendered.title[0])
+output(snapshot.colors[0] == Color.terminal_blue, "|", len(snapshot.boxes))
+
+new Char List bytes = ['A', 'B']
+new Char List saved = bytes
+bytes[0] = 'C'
+output(saved[0], "|", bytes[0])

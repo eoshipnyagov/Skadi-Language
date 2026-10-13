@@ -21,6 +21,11 @@ pub(super) const ELEMENTS: &[Type] = &[
     Type::Vec2,
     Type::Vec3,
     Type::Vec4,
+    Type::Symbol,
+    Type::Char,
+    Type::Color,
+    Type::Rect,
+    Type::FileMode,
 ];
 pub(super) fn suffix(value: TaskValue) -> String {
     match value {
@@ -36,6 +41,11 @@ pub(super) fn suffix(value: TaskValue) -> String {
         TaskValue::Vec2 => "vec2",
         TaskValue::Vec3 => "vec3",
         TaskValue::Vec4 => "vec4",
+        TaskValue::Symbol => "symbol",
+        TaskValue::Char => "char",
+        TaskValue::Color => "color",
+        TaskValue::Rect => "rect",
+        TaskValue::FileMode => "filemode",
         _ => unreachable!("non-POD List element"),
     }
     .into()

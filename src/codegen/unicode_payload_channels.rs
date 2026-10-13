@@ -9,6 +9,7 @@ pub(super) fn suffix(ty: Type) -> String {
         Type::PathList => "list_path".into(),
         Type::Path => "path".into(),
         Type::Symbol => "symbol".into(),
+        Type::Char => "char".into(),
         Type::FileMode => "filemode".into(),
         Type::Color => "color".into(),
         Type::Rect => "rect".into(),
