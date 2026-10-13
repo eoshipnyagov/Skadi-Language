@@ -23,6 +23,7 @@ pub(super) fn target_type(
     structs: &HashMap<String, StructInfo>,
     context: Option<&FnContext>,
 ) -> Result<ValueType, String> {
+    require_binding_place(path, scope, structs, context)?;
     if path.contains('.') {
         infer_expression_type(&expression(path), scope, state, functions, structs, context)
     } else {
@@ -33,6 +34,43 @@ pub(super) fn target_type(
             )
         })
     }
+}
+
+pub(super) fn require_binding_place(
+    path: &str,
+    scope: &HashMap<String, ValueType>,
+    structs: &HashMap<String, StructInfo>,
+    context: Option<&FnContext>,
+) -> Result<(), String> {
+    let mut parts = path.split('.');
+    let Some(base) = parts.next() else {
+        return Ok(());
+    };
+    let mut ty = if base == "my" {
+        context
+            .and_then(|context| context.self_struct.as_ref())
+            .map(|name| ValueType::Struct(name.clone()))
+    } else {
+        scope.get(base).cloned()
+    };
+    for field in parts {
+        if ty == Some(ValueType::Window) && field == "input" {
+            return Err(sem_err(
+                SEM_INVALID_CONTEXT,
+                format!(
+                    "'{path}' is a computed Window input snapshot, not an editable or borrowable binding; use 'new Input controls = window.input' first."
+                ),
+            ));
+        }
+        ty = match ty {
+            Some(ValueType::Struct(name)) => structs
+                .get(&name)
+                .and_then(|info| info.fields.get(field))
+                .cloned(),
+            _ => None,
+        };
+    }
+    Ok(())
 }
 
 pub(super) fn field_type(

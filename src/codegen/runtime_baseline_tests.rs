@@ -66,7 +66,8 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
     }
     for (name, window, expected) in [
         ("canvas", false, (15285, 17192325414106071394)),
-        ("canvas_window", true, (23434, 16359738912395345016)),
+        // Const observation, UTF-8 titles and thread-local registration; frame policy is unchanged.
+        ("canvas_window", true, (24131, 448890748033160861)),
     ] {
         let mut out = String::new();
         emit_visual_runtime(&mut out, window);

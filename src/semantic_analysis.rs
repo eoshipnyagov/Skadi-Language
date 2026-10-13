@@ -4304,6 +4304,7 @@ fn analyze_statement(
             Ok(())
         }
         Statement::IncDec { target, .. } => {
+            places::require_binding_place(target, scope, structs, fn_ctx.as_ref())?;
             let target_ty = infer_expression_type(&places::expression(target),scope,memory_state,functions,structs,fn_ctx.as_ref())?;
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
                 return Err(err_at_code(
@@ -4331,6 +4332,9 @@ fn analyze_statement(
             value,
             ..
         } => {
+            places::require_binding_place(
+                &format!("{object}.{field}"), scope, structs, fn_ctx.as_ref(),
+            )?;
             if object != "my"
                 && let Some(kind) = read_only_binding_kind(memory_state, object)
             {
@@ -7203,6 +7207,7 @@ fn infer_expression_type(
             }
         }
         Expression::EditBorrow(name) => {
+            places::require_binding_place(name, scope, structs, fn_ctx)?;
             require_owned_resource(memory_state, name)?;
             if let Some(region) = cleared_value_memory(memory_state, name) {
                 return Err(sem_err(
@@ -7236,6 +7241,7 @@ fn infer_expression_type(
             })
         }
         Expression::ViewBorrow(name) => {
+            places::require_binding_place(name, scope, structs, fn_ctx)?;
             require_owned_resource(memory_state, name)?;
             if let Some(region) = cleared_value_memory(memory_state, name) {
                 return Err(sem_err(
@@ -7377,6 +7383,34 @@ fn infer_expression_type(
                 && scope.contains_key(receiver)
             {
                 require_owned_resource(memory_state, receiver)?;
+            }
+            if let Some((receiver, method)) = name.rsplit_once('.')
+                && matches!(method, "key" | "button")
+                && (receiver == "my" || receiver.starts_with("my.")
+                    || scope.contains_key(places::root(receiver)))
+            {
+                let receiver_ty = infer_expression_type(
+                    &places::expression(receiver), scope, memory_state, functions, structs, fn_ctx,
+                )?;
+                let expected = match (&receiver_ty, method) {
+                    (ValueType::Input, "key") => Some(ValueType::Key),
+                    (ValueType::MouseInput, "button") => Some(ValueType::MouseButton),
+                    _ => None,
+                };
+                if let Some(expected) = expected {
+                    if args.len() != 1 {
+                        return Err(sem_err(SEM_ARG_COUNT,
+                            format!("visual method '{name}' expects 1 argument, got {}.",args.len())));
+                    }
+                    let actual = infer_expression_type(
+                        &args[0], scope, memory_state, functions, structs, fn_ctx,
+                    )?;
+                    if actual != expected {
+                        return Err(sem_err(SEM_ARG_TYPE,
+                            format!("visual method '{name}' expects {expected:?}, got {actual:?}.")));
+                    }
+                    return Ok(ValueType::ButtonState);
+                }
             }
             if name == "fs.open" {
                 validate_file_open_call(args, scope, memory_state, functions, structs, fn_ctx)?;

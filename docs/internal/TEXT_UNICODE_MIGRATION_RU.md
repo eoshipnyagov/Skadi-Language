@@ -706,3 +706,16 @@ Region-owned Task/Channel arguments не разрешаются неявно.
 форм заменены положительной проверкой Unicode path; проверки actual unmigrated
 external ABI остаются отрицательными. Полная цель по-прежнему не завершена.
 [Контракт и evidence](UNICODE_MEMORY_REGIONS_RU.md).
+
+## Canvas Input: checkpoint 2026-10-13
+
+Типы snapshot и key/button constants подключены к source lowering, query helpers,
+fields/readonly methods, Lists и Task/Channel. Property Window.input вычисляется
+как value snapshot; запрещены мутация и borrow неадресуемого getter, но direct
+read-only query может материализовать snapshot на стеке. Query по binding не
+копирует весь Input и не аллоцирует heap.
+
+Const observation signatures исправлены в shared runtime, не отключены compiler
+qualifier warnings. Win32 hidden-window tests подтверждают delivery и frame edges;
+POSIX evidence ограничено compile/headless. Семантика кадров не переработана.
+[Контракт, платформенные границы и проверки](UNICODE_CANVAS_INPUT_RU.md).

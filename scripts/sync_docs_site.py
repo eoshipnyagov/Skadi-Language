@@ -81,6 +81,7 @@ ROUTE_MAP = [
     ("internal/unicode-aggregate-lists", "internal/UNICODE_AGGREGATE_LISTS_RU.md"),
     ("internal/unicode-nominal-control", "internal/UNICODE_NOMINAL_CONTROL_RU.md"),
     ("internal/unicode-memory-regions", "internal/UNICODE_MEMORY_REGIONS_RU.md"),
+    ("internal/unicode-canvas-input", "internal/UNICODE_CANVAS_INPUT_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
     ("internal/text-unicode-list-cost", "internal/TEXT_UNICODE_LIST_COST_RU.md"),
     ("internal/text-unicode-source-io", "internal/TEXT_UNICODE_SOURCE_IO_RU.md"),

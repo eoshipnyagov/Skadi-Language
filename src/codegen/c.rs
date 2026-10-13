@@ -9333,7 +9333,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
     }
 }
 
-fn input_constant_value(base: &str, field: &str) -> Option<i64> {
+pub(super) fn input_constant_value(base: &str, field: &str) -> Option<i64> {
     if base == "MouseButton" {
         return match field {
             "Left" => Some(0),

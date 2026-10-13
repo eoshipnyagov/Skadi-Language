@@ -575,6 +575,35 @@ fn default_cli_restores_static_and_child_memory_without_losing_unicode_snapshots
 }
 
 #[test]
+fn canvas_input_example_builds_through_default_cli_and_headless_key_program_runs() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/canvas-input/src/main.skd"),
+    );
+    success(&cli(&workspace.0, &["format"]));
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    workspace.write("src/main.skd","fn moving(view Input controls) returns Bool { new ButtonState key = controls.key(Key.W)\nreturn key.down }\nnew Key List keys = [Key.W,Key.A]\nnew Key key = keys[0]\nwhen key { is Key.W { output(\"W\") } else { return 1 } }\noutput(len(keys))\n");
+    success(&cli(&workspace.0, &["check"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.lines().any(|line| line == "W") && stdout.lines().any(|line| line == "2"),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
 fn imported_nominals_preserve_module_alias_and_private_type_visibility() {
     let workspace = Workspace::new();
     workspace.write("Skadi.toml", manifest());

@@ -54,7 +54,13 @@ impl Lowerer {
         }
         if matches!(
             left.ty,
-            Type::Bool | Type::Char | Type::Symbol | Type::FileMode | Type::Nominal(_)
+            Type::Bool
+                | Type::Char
+                | Type::Symbol
+                | Type::FileMode
+                | Type::Nominal(_)
+                | Type::Key
+                | Type::MouseButton
         ) {
             return Ok(self.scalar(Type::Bool, format!("{} == {}", left.code, right.code)));
         }

@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 mod channels;
 mod control;
+mod input;
 mod memory;
 pub(super) mod numbers;
 mod text;
@@ -38,6 +39,11 @@ pub(super) enum Type {
     Fixed(Integer),
     Color,
     Rect,
+    Input,
+    MouseInput,
+    ButtonState,
+    Key,
+    MouseButton,
     Vec2,
     Vec3,
     Vec4,
@@ -81,6 +87,11 @@ pub(super) enum TaskValue {
     Vec4,
     Color,
     Rect,
+    Input,
+    MouseInput,
+    ButtonState,
+    Key,
+    MouseButton,
     Record(usize),
 }
 impl TaskValue {
@@ -112,6 +123,11 @@ impl TaskValue {
             Type::Vec4 => Self::Vec4,
             Type::Color => Self::Color,
             Type::Rect => Self::Rect,
+            Type::Input => Self::Input,
+            Type::MouseInput => Self::MouseInput,
+            Type::ButtonState => Self::ButtonState,
+            Type::Key => Self::Key,
+            Type::MouseButton => Self::MouseButton,
             Type::Record(id) => Self::Record(id),
             _ => return None,
         })
@@ -144,6 +160,11 @@ impl TaskValue {
             Self::Vec4 => Type::Vec4,
             Self::Color => Type::Color,
             Self::Rect => Type::Rect,
+            Self::Input => Type::Input,
+            Self::MouseInput => Type::MouseInput,
+            Self::ButtonState => Type::ButtonState,
+            Self::Key => Type::Key,
+            Self::MouseButton => Type::MouseButton,
             Self::Record(id) => Type::Record(id),
         }
     }
@@ -167,6 +188,11 @@ impl Type {
             Some("Angle") => Ok(Self::Angle),
             Some("Color") => Ok(Self::Color),
             Some("Rect") => Ok(Self::Rect),
+            Some("Input") => Ok(Self::Input),
+            Some("MouseInput") => Ok(Self::MouseInput),
+            Some("ButtonState") => Ok(Self::ButtonState),
+            Some("Key") => Ok(Self::Key),
+            Some("MouseButton") => Ok(Self::MouseButton),
             Some("Vec2") => Ok(Self::Vec2),
             Some("Vec3") => Ok(Self::Vec3),
             Some("Vec4") => Ok(Self::Vec4),
@@ -225,6 +251,10 @@ impl Type {
             Self::Fixed(kind) => kind.c(),
             Self::Color => "SkColor".into(),
             Self::Rect => "SkRect".into(),
+            Self::Input => "SkInput".into(),
+            Self::MouseInput => "SkMouseInput".into(),
+            Self::ButtonState => "SkButtonState".into(),
+            Self::Key | Self::MouseButton => "int64_t".into(),
             Self::Vec2 => "Vec2".into(),
             Self::Vec3 => "Vec3".into(),
             Self::Vec4 => "Vec4".into(),
@@ -458,6 +488,23 @@ impl Lowerer {
     fn member(&self, base: &str, field: &str) -> Result<Variable, String> {
         let mut variable = self.variable(base)?;
         for part in field.split('.') {
+            if variable.ty == Type::Window && part == "input" {
+                variable.code = format!("sk_window_input(&({}))", variable.code);
+                variable.ty = Type::Input;
+                continue;
+            }
+            let input_field = match (variable.ty, part) {
+                (Type::Input, "mouse") => Some(Type::MouseInput),
+                (Type::MouseInput, "position" | "delta") => Some(Type::Vec2),
+                (Type::MouseInput, "wheel") => Some(Type::Float),
+                (Type::ButtonState, "down" | "pressed" | "released") => Some(Type::Bool),
+                _ => None,
+            };
+            if let Some(ty) = input_field {
+                variable.code = format!("({}).{part}", variable.code);
+                variable.ty = ty;
+                continue;
+            }
             if matches!(
                 (variable.ty, part),
                 (Type::Vec2, "x" | "y")
@@ -914,8 +961,8 @@ impl Lowerer {
         }
     }
     fn visual_method(&mut self, name: &str, args: &[Expression]) -> Result<Value, String> {
-        let (base, method) = name.split_once('.').unwrap();
-        let receiver = self.variable(base)?;
+        let (base, method) = name.rsplit_once('.').unwrap();
+        let receiver = self.place(base)?;
         let mut rendered = vec![format!("&({})", receiver.code)];
         let (result, function) = if receiver.ty == Type::Canvas {
             match method {
@@ -1171,6 +1218,16 @@ impl Lowerer {
                 }
             }
             Expression::MemberAccess { base, field } => {
+                if let Some(value) = super::c::input_constant_value(base, field) {
+                    return Ok(self.scalar(
+                        if base == "Key" {
+                            Type::Key
+                        } else {
+                            Type::MouseButton
+                        },
+                        format!("INT64_C({value})"),
+                    ));
+                }
                 if let Some(id) = self
                     .nominals
                     .iter()
@@ -1565,8 +1622,8 @@ impl Lowerer {
                 self.visual_constructor(name, args)
             }
             Expression::Call { name, args }
-                if name.split_once('.').is_some_and(|(base, _)| {
-                    self.variable(base)
+                if name.rsplit_once('.').is_some_and(|(base, _)| {
+                    self.place(base)
                         .is_ok_and(|v| matches!(v.ty, Type::Canvas | Type::Window))
                 }) =>
             {
@@ -1921,6 +1978,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.input_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.text_call(name, args)? {
                     return Ok(value);
                 }
@@ -2725,6 +2785,19 @@ impl Lowerer {
                 if ty != value.ty || ty == Type::Unit {
                     return Err(self.error("declaration type"));
                 }
+                if matches!(ty, Type::Input | Type::MouseInput | Type::ButtonState) {
+                    // These expressions already own an inline snapshot in a fresh C temporary.
+                    self.bind(
+                        name,
+                        Variable {
+                            ty,
+                            code: value.code,
+                            external: false,
+                        },
+                    );
+                    self.end();
+                    return Ok(());
+                }
                 let local = self.id();
                 if ty.owned() {
                     let region = if value.owned {
@@ -3303,13 +3376,15 @@ pub fn transpile_unicode_carrier_slice(
         || lower.pod_lists.iter().any(|element| {
             matches!(
                 super::unicode_pod_lists::ELEMENTS[*element],
-                Type::Color | Type::Rect
+                Type::Color | Type::Rect | Type::Input | Type::MouseInput | Type::ButtonState
             )
         })
-        || lower
-            .channel_payloads
-            .iter()
-            .any(|ty| matches!(ty, Type::Color | Type::Rect));
+        || lower.channel_payloads.iter().any(|ty| {
+            matches!(
+                ty,
+                Type::Color | Type::Rect | Type::Input | Type::MouseInput | Type::ButtonState
+            )
+        });
     let window = super::c::program_uses_window_runtime(&program);
     if window || lower.needs_time {
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");

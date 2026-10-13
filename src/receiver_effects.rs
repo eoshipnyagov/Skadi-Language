@@ -222,7 +222,7 @@ impl Effects {
 }
 
 pub(crate) fn read_only_methods(program: &Program) -> HashSet<String> {
-    let fields: HashMap<_, _> = program
+    let mut fields: HashMap<_, _> = program
         .statements
         .iter()
         .filter_map(|statement| {
@@ -239,6 +239,9 @@ pub(crate) fn read_only_methods(program: &Program) -> HashSet<String> {
             }
         })
         .collect();
+    fields
+        .entry("Input")
+        .or_insert_with(|| HashMap::from([("mouse", "MouseInput")]));
     let mut effects = HashMap::new();
     for statement in &program.statements {
         if let Statement::StructDecl { name, methods, .. } = statement {
@@ -270,6 +273,9 @@ pub(crate) fn read_only_methods(program: &Program) -> HashSet<String> {
             }
         }
     }
+    // Snapshot queries never modify their receiver; keep user-defined summaries authoritative.
+    effects.entry("Input.key".into()).or_default();
+    effects.entry("MouseInput.button".into()).or_default();
     let mut mutable: HashSet<_> = effects
         .iter()
         .filter(|(_, e)| e.writes)

@@ -409,11 +409,11 @@ static void sk_window_mouse_position(SkWindowState *state, LPARAM lparam) {
 }
 
 static LRESULT CALLBACK sk_window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
-    SkWindowState *state = (SkWindowState*)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+    SkWindowState *state = (SkWindowState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
     if (message == WM_NCCREATE) {
-        CREATESTRUCTA *create = (CREATESTRUCTA*)lparam;
+        CREATESTRUCTW *create = (CREATESTRUCTW*)lparam;
         state = (SkWindowState*)create->lpCreateParams;
-        SetWindowLongPtrA(hwnd, GWLP_USERDATA, (LONG_PTR)state);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)state);
         state->hwnd = hwnd;
     }
     if (message == WM_CLOSE) {
@@ -446,14 +446,14 @@ static LRESULT CALLBACK sk_window_proc(HWND hwnd, UINT message, WPARAM wparam, L
     if (state && message == WM_MOUSEWHEEL) {
         state->pending.mouse.wheel += (float)(short)HIWORD(wparam) / (float)WHEEL_DELTA;
     }
-    return DefWindowProcA(hwnd, message, wparam, lparam);
+    return DefWindowProcW(hwnd, message, wparam, lparam);
 }
 
 static void sk_window_pump(void) {
     MSG message;
-    while (PeekMessageA(&message, NULL, 0, 0, PM_REMOVE)) {
+    while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
         TranslateMessage(&message);
-        DispatchMessageA(&message);
+        DispatchMessageW(&message);
     }
 }
 #endif
@@ -467,26 +467,37 @@ static SkWindow sk_window_open(const char *title, int64_t width, int64_t height)
     state->height = height;
     state->needs_snapshot = true;
 #if defined(_WIN32)
-    static bool class_registered = false;
-    const char *class_name = "SkadiCanvasWindow";
-    HINSTANCE instance = GetModuleHandleA(NULL);
+    static SK_THREAD_LOCAL bool class_registered = false;
+    const wchar_t *class_name = L"SkadiCanvasWindow";
+    HINSTANCE instance = GetModuleHandleW(NULL);
     if (!class_registered) {
-        WNDCLASSA klass = {0};
+        WNDCLASSW klass = {0};
         klass.lpfnWndProc = sk_window_proc;
         klass.hInstance = instance;
         klass.lpszClassName = class_name;
         klass.hCursor = LoadCursor(NULL, IDC_ARROW);
-        if (!RegisterClassA(&klass) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        if (!RegisterClassW(&klass) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+            free(state);
             sk_visual_panic("Win32 window class registration failed");
+        }
         class_registered = true;
     }
     RECT bounds = {0, 0, (LONG)width, (LONG)height};
     AdjustWindowRect(&bounds, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND hwnd = CreateWindowExA(
-        0, class_name, title ? title : "Skadi Canvas", WS_OVERLAPPEDWINDOW,
+    const char *utf8_title = title ? title : "Skadi Canvas";
+    int title_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_title, -1, NULL, 0);
+    if (!title_length) { free(state); sk_visual_panic("invalid UTF-8 window title"); }
+    wchar_t *wide_title = (wchar_t*)malloc((size_t)title_length * sizeof(*wide_title));
+    if (!wide_title) { free(state); sk_visual_panic("window title allocation failed"); }
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_title, -1, wide_title, title_length)) {
+        free(wide_title); free(state); sk_visual_panic("window title conversion failed");
+    }
+    HWND hwnd = CreateWindowExW(
+        0, class_name, wide_title, WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, bounds.right - bounds.left, bounds.bottom - bounds.top,
         NULL, NULL, instance, state
     );
+    free(wide_title);
     if (!hwnd) {
         free(state);
         sk_visual_panic("Win32 window creation failed");
@@ -528,7 +539,7 @@ static int64_t sk_window_present(SkWindow *window, const SkCanvas *canvas) {
     return 0;
 }
 
-static bool sk_window_is_open(SkWindow *window) {
+static bool sk_window_is_open(const SkWindow *window) {
     if (!window || !window->state) return false;
 #if defined(_WIN32)
     sk_window_pump();
@@ -537,7 +548,7 @@ static bool sk_window_is_open(SkWindow *window) {
     return window->state->open;
 }
 
-static SkInput sk_window_input(SkWindow *window) {
+static SkInput sk_window_input(const SkWindow *window) {
     SkInput empty = {0};
     if (!window || !window->state) return empty;
 #if defined(_WIN32)

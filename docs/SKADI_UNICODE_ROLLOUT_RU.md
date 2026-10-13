@@ -39,6 +39,9 @@ actions TUI. Обычное format работает независимо от co
 - Vec2/3/4: fields, +/-/negation, scalar multiply/divide, dot/length/length_sq,
   normalize/distance/distance_sq, cross(Vec3); function/record/Task ABI.
   Rect/Color и Canvas с text/measure_text; desktop Window presenter.
+- Canvas Input/MouseInput/ButtonState/Key/MouseButton: window.input, keyboard и
+  mouse queries, value snapshots, fields/POD Lists/Task/Channel. Win32 delivery
+  проверен; POSIX пока только compile/headless, не GUI presenter.
 - Символьные len(Text), Text[index] -> Symbol, iterate Text и slice; byte_len
   сохраняет доступ к байтовой длине. Symbol поддержан в обычных параметрах,
   результатах, полях, output, Task, Channel и List. Char остаётся raw byte типом
@@ -72,7 +75,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Input/Canvas enum payloads, external C ABI,
+External C ABI,
 неподдержанных task payload/entry forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
