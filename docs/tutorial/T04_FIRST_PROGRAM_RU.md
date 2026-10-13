@@ -87,7 +87,7 @@ CLI также печатает служебные строки о запуск�
 Теперь замените содержимое `hello.skd`:
 
 ```skadi
-new Text name = input("Your name: ")
+new Text name = input("Your name: ") on error { return 1 }
 
 output("Hello, ", name, "!")
 ```
@@ -101,6 +101,10 @@ Hello, Petya!
 ```
 
 После вопроса имя набирает пользователь; следующую строку печатает программа.
+
+`on error { return 1 }` завершает программу, если ввод недоступен или закончился
+до ответа. Пока используйте эту строку как готовую проверку; обработку ошибок
+разберём отдельно.
 
 Программа выполняет инструкции последовательно:
 
@@ -118,7 +122,7 @@ Hello, Petya!
 Эта программа запускается, но отвечает иначе:
 
 ```skadi
-new Text name = input("Your name: ")
+new Text name = input("Your name: ") on error { return 1 }
 
 output("Hello, name!")
 ```

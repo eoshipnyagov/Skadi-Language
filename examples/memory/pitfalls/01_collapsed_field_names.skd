@@ -1,13 +1,13 @@
-// Memory pitfall: collapsed field names are valid, but not recommended in canonical examples.
-
 struct LoadedText {
     Text content
 }
 
 fn load_text(Memory assets_memory, Path path) returns LoadedText {
     place in assets_memory {
-        new Text content = read(path)
-        new LoadedText result = {content}
+        new Text content = read(path) on error {
+            return {content = "read failed"}
+        }
+        new LoadedText result = {content = content}
         return result
     }
 }

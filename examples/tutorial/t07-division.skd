@@ -1,0 +1,3 @@
+output(17 div 5)
+
+output(17 mod 5)

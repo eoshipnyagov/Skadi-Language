@@ -1,0 +1,11 @@
+fn cost(Int quantity, Int price) returns Int {
+    return quantity * price
+}
+
+new Int first = cost(3, 20)
+
+new Int second = cost(2, 15)
+
+output(first)
+
+output(second)

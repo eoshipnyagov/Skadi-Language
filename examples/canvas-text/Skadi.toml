@@ -1,0 +1,10 @@
+[package]
+name = "canvas_text"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "src/main.skd"
+
+[numeric]
+int = "target"

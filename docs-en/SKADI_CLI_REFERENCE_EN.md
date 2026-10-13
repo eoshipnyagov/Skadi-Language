@@ -1,5 +1,9 @@
 # Skadi CLI and TUI Reference
 
+The current build uses the Unicode backend by default, including desktop debug
+and ESP-IDF codegen. [Backend status](../docs/SKADI_UNICODE_ROLLOUT_RU.md)
+describes target restrictions; there is no automatic byte-Text fallback.
+
 `skadi-cli` is the primary toolchain for the Skadi `v1.2` line.
 
 ## Essentials

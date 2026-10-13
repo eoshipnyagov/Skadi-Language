@@ -1,0 +1,7 @@
+Canvas frame = canvas(80, 24)
+new Text caption = concat("Ё", "ж")
+frame.clear(Color.black)
+frame.text({x = 4.0, y = 4.0}, caption, Color.white, 2)
+new Vec2 size = frame.measure_text(caption, 2)
+output(size.x, " x ", size.y)
+output(frame.checksum())

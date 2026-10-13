@@ -62,14 +62,31 @@ struct LoadedText {
     Text content
 }
 
-fn load_text(Memory assets_memory, Path path) returns LoadedText {
+label ErrorCode {
+    Ok = 0
+    ReadFailed = 1
+    AllocationFailed = 2
+}
+
+danger fn load_text(Memory assets_memory, Path path) returns LoadedText {
     place in assets_memory {
-        new Text file_text = read(path)
+        new Text file_text = read(path) on error {
+            return error ReadFailed
+        }
         new LoadedText result = {content = file_text}
         return result
+    } on error {
+        return error AllocationFailed
     }
+    return error AllocationFailed
 }
 ```
+
+`read` имеет собственную error boundary: ошибка файла не превращается в
+успешно загруженный пустой текст. Вызывайте этот загрузчик с `on error`.
+Отказ самого `read`, включая недостаток памяти для его результата, отмечается
+`ReadFailed`; прочие отказы placement отмечаются `AllocationFailed`. Финальный
+`return error` явно закрывает все пути `danger fn`.
 
 ### 3.2. Локальная scratch-memory для временных данных
 
@@ -157,7 +174,9 @@ fn load_text(Memory assets_memory, Path path) returns LoadedText {
 Этот пример валиден, но считается плохим каноном:
 
 ```scadi
-new Text content = read(path)
+new Text content = read(path) on error {
+    return {content = "read failed"}
+}
 new LoadedText result = {content}
 ```
 
@@ -230,7 +249,7 @@ new LoadedText result = {content}
 
 Ожидаемый diagnostic:
 
-- `SC-SEM-060`
+- `SC-SEM-061`
 
 ### 5.8. Нельзя делать nested `place in` в ту же самую `Memory`
 

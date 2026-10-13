@@ -140,7 +140,7 @@ it does not appear fully formed in the last lesson.
 
 | Draft code | Practicum | Outcome and boundary |
 |---|---|---|
-| G01 | Small "Catch the Square" game after Canvas and Input | Draw a moving square, control a catcher with the keyboard, count catches, and end the game. Shapes and a console score suffice: Canvas text and fonts do not exist yet. The windowed version is currently Windows-only |
+| G01 | Small "Catch the Square" game after Canvas and Input | Draw a moving square, control a catcher with the keyboard, count catches, and end the game. A score can use bitmap `Canvas.text`. Window/Input snapshots are implemented; the window presenter currently requires Windows |
 | E01 | Embedded introduction after the language foundations | Compare a host program with firmware, inspect `target list` and `doctor`, and prepare an example for the experimental `esp32-idf` target without requiring hardware |
 | E02 | ESP32 hardware, entirely optional | With ESP-IDF configured, build, flash, and monitor a GPIO/interrupt example. The hardware route requires a compatible board; ATmega/STM32 remain future directions, not existing targets |
 

@@ -1,6 +1,6 @@
 # Контракт `on interrupt`
 
-Статус: **Accepted design, host и experimental ESP-IDF periodic MVP реализованы**.
+Статус: **Accepted design, host periodic и experimental ESP-IDF GPTimer/GPIO MVP реализованы**.
 
 ## 1. Typed source
 
@@ -18,7 +18,7 @@ on interrupt tick {
 Platform module может предоставить аппаратный источник:
 
 ```skadi
-Interrupt button = esp32.gpio_interrupt(4, Rising)
+Interrupt button = interrupts.gpio(4, InterruptEdge.Falling, GpioPull.Up)
 ```
 
 Manifest выбирает target/backend, но не переименовывает обработчики.
@@ -55,7 +55,9 @@ owner scope и снимается до освобождения captured capabil
 - backend не выдаётся за hardware IRQ;
 - ESP-IDF backend связывает `interrupts.periodic` с hardware GPTimer callback и
   использует ISR-safe `Channel.try_send`;
-- GPIO ISR и другие hardware sources пока не реализованы.
+- ESP-IDF GPIO ISR подключён через `interrupts.gpio` с явными edge/pull;
+  его source и SDK compile проверены. Реальные delivery/latency на плате
+  не проверены; остальные hardware sources остаются будущими расширениями.
 
 ## 5. Отложено
 

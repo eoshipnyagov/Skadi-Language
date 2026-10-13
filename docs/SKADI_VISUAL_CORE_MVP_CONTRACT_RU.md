@@ -1,6 +1,7 @@
 # Skadi Visual Core: Canvas v0 Contract
 
 Дата: 2026-07-30
+Обновление: 2026-10-11 (актуализация реализации и первый bitmap text slice).
 Статус: **accepted / experimental implementation**
 
 ## 1. Цель
@@ -20,7 +21,7 @@ portable software Canvas + separate platform presenter
 | Тип | Категория | Представление v0 |
 |---|---|---|
 | `Color` | value-safe | RGBA8 |
-| `Rect` | value-safe | четыре `f64`: `x`, `y`, `width`, `height` |
+| `Rect` | value-safe | четыре C `float`: `x`, `y`, `width`, `height` |
 | `Canvas` | linear resource | размеры и owning RGBA framebuffer |
 | `Window` | linear resource | platform presentation handle |
 | `Input` | value-safe | снимок клавиатуры и мыши за кадр |
@@ -35,13 +36,19 @@ portable software Canvas + separate platform presenter
 
 - копирование и повторное присваивание;
 - хранение в `constant`;
-- возврат из функции;
-- параметр по значению;
+- возврат без явного `return move`;
+- обычный параметр по значению без `move`;
 - передача через Task/Channel.
 
-Ресурсный параметр обязан быть `edit` или `view`. Изменяющие методы
+Заимствующий ресурсный параметр обязан быть `edit` или `view`. Изменяющие методы
 Canvas требуют mutable receiver. `Window.present` принимает
 `edit Canvas`, делая borrow явным в месте вызова.
+
+Для заимствования параметр объявляется `edit` или `view`; для передачи владения
+используются параметр `move Canvas`/`move Window` и явный `move` в месте вызова.
+Ресурс можно передать новому имени через `Canvas next = move frame` или вернуть
+из factory через `return move frame`. После move старый владелец недоступен;
+cleanup выполняет новый владелец. Параметр с borrow не может отдать владение.
 
 ## 3. Конструкторы
 
@@ -57,7 +64,7 @@ Window window = windows.open("Title", 320, 200)
 
 - компоненты `color` и alpha имеют тип `Int` и runtime-диапазон `0..255`;
 - `color_hex` принимает `rrggbb` или `#rrggbb`, ровно шесть hex-цифр;
-- `rect` принимает numeric-аргументы и хранит их как `f64`;
+- `rect` принимает numeric-аргументы; текущий C runtime хранит поля как `float`;
 - размеры Canvas/Window имеют тип `Int` и должны быть положительными;
 - ошибка visual runtime использует код `SC-RT-330`.
 
@@ -104,6 +111,8 @@ rect
 fill_rect
 circle
 fill_circle
+text
+measure_text
 checksum
 ```
 
@@ -135,7 +144,7 @@ window.present(edit frame)
 - deterministic cleanup при выходе из scope.
 
 Headless Canvas не должен включать или линковать Window backend. Официальный CLI
-добавляет `gdi32` только для Windows toolchain; будущие backend-библиотеки должны
+добавляет `gdi32` и `user32` только для Windows toolchain; будущие backend-библиотеки должны
 подключаться аналогично.
 
 На не-Windows target вызов `windows.open` пока завершается `SC-RT-330`.
@@ -159,11 +168,108 @@ Win32 WndProc хранит указатель на heap-allocated `SkWindowState
 или `move` значения `Window` не меняет адрес состояния, а owner cleanup
 освобождает его после уничтожения HWND. `Canvas` не зависит от Input.
 
-## 7. Отложено
+## 7. Символьный текст: первый bitmap slice
+
+Статус на 2026-10-11: реализован experimental bitmap text slice в основном
+C lowering и новом Unicode backend. Методы доступны в CLI; завершение остальных
+поверхностей миграции Text остается отдельной работой.
+
+### 7.1. Связь с Text/Symbol
+
+Canvas text опирается на Unicode-фундамент
+[новый контракт Text/Symbol](TEXT_UNICODE_CONTRACT_DRAFT_RU.md), находящийся
+в основе default backend. CLI использует Unicode carrier. Сам Canvas обходит Unicode scalar value через общий
+`sk_utf8_decode`, принимает `(data, bytes)` и не использует `Char` или байтовую
+индексацию для выбора глифа. Адаптеры `SkTextArgument` и `SkUnicodeTextArgument`
+отделены от растеризатора; последний сохраняет явную длину нового carrier.
+
+- Вход — `Text` с корректным UTF-8 и явной длиной, включая допустимый U+0000.
+- Обход последовательный, по Unicode scalar value (`Symbol`), без создания
+  промежуточного Symbol List и без повторного индексирования строки.
+- Кодировка и ее проверка используют общий Text/Symbol codec. Новый Text уже
+  валидирован; декодирование Canvas не создает индексную таблицу и не выполняет
+  дополнительный предварительный проход. Legacy invalid UTF-8 вызывает `SC-RT-330`.
+- Один scalar value не обязан быть одной графемой или одним глифом. Полное
+  shaping, нормализация, bidi и grapheme layout не входят в первый шаг.
+- Корректный символ без глифа занимает одну ячейку с replacement box;
+  ошибочный UTF-8 завершает программу, а не превращается в replacement box.
+
+Unicode lowering передает guarded `SkUnicodeTextArgument` и сохраняет длину
+bindings/fields/lists/temporaries, включая NUL. Ресурсы Canvas/Window используют
+тот же linear move/borrow ABI с cleanup при return, break и failure.
+Window/Input snapshots подключены к default source lowering; POSIX GUI presenter
+остаётся отдельным future backend, не ограничением snapshot API.
+
+Прежний Text lowering передает metadata bindings/fields/lists, защищая чтение
+compiler temporary guard. Прямые литералы используют `sizeof(literal)-1`,
+точные временные concat/slice — размер их allocation. Операции legacy Text,
+уже обрезавшие содержимое по NUL, не восстанавливаются этим адаптером.
+Индексация и срезы самого Text этим Canvas slice не меняются.
+
+### 7.2. Реализованное API и метрики
+
+Встроенный моноширинный bitmap-шрифт рисует непосредственно в software
+framebuffer. Глифы 5×7 размещены в ячейке 6×8. Покрытие: printable ASCII
+U+0020..U+007E, русские буквы U+0410..U+044F и `Ё/ё` U+0401/U+0451.
+Таблица глифов оригинальная, встроена в runtime и не требует внешних font assets.
+
+```text
+Canvas.text(Vec2 position, Text text, Color color[, Int scale]) returns Int
+Canvas.measure_text(Text text[, Int scale]) returns Vec2
+```
+
+`text` возвращает 0 по соглашению остальных drawing methods. `position` задает
+верхний левый угол первой ячейки. Масштаб целочисленный `1..268435455`, default 1.
+Ошибочный масштаб и размеры блока выше 2147483647 вызывают `SC-RT-330`.
+`measure_text` доступен через `view Canvas`, не рисует и возвращает ширину в `x`,
+высоту в `y`; результат хранится как C `float`, как остальные Vec2 значения.
+Метрики включают все ячейки и промежутки, включая последний межглифовый промежуток.
+
+- Empty Text: 0×0.
+- LF/CR начинают новую строку; CRLF — один перенос. Завершающий перенос учитывает
+  дополнительную пустую строку; ширина — максимальная ширина среди строк.
+- Tab переходит к следующему четырехъячеечному stop относительно начала строки.
+- U+0000, остальные controls, combining marks и неподдерживаемые scalars рисуются
+  replacement box с обычным advance. Normalization и shaping отсутствуют.
+
+Рисующий метод требует mutable Canvas/`edit Canvas`, читает Text только на время
+вызова и не сохраняет ссылку на него. Он использует существующие правила
+округления, диапазона координат, отсечения и alpha blending. Рисование работает
+headless, без platform font API, загрузки файлов и аллокаций внутри операции.
+Невидимые участки глифов отсекаются до растеризации; стоимость включает проход
+по входному тексту и обработку видимых участков, а не обход огромной невидимой
+площади при масштабировании.
+
+Рисование и измерение должны использовать одинаковые правила прохода и метрики.
+Оба используют `sk_canvas_text_layout` в `src/codegen/canvas_text.c`.
+Широкий Visual Core draft остается future reference: overload без явного Color,
+`Size`, text_style и загружаемые fonts этим slice не добавлены.
+
+### 7.3. Проверки расширения
+
+- frontend: типы и арность, inline Vec2, запрет рисования через `view Canvas`;
+- runtime: эталонные пиксели глифов, кириллица и `Ё/ё`, пустой Text, управляющие
+  и неподдерживаемые символы согласно выбранной политике;
+- явная длина: Text с U+0000 не обрезает остаток строки;
+- координаты: частичное/полное отсечение, масштаб и переполнение;
+- alpha: каждый покрытый пиксель глифа смешивается один раз;
+- метрики: совпадение измерения и рисования для переносов и fallback;
+- headless generated C: отсутствие оконных зависимостей и аллокаций рисования;
+- интеграция с новым Text carrier, заимствованиями и временем жизни временных Text.
+
+Native/frontend checks: `tests/canvas_text.rs`, O0/O2. Проверены literal NUL,
+новый carrier с NUL/кириллицей/emoji fallback, отсутствие аллокаций при рисовании
+и измерении, clipped alpha pixels по отдельному oracle, размеры, пустые строки,
+CRLF/tab, неправильные scale/UTF-8/координаты, huge offscreen scaling,
+borrowed/temporary/field/list inputs. Оконный пример: `examples/canvas-text/`.
+
+Текстовый ввод с учетом раскладки остается самостоятельным расширением Window/Input.
+
+## 8. Отложено
 
 - ordered event stream, layout-aware text input, touchscreen и gamepad;
 - resize, scaling и DPI policy;
-- `Image`, text/fonts и codecs;
+- `Image`, загружаемые fonts, shaping и codecs;
 - transforms, clipping stack и `Matrix2D`;
 - Linux/macOS оконные backend;
 - embedded display adapters;
@@ -173,7 +279,7 @@ Win32 WndProc хранит указатель на heap-allocated `SkWindowState
 Эти пункты расширяют backend и visual vocabulary, но не должны менять базовую
 формулу: Canvas рисует, backend показывает.
 
-## 8. Release gate
+## 9. Release gate Canvas v0
 
 Canvas v0 считается пригодным для текущей experimental-линии, если:
 

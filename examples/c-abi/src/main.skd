@@ -1,19 +1,29 @@
 import "./sensor.skd"
 
 new i16 raw_value = 412
+
 new i16 offset = -12
+
 new i32 calibrated = 0
+
 calibrated = sensor.sensor_calibrate(raw_value, offset) on error {
     output("Calibration failed")
 }
+
 new Bool valid = sensor.sensor_is_valid(calibrated)
+
 new sensor.SensorReading reading = sensor.sensor_describe(calibrated)
+
 new u8 List packet = [10, 20, 30]
+
 new u32 checksum_before = sensor.sensor_checksum(view packet)
+
 sensor.sensor_adjust(edit packet, 1) on error {
     output("Packet adjustment failed")
 }
+
 new u32 checksum_after = sensor.sensor_checksum(view packet)
+
 fn demonstrate_handle(i32 initial_value) returns i32 {
     new sensor.Sensor handle = sensor.sensor_open(initial_value) on error {
         output("Handle allocation failed")
@@ -32,9 +42,13 @@ fn demonstrate_handle(i32 initial_value) returns i32 {
 }
 
 demonstrate_handle(calibrated)
+
 demonstrate_handle(-1)
 
 output("Calibrated reading: ", calibrated)
+
 output("Reading valid: ", valid)
+
 output("Reading confidence: ", reading.confidence)
+
 output("Packet checksum: ", checksum_before, " -> ", checksum_after)

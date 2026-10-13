@@ -1,5 +1,9 @@
 # Справочник Skadi CLI и TUI
 
+Текущая сборка использует Unicode backend по умолчанию, включая desktop debug
+и ESP-IDF codegen. [Статус backend](SKADI_UNICODE_ROLLOUT_RU.md) описывает
+платформенные ограничения; автоматического fallback к byte-Text нет.
+
 `skadi-cli` — основной пользовательский toolchain Skadi линии `v1.2`.
 Обычные команды предназначены для terminal/scripts/CI, а `tui` — для
 интерактивной работы.

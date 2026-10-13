@@ -1,4 +1,4 @@
-# Текущий переход CLI на Unicode Text
+# Unicode backend: поддерживаемая поверхность
 
 Обновлено: 2026-10-14. Это состояние сборки из текущих исходников,
 не обещание полного набора возможностей опубликованного релиза.
@@ -92,9 +92,10 @@ debugger probes с SC-CG-303. Static channel capacity должна быть lite
 Это target contracts, не общий запрет embedded codegen и не fallback.
 
 Legacy for(init; condition; update) остаётся parse/format-only compatibility:
-используйте canonical while/iterate. Полная restoration/integration ещё не
-объявлена завершённой: требуются общий compiler/CLI gate и maintained programs,
-документация, release/installed artifact audit. [Реестр приёмки](internal/RESTORATION_INTEGRATION_STATUS_RU.md).
+используйте canonical while/iterate. Локальная restoration/integration завершена:
+compiler/CLI gates, maintained programs, документация и Windows/Linux installed
+artifact audit пройдены. Это не публикация релиза и не hardware run.
+[Реестр приёмки](internal/RESTORATION_INTEGRATION_STATUS_RU.md).
 
 Source maps и probes подключены напрямую к новому generated C. Карта использует
 actual C ranges и CLI import origins, не старые byte-Text probes/map.
@@ -201,7 +202,8 @@ Time/Duration/ByteSize, векторы и POD List уже подключены.
 [Числовой пример](../examples/unicode-numeric/README.md) работает через quick-run
 и project check/build/run. [Пример времени и памяти](../examples/unicode-units/README.md)
 сочетает nominal units, Task, Memory и Text. Основная существующая поверхность
-восстановлена; последующий этап — общий integration gate, не новый Text API.
+восстановлена; [общий integration gate](internal/UNICODE_FINAL_INTEGRATION_RU.md)
+пройден. Следующие расширения — отдельный backlog, не новый параллельный Text API.
 [Векторный пример](../examples/unicode-vectors/README.md) сочетает Vec2 List,
 Canvas и Unicode Text без обязательного окна.
 

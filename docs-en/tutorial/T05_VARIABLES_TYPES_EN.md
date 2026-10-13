@@ -186,7 +186,7 @@ they force the reader to work out what every value means.
 
 ## Input Is Still Text
 
-T04 used `new Text name = input("Your name: ")`.
+T04 used `new Text name = input("Your name: ") on error { return 1 }`.
 `input` returns `Text`. Even if a user types `13`, the response is text.
 
 Replacing `Text` with `Int` does not turn text input into a number.

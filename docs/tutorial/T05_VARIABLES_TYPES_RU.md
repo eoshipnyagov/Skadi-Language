@@ -187,7 +187,7 @@ output(age)
 
 ## Ввод пока остаётся текстом
 
-В T04 использовалось `new Text name = input("Your name: ")`.
+В T04 использовалось `new Text name = input("Your name: ") on error { return 1 }`.
 Результат `input` имеет тип `Text`. Если пользователь введёт `13`,
 это всё равно будет введённый текст.
 

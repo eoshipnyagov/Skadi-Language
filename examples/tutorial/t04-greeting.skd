@@ -1,3 +1,5 @@
-new Text name = input("Your name: ")
+new Text name = input("Your name: ") on error {
+    return 1
+}
 
 output("Hello, ", name, "!")

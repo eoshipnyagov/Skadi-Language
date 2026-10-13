@@ -811,3 +811,21 @@ platform resources и bare metal являются следующими slices, �
 `v1.1` сделал Skadi удобным прототипом языка и инструментария.
 
 `v1.2` должен показать, что Skadi может расти в сторону системного языка без потери своей главной силы: ясной, спокойной и проверяемой модели кода.
+
+## 9. Unicode Text: реализованный контракт и интеграция
+
+Checkpoint 2026-10-14: согласованная модель Text/Symbol реализована и подключена
+к default CLI без legacy fallback. `Text` хранит проверенный UTF-8; `len`,
+индексация, срезы и поиск работают с Unicode scalar values, `byte_len` возвращает
+число байтов. Индексация возвращает `Symbol`; split/join/replace, UTF-8 bytes и
+явные Symbol-конверсии доступны. Path сохраняет представление пути ОС.
+
+Восстановлены контейнеры, Memory, Task/Channel snapshots, Canvas/Input, C ABI,
+embedded source lowering и debug maps. Это состояние текущих исходников,
+а не утверждение о ранее опубликованных архивах или запуске на физической плате.
+
+Пользовательский контракт: [Text и Path](../user/text-path.md).
+Приёмка и оставшиеся integration gates:
+[реестр восстановления](restoration-integration-status.md).
+Grapheme segmentation, нормализация, полноценный typography/shaping и новые
+доменные расширения не входят в эту миграцию.

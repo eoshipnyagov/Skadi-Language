@@ -1,0 +1,10 @@
+fn greeting(Text name) returns Text {
+    new Text result = concat("Hello, ", name)
+    return result
+}
+
+new Text name = input("Your name: ") on error {
+    return 1
+}
+
+output(greeting(name))

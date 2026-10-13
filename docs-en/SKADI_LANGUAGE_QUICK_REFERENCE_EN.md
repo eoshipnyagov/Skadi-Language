@@ -144,8 +144,8 @@ allocation failure, and List profile limits require an on error handler.
 Join produces independent Text, permits empty separators and does not require
 a direct `on error`. SymbolFromText/Code are checked; SymbolText/Code are ordinary
 explicit conversions. See the [Unicode rollout status](unicode-rollout.en.md).
-The remaining Text operations are not migrated yet; a listing here does not
-imply CLI support. Index bounds errors are SC-RT-355, never a NUL
+The Text APIs listed here are implemented by the default Unicode backend.
+Index bounds errors are SC-RT-355, never a NUL
 sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).
 
 ## Math

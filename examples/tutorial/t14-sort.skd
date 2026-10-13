@@ -1,0 +1,36 @@
+fn is_shorter(Text left, Text right) returns Bool {
+    return len(left) < len(right)
+}
+
+new Int count = 4
+
+new Text List words = []
+
+new Int entered = 0
+
+while entered < count {
+    new Text word = input("Word: ") on error {
+        return 1
+    }
+    words.push(word)
+    entered = entered + 1
+}
+
+new Int sweep = 0
+
+while sweep < len(words) {
+    new Int index = 0
+    while index + 1 < len(words) {
+        if is_shorter(words[index + 1], words[index]) {
+            new Text saved = words[index]
+            words[index] = words[index + 1]
+            words[index + 1] = saved
+        }
+        index = index + 1
+    }
+    sweep = sweep + 1
+}
+
+iterate words as word {
+    output(word)
+}

@@ -5,11 +5,9 @@ Memory workspace_memory = memory(128b, allow grow, allow drop) on error {
 place in workspace_memory {
     new Text report = concat("Growing regions keep old values valid. ", "Drop is never implicit.")
     output(report)
-
     Memory frame_memory = memory.child(64b, allow drop) on error {
         output("cannot reserve child memory")
     }
-
     place in frame_memory {
         new Text frame_label = "temporary frame"
         output(frame_label)

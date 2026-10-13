@@ -1,0 +1,24 @@
+Canvas frame = canvas(480, 240)
+
+Window window = windows.open("Skadi Canvas Text", 480, 240)
+
+frame.clear(Color.terminal_black)
+
+frame.text({x = 16.0, y = 16.0}, "Skadi Canvas", Color.terminal_bright_cyan, 3)
+
+frame.text({x = 16.0, y = 56.0}, "Привет, мир! Ёж и ёлка.", Color.white, 2)
+
+frame.text({x = 16.0, y = 88.0}, "ASCII 0123456789\nКириллица АБВГД абвгд", Color.terminal_yellow, 2)
+
+new Vec2 size = frame.measure_text("По центру", 2)
+
+new Vec2 position = {x = (480.0 - size.x) / 2.0, y = 144.0}
+
+frame.text(position, "По центру", Color.terminal_green, 2)
+
+frame.text({x = 16.0, y = 184.0}, "Tab:\t4 cells\nClose the window to exit.", Color.white)
+
+while window.is_open() {
+    window.present(edit frame)
+    sleep(16ms)
+}

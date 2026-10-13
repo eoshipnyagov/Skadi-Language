@@ -1,5 +1,3 @@
-// Memory example 04: explicit on error recovery with no implicit rollback promise.
-
 struct ConfigText {
     Text content
     Bool fallback_used
@@ -7,7 +5,9 @@ struct ConfigText {
 
 fn load_config(Memory assets_memory, Path path) returns ConfigText {
     place in assets_memory {
-        new Text raw_text = read(path)
+        new Text raw_text = read(path) on error {
+            return {content = "read failed", fallback_used = true}
+        }
         new ConfigText config_result = {content = raw_text, fallback_used = false}
         return config_result
     } on error {

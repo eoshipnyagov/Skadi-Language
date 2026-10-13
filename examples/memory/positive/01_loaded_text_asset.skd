@@ -1,13 +1,22 @@
-// Memory example 01: return region-owned Text through externally supplied Memory.
-
 struct LoadedText {
     Text content
 }
 
-fn load_text(Memory assets_memory, Path path) returns LoadedText {
+label ErrorCode {
+    Ok = 0
+    ReadFailed = 1
+    AllocationFailed = 2
+}
+
+danger fn load_text(Memory assets_memory, Path path) returns LoadedText {
     place in assets_memory {
-        new Text file_text = read(path)
+        new Text file_text = read(path) on error {
+            return error ReadFailed
+        }
         new LoadedText result = {content = file_text}
         return result
+    } on error {
+        return error AllocationFailed
     }
+    return error AllocationFailed
 }

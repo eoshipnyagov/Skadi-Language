@@ -89,6 +89,7 @@ ROUTE_MAP = [
     ("internal/unicode-runtime-cleanup", "internal/UNICODE_RUNTIME_CLEANUP_RU.md"),
     ("internal/unicode-showcase-gate", "internal/UNICODE_SHOWCASE_GATE_RU.md"),
     ("internal/unicode-package-gate", "internal/UNICODE_PACKAGE_GATE_RU.md"),
+    ("internal/unicode-final-integration", "internal/UNICODE_FINAL_INTEGRATION_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
     ("internal/text-unicode-list-cost", "internal/TEXT_UNICODE_LIST_COST_RU.md"),
     ("internal/text-unicode-source-io", "internal/TEXT_UNICODE_SOURCE_IO_RU.md"),

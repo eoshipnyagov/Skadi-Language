@@ -88,7 +88,7 @@ Run the program again to see an edit take effect.
 Now replace `hello.skd` with:
 
 ```skadi
-new Text name = input("Your name: ")
+new Text name = input("Your name: ") on error { return 1 }
 
 output("Hello, ", name, "!")
 ```
@@ -102,6 +102,10 @@ Hello, Petya!
 ```
 
 You type the name after the question; the program prints the next line.
+
+`on error { return 1 }` ends the program if input is unavailable or ends before
+an answer. For now, use this ready-made check; a later topic explains error
+handling in detail.
 
 The statements execute in order:
 
@@ -119,7 +123,7 @@ After the entire message, `output` adds a newline.
 This program runs but answers differently:
 
 ```skadi
-new Text name = input("Your name: ")
+new Text name = input("Your name: ") on error { return 1 }
 
 output("Hello, name!")
 ```

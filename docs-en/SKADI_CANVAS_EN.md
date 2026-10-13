@@ -33,9 +33,13 @@ while window.is_open() {
 }
 ```
 
-`Canvas` and `Window` are resources. They cannot be copied, returned from a
-function, or passed by value. Use `edit Canvas` for mutable function access
-and `view Canvas` for read-only access.
+`Canvas` and `Window` are resources. They cannot be copied or passed as ordinary
+value parameters. Use `edit Canvas` for mutable function access and `view Canvas`
+for read-only access. Explicit ownership transfer is supported:
+`Canvas next = move frame`, a `move Canvas` parameter called with
+`consume(move frame)`, and `return move frame` from a function with
+`returns Canvas`. The old name becomes unavailable after transfer.
+See [resource ownership](ownership.md).
 
 ## Types and constructors
 
@@ -61,6 +65,8 @@ and `view Canvas` for read-only access.
 | `fill_rect(area, color)` | Fill a rectangle |
 | `circle(center, radius, color)` | Draw a circle outline |
 | `fill_circle(center, radius, color)` | Fill a circle |
+| `text(position, text, color[, scale])` | Draw text with the built-in bitmap font |
+| `measure_text(text[, scale])` | Return the text layout size as `Vec2` |
 | `checksum()` | Return a framebuffer checksum as `Int` |
 
 The checksum is deterministic for the same frame and `[numeric] int` setting.
@@ -80,6 +86,55 @@ Halfway values round away from zero. Each outline blends a covered pixel once,
 including corners and a zero-radius circle. Shapes skip invisible sections
 before traversal; work is bounded by the Canvas size rather than huge shape
 extents.
+
+## Text rendering
+
+Status as of 2026-10-11: the first experimental bitmap text slice is implemented.
+
+```skadi
+Canvas frame = canvas(320, 80)
+frame.clear(Color.black)
+frame.text({x = 8.0, y = 8.0}, "Привет, Skadi!", Color.white, 2)
+new Vec2 size = frame.measure_text("Привет, Skadi!", 2)
+output(size.x, " x ", size.y)
+```
+
+The built-in monospaced font uses 5x7 glyphs in a 6x8 pixel cell. It includes
+printable ASCII and Russian Cyrillic with `Ё/ё`. `position` is the top-left
+corner of the first cell. Integer `scale` is in `1..268435455` and defaults to 1;
+scaling preserves sharp pixels without smoothing. Invalid coordinates, scale,
+size overflow, or UTF-8 terminate with `SC-RT-330`.
+
+`measure_text` returns pixel dimensions: `Vec2.x` is width and `Vec2.y` is height.
+These are cell dimensions with spacing, including the spacing after the final
+glyph, rather than the bounds of painted pixels. Measurement does not draw and
+accepts `view Canvas`; drawing requires mutable Canvas/`edit Canvas`.
+
+- Empty text measures 0x0.
+- LF, CR, and CRLF start a new line; CRLF is one line break.
+  A trailing break adds an empty line one cell high.
+- Tab advances to the next four-cell stop relative to the start of the line.
+- Unsupported Unicode scalar values occupy one cell with a replacement glyph.
+  This includes U+0000, other control characters, and combining marks.
+  Normalization, grapheme layout, bidi, and shaping are not performed.
+
+The rasterizer walks UTF-8 scalar values through the shared Text/Symbol decoder
+using an explicit length. Drawing and measurement work without a window and
+allocate no memory inside the operation; producing or copying an input Text may
+allocate. Existing Canvas alpha blending and clipping apply.
+
+The CLI uses the new Unicode Text carrier. Canvas reads its explicit length and
+preserves U+0000 in literals, bindings, fields, and temporaries. The adapter for
+the older C lowering remains available for existing compiler tests; if a legacy
+Text producer has already truncated data at NUL, that adapter cannot recover it.
+This extension does not change Text indexing or slicing.
+
+Window example: `examples/canvas-text/`. Technical details are in the
+[Canvas contract](../internal/visual-core-mvp.md).
+Keyboard text input remains a separate extension.
+Window/Input snapshots use the default Unicode backend, including keyboard/mouse
+queries and value-safe List/Task/Channel payloads. The window presenter is
+Windows-only; POSIX supports compile/headless Canvas, not a GUI presenter.
 
 ## Colors
 
@@ -165,7 +220,7 @@ window focus releases held keys and buttons.
 The compiler recognizes their named values in the current implementation.
 `Key.W` names a key, not a text character. `Input` belongs to one `Window` and
 is unrelated to the console-reading `input()` builtin. The full runnable project
-is `examples/canvas-input/` (`skadi-cli check`, `build`, `run`).
+is `examples/canvas-input/` (`skadi check`, `build`, `run`).
 
 After a conditional `window.close()`, `present()` requires a handler:
 
@@ -183,7 +238,7 @@ handler never accesses a released Win32 handle.
 - ordered events and layout-aware text input;
 - touchscreen and gamepad input;
 - a continuous application loop and frame timing;
-- text and fonts;
+- font loading and complex text shaping;
 - images and codecs;
 - transforms, clipping regions, and `Matrix2D`;
 - resize and logical-size scaling;

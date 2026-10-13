@@ -1,0 +1,9 @@
+new Int budget = 50
+
+new Int price = 50
+
+if budget >= price {
+    output("Enough")
+} else {
+    output("Not enough")
+}

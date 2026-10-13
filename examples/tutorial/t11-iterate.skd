@@ -1,0 +1,10 @@
+new Int List values = [2, 4, 6]
+
+new Int total = 0
+
+iterate values as value {
+    output(value)
+    total = total + value
+}
+
+output("Total: ", total)

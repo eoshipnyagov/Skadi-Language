@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use v01::codegen::{ensure_codegen_supported, transpile_program_to_c};
+use v01::codegen::{transpile_program_to_c, transpile_unicode_program_to_c_with_options};
 use v01::lexer::lex;
 use v01::parser::parse_program;
 use v01::semantic_analysis::{semantic_analyze, semantic_style_warnings};
@@ -201,12 +201,9 @@ fn positive_memory_examples_pass_frontend_and_codegen() {
 
     for rel in examples {
         let program = parse_ok(rel);
-        semantic_analyze(&program).unwrap_or_else(|err| {
-            panic!("semantic analysis should pass for {rel}: {err}");
-        });
-        ensure_codegen_supported(&program)
-            .unwrap_or_else(|err| panic!("memory backend support should pass for {rel}: {err}"));
-        let c_src = transpile_program_to_c(&program);
+        let c_src = transpile_unicode_program_to_c_with_options(&program, Default::default())
+            .unwrap_or_else(|err| panic!("default memory backend should accept {rel}: {err}"))
+            .c_code;
         assert!(
             c_src.contains("SkMemoryRegion"),
             "expected memory runtime in generated C for {rel}"
@@ -250,8 +247,9 @@ fn positive_memory_examples_build_to_native_binaries() {
 
     for (stem, rel) in examples {
         let program = parse_ok(rel);
-        semantic_analyze(&program).expect("semantic analysis should pass");
-        let c_src = transpile_program_to_c(&program);
+        let c_src = transpile_unicode_program_to_c_with_options(&program, Default::default())
+            .expect("default memory backend should accept the maintained example")
+            .c_code;
         let run = compile_c_and_execute(compiler, &c_src, stem, &[], None);
         assert!(
             run.status.success(),
@@ -270,9 +268,9 @@ fn large_memory_example_builds_and_runs() {
 
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let program = parse_ok("examples/memory/large/01_log_analyzer.skd");
-    semantic_analyze(&program).expect("semantic analysis should pass");
-    ensure_codegen_supported(&program).expect("memory backend support should pass");
-    let c_src = transpile_program_to_c(&program);
+    let c_src = transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .expect("default memory backend should accept the maintained log analyzer")
+        .c_code;
     let run = compile_c_and_execute(compiler, &c_src, "memory_large_01", &[], Some(&repo_root));
 
     assert!(run.status.success(), "large memory example should run");
@@ -494,7 +492,8 @@ output(contains(loaded.content, "temperature"))
 #[test]
 fn memory_style_pitfall_example_emits_collapsed_name_warning() {
     let program = parse_ok("examples/memory/pitfalls/01_collapsed_field_names.skd");
-    semantic_analyze(&program).expect("semantic analysis should pass");
+    transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .expect("style pitfalls should remain valid on the default backend");
     let warnings = semantic_style_warnings(&program);
     assert!(
         warnings

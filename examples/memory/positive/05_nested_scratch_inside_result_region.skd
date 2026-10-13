@@ -1,22 +1,32 @@
-// Memory example 05: nested place in with outer result region and inner scratch region.
-
 struct LoadedSnippet {
     Text content
 }
 
-fn load_with_preview(Memory assets_memory, Memory scratch_memory, Path path) returns LoadedSnippet {
+label ErrorCode {
+    Ok = 0
+    ReadFailed = 1
+    AllocationFailed = 2
+}
+
+danger fn load_with_preview(Memory assets_memory, Memory scratch_memory, Path path) returns LoadedSnippet {
     place in assets_memory {
         place in scratch_memory {
-            new Text preview_text = read(path)
+            new Text preview_text = read(path) on error {
+                return error ReadFailed
+            }
             new Text head_text = slice(preview_text, 0, 24)
             output(head_text)
         } on error {
             scratch_memory.clear()
             output("scratch overflow")
         }
-
-        new Text result_text = read(path)
+        new Text result_text = read(path) on error {
+            return error ReadFailed
+        }
         new LoadedSnippet result = {content = result_text}
         return result
+    } on error {
+        return error AllocationFailed
     }
+    return error AllocationFailed
 }

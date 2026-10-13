@@ -46,7 +46,8 @@ const CASES: &[(&str, &[&str], &str)] = &[
 ];
 
 fn invoke(cwd: &Path, args: &[&str]) -> std::process::Output {
-    support::execute(Path::new(env!("CARGO_BIN_EXE_skadi")), cwd, args, "")
+    let binary = option_env!("CARGO_BIN_EXE_skadi").unwrap_or(env!("CARGO_BIN_EXE_skadi-cli"));
+    support::execute(Path::new(binary), cwd, args, "")
 }
 
 fn successful(output: &std::process::Output, name: &str) -> String {

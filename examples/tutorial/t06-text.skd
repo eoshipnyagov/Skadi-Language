@@ -1,0 +1,11 @@
+new Text name = input("Your name: ") on error {
+    return 1
+}
+
+new Text greeting = concat("Hello, ", name)
+
+output(greeting)
+
+output(len(name))
+
+output(contains(greeting, "Petya"))

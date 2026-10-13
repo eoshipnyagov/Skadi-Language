@@ -13,7 +13,7 @@ fn help_text() -> String {
     [
         concat!("skadi-cli v", env!("CARGO_PKG_VERSION")),
         "Canonical CLI workflow for Skadi v1.2.",
-        "Default backend: Unicode Text carrier (partial rollout; unsupported forms are errors).",
+        "Default backend: Unicode Text carrier; target restrictions are coded errors (no fallback).",
         "Usage:",
         "  skadi-cli <command> [args]",
         "",
@@ -94,6 +94,8 @@ mod tests {
         let help = help_text();
         assert!(help.contains(concat!("skadi-cli v", env!("CARGO_PKG_VERSION"))));
         assert!(help.contains("Canonical CLI workflow for Skadi v1.2."));
+        assert!(help.contains("target restrictions are coded errors (no fallback)"));
+        assert!(!help.contains("partial rollout"));
         assert!(help.contains("skadi-cli <command> [args]"));
         assert!(help.contains("-V, --version"));
         assert!(help.contains("format [--check] [path ...]  Format Skadi source files"));

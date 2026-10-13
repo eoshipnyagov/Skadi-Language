@@ -1,0 +1,8 @@
+new Int number = 1
+
+new Int limit = 3
+
+while number <= limit {
+    output(number)
+    number = number + 1
+}

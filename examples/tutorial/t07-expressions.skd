@@ -1,0 +1,9 @@
+new Int quantity = 3
+
+new Int price = 20
+
+new Int total = quantity * price + 5
+
+output(total)
+
+output(total == 65)

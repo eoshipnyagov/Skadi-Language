@@ -22,8 +22,10 @@ Supported payloads include numeric scalars, Bool, Text/Path/Symbol/FileMode,
 Time/Duration/ByteSize/Angle, Vec2/3/4/Color/Rect, supported Lists, and ordinary
 structs whose fields recursively satisfy the same rules. Linear resources and
 nested channels as messages remain forbidden. Regional values and borrowed Task
-entry parameters keep their previous restrictions. Some List and enum/input
-types remain explicitly gated.
+entry parameters keep their previous restrictions. Symbol/Char/Color/Rect/
+FileMode Lists, record/nested/nominal Lists and Input snapshots are supported.
+Containers own independent backing; additional payload types do not permit
+shared mutable aliases.
 
 ```skadi
 Channel(Int List) queue = channel(1)

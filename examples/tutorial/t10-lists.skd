@@ -1,0 +1,12 @@
+new Text List names = ["Petya", "Anna"]
+
+names.push("Max")
+
+names[1] = "Maria"
+
+new Int index = 0
+
+while index < len(names) {
+    output(names[index])
+    index = index + 1
+}

@@ -32,8 +32,9 @@ worker и наоборот. Переданные structs с List-полями с
 | Memory/File/Canvas/Window/Task и вложенный Channel в сообщении | Запрещены |
 | Региональные values и borrowed entry parameters Task | Прежние ограничения сохранены |
 
-Symbol/Char/Color/Rect List, record/nested List и некоторые enum/input types пока
-не подключены к backend. Это отдельные gates, не разрешение передавать mutable aliases.
+Symbol/Char/Color/Rect/FileMode List, record/nested/nominal Lists и Input snapshots
+подключены к backend. Контейнеры получают самостоятельный heap backing;
+поддержка дополнительных payload types не разрешает shared mutable aliases.
 
 ## Каналы
 
