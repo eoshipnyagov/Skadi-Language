@@ -1,41 +1,57 @@
-// Fixed-width register and flag operations.
+new u8 control = 1
 
-new u8 control = 0b0000_0001
 control = bit_set(control, 3)
+
 control = bit_toggle(control, 0)
 
-new u16 status = 0x1200
-status = bit_or(status, 0x0034)
+new u16 status = 4608
+
+status = bit_or(status, 52)
+
 status = bit_clear(status, 9)
 
 new i8 signed_pattern = -1
+
 new i8 logical_half = bit_shift_right(signed_pattern, 1)
 
 new u16 sensor_value = 240
+
 new u8 compact_value = 0
+
 compact_value = as_u8(sensor_value) on error {
     output("sensor value is outside u8")
 }
 
 new u8 sequence = 255
+
 sequence = wrapping_add(sequence, 1)
 
 new Float measured = 42.0
+
 new i8 whole = 0
+
 whole = as_i8(measured) on error {
     output("measurement is not an exact i8")
 }
 
 new f64 precise = as_f64(whole)
+
 new f32 compact_float = 0.0
+
 compact_float = as_f32(precise) on error {
     output("measurement is outside f32")
 }
 
 output("control=", control)
+
 output("ready=", bit_is_set(control, 3))
+
 output("status=", status)
+
 output("logical_half=", logical_half)
+
 output("compact_value=", compact_value)
+
 output("wrapped_sequence=", sequence)
+
 output("compact_float=", compact_float)

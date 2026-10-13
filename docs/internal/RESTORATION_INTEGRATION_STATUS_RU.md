@@ -18,7 +18,7 @@
 | Embedded/Interrupt | Host periodic/ISR-safe try_send, leases/shutdown; ESP-IDF app_main/GPIO/static Task/Channel source и реальные dynamic/static SDK builds [проверены](UNICODE_EMBEDDED_RESTORE_RU.md) | Final CLI/showcase target gate; hardware execution отдельно, не выдается за SDK compile |
 | Debug/tooling | Unicode source maps/probes, TCP locals и scope cleanup; imported breakpoints и five-worker [smoke](UNICODE_DEBUG_MAPS_RU.md) | Полный CLI/TUI gate и docs synchronization; native C stepping не заявляется |
 | Архитектура lowering | Shared runtimes и модульные adapters; byte-Text owners/helpers исключены из default source, reference API явно отделён; [очистка и проверки](UNICODE_RUNTIME_CLEANUP_RU.md) | Общий integration gate всех runtime consumers, без fallback |
-| Документация/примеры | Rollout/status/контракты, пользовательский каталог, HTML | Убрать противоречивые текущие обещания, синхронизировать RU/EN, подсветку и maintained examples |
+| Документация/примеры | Rollout/status/контракты, каталог/HTML; все 19 benchmarks проходят default CLI, Windows/WSL smoke и canonical format [проверены](UNICODE_SHOWCASE_GATE_RU.md) | Остальные maintained projects, окончательная RU/EN synchronization и package/install gate |
 
 Отдельные исторические paragraphs и legacy tests не являются доказательством
 состояния default CLI. Для каждой формы нужны parser/semantic positive/negative,

@@ -1,6 +1,3 @@
-// bench_10_v1_1_toolbox.skd
-// Showcase: v1.1 math, structs, lists, methods, when, and danger/on error.
-
 label ErrorCode {
     Ok = 0
     DivideByZero = 1
@@ -19,11 +16,11 @@ struct Waypoint {
     Float x
     Float y
 
-    fn distance_from_origin() returns Float {
+    fn distance_from_origin() Float {
         return sqrt(my.x * my.x + my.y * my.y)
     }
 
-    fn bearing_deg() returns Float {
+    fn bearing_deg() Float {
         return rad_to_deg(atan2(my.y, my.x))
     }
 }

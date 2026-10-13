@@ -1,12 +1,11 @@
-// bench_02_read_stats.skd
-// Read a file and print basic text stats.
-//
-// Usage:
-//   bench_02_read_stats.skd [--input <file>]
+new Text List cli_args = args() on error {
+    return 1
+}
 
-new Text List cli_args = args()
 new Text path = "examples/example_meteostation.skd"
+
 new Int i = 0
+
 while i < len(cli_args) {
     new Text arg = cli_args[i]
     when arg {
@@ -16,15 +15,24 @@ while i < len(cli_args) {
                 i = i + 1
             }
         }
-        else { }
+
+        else {
+
+        }
     }
     i = i + 1
 }
 
-new Text data = read(path)
+new Text data = read(path) on error {
+    return 1
+}
+
 new Int n = len(data)
+
 new Int lines = 0
+
 new Int start = 0
+
 while start < n {
     new Int pos = find(slice(data, start, n), "\n")
     if pos < 0 {
@@ -40,9 +48,11 @@ if n > 0 {
 }
 
 output(concat("file: ", path))
+
 output("chars:")
+
 output(n)
+
 output("lines:")
+
 output(lines)
-
-

@@ -1,14 +1,13 @@
-// bench_03_find_count.skd
-// Count substring occurrences in file content.
-//
-// Usage:
-//   bench_03_find_count.skd [--input <file>] [--needle <text>]
+new Text List cli_args = args() on error {
+    return 1
+}
 
-new Text List cli_args = args()
 new Text path = "examples/example_meteostation.skd"
+
 new Text needle = "temperature"
 
 new Int i = 0
+
 while i < len(cli_args) {
     new Text arg = cli_args[i]
     when arg {
@@ -18,22 +17,37 @@ while i < len(cli_args) {
                 i = i + 1
             }
         }
+
         is "--needle" {
             if i + 1 < len(cli_args) {
                 needle = cli_args[i + 1]
                 i = i + 1
             }
         }
-        else { }
+
+        else {
+
+        }
     }
     i = i + 1
 }
 
-new Text data = read(path)
+new Text data = read(path) on error {
+    return 1
+}
+
 new Int count = 0
+
 new Int start = 0
+
 new Int data_len = len(data)
+
 new Int needle_len = len(needle)
+
+if needle_len == 0 {
+    output("needle must not be empty")
+    return 1
+}
 
 while start < data_len {
     new Int pos = find(slice(data, start, data_len), needle)
@@ -46,8 +60,9 @@ while start < data_len {
 }
 
 output(concat("file: ", path))
+
 output(concat("needle: ", needle))
+
 output("count:")
+
 output(count)
-
-

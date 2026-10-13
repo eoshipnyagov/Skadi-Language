@@ -45,7 +45,26 @@ pub fn isolated_builtin(case: &builtin_cases::Case, wrapped: bool) {
     } else {
         case.body.clone()
     };
-    let c = support::generate(&source);
+    let c = if matches!(
+        case.name,
+        "replace"
+            | "text_bytes"
+            | "text_from_utf8"
+            | "split"
+            | "join"
+            | "symbol_text"
+            | "symbol_code"
+            | "symbol_from_text"
+            | "symbol_from_code"
+    ) {
+        let program = v01::parser::parse_program(&v01::lexer::lex(&source).unwrap()).unwrap();
+        v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+            .expect("Unicode-only builtin must use the default backend")
+            .c_code
+    } else {
+        // Retain explicit reference fixtures for pre-migration builtin contracts.
+        support::generate(&source)
+    };
     for flags in [vec![], vec!["-O2"]] {
         let workspace = support::Workspace::new();
         std::fs::create_dir(workspace.0.join("fixture")).unwrap();

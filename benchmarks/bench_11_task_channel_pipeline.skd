@@ -20,8 +20,13 @@ fn average_three(Channel(Reading) readings) returns Float {
 }
 
 Channel(Reading) readings = channel(1)
+
 Task producer_task = run produce(readings)
+
 Task(Float) average_task = run average_three(readings)
+
 wait producer_task
+
 new Float average = wait average_task
+
 output(average)

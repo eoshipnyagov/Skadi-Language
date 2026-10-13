@@ -165,13 +165,13 @@ fn out_of_range_literals_are_rejected_in_the_correct_stage() {
         "output(-18446744073709551615)",
     ] {
         let error = support::frontend(source).unwrap_err();
-        let code = if source.contains("fn take") {
-            "SC-SEM-032"
-        } else {
-            "SC-SEM-020"
-        };
-        assert!(error.contains(code), "{error}");
+        assert!(error.contains("SC-SEM-020"), "{error}");
     }
+    let error = support::frontend(
+        "new u64 value = 18446744073709551615\nfn take(i64 value) {}\ntake(value)",
+    )
+    .unwrap_err();
+    assert!(error.contains("SC-SEM-032"), "{error}");
 }
 
 #[test]

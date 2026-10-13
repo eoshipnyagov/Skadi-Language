@@ -1,14 +1,16 @@
-fn main() {
+fn main() returns Int {
     new Path root = "."
-    new Path List entries = fs.list(root)
-
-    output("entries in __root__:")
+    new Path List entries = fs.list(root) on error {
+        return 1
+    }
+    output("entries in ", root, ":")
     iterate entries as entry {
         new Path full = fs.join(root, entry)
         if fs.is_dir(full) {
-            output("[dir]  __entry__")
+            output("[dir]  ", entry)
         } else {
-            output("[file] __entry__")
+            output("[file] ", entry)
         }
     }
+    return 0
 }

@@ -17,11 +17,17 @@ fn calculate_delta(Channel(Reading) readings) returns Float {
 }
 
 Memory report_memory = memory(4kb)
+
 Channel(Reading) readings = channel(1)
+
 Task collector_task = run collect(readings)
+
 Task(Float) delta_task = run calculate_delta(readings)
+
 wait collector_task
+
 new Float delta = wait delta_task
+
 output(delta)
 
 place in report_memory {

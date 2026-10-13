@@ -5,6 +5,10 @@ set -euo pipefail
 MODE="${1:-all}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+case "$MODE" in build|smoke|all) ;; *) echo "Usage: $0 [build|smoke|all] [skadi-path]" >&2; exit 2 ;; esac
+CLI="$(command -v "${2:-${SKADI_CLI:-skadi}}")"
+CLI="$(cd "$(dirname "$CLI")" && pwd)/$(basename "$CLI")"
+ARTIFACT_ROOT="$ROOT/target/showcase-cli"
 
 BENCHES=(
   "bench_01_tree|benchmarks/bench_01_tree.skd|benchmarks/showcase-data/tree_fixture|--dirs-only --depth-1"
@@ -31,14 +35,11 @@ BENCHES=(
 build_bench() {
   local name="$1"
   local file="$2"
-  local exe="$ROOT/$name.exe"
+  local project="$ARTIFACT_ROOT/$name"
   echo "==> Build $name"
-  rm -f "$exe"
-  cargo run -- --input "$file" --emit-exe "$exe"
-  [[ -f "$exe" ]] || {
-    echo "Expected executable was not produced: $exe" >&2
-    return 1
-  }
+  mkdir -p "$project"
+  printf '[package]\nname = "%s"\nversion = "0.1.0"\n[build]\nentry = "../../../%s"\n' "$name" "$file" > "$project/Skadi.toml"
+  (cd "$project"; "$CLI" check; "$CLI" build)
 }
 
 smoke_bench() {
@@ -46,8 +47,8 @@ smoke_bench() {
   local file="$2"
   local cwd="$3"
   shift 3
-  local exe="$ROOT/$name.exe"
-  [[ -f "$exe" ]] || build_bench "$name" "$file"
+  build_bench "$name" "$file"
+  local exe="$ARTIFACT_ROOT/$name/build/$name"
   echo "==> Run $name"
   (
     cd "$ROOT/$cwd"
@@ -57,7 +58,7 @@ smoke_bench() {
 
 for bench in "${BENCHES[@]}"; do
   IFS='|' read -r name file cwd args <<<"$bench"
-  if [[ "$MODE" == "build" || "$MODE" == "all" ]]; then
+  if [[ "$MODE" == "build" ]]; then
     build_bench "$name" "$file"
   fi
   if [[ "$MODE" == "smoke" || "$MODE" == "all" ]]; then

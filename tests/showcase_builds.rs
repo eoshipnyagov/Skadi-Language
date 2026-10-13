@@ -3,10 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use v01::codegen::transpile_program_to_c;
 use v01::lexer::lex;
 use v01::parser::parse_program;
-use v01::semantic_analysis::semantic_analyze;
 
 struct ShowcaseCase {
     name: &'static str,
@@ -127,8 +125,9 @@ fn find_c_compiler() -> Option<&'static str> {
 fn compile_skadi_to_c(src: &str) -> String {
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
-    semantic_analyze(&program).expect("semantic should pass");
-    transpile_program_to_c(&program)
+    v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .expect("showcase should pass current Unicode frontend/codegen")
+        .c_code
 }
 
 fn temp_artifact_paths(stem: &str) -> (PathBuf, PathBuf) {
@@ -157,6 +156,10 @@ fn compile_c_to_binary(compiler: &str, c_src: &str, stem: &str, extra_flags: &[&
             continue;
         }
         compile_cmd.arg(flag);
+    }
+    compile_cmd.arg("-lm");
+    if cfg!(windows) && c_src.contains("CommandLineToArgvW") {
+        compile_cmd.arg("-lshell32");
     }
 
     let compile = compile_cmd.output().expect("run C compiler");

@@ -97,6 +97,9 @@ fn compile_c_and_execute_with_input(
     for flag in extra_flags {
         compile_cmd.arg(flag);
     }
+    if cfg!(windows) && c_src.contains("CommandLineToArgvW") {
+        compile_cmd.arg("-lshell32");
+    }
     let compile = compile_cmd.output().expect("run C compiler");
     assert!(
         compile.status.success(),
@@ -137,8 +140,9 @@ fn compile_c_and_execute_with_input(
 fn compile_showcase_to_c(src: &str) -> String {
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
-    semantic_analyze(&program).expect("semantic should pass");
-    transpile_program_to_c(&program)
+    v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .expect("current showcase should pass checked Unicode lowering")
+        .c_code
 }
 
 fn value_after_label<'a>(stdout: &'a str, label: &str) -> Option<&'a str> {
@@ -291,7 +295,7 @@ fn e2e_list_index_assignment_sorts_input_text() {
 new Text List words = []
 new Int entered = 0
 while entered < 4 {
-    new Text word = input("Word: ")
+    new Text word = input("Word: ") on error { return 1 }
     words.push(word)
     entered = entered + 1
 }
@@ -318,6 +322,7 @@ iterate words as word {
         (4, "house\ncat\nox\na\n", "a\nox\ncat\nhouse\n"),
         (4, "cat\ndog\npig\nbat\n", "cat\ndog\npig\nbat\n"),
         (4, "cat\n\na\nox\n", "\na\nox\ncat\n"),
+        (4, "中🙂\nЯ\nASCII\nab\n", "Я\n中🙂\nab\nASCII\n"),
         (0, "", ""),
     ] {
         let source = source.replace("entered < 4", &format!("entered < {count}"));
@@ -1468,13 +1473,12 @@ fn e2e_v1_1_toolbox_showcase_builds_and_runs() {
     let src = include_str!("../benchmarks/bench_10_v1_1_toolbox.skd");
     let tokens = lex(src).expect("lex should succeed");
     let program = parse_program(&tokens).expect("parse should succeed");
-    semantic_analyze(&program).expect("semantic should pass");
-    let c = transpile_program_to_c(&program);
-    assert!(c.contains("= (SkadiList_Waypoint*)&route;"));
-    assert!(c.contains("sk_list_Waypoint_free(__sk_cleanup_"));
-    assert!(c.contains("= sk_text_owner(summary, true);"));
-    assert!(c.contains("sk_text_drop(&__sk_text_owner_"));
-    assert!(c.contains("if (owner->heap) sk_free_text((void*)owner->allocation);"));
+    let c = v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .unwrap()
+        .c_code;
+    assert!(c.contains("SkUnicodeAggregateList_"));
+    assert!(c.contains("sk_unicode_binding_drop(&"));
+    assert!(!c.contains("SkTextOwner"));
     compile_c_and_run(compiler, &c, "Skadi_e2e_v1_1_toolbox", &["-lm"]);
 }
 
