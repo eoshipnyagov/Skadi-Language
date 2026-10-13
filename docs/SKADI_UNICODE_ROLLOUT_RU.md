@@ -18,7 +18,8 @@ actions TUI. Обычное format работает независимо от co
 - Scalar i8/i16/i32/i64, u8/u16/u32/u64, Float/f32/f64 и Angle.
 - Time/Duration/ByteSize: nominal arithmetic, comparisons, now/elapsed/sleep/delay,
   точные as_nanoseconds/as_bytes -> i64, параметры/результаты/поля и Task values.
-  Dynamic Memory принимает вычисляемый ByteSize и trailing on error.
+  Dynamic и child Memory принимают вычисляемый ByteSize и trailing on error;
+  static Memory использует выровненный fixed buffer из compile-time literal.
 - Функции, if/while/loop, checked integer arithmetic, числовые сравнения и
   арифметика Float/f64/Angle, включая функции, поля и value/view/edit параметры.
 - Text/Path List и POD List: Int/Bool, fixed integers, Float/f32/f64, Angle,
@@ -72,7 +73,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
 Input/Canvas enum payloads, external C ABI,
-неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
+неподдержанных task payload/entry forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 
 Embedded/cross-target codegen и debugger probes тоже пока не подключены:

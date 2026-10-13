@@ -419,7 +419,9 @@ file.close() on error { return 5 }
 }
 
 #[test]
-fn methods_have_no_legacy_fallback_and_default_lowering_remains_unchanged() {
+fn restored_method_values_use_unicode_and_legacy_reference_abi_stays_distinct() {
+    run("struct Row { Symbol List values fn get() returns Symbol List { return my.values } }\nnew Row row = {values = [\"Я\"]}\nnew Symbol List values = row.get()\noutput(values[0])", &["Я"]);
+    run("struct Row { Text name fn get() returns Char { return 'a' } }\nnew Row row = {name = \"old\"}\noutput(row.get())", &["a"]);
     let source = "struct Row { Text name fn get() returns Text { return my.name } }\nnew Row row = {name = \"old\"}\noutput(row.get())";
     let program = parse(source);
     v01::semantic_analysis::semantic_analyze(&program).unwrap();
@@ -432,10 +434,9 @@ fn methods_have_no_legacy_fallback_and_default_lowering_remains_unchanged() {
         "struct Row { Symbol List values fn get() returns Symbol List { return my.values } }",
         "struct Row { Text name fn get() returns Char { return 'a' } }",
     ] {
-        let error =
-            v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())
-                .unwrap_err();
-        assert!(error.contains("SC-CG-301"), "{error}");
+        let c = v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())
+            .unwrap();
+        assert!(c.contains("const SkUnicodeRecord_0 *"));
     }
 }
 

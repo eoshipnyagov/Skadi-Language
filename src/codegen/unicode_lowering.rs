@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 mod channels;
 mod control;
+mod memory;
 pub(super) mod numbers;
 mod text;
 mod units;
@@ -2266,44 +2267,10 @@ impl Lowerer {
         if self.when_statement(statement)? {
             return Ok(());
         }
+        if self.memory_statement(statement)? {
+            return Ok(());
+        }
         match statement {
-            Statement::MemoryDecl {
-                name,
-                size,
-                kind: MemoryKind::Dynamic,
-                allow_grow,
-                allow_drop,
-                on_error,
-                ..
-            } => {
-                let local = self.id();
-                let storage = self.id();
-                self.write(format!(
-                    "SkMemoryRegion {storage} = {{0}}; SkMemoryRegion *{local} = &{storage};"
-                ));
-                self.cleanup
-                    .last_mut()
-                    .unwrap()
-                    .push(format!("sk_mem_region_destroy({local});"));
-                if let Some(handler) = on_error {
-                    self.recovery_attempt(statement, handler, |lower| {
-                        lower.memory_init(&local, size, *allow_grow, *allow_drop)
-                    })?;
-                } else {
-                    self.begin(statement);
-                    self.memory_init(&local, size, *allow_grow, *allow_drop)?;
-                    self.end();
-                }
-                self.bind(
-                    name,
-                    Variable {
-                        ty: Type::Memory,
-                        code: local,
-                        external: false,
-                    },
-                );
-                return Ok(());
-            }
             Statement::FunctionDef { .. } => return Err(self.error("nested function")),
             Statement::IfStatement {
                 condition,

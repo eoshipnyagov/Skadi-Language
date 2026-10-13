@@ -275,7 +275,7 @@ output(later >= start, "|", elapsed(start) >= 0ns)
 }
 
 #[test]
-fn invalid_nominal_mixes_and_still_unsupported_containers_have_coded_gates() {
+fn invalid_unit_mixes_are_coded_and_restored_surface_compiles() {
     for source in [
         "new Duration x = 1",
         "new ByteSize x = 1kb + 1",
@@ -300,12 +300,9 @@ fn invalid_nominal_mixes_and_still_unsupported_containers_have_coded_gates() {
         "Channel(Char) messages = channel(1)",
         "Memory arena = memory.static(1kb)",
     ] {
-        assert!(
-            generate(source, Default::default())
-                .unwrap_err()
-                .contains("SC-CG-301"),
-            "{source}"
-        );
+        let c = generate(source, Default::default()).unwrap();
+        assert!(c.contains("int main(void)"));
+        run(source, &[]);
     }
 }
 

@@ -8,12 +8,11 @@ fn generate(source: &str) -> String {
         .unwrap_or_else(|error| panic!("{error}\n{source}"))
 }
 fn checked(c: &str, success: bool) -> String {
-    let c = c.replace("static SkChannel *sk_unicode_channel_empty(", "static int __sku_channels;\nstatic SkChannel *sk_unicode_channel_empty(")
-        .replace("SkChannel *owned = *channel; *channel = NULL;", "SkChannel *owned = *channel; *channel = NULL; if (owned) --__sku_channels;")
+    let c = c.replace("SkChannel *owned = *channel; *channel = NULL;", "SkChannel *owned = *channel; *channel = NULL; if (owned) --__sku_channels;")
         .replace("*code = 0; return channel;", "++__sku_channels; *code = 0; return channel;");
     let c = support::check_heap_allocations_at_exit(&c).replace("if (sk_test_allocations)", "if (sk_test_allocations || sk_temp_current || sk_text_readers || sk_mem_current() || __sku_unclean())");
     format!(
-        "static int __sku_unclean(void);\n{c}\nstatic int __sku_unclean(void) {{ return __sku_channels || sk_unicode_timed_out{}; }}",
+        "static int __sku_channels;\nstatic int __sku_unclean(void);\n{c}\nstatic int __sku_unclean(void) {{ return __sku_channels || sk_unicode_timed_out{}; }}",
         if success {
             " || sk_unicode_failure.kind != SK_UNICODE_FAILURE_NONE"
         } else {
@@ -400,15 +399,16 @@ output(value)
 }
 
 #[test]
-fn unmigrated_payloads_stay_gated_while_default_backend_stays_legacy() {
+fn restored_char_payloads_use_unicode_while_legacy_reference_stays_distinct() {
+    run("Channel(Char) messages = channel(1)\nmessages.send('A')\nnew Char value = messages.receive()\nmessages.close()\noutput(value)", &["A"]);
+    run("fn echo(Char value) returns Char { return value }\nTask(Char) task = run echo('a')\nnew Char value = wait task\noutput(value)", &["a"]);
     for source in [
         "Channel(Char) messages = channel(1)",
         "fn echo(Char text) returns Char { return text }\nTask(Char) task = run echo('a')\nnew Char text = wait task",
     ] {
-        let error =
-            v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())
-                .unwrap_err();
-        assert!(error.contains("SC-CG-301"), "{error}");
+        let c = v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())
+            .unwrap();
+        assert!(c.contains("uint8_t"));
     }
     let source = "Channel(Text) messages = channel(1)\nmessages.send(\"data\")\nnew Text value = messages.receive()";
     let program = parse(source);

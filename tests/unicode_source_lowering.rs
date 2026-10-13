@@ -116,18 +116,13 @@ output(after)
 }
 
 #[test]
-fn unsupported_forms_have_explicit_gates_and_default_lowering_is_unchanged() {
-    for source in [
-        "new Int List values = [1]",
-        "new Float List values = [1.0]",
-    ] {
+fn restored_pod_lists_use_unicode_storage_and_legacy_reference_stays_distinct() {
+    for source in ["new Int List values = [1]", "new Float List values = [1.0]"] {
         let program = support::frontend(source).unwrap();
-        let error = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default())
-            .unwrap_err();
-        assert!(
-            error.contains("SC-CG-301") && error.contains("Unicode carrier slice"),
-            "{error}"
-        );
+        let c =
+            v01::codegen::transpile_unicode_carrier_slice(&program, Default::default()).unwrap();
+        assert!(c.contains("SkUnicodePodList_"));
+        run(&format!("{source}\noutput(len(values))"), &["1"]);
         v01::codegen::ensure_codegen_supported(&program).unwrap();
     }
     let program = support::frontend("new Text value = \"Я\"\noutput(len(value))").unwrap();

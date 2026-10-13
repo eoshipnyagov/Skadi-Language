@@ -1,0 +1,28 @@
+Memory parent_memory = memory.static(8kb)
+new Text saved = "old"
+new Text List words = []
+
+place in parent_memory {
+    Memory child_memory = memory.child(4kb) on error {
+        output("cannot reserve child memory")
+        return 1
+    }
+    place in child_memory {
+        new Text value = concat("Я", "\0🙂")
+        saved = value
+        words = [value, "中"]
+        output(len(value), "|", byte_len(value))
+    } on error {
+        output("child memory is full")
+        return 2
+    }
+    child_memory.clear()
+}
+parent_memory.clear()
+output(saved, "|", words[1])
+
+Channel(Text List) messages = channel(1)
+messages.send(words)
+new Text List received = messages.receive()
+messages.close()
+output(len(received))

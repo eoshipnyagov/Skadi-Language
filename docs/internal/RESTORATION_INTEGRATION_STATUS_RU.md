@@ -12,7 +12,7 @@
 | Text/Symbol | Scalar API, search/split/join/replace, Symbol conversions и UTF-8 bytes; composition/error/cost tests | Общая release integration и отсутствие противоречивых текущих обещаний |
 | Контейнеры | Text/Path, scalar/POD, struct и nested Lists; independent Task/Channel snapshots; qualified field lvalues; [контракт и проверки](UNICODE_AGGREGATE_LISTS_RU.md) | Общий gate maintained programs; nominal/input container types после восстановления соответствующих типов |
 | Управление потоком и nominal types | If/while/iterate/loop, danger/ErrorCode; общие label/tag и when/is, nominal Lists/Task/Channel; [контракт и проверки](UNICODE_NOMINAL_CONTROL_RU.md) | Остальные local/resource source forms и общий integration gate |
-| Memory | Dynamic capacity/on error, provenance/clear effects | Child/static на новом source backend, сохранение placement/cleanup/error contracts |
+| Memory | Dynamic/child/static source lowering, on error и aligned static buffer; provenance/clear и allocator restoration; [проверки](UNICODE_MEMORY_REGIONS_RU.md) | Общий gate и target-specific compile evidence после восстановления embedded source lowering |
 | Canvas | Software drawing, text, Windows presenter | Input/MouseInput/ButtonState/Key/MouseButton source forms и их ABI/loop behavior |
 | C ABI и пакеты | Старый contract/CLI package/native options существуют | Unicode-compatible external functions/records/resources/Buffer boundary, реальные native compile/run tests |
 | Embedded/Interrupt | Shared platform runtimes и прежние examples существуют | Новый source lowering для принятых target/interrupt forms, cross compile gates; hardware testing отделить от compile evidence |

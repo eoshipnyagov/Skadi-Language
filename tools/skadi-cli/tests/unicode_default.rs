@@ -182,8 +182,8 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "Memory parent = memory(1kb)\nplace in parent { Memory child = memory.child(256b) }",
-        "Memory arena = memory.static(1kb)",
+        "external struct Reading { i32 value }",
+        "external fn native_value() returns i32",
     ] {
         workspace.write("src/main.skd", source);
         let output = cli(&workspace.0, &["check"]);
@@ -277,7 +277,7 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
     );
     workspace.write(
         "math.skd",
-        "Memory arena = memory.static(1kb)\noutput(\"unsupported\")",
+        "external fn native_value() returns i32\noutput(native_value())",
     );
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
@@ -543,6 +543,32 @@ fn default_cli_runs_nominal_types_and_when_with_unicode() {
         success(&output);
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in ["ready", "south", "true|true", "exact UTF-8/NUL match"] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn default_cli_restores_static_and_child_memory_without_losing_unicode_snapshots() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-memory-regions/main.skd"),
+    );
+    success(&cli(&workspace.0, &["format"]));
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in ["3|7", "Я\0🙂|中", "2"] {
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }
     }

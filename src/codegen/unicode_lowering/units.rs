@@ -87,18 +87,4 @@ impl Lowerer {
         };
         Ok(Some(self.scalar(ty, code)))
     }
-    pub(super) fn memory_init(
-        &mut self,
-        local: &str,
-        size: &Expression,
-        grow: bool,
-        drop: bool,
-    ) -> Result<(), String> {
-        let capacity = self.expression(size)?;
-        if capacity.ty != Type::ByteSize {
-            return Err(self.error("non-ByteSize Memory capacity"));
-        }
-        self.require(format!("{0} > 0 && (uint64_t){0} <= SIZE_MAX && sk_mem_region_init({local}, (size_t){0}, {grow}, {drop})", capacity.code));
-        Ok(())
-    }
 }

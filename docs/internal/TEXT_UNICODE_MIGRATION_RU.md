@@ -693,3 +693,16 @@ Parser теперь принимает signed/radix i64 discriminants согла
 contract; terminating when с else учитывается в danger return-path validation.
 Остальные ограничения не обходятся legacy fallback.
 [Контракт, стоимость и evidence](UNICODE_NOMINAL_CONTROL_RU.md).
+
+## Child/static Memory: checkpoint 2026-10-13
+
+Source lowering всех трёх Memory kinds вынесен из units/main в отдельный module
+и использует shared initializers. Static buffer имеет требуемое alignment;
+child получает fixed reservation активного parent без heap fallback. Parent grow,
+clear/reuse, error handlers, ранние exits и explicit heap copies проверены.
+Region-owned Task/Channel arguments не разрешаются неявно.
+
+Старые test gates уже восстановленных POD/Char/Symbol/method/container/static
+форм заменены положительной проверкой Unicode path; проверки actual unmigrated
+external ABI остаются отрицательными. Полная цель по-прежнему не завершена.
+[Контракт и evidence](UNICODE_MEMORY_REGIONS_RU.md).
