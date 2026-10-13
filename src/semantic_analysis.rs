@@ -9655,6 +9655,10 @@ fn statement_guarantees_termination(stmt: &Statement) -> bool {
             };
             block_guarantees_termination(then_block) && block_guarantees_termination(else_block)
         }
+        Statement::WhenBlock { cases, else_block: Some(else_block), .. } => {
+            block_guarantees_termination(else_block)
+                && cases.iter().all(|(_, block)| block_guarantees_termination(block))
+        }
         Statement::BlockStatement { statements, .. }
         | Statement::OnErrorBlock { statements, .. } => {
             let Some(last) = statements.last() else {

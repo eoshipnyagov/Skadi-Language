@@ -4,14 +4,20 @@ use super::unicode_lowering::{Record, Type};
 pub(super) fn parse(
     name: Option<&str>,
     records: &[Record],
+    nominals: &[super::unicode_nominals::Nominal],
     elements: &mut Vec<Type>,
 ) -> Result<Type, String> {
     if let Ok(ty) = Type::parse(name) {
         return Ok(ty);
     }
     if let Some(inner) = name.and_then(|name| name.strip_suffix(" List")) {
-        let element = parse(Some(inner), records, elements)?;
+        let element = parse(Some(inner), records, nominals, elements)?;
         return list_of(element, elements);
+    }
+    if let Some(id) = nominals.iter().position(|nominal| {
+        Some(nominal.name.as_str()) == name.map(|name| name.rsplit('.').next().unwrap_or(name))
+    }) {
+        return Ok(Type::Nominal(id));
     }
     records
         .iter()
@@ -23,6 +29,9 @@ pub(super) fn parse(
 }
 
 pub(super) fn list_of(element: Type, elements: &mut Vec<Type>) -> Result<Type, String> {
+    if let Type::Nominal(id) = element {
+        return Ok(Type::NominalList(id));
+    }
     if element == Type::Text {
         return Ok(Type::TextList);
     }

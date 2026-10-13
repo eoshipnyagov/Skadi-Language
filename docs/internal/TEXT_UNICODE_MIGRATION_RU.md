@@ -679,3 +679,17 @@ Copy/set/pop сохраняют targets при OOM; pop into ancestor снача
 Regional destructor безопасен после clear/destroy без обхода недействительного
 backing. Новых alias capabilities или GC нет.
 [Контракт, стоимость, ограничения формы и проверки](UNICODE_AGGREGATE_LISTS_RU.md).
+
+## Nominal types и when/is: checkpoint 2026-10-13
+
+Общие label/tag восстановлены в functions/fields/methods, POD и nested Lists,
+Task и Channel, без implicit Int conversion или tag serialization contract.
+Internal storage выбирается по диапазону вариантов. When subject сохраняет
+тип/точность, выполняется один раз; Text/Path guard переживает case side effects,
+а cases short-circuit после совпадения. Exit/failure cleanup проверен allocator
+injection и санитайзерами.
+
+Parser теперь принимает signed/radix i64 discriminants согласно текущему nominal
+contract; terminating when с else учитывается в danger return-path validation.
+Остальные ограничения не обходятся legacy fallback.
+[Контракт, стоимость и evidence](UNICODE_NOMINAL_CONTROL_RU.md).

@@ -54,10 +54,24 @@ pub(super) fn suffix_for(index: usize) -> String {
     suffix(TaskValue::from_type(ELEMENTS[index]).unwrap())
 }
 pub(super) fn emit(elements: &[usize]) -> String {
+    let mut out = emit_named(
+        &elements
+            .iter()
+            .map(|element| (suffix_for(*element), ELEMENTS[*element]))
+            .collect::<Vec<_>>(),
+    );
+    if elements
+        .iter()
+        .any(|element| ELEMENTS[*element] == Type::Fixed(Integer::U8))
+    {
+        out.push_str(include_str!("unicode_text_bytes.c"));
+    }
+    out
+}
+pub(super) fn emit_named(elements: &[(String, Type)]) -> String {
     let mut out = String::new();
-    for element in elements {
-        let suffix = suffix_for(*element);
-        let c = ELEMENTS[*element].c();
+    for (suffix, element) in elements {
+        let c = element.c();
         out.push_str(&format!(r#"
 typedef struct {{ {c} *data; size_t length, capacity; SkMemoryRegion *region; }} SkUnicodePodList_{suffix};
 static SkUnicodePodList_{suffix} sk_unicode_pod_list_{suffix}_empty(SkMemoryRegion *region) {{
@@ -121,12 +135,6 @@ static bool sk_unicode_pod_list_{suffix}_take(SkUnicodePodList_{suffix} *target,
     return true;
 }}
 "#));
-    }
-    if elements
-        .iter()
-        .any(|element| ELEMENTS[*element] == Type::Fixed(Integer::U8))
-    {
-        out.push_str(include_str!("unicode_text_bytes.c"));
     }
     out
 }

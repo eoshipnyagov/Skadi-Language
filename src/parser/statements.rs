@@ -2142,7 +2142,6 @@ fn parse_label_declaration_inner(
         if cursor + 2 >= close
             || tokens[cursor + 1].kind() != TokenKind::OpAssignment
             || tokens[cursor + 1].lexeme != "="
-            || tokens[cursor + 2].kind() != TokenKind::TypeInt
         {
             return Err(parse_err(
                 "SC-PARSE-143",
@@ -2152,14 +2151,30 @@ fn parse_label_declaration_inner(
                 ),
             ));
         }
-        let discriminant = tokens[cursor + 2].lexeme.parse::<i64>().map_err(|_| {
-            parse_err(
+        let mut number = cursor + 2;
+        let negative = tokens[number].lexeme == "-";
+        if negative {
+            number += 1;
+        }
+        if number >= close || tokens[number].kind() != TokenKind::TypeInt {
+            return Err(parse_err(
                 "SC-PARSE-143",
-                format!("label variant '{}' has invalid integer discriminant.", name),
-            )
-        })?;
+                format!("label variant '{name}' requires explicit integer discriminant."),
+            ));
+        }
+        let discriminant = super::expressions::parse_integer_literal(&tokens[number].lexeme)
+            .and_then(|value| {
+                i64::try_from(if negative { -value } else { value })
+                    .map_err(|_| "integer discriminant is outside i64".into())
+            })
+            .map_err(|_| {
+                parse_err(
+                    "SC-PARSE-143",
+                    format!("label variant '{}' has invalid integer discriminant.", name),
+                )
+            })?;
         variants.push(LabelVariant { name, discriminant });
-        cursor += 3;
+        cursor = number + 1;
     }
     Ok((
         Statement::LabelDecl {

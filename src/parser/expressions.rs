@@ -558,7 +558,7 @@ fn parse_char_literal(token: &Token) -> Result<Expression, String> {
     Ok(Expression::LiteralChar(value))
 }
 
-fn parse_integer_literal(lexeme: &str) -> Result<i128, String> {
+pub(super) fn parse_integer_literal(lexeme: &str) -> Result<i128, String> {
     let compact = lexeme.replace('_', "");
     let (digits, radix) = if let Some(value) = compact
         .strip_prefix("0b")

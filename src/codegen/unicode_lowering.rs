@@ -1,6 +1,7 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
 mod channels;
+mod control;
 pub(super) mod numbers;
 mod text;
 mod units;
@@ -21,6 +22,8 @@ pub(super) enum Type {
     PathList,
     PodList(usize),
     AggregateList(usize),
+    Nominal(usize),
+    NominalList(usize),
     File,
     FileMode,
     ChannelText,
@@ -58,6 +61,8 @@ pub(super) enum TaskValue {
     PathList,
     PodList(usize),
     AggregateList(usize),
+    Nominal(usize),
+    NominalList(usize),
     Symbol,
     Char,
     FileMode,
@@ -87,6 +92,8 @@ impl TaskValue {
             Type::PathList => Self::PathList,
             Type::PodList(element) => Self::PodList(element),
             Type::AggregateList(element) => Self::AggregateList(element),
+            Type::Nominal(id) => Self::Nominal(id),
+            Type::NominalList(id) => Self::NominalList(id),
             Type::Symbol => Self::Symbol,
             Type::Char => Self::Char,
             Type::FileMode => Self::FileMode,
@@ -117,6 +124,8 @@ impl TaskValue {
             Self::PathList => Type::PathList,
             Self::PodList(element) => Type::PodList(element),
             Self::AggregateList(element) => Type::AggregateList(element),
+            Self::Nominal(id) => Type::Nominal(id),
+            Self::NominalList(id) => Type::NominalList(id),
             Self::Symbol => Type::Symbol,
             Self::Char => Type::Char,
             Self::FileMode => Type::FileMode,
@@ -204,6 +213,8 @@ impl Type {
             ),
             Self::File => "SkUnicodeFile".into(),
             Self::AggregateList(id) => format!("SkUnicodeAggregateList_{id}"),
+            Self::Nominal(id) => format!("SkUnicodeNominal_{id}"),
+            Self::NominalList(id) => format!("SkUnicodePodList_nominal_{id}"),
             Self::FileMode => "SkUnicodeFileMode".into(),
             Self::ChannelText | Self::Channel(_) => "SkChannel *".into(),
             Self::Time | Self::Duration | Self::ByteSize => "int64_t".into(),
@@ -237,6 +248,7 @@ impl Type {
                 | Self::PathList
                 | Self::PodList(_)
                 | Self::AggregateList(_)
+                | Self::NominalList(_)
                 | Self::Record(_)
         )
     }
@@ -252,6 +264,7 @@ impl Type {
             ),
             Self::File => format!("sk_unicode_file_{operation}"),
             Self::AggregateList(id) => format!("sk_unicode_aggregate_list_{id}_{operation}"),
+            Self::NominalList(id) => format!("sk_unicode_pod_list_nominal_{id}_{operation}"),
             Self::ChannelText | Self::Channel(_) => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
@@ -278,6 +291,7 @@ impl Type {
             Self::TextList => Some(Self::Text),
             Self::PathList => Some(Self::Path),
             Self::PodList(element) => Some(super::unicode_pod_lists::ELEMENTS[element]),
+            Self::NominalList(id) => Some(Self::Nominal(id)),
             _ => None,
         }
     }
@@ -341,6 +355,8 @@ struct Lowerer {
     recoveries: Vec<Recovery>,
     danger: bool,
     records: Vec<Record>,
+    nominals: Vec<super::unicode_nominals::Nominal>,
+    nominal_lists: Vec<usize>,
     needs_args: bool,
     needs_channels: bool,
     needs_canvas_text: bool,
@@ -390,8 +406,13 @@ impl Lowerer {
                 .map(Type::Task)
                 .ok_or_else(|| self.error("Task result type"));
         }
-        super::unicode_aggregate_lists::parse(name, &self.records, &mut self.aggregate_lists)
-            .map_err(|form| self.error(form))
+        super::unicode_aggregate_lists::parse(
+            name,
+            &self.records,
+            &self.nominals,
+            &mut self.aggregate_lists,
+        )
+        .map_err(|form| self.error(form))
     }
     fn parameter_type(&mut self, name: Option<&str>) -> Result<Type, String> {
         self.parse_type(Some(name.unwrap_or("Int")))
@@ -469,6 +490,11 @@ impl Lowerer {
         }
     }
     fn temporary_type(&mut self, ty: Type, region: &str) -> String {
+        if let Type::NominalList(id) = ty
+            && !self.nominal_lists.contains(&id)
+        {
+            self.nominal_lists.push(id);
+        }
         if let Type::PodList(element) = ty
             && !self.pod_lists.contains(&element)
         {
@@ -1144,6 +1170,19 @@ impl Lowerer {
                 }
             }
             Expression::MemberAccess { base, field } => {
+                if let Some(id) = self
+                    .nominals
+                    .iter()
+                    .position(|nominal| nominal.name == *base)
+                    && let Some((_, value)) = self.nominals[id]
+                        .variants
+                        .iter()
+                        .find(|(name, _)| name == field)
+                {
+                    return Ok(
+                        self.scalar(Type::Nominal(id), super::unicode_nominals::literal(*value))
+                    );
+                }
                 if base == "Color" {
                     return Ok(self.scalar(Type::Color, format!("Color_{field}")));
                 }
@@ -1341,7 +1380,7 @@ impl Lowerer {
                         literal: false,
                     });
                 }
-                if matches!(base.ty, Type::PodList(_)) {
+                if matches!(base.ty, Type::PodList(_) | Type::NominalList(_)) {
                     return Ok(
                         self.scalar(element, format!("({}).data[{}]", base.code, index.code))
                     );
@@ -2224,6 +2263,9 @@ impl Lowerer {
     fn statement(&mut self, statement: &Statement) -> Result<(), String> {
         self.line = statement.location().line;
         self.col = statement.location().column;
+        if self.when_statement(statement)? {
+            return Ok(());
+        }
         match statement {
             Statement::MemoryDecl {
                 name,
@@ -2413,7 +2455,7 @@ impl Lowerer {
                         literal: false,
                     };
                     self.assign_managed(&local, &value, false);
-                } else if matches!(collection.ty, Type::PodList(_)) {
+                } else if matches!(collection.ty, Type::PodList(_) | Type::NominalList(_)) {
                     self.write(format!(
                         "{} {local} = ({collection_code}).data[{index}];",
                         element.c()
@@ -3000,21 +3042,15 @@ pub fn transpile_unicode_carrier_slice(
         );
     }
     let program = super::names::lower(program);
+    let nominals = super::unicode_nominals::collect(&program);
     let mut aggregate_lists = Vec::new();
-    let records = super::unicode_records::collect(&program, &mut aggregate_lists)?;
+    let records = super::unicode_records::collect(&program, &nominals, &mut aggregate_lists)?;
     let program = super::unicode_records::flatten_methods(&program);
     let mut error_codes = HashMap::new();
     for statement in &program.statements {
-        if let Statement::LabelDecl {
-            name,
-            variants,
-            is_local,
-            ..
-        } = statement
+        if let Statement::LabelDecl { name, variants, .. } = statement
+            && name == "ErrorCode"
         {
-            if name != "ErrorCode" || *is_local {
-                return Err("[SC-CG-301] Unicode carrier slice supports only the top-level ErrorCode label.".into());
-            }
             for variant in variants {
                 error_codes.insert(variant.name.clone(), variant.discriminant);
             }
@@ -3031,6 +3067,8 @@ pub fn transpile_unicode_carrier_slice(
         recoveries: Vec::new(),
         danger: false,
         records,
+        nominals,
+        nominal_lists: Vec::new(),
         needs_args: false,
         needs_channels: false,
         needs_canvas_text: false,
@@ -3213,6 +3251,7 @@ pub fn transpile_unicode_carrier_slice(
             Statement::FunctionDef { .. }
                 | Statement::StructDecl { .. }
                 | Statement::LabelDecl { .. }
+                | Statement::TagDecl { .. }
         ) {
             lower.statement(statement)?;
         }
@@ -3255,6 +3294,11 @@ pub fn transpile_unicode_carrier_slice(
         .chain(lower.aggregate_lists.iter().copied())
         .collect::<Vec<_>>();
     for ty in declared_lists {
+        if let Type::NominalList(id) = ty
+            && !lower.nominal_lists.contains(&id)
+        {
+            lower.nominal_lists.push(id);
+        }
         if let Type::PodList(element) = ty
             && !lower.pod_lists.contains(&element)
         {
@@ -3339,7 +3383,15 @@ pub fn transpile_unicode_carrier_slice(
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
+    prelude.push_str(&super::unicode_nominals::declarations(&lower.nominals));
     prelude.push_str(&super::unicode_pod_lists::emit(&lower.pod_lists));
+    prelude.push_str(&super::unicode_pod_lists::emit_named(
+        &lower
+            .nominal_lists
+            .iter()
+            .map(|id| (format!("nominal_{id}"), Type::Nominal(*id)))
+            .collect::<Vec<_>>(),
+    ));
     prelude.push_str(include_str!("unicode_filesystem.c"));
     prelude.push_str(include_str!("unicode_arguments.c"));
     if lower.needs_args {

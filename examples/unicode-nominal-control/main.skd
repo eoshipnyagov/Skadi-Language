@@ -1,0 +1,39 @@
+label Status {
+    Waiting = 0
+    Ready = 7
+}
+
+tag Direction {
+    North
+    South
+}
+
+fn worker(Channel(Status) messages) returns Direction {
+    messages.send(Status.Ready)
+    return Direction.South
+}
+
+Channel(Status) messages = channel(1)
+Task(Direction) work = run worker(messages)
+new Status state = messages.receive()
+messages.close()
+new Direction direction = wait work
+
+when state {
+    is Waiting { output("waiting") }
+    is Ready { output("ready") }
+}
+when direction {
+    is North { output("north") }
+    is South { output("south") }
+}
+
+new Direction List directions = [Direction.North, direction]
+output(directions[0] == Direction.North, "|", directions[1] == Direction.South)
+
+new Text title = "Я\0中"
+when title {
+    is "Я" { output("different") }
+    is "Я\0中" { output("exact UTF-8/NUL match") }
+    else { output("different") }
+}

@@ -27,6 +27,9 @@ actions TUI. Обычное format работает независимо от co
   value/view/edit параметры, owned results и поля обычных структур.
 - Обычные структуры, поля, методы, borrowed receiver и owned результаты.
 - Danger/on error, ErrorCode, Memory placement и cleanup.
+- Общие label/tag, when/is с краткими и qualified variants; nominal значения
+  в функциях/полях/методах, List/nested List и Task/Channel. When вычисляет subject
+  один раз и сохраняет Text/Path snapshot при последующих side effects.
 - Checked read/input/args/fs.list; file write, fs.join/is_dir и owning File.
 - Channel для Text/Path, scalar numeric/Bool/Symbol/FileMode/units/VecN/Color/Rect,
   поддержанных List и обычных value-safe structs; send/receive/try_send, timeout, close/move.
@@ -68,7 +71,7 @@ Read/input/args/fs.list требуют on error; invalid UTF-8 не заменя
 ## Что временно недоступно
 
 Новый backend явно отказывает для еще не перенесенных forms/types/builtins:
-Input/enum payloads, external C ABI,
+Input/Canvas enum payloads, external C ABI,
 неподдержанных task payload/entry forms, части Memory forms и остальных встроенных операций.
 Это миграционный долг, не отмена этих частей дизайна языка.
 

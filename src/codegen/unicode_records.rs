@@ -2,7 +2,11 @@
 use super::unicode_lowering::{Record, Type};
 use crate::ast_nodes::{BorrowMode, FunctionParam, Program, Statement};
 
-pub(super) fn collect(program: &Program, lists: &mut Vec<Type>) -> Result<Vec<Record>, String> {
+pub(super) fn collect(
+    program: &Program,
+    nominals: &[super::unicode_nominals::Nominal],
+    lists: &mut Vec<Type>,
+) -> Result<Vec<Record>, String> {
     let declarations = program
         .statements
         .iter()
@@ -32,7 +36,7 @@ pub(super) fn collect(program: &Program, lists: &mut Vec<Type>) -> Result<Vec<Re
             ));
         }
         for field in fields {
-            let ty = super::unicode_aggregate_lists::parse(Some(&field.field_type), &records, lists)
+            let ty = super::unicode_aggregate_lists::parse(Some(&field.field_type), &records, nominals, lists)
                 .map_err(|_| format!("[SC-CG-301] Unicode carrier slice does not support field type '{}' in '{name}'.", field.field_type))?;
             if matches!(
                 ty,
@@ -155,6 +159,7 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
             | Type::PathList
             | Type::PodList(_)
             | Type::AggregateList(_) => true,
+            Type::NominalList(_) => true,
             Type::Record(child) => resources[*child],
             _ => false,
         });
@@ -201,6 +206,10 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
                 )),
                 Type::Record(_) => Some(format!(
                     "{}(&fresh.{field}, &source->{field})",
+                    ty.helper("copy")
+                )),
+                Type::NominalList(_) => Some(format!(
+                    "{}(&fresh.{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
                 _ => None,

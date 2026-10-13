@@ -182,7 +182,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "{stderr}"
     );
     for source in [
-        "label State { Ready = 0 }",
+        "Memory parent = memory(1kb)\nplace in parent { Memory child = memory.child(256b) }",
         "Memory arena = memory.static(1kb)",
     ] {
         workspace.write("src/main.skd", source);
@@ -277,7 +277,7 @@ fn unsupported_quick_run_target_and_debug_are_explicit_frontend_failures() {
     );
     workspace.write(
         "math.skd",
-        "label State { Ready = 0 }\noutput(\"unsupported\")",
+        "Memory arena = memory.static(1kb)\noutput(\"unsupported\")",
     );
     let quick = cli(&workspace.0, &["quick-run", "math.skd"]);
     assert!(!quick.status.success());
@@ -520,4 +520,56 @@ fn default_cli_runs_record_and_nested_lists_through_owned_task_channel_boundarie
             assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
         }
     }
+}
+
+#[test]
+fn default_cli_runs_nominal_types_and_when_with_unicode() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write(
+        "src/main.skd",
+        include_str!("../../../examples/unicode-nominal-control/main.skd"),
+    );
+    success(&cli(&workspace.0, &["format"]));
+    success(&cli(&workspace.0, &["format", "--check"]));
+    success(&cli(&workspace.0, &["check"]));
+    if !compiler() {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    success(&cli(&workspace.0, &["build"]));
+    for args in [vec!["run"], vec!["quick-run", "src/main.skd"]] {
+        let output = cli(&workspace.0, &args);
+        success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in ["ready", "south", "true|true", "exact UTF-8/NUL match"] {
+            assert!(stdout.lines().any(|actual| actual == line), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn imported_nominals_preserve_module_alias_and_private_type_visibility() {
+    let workspace = Workspace::new();
+    workspace.write("Skadi.toml", manifest());
+    workspace.write("src/status.skd", "label State { Waiting = 0 Ready = 7 }\nlocal tag Private { Ready }\nfn state() returns State { return State.Ready }\n");
+    workspace.write("src/main.skd", "import \"./status.skd\" as status\nnew status.State value = status.state()\nwhen value { is Ready { output(\"ready\") } else { return 1 } }\n");
+    success(&cli(&workspace.0, &["check"]));
+    if compiler() {
+        let output = cli(&workspace.0, &["run"]);
+        success(&output);
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .any(|line| line == "ready")
+        );
+    } else {
+        assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+    }
+    workspace.write(
+        "src/main.skd",
+        "import \"./status.skd\" as status\nnew status.Private value = status.Private.Ready\n",
+    );
+    let output = cli(&workspace.0, &["check"]);
+    assert!(!output.status.success(), "private type was imported");
 }
