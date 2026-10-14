@@ -111,7 +111,7 @@ static volatile LONG sk_tls_ready = 0;
 static DWORD WINAPI sk_tls_worker(LPVOID unused) {
     (void)unused;
     SkMemoryRegion region;
-    if (!sk_mem_region_init(&region, 128, false, false)) return 2;
+    if (!sk_mem_region_init(&region, 128, false)) return 2;
     sk_mem_set_active(&region);
     InterlockedIncrement(&sk_tls_ready);
     while (InterlockedCompareExchange(&sk_tls_ready, 0, 0) < 2) Sleep(0);
@@ -145,7 +145,7 @@ static int sk_tls_ready = 0;
 static void* sk_tls_worker(void *unused) {
     (void)unused;
     SkMemoryRegion region;
-    if (!sk_mem_region_init(&region, 128, false, false)) return (void*)2;
+    if (!sk_mem_region_init(&region, 128, false)) return (void*)2;
     sk_mem_set_active(&region);
 
     pthread_mutex_lock(&sk_tls_lock);
@@ -565,7 +565,7 @@ fn grow_static_and_child_regions_build_and_run() {
         return;
     };
     let source = r#"
-Memory flexible_memory = memory(32b, allow grow, allow drop)
+Memory flexible_memory = memory(32b, allow grow)
 place in flexible_memory {
     new Text first = concat("a deliberately long ", "region allocation")
     new Text second = concat(first, " that grows safely")
@@ -574,9 +574,9 @@ place in flexible_memory {
     output(false)
 }
 
-Memory fixed_memory = memory.static(2kb, allow drop)
+Memory fixed_memory = memory.static(2kb)
 place in fixed_memory {
-    Memory child_memory = memory.child(512b, allow drop)
+    Memory child_memory = memory.child(512b)
     place in child_memory {
         new Text child_text = concat("child", " region")
         output(child_text)

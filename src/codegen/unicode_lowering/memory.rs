@@ -7,7 +7,6 @@ impl Lowerer {
             size,
             kind,
             allow_grow,
-            allow_drop,
             on_error,
             ..
         } = statement
@@ -36,25 +35,11 @@ impl Lowerer {
         };
         if let Some(handler) = on_error {
             self.recovery_attempt(statement, handler, |lower| {
-                lower.memory_init(
-                    &local,
-                    size,
-                    *kind,
-                    *allow_grow,
-                    *allow_drop,
-                    buffer.as_deref(),
-                )
+                lower.memory_init(&local, size, *kind, *allow_grow, buffer.as_deref())
             })?;
         } else {
             self.begin(statement);
-            self.memory_init(
-                &local,
-                size,
-                *kind,
-                *allow_grow,
-                *allow_drop,
-                buffer.as_deref(),
-            )?;
+            self.memory_init(&local, size, *kind, *allow_grow, buffer.as_deref())?;
             self.end();
         }
         self.bind(
@@ -74,7 +59,6 @@ impl Lowerer {
         size: &Expression,
         kind: MemoryKind,
         grow: bool,
-        drop: bool,
         buffer: Option<&str>,
     ) -> Result<(), String> {
         let capacity = self.expression(size)?;
@@ -84,13 +68,13 @@ impl Lowerer {
         let bytes = &capacity.code;
         let initialize = match kind {
             MemoryKind::Dynamic => {
-                format!("sk_mem_region_init({local},(size_t){bytes},{grow},{drop})")
+                format!("sk_mem_region_init({local},(size_t){bytes},{grow})")
             }
             MemoryKind::Child => {
-                format!("sk_mem_region_init_child({local},sk_mem_current(),(size_t){bytes},{drop})")
+                format!("sk_mem_region_init_child({local},sk_mem_current(),(size_t){bytes})")
             }
             MemoryKind::Static => format!(
-                "sk_mem_region_init_external({local},{},(size_t){bytes},false,false,{drop})",
+                "sk_mem_region_init_external({local},{},(size_t){bytes},false,false)",
                 buffer.unwrap()
             ),
         };

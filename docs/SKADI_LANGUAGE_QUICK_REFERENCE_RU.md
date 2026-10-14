@@ -82,7 +82,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Qualified places | `data.items[i] = value`, `view data.field`, `edit data.field`, `data.text = read(path) on error { ... }` | Unicode CLI; nested fields, readonly/hidden/Memory checks |
 | Метод | `value.method(a)` | Метод struct или специальная runtime operation |
 | Поле | `value.field`, `my.field` | Чтение поля |
-| Индекс | `items[i]`, `text[i]` | List element или `Char`; вне диапазона fail-soft |
+| Индекс | `items[i]`, `text[i]` | List element или `Symbol`; вне диапазона SC-RT-351/355 |
 
 ## Функции, labels и ошибки
 
@@ -261,7 +261,6 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `as_bytes(size)` | Точное число байтов как `i64` | Experimental |
 | `Memory arena = memory(4kb)` | Fixed-capacity region | Experimental |
 | `memory(4kb, allow grow)` | Segmented growing region | Experimental |
-| `memory(..., allow drop)` | Явный policy marker без implicit reclamation | Experimental |
 | `memory.child(1kb)` | Fixed child активного parent-region | Experimental |
 | `memory.static(4kb)` | Root-only static buffer | Experimental |
 | `place in arena { ... } on error { ... }` | Region placement/recovery | Experimental |
@@ -335,7 +334,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 |---|---:|
 | Отдельный `on error { ... }` | Reserved: recovery должен быть связан с danger-вызовом |
 | Одинарные `&`, `\|` и общий `:` | Lexer-only tokens без текущей semantic формы |
-| `allow grow`, `allow drop` вне `memory(...)` | Не является общей языковой формой |
+| `allow grow` вне `memory(...)` | Не является общей языковой формой |
 | Channel `select` и `try_receive` | Future |
 | async/await, futures, task groups | Future |
 | `Matrix2D`, Canvas text/images/ordered events и non-Windows Window | Future |

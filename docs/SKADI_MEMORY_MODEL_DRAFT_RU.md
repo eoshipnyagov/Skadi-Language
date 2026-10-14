@@ -9,8 +9,10 @@ bounded runtime contract.
     Рабочими являются только формы, перечисленные в Memory MVP Contract.
     Например, старые draft-формы `fixed Memory ...` и `allow drop List(...)`
     не являются синтаксисом текущего компилятора. Реализованы `move` для
-    текущих linear resources, segmented `allow grow`, declarative `allow drop`,
+    текущих linear resources, segmented `allow grow`,
     `memory.child` и root-only `memory.static`.
+    Решение 2026-10-14: `allow drop` удалён из языка и runtime. Описания
+    жертвования памятью ниже сохранены как ранняя идея, не актуальный план.
 
 Связанные рабочие документы:
 

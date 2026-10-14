@@ -4,17 +4,17 @@ The current I/O model is small and synchronous. It offers both convenient
 whole-file builtins and an explicit owning `File` resource.
 
 ```skadi
-new Text List cli_args = args()
-new Text name = input("Name: ")
+new Text List cli_args = args() on error { return 1 }
+new Text name = input("Name: ") on error { return 1 }
 output("Hello, ", name)
 
 new Path path = "notes.txt"
 new Int written = write(path, "hello")
-new Text content = read(path)
+new Text content = read(path) on error { return 1 }
 ```
 
 ```skadi
-new Text List names = fs.list(".")
+new Path List names = fs.list(".") on error { return 1 }
 iterate names as name {
     new Path full = fs.join(".", name)
     if fs.is_dir(full) {
@@ -33,8 +33,13 @@ output("count: ", count, ", ready: ", ready)
 Write spaces and punctuation explicitly. This path does not allocate an
 intermediate `Text`.
 
-`read` and `write` are regular whole-file builtins, not danger calls. Do not add
-`on error` to them.
+Read, input, args and fs.list are checked builtins and require `on error`.
+I/O failure or invalid UTF-8 never returns an empty successful Text. Fs.list
+returns Path List names relative to the directory; fs.join returns Path.
+UTF-8 validation belongs to Text sources; POSIX directory names remain opaque
+Path bytes and are not implicitly converted into Text.
+Write still returns a numeric status and does not accept `on error`; unifying
+these result-checking conventions remains a separate error-model decision.
 
 Use `File` when a handle, early close, or multiple operations are required:
 

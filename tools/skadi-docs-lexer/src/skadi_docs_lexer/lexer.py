@@ -33,7 +33,6 @@ class SkadiLexer(RegexLexer):
                         "local",
                         "allow",
                         "grow",
-                        "drop",
                         "edit",
                         "view",
                         "move",

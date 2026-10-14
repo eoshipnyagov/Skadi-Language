@@ -31,6 +31,8 @@ checked = require_positive(10) on error {
 `ErrorCode` must start with `Ok`. `return error` is valid only in `danger fn`,
 and a danger call requires visible `on error` recovery.
 
-Ordinary whole-file `read` and `write` builtins do not accept `on error`.
-The explicit resource operations `fs.open`, `File.read_all`, `File.write`, and
-`File.close` are fallible and do require it.
+On error applies to danger calls and explicitly checked operations, including
+read, input, args, fs.list, split, checked conversions and File methods.
+Ordinary calls and whole-file write do not accept it. It is not universal
+try/catch: invalid List/Text indexes terminate with SC-RT-351/SC-RT-355,
+not a default value.

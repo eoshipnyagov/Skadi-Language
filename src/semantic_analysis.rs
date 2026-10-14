@@ -3511,7 +3511,6 @@ fn analyze_statement(
             size,
             kind,
             allow_grow,
-            allow_drop: _,
             on_error,
             ..
         } => {

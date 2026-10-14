@@ -107,7 +107,6 @@ pub enum Statement {
         size: Box<Expression>,
         kind: MemoryKind,
         allow_grow: bool,
-        allow_drop: bool,
         on_error: Option<Box<BlockStatement>>,
         loc: Location,
     },

@@ -30,7 +30,6 @@
 9. упрощённое safety rule для возврата значений из `place in`;
 10. ограниченно разрешённое nested `place in` для отдельного scratch-region внутри result-region;
 11. сегментированный рост через `allow grow`;
-12. явная политика `allow drop` без скрытого удаления живых значений;
 13. дочерний регион `memory.child(size)` внутри активного parent-region;
 14. статический корневой регион `memory.static(<literal>)`.
 
@@ -162,10 +161,10 @@ Memory scratch_memory = memory(capacity)
 Расширенные формы:
 
 ```skadi
-Memory workspace_memory = memory(64kb, allow grow, allow drop)
+Memory workspace_memory = memory(64kb, allow grow)
 
 place in workspace_memory {
-    Memory frame_memory = memory.child(8kb, allow drop)
+    Memory frame_memory = memory.child(8kb)
 }
 
 Memory packet_memory = memory.static(4kb)
@@ -174,8 +173,6 @@ Memory packet_memory = memory.static(4kb)
 - `allow grow` добавляет новые chunks и не перемещает ранее выданные данные;
 - ошибка роста остаётся обычным overflow активного `place in` и попадает в его
   `on error`;
-- `allow drop` фиксирует разрешение владельца, но текущий runtime не удаляет
-  живые значения автоматически;
 - `memory.child` получает fixed-capacity буфер из активного parent-region;
 - `memory.static` требует положительный `ByteSize` literal, не поддерживает
   рост и разрешён только на корневом уровне программы.
@@ -378,7 +375,6 @@ MVP memory model пока не обещает:
 
 - полноценный borrow checker;
 - общий lifetime calculus;
-- автоматическое вытеснение или удаление данных по `allow drop`;
 - пользовательские drop hooks;
 - перенос владения самим `Memory` через `move`;
 - сложный escape analysis;
@@ -406,8 +402,8 @@ Bounded MVP был реализован в следующем порядке:
 3. Затем реализовать semantic rule на возврат из `place in`.
 4. Добавить `allow grow` через новые chunks без invalidation.
 5. Добавить bounded `memory.child` и root-only `memory.static`.
-6. Принять `allow drop` как явный policy marker без магического runtime
-   reclamation.
+6. Неработающий marker `allow drop` удалён 2026-10-14. Потеря данных не является
+   неявной политикой Memory; будущий bounded container требует отдельного контракта.
 
 ## 15. Короткая формула MVP-контракта
 
@@ -418,7 +414,6 @@ Memory owns groups of dynamic data.
 place in chooses the region.
 clear destroys the region contents.
 allow grow adds stable-address chunks.
-allow drop grants a policy but never deletes live values implicitly.
 child memory borrows fixed storage from its active parent.
 static memory uses a compile-time-sized root buffer.
 Returning from a dead region is forbidden.

@@ -7,9 +7,9 @@ fn add(Int left, Int right) returns Int {
     return left + right
 }
 
-fn announce(Text message) {
+fn announce(Text message) returns Int {
     output(message)
-    return
+    return 0
 }
 ```
 
@@ -63,10 +63,11 @@ save_state() on error {
 }
 ```
 
-Нельзя добавлять `on error` к обычному вызову или удобным whole-file builtins
-`read`/`write`. Исключение в I/O surface - fallible resource API:
-`fs.open`, `File.read_all`, `File.write` и `File.close` требуют `on error`.
-Индексация пока остаётся fail-soft, а не danger operation.
+`on error` применяется к danger-вызовам и явно checked operations, включая
+`read`, `input`, `args`, `fs.list`, `split`, checked conversions и File methods.
+Обычный вызов или `write` не принимает этот обработчик. Это не универсальный
+try/catch: неверный индекс List/Text завершает выполнение с диагностикой
+`SC-RT-351`/`SC-RT-355`, а не возвращает значение по умолчанию.
 
 ## Практический принцип
 

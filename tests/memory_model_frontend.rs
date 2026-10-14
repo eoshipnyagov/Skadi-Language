@@ -87,18 +87,31 @@ arena.clear()
 #[test]
 fn parser_and_formatter_cover_memory_policies_child_and_static_regions() {
     let source = r#"
-Memory root_memory = memory(8kb, allow grow, allow drop)
+Memory root_memory = memory(8kb, allow grow)
 place in root_memory {
-    Memory child_memory = memory.child(2kb, allow drop)
+    Memory child_memory = memory.child(2kb)
 }
-Memory fixed_memory = memory.static(4kb, allow drop)
+Memory fixed_memory = memory.static(4kb)
 "#;
     let program = parse_ok(source);
     semantic_analyze(&program).expect("extended Memory surface should be valid");
     let formatted = v01::formatter::format_source(source).expect("format Memory policies");
-    assert!(formatted.contains("memory(8kb, allow grow, allow drop)"));
-    assert!(formatted.contains("memory.child(2kb, allow drop)"));
-    assert!(formatted.contains("memory.static(4kb, allow drop)"));
+    assert!(formatted.contains("memory(8kb, allow grow)"));
+    assert!(formatted.contains("memory.child(2kb)"));
+    assert!(formatted.contains("memory.static(4kb)"));
+}
+
+#[test]
+fn parser_rejects_removed_allow_drop_for_all_region_forms() {
+    for initializer in ["memory", "memory.child", "memory.static"] {
+        let source = format!("Memory region = {initializer}(1kb, allow drop)");
+        let error = parse_err(&source);
+        assert!(
+            error.contains("SC-PARSE-166") && error.contains("'allow drop' has been removed"),
+            "{error}"
+        );
+        assert!(v01::formatter::format_source(&source).is_err());
+    }
 }
 
 #[test]
@@ -150,20 +163,21 @@ fn prepare() {
 fn codegen_lowers_memory_policies_to_distinct_runtime_initializers() {
     let program = semantic_ok(
         r#"
-Memory root_memory = memory(8kb, allow grow, allow drop)
+Memory root_memory = memory(8kb, allow grow)
 place in root_memory {
-    Memory child_memory = memory.child(2kb, allow drop)
+    Memory child_memory = memory.child(2kb)
     place in child_memory {
         new Text message = concat("child", "-region")
         output(message)
     }
 }
-Memory fixed_memory = memory.static(4kb, allow drop)
+Memory fixed_memory = memory.static(4kb)
 "#,
     );
     let c = transpile_program_to_c(&program);
     assert!(c.contains("sk_mem_region_init(root_memory"), "{c}");
-    assert!(c.contains("true, true"), "{c}");
+    assert!(c.contains("sk_mem_region_init(root_memory, (size_t)root_memory_capacity, true)"));
+    assert!(!c.contains("allow_drop"));
     assert!(
         c.contains("sk_mem_region_init_child(child_memory, sk_mem_current()"),
         "{c}"

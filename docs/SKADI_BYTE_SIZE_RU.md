@@ -94,9 +94,6 @@ runtime завершает программу диагностикой Memory.
 - `memory.child(size)` резервирует указанную ёмкость в parent-region;
 - `memory.static(size)` требует положительный compile-time `ByteSize` literal.
 
-`allow drop` не меняет арифметику `ByteSize` и в текущем runtime является
-только явным policy marker.
-
 ## Контейнеры и concurrency
 
 `ByteSize` является value-safe типом. Его можно использовать в structs, Lists,

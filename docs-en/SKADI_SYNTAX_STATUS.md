@@ -56,7 +56,6 @@ checks, and explicit angle/unit representation access. Duration literals cover
 
 ## Reserved or future
 
-- automatic `allow drop` reclamation;
 - Git/registry dependencies, transitive resolution, lock files, and re-exports;
 - Channel `select`/`try_receive`, and async/task groups;
 - release-tested ESP32 hardware matrix and other MCU backends;

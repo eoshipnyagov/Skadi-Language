@@ -126,7 +126,7 @@ new Int explicit = math_utils.add(4, 5)
 
 ```skadi
 new Path root = "."
-new Path List entries = fs.list(root)
+new Path List entries = fs.list(root) on error { return 1 }
 
 iterate entries as entry {
     new Path full = fs.join(root, entry)
@@ -135,12 +135,12 @@ iterate entries as entry {
     }
 }
 
-new Text body = read("input.txt")
+new Text body = read("input.txt") on error { return 1 }
 new Int written = write("output.txt", body)
 ```
 
-Текущие `read`, `write` и `fs.*` не являются `danger` builtins, поэтому trailing
-`on error` к ним не добавляется.
+Read и fs.list требуют on error. Write пока проверяется по числовому статусу;
+fs.join возвращает Path, fs.is_dir — Bool без handler.
 
 ## Математика и углы
 
@@ -188,7 +188,7 @@ output(heading.x)
 output(route_length)
 ```
 
-Размерность входит в тип, components имеют `f64` representation. Полный
+Размерность входит в тип, components имеют `f32` representation. Полный
 контракт и список builtins описаны на странице [Векторы](vectors.md).
 
 ## Время и длительности (`v1.2`, experimental)
@@ -228,7 +228,7 @@ Memory scratch_memory = memory(16kb) on error {
 }
 
 place in scratch_memory {
-    new Text preview_text = read("input.txt")
+    new Text preview_text = read("input.txt") on error { return 1 }
     output(preview_text)
 } on error {
     scratch_memory.clear()

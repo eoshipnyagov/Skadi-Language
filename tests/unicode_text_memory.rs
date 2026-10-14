@@ -200,7 +200,7 @@ for (size_t sample = 0; sample < sizeof(counts) / sizeof(counts[0]); ++sample) {
 #[test]
 fn region_list_growth_failure_after_payload_copy_preserves_existing_slots() {
     run(r#"
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false));
 SkUnicodeTextList list = sk_unicode_list_empty(&region);
 SkUnicodeTextBinding value = sk_unicode_binding_empty(NULL); SkUnicodeTextError error;
 CHECK(sk_unicode_binding_assign_utf8(&value, (const unsigned char*)"x", 1, SIZE_MAX, &error));
@@ -244,7 +244,7 @@ static void unicode_worker(SkTask *task, void *opaque) {
         r#"
 SkChannel *channel = sk_channel_create(1, sizeof(SkUnicodeText));
 channel->drop_value = sk_unicode_payload_drop;
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false));
 SkUnicodeTextBinding source = sk_unicode_binding_empty(&region), received = sk_unicode_binding_empty(NULL);
 SkUnicodeTextError error;
 const unsigned char input[] = {0xd0,0xaf,0,0xf0,0x90,0x8d,0x88};
@@ -286,7 +286,7 @@ fn channel_failures_preserve_target_and_release_consumed_snapshots() {
         r#"
 SkChannel *channel = sk_channel_create(1, sizeof(SkUnicodeText));
 channel->drop_value = sk_unicode_payload_drop;
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false));
 SkUnicodeTextBinding source = sk_unicode_binding_empty(NULL), target = sk_unicode_binding_empty(&region);
 SkUnicodeTextError error;
 CHECK(sk_unicode_binding_assign_utf8(&source, (const unsigned char*)"new", 3, SIZE_MAX, &error));
@@ -368,7 +368,7 @@ fn carrier_and_memory_bridge_are_emitted_once_with_symbol_codec() {
 #[test]
 fn region_binding_transfers_keep_allocator_and_survive_growth_clear_cleanup() {
     run(r#"
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 256, true, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 256, true));
 CHECK(!sk_unicode_memory_allocate(&region, SIZE_MAX - sizeof(SkAllocHeader)));
 CHECK(region.failed && !region.first.next && region.first.offset == 0);
 sk_mem_clear_failure(&region);
@@ -392,7 +392,7 @@ CHECK(memcmp(view.data, input, sizeof(input)) == 0);
 sk_unicode_binding_drop(&source); sk_unicode_binding_drop(&escaped);
 sk_mem_region_destroy(&region);
 
-SkMemoryRegion tiny; CHECK(sk_mem_region_init(&tiny, 64, false, false));
+SkMemoryRegion tiny; CHECK(sk_mem_region_init(&tiny, 64, false));
 SkUnicodeTextBinding empty = sk_unicode_binding_empty(&tiny);
 source = sk_unicode_binding_empty(NULL);
 CHECK(sk_unicode_binding_assign_utf8(&source, input, sizeof(input), SIZE_MAX, &error));
@@ -467,7 +467,7 @@ CHECK(memcmp(sk_unicode_text_view(popped.value).data, input, sizeof(input)) == 0
 CHECK(sk_unicode_text_view(copy.data[64]).info.scalars == 3);
 sk_unicode_list_drop(&copy); sk_unicode_binding_drop(&popped);
 
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 256, true, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 256, true));
 list = sk_unicode_list_empty(&region);
 value = sk_unicode_binding_empty(NULL);
 CHECK(sk_unicode_binding_assign_utf8(&value, input, sizeof(input), SIZE_MAX, &error));
@@ -585,7 +585,7 @@ sk_unicode_binding_drop(&popped); sk_unicode_list_drop(&list); sk_unicode_bindin
 fn region_reuse_keeps_cross_region_copies_independent() {
     run(r#"
 SkMemoryRegion first, second;
-CHECK(sk_mem_region_init(&first, 4096, false, false) && sk_mem_region_init(&second, 4096, false, false));
+CHECK(sk_mem_region_init(&first, 4096, false) && sk_mem_region_init(&second, 4096, false));
 SkUnicodeTextBinding value = sk_unicode_binding_empty(&first);
 SkUnicodeTextList source = sk_unicode_list_empty(&first), same = sk_unicode_list_empty(&first);
 SkUnicodeTextList other = sk_unicode_list_empty(&second), heap = sk_unicode_list_empty(NULL);
@@ -676,7 +676,7 @@ CHECK(!sk_unicode_binding_copy(&destination, value.value, &error));
 CHECK(destination.value.block == old && value.value.block);
 CHECK(!sk_unicode_list_set(&list, 0, value.value, &error) && list.data[0].block == slot);
 CHECK(!sk_unicode_list_push(&list, value.value, &error) && list.length == 1);
-SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false, false));
+SkMemoryRegion region; CHECK(sk_mem_region_init(&region, 4096, false));
 SkUnicodeTextBinding placed = sk_unicode_binding_empty(&region);
 CHECK(!sk_unicode_list_pop(&list, &placed, &error) && list.length == 1 && !placed.value.block);
 sk_unicode_binding_drop(&placed); sk_mem_region_destroy(&region);
@@ -689,7 +689,7 @@ sk_test_unicode_budget = 1;
 CHECK(sk_unicode_list_copy(&copy, &list, &error));
 CHECK(copy.length == 2 && copy.data[0].block == list.data[0].block);
 sk_test_unicode_budget = SIZE_MAX;
-CHECK(sk_mem_region_init(&region, 4096, false, false));
+CHECK(sk_mem_region_init(&region, 4096, false));
 SkUnicodeTextList partial = sk_unicode_list_empty(&region);
 CHECK(sk_unicode_list_push(&partial, destination.value, &error));
 const SkUnicodeTextBlock *partial_slot = partial.data[0].block;

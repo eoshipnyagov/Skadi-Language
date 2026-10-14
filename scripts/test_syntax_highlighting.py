@@ -24,6 +24,14 @@ def docs_tokens(source: str) -> list[tuple[object, str]]:
 
 
 class SyntaxHighlightingTests(unittest.TestCase):
+    def test_removed_drop_policy_is_not_a_keyword(self) -> None:
+        self.assertIn((Name, "drop"), docs_tokens("new Int drop = 1\n"))
+        self.assertIsNone(re.fullmatch(grammar_pattern("modifiers"), "drop"))
+        for group in GRAMMAR["repository"].values():
+            for pattern in group.get("patterns", []):
+                if "match" in pattern and "keyword" in pattern.get("name", ""):
+                    self.assertIsNone(re.fullmatch(pattern["match"], "drop"))
+
     def test_unicode_scalar_surface_is_highlighted(self) -> None:
         self.assertIsNotNone(re.fullmatch(grammar_pattern("types"), "Symbol"))
         self.assertIsNotNone(re.search(grammar_pattern("builtins"), "byte_len(text)"))

@@ -59,7 +59,7 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 | `edit` / `view` | Y | Y | Y | Y | Y | explicit mutable/read-only function borrow contract |
 | `Buffer(T)` external parameter | P | Y | Y | Y | Y | fixed-scalar typed List lowers to pointer + `size_t` for one call |
 | `move` | Y | Y | Y | Y | Y | explicit resource transfer, factory return, branch/loop checks |
-| `allow grow` / `allow drop` | P (policy words) | Y | Y | Y | Y | contextual only inside Memory initializer; drop is declarative |
+| `allow grow` | P (policy words) | Y | Y | Y | Y | contextual only inside dynamic Memory initializer |
 | `import "./... .skd"` | N (resolved in CLI pipeline pre-lex) | N (pre-merged) | N (pre-merged) | N (pre-merged) | Y | covered in `tools/skadi-cli` tests |
 | `import "./x.skd" as alias` | N (CLI pre-lex) | N | N | N | Y | local qualified alias rewrites to canonical module name |
 | `import "package/path/x.skd"` | N (CLI pre-lex) | N | N | N | Y | local `[dependencies]`, root confinement, CLI check/run smoke |

@@ -215,11 +215,11 @@
 
 - `xs[i]` для `List` - `Stable`
 - `t[i]` для `Text` - `Stable`
-- чтение списка вне диапазона возвращает fail-soft default value - `Stable`
+- чтение списка вне диапазона завершает выполнение с `SC-RT-351` в default Unicode backend
 - `xs[i] = value` для именованного `List` - `Stable`; запись вне границ
   завершает выполнение с `SC-RT-351`, длина списка не меняется
-- индекс текста вне диапазона возвращает `'\0'` - `Stable`
-- `on error` на индексации - `Planned`
+- индекс текста вне диапазона завершает выполнение с `SC-RT-355`; результат допустимого индекса — Symbol
+- `on error` на индексации не поддержан; ошибку не скрывает значение по умолчанию
 
 ## Стиль и канонические формы
 
@@ -276,7 +276,7 @@
   - semantic layer проверяет базовые escape / use-after-clear правила только для dynamic payload (`Text`, `List`, и struct-значений с такими полями);
   - `Memory` считается capability/resource handle, а не обычным storable value type;
   - `allow grow` использует segmented chunks без перемещения старых allocations;
-  - `allow drop` хранится как policy marker и не удаляет живые значения автоматически;
+  - marker `allow drop` удалён; неявное удаление живых значений не является политикой Memory;
   - child-region получает fixed storage из активного parent, static-region
     требует literal capacity и разрешён только на program root;
   - C backend доводит весь bounded surface до `Skadi -> C -> native`.

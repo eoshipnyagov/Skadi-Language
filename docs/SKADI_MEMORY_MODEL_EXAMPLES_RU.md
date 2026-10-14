@@ -160,7 +160,6 @@ danger fn load_text(Memory assets_memory, Path path) returns LoadedText {
 Что показывает:
 
 - `allow grow` на маленьком исходном регионе без invalidation старых значений;
-- `allow drop` как явный policy marker без скрытого удаления;
 - `memory.child` внутри активного parent-region;
 - root-only `memory.static` с compile-time capacity;
 - отдельный `on error` для каждой allocation boundary.

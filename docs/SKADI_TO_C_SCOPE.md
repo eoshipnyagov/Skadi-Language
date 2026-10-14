@@ -60,7 +60,8 @@ Runtime helpers реализуют:
 - `fs.list`, `fs.join`, `fs.is_dir`;
 - deterministic cleanup для generated list/text owners.
 
-Текущий index contract остаётся fail-soft и описан в language reference.
+Default Unicode index contract проверяет bounds и завершает выполнение с
+SC-RT-351/355; fail-soft относится только к историческому reference backend.
 
 ## Math runtime
 
@@ -80,8 +81,7 @@ Math core понижается через `math.h` и generated helper expressio
 
 - `Memory name = memory(size)` создаёт fixed-capacity region по умолчанию;
 - `allow grow` добавляет новые chunks без `realloc` существующих buffers;
-- `allow drop` сохраняется как явный policy bit, но не запускает скрытую
-  reclamation живых значений;
+- неявной reclamation или потери живых значений у Memory нет;
 - `memory.child(size)` получает fixed storage из активного parent-region;
 - `memory.static(<literal>)` использует root-only static buffer;
 - `place in` переключает thread-local active region;
@@ -199,8 +199,9 @@ staging и build/flash/monitor flow реализованы, но реальна�
 - task groups и `select`; cancellation, Duration-bounded Channel operations и
   path-sensitive timed Task wait реализованы как расширение `v1.2`;
 - shared mutable state primitives;
-- Canvas ordered events, text/images, transforms, Matrix2D и non-Windows presenters;
-- automatic `allow drop` reclamation и user drop hooks;
+- Canvas ordered events, text input, images, font loading/shaping, transforms,
+  Matrix2D и non-Windows presenters;
+- автоматическое вытеснение данных и user drop hooks;
 - перенос ownership для самого `Memory` и `Task`;
 - generic units algebra, `Timer`, matrices, SIMD lowering, swizzles и расширенная vector algebra;
 - Git/registry package resolution, lock-файл и re-exports; local-path

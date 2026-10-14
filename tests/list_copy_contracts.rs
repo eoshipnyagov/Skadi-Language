@@ -410,7 +410,7 @@ fn failed_replacement_keeps_both_original_values_and_releases_partial_copy() {
         r#"
 bool probe_copy_failure(void) {
     SkMemoryRegion arena = {0};
-    if (!sk_mem_region_init(&arena, sizeof(SkAllocHeader) + 4 * sizeof(SkInt), false, false)) return false;
+    if (!sk_mem_region_init(&arena, sizeof(SkAllocHeader) + 4 * sizeof(SkInt), false)) return false;
     SkadiList_int source = sk_list_int_new();
     SkadiList_int target = sk_list_int_new();
     target.owner_region = &arena;

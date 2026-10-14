@@ -36,7 +36,7 @@ Skadi surface.
 - strings with `__var__` interpolation and single-quoted `Char` literals
 - numbers
 - imports, declarations (`fn`, `struct`, `label`, `tag`) and function signatures
-- control-flow and modifiers (`danger`, `new`, `on error`, `allow grow/drop`,
+- control-flow and modifiers (`danger`, `new`, `on error`, `allow grow`,
   `edit`, `view`, `move`, contextual `external resource`, etc.)
 - core type names, constants, and canonical aliases (`Bool`, `Char`, `PI`, `TAU`, `EPSILON`)
 - builtins (`output`, `read`, `contains`, `len`, `byte_len`, `slice`, `split`, `find`, `concat`, `args`, `fs.*`, math core)

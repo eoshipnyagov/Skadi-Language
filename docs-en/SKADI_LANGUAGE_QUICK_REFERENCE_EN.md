@@ -196,7 +196,6 @@ operators are checked, and unary `-` is rejected for unsigned values.
 | `as_nanoseconds`, `as_bytes` | Exact underlying `i64` magnitude | Experimental |
 | `Memory m = memory(4kb)` | Fixed-capacity region | Experimental |
 | `memory(4kb, allow grow)` | Segmented growing region | Experimental |
-| `memory(..., allow drop)` | Policy marker without implicit reclamation | Experimental |
 | `memory.child(1kb)` | Fixed child of the active parent region | Experimental |
 | `memory.static(4kb)` | Root-only static buffer | Experimental |
 | `place in m { ... } on error { ... }` | Region placement/recovery | Experimental |
@@ -232,7 +231,7 @@ drawing methods and checksum limitations.
 
 See the [Canvas guide](canvas.en.md) for the full key set and frame contract.
 
-Standalone `on error { ... }`, automatic `allow drop` reclamation, channel
+Standalone `on error { ... }`, channel
 `select`, `try_receive`, async/await, Matrix2D, ordered Canvas events,
 text input/images, and non-Windows window presenters are not implemented.
 

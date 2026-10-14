@@ -172,8 +172,8 @@ draft -> experimental -> canonical
 
 - speculative-слова `fixed`/`const` не резервируются: рабочая неизменяемая
   форма называется `constant`, а остальные имена остаются пользователю;
-- `allow drop` у Memory не означает automatic reclamation; `drop oldest`
-  относится к явным bounded containers вроде `Ring`, `Pool` или `Channel`;
+- marker `allow drop` удалён из Memory; если понадобится `drop oldest`,
+  это должен быть отдельный контракт явной bounded-коллекции, не скрытая политика;
 - generic dimensional algebra не следует автоматически из наличия
   `Duration`, `ByteSize` и `Angle`;
 - Canvas Core не включает полный GUI/media/game framework;

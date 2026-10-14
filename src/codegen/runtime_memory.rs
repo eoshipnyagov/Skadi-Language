@@ -37,7 +37,6 @@ typedef struct SkMemoryRegion {
     SkMemoryChunk *current;
     bool failed;
     bool allow_grow;
-    bool allow_drop;
 } SkMemoryRegion;
 
 typedef struct SkAllocHeader {
@@ -91,8 +90,7 @@ static bool sk_mem_region_init_external(
     unsigned char *buffer,
     size_t capacity,
     bool owns_buffer,
-    bool allow_grow,
-    bool allow_drop
+    bool allow_grow
 ) {
     if (!region || !buffer || capacity == 0) return false;
     memset(region, 0, sizeof(*region));
@@ -101,21 +99,19 @@ static bool sk_mem_region_init_external(
     region->first.owns_buffer = owns_buffer;
     region->current = &region->first;
     region->allow_grow = allow_grow;
-    region->allow_drop = allow_drop;
     return true;
 }
 
 static bool sk_mem_region_init(
     SkMemoryRegion *region,
     size_t capacity,
-    bool allow_grow,
-    bool allow_drop
+    bool allow_grow
 ) {
     if (!region || capacity == 0) return false;
     unsigned char *buffer = (unsigned char*)malloc(capacity);
     if (!buffer) return false;
     return sk_mem_region_init_external(
-        region, buffer, capacity, true, allow_grow, allow_drop
+        region, buffer, capacity, true, allow_grow
     );
 }
 
@@ -204,14 +200,13 @@ static void* sk_alloc_bytes_in(SkMemoryRegion *region, size_t size) {
 static bool sk_mem_region_init_child(
     SkMemoryRegion *child,
     SkMemoryRegion *parent,
-    size_t capacity,
-    bool allow_drop
+    size_t capacity
 ) {
     if (!child || !parent || capacity == 0) return false;
     unsigned char *buffer = (unsigned char*)sk_alloc_bytes_in(parent, capacity);
     if (!buffer) return false;
     return sk_mem_region_init_external(
-        child, buffer, capacity, false, false, allow_drop
+        child, buffer, capacity, false, false
     );
 }
 

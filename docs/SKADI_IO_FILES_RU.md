@@ -5,10 +5,10 @@
 ## Консоль и аргументы
 
 ```skadi
-new Text List cli_args = args()
+new Text List cli_args = args() on error { return 1 }
 output("Skadi")
 
-new Text name = input("Name: ")
+new Text name = input("Name: ") on error { return 1 }
 output("Hello, ", name)
 ```
 
@@ -31,12 +31,16 @@ output("count: ", count, ", ready: ", ready)
 ```skadi
 new Path path = "notes.txt"
 new Int written = write(path, "hello")
-new Text content = read(path)
+new Text content = read(path) on error { return 1 }
 output(content)
 ```
 
-`read` и `write` являются обычными builtins текущего runtime, а не `danger fn`.
-Не добавляйте к ним `on error`: такой формы сейчас нет.
+`read`, `input`, `args` и `fs.list` являются checked builtins и требуют
+`on error`: отказ I/O или некорректный UTF-8 не возвращает пустой успешный Text.
+UTF-8 проверяется у текстовых источников. Fs.list сохраняет имена как Path:
+POSIX-имя с нетекстовыми байтами не требует неявного преобразования в Text.
+`write` пока возвращает числовой статус и не принимает `on error`; это отдельная
+модель проверки результата, которую предстоит унифицировать по контракту ошибок.
 
 Если нужен явный ресурс, раннее закрытие или несколько операций над одним
 дескриптором, используйте built-in `File`:
@@ -81,7 +85,7 @@ scope; явный `close` нужен для раннего освобожден�
 
 ```skadi
 new Path root = "."
-new Text List names = fs.list(root)
+new Path List names = fs.list(root) on error { return 1 }
 
 iterate names as name {
     new Path full = fs.join(root, name)
@@ -104,8 +108,8 @@ iterate names as name {
 | `file.read_all()` | `Text`; требует `on error` |
 | `file.write(text)` | без результата; требует `on error` |
 | `file.close()` | без результата; требует `on error` |
-| `fs.list(path)` | `Text List` |
-| `fs.join(left, right)` | `Text` |
+| `fs.list(path)` | `Path List`; требует `on error`, имена относительно каталога |
+| `fs.join(left, right)` | `Path` |
 | `fs.is_dir(path)` | `Bool` |
 
 Streams, async I/O, seek и typed file error values пока не реализованы. Текущий

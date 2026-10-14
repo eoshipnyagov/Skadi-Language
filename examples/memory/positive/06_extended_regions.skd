@@ -1,11 +1,11 @@
-Memory workspace_memory = memory(128b, allow grow, allow drop) on error {
+Memory workspace_memory = memory(128b, allow grow) on error {
     output("cannot create workspace memory")
 }
 
 place in workspace_memory {
     new Text report = concat("Growing regions keep old values valid. ", "Drop is never implicit.")
     output(report)
-    Memory frame_memory = memory.child(64b, allow drop) on error {
+    Memory frame_memory = memory.child(64b) on error {
         output("cannot reserve child memory")
     }
     place in frame_memory {

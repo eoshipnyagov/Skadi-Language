@@ -1960,20 +1960,30 @@ pub fn parse_memory_declaration(tokens: &[Token], start_index: usize) -> ParseRe
     let size = super::expressions::parse_memory_size_expression(tokens, args_start, size_end)?;
 
     let mut allow_grow = false;
-    let mut allow_drop = false;
     let mut policy_cursor = first_comma.map(|index| index + 1).unwrap_or(close_paren);
     while policy_cursor < close_paren {
         if tokens[policy_cursor].lexeme == "," {
             policy_cursor += 1;
             continue;
         }
-        if policy_cursor + 1 >= close_paren
-            || tokens[policy_cursor].lexeme != "allow"
-            || !matches!(tokens[policy_cursor + 1].lexeme.as_str(), "grow" | "drop")
+        if tokens[policy_cursor].lexeme == "allow"
+            && tokens
+                .get(policy_cursor + 1)
+                .map(|token| token.lexeme.as_str())
+                == Some("drop")
         {
             return Err(parse_err(
                 "SC-PARSE-166",
-                "Memory policy expected 'allow grow' or 'allow drop'.",
+                "Memory policy 'allow drop' has been removed; use fixed capacity or 'allow grow'.",
+            ));
+        }
+        if policy_cursor + 1 >= close_paren
+            || tokens[policy_cursor].lexeme != "allow"
+            || tokens[policy_cursor + 1].lexeme != "grow"
+        {
+            return Err(parse_err(
+                "SC-PARSE-166",
+                "Memory policy expected 'allow grow'.",
             ));
         }
         match tokens[policy_cursor + 1].lexeme.as_str() {
@@ -1984,13 +1994,6 @@ pub fn parse_memory_declaration(tokens: &[Token], start_index: usize) -> ParseRe
                 ));
             }
             "grow" => allow_grow = true,
-            "drop" if allow_drop => {
-                return Err(parse_err(
-                    "SC-PARSE-166",
-                    "duplicate Memory policy 'allow drop'.",
-                ));
-            }
-            "drop" => allow_drop = true,
             _ => unreachable!(),
         }
         policy_cursor += 2;
@@ -2025,7 +2028,6 @@ pub fn parse_memory_declaration(tokens: &[Token], start_index: usize) -> ParseRe
             size: Box::new(size),
             kind,
             allow_grow,
-            allow_drop,
             on_error,
             loc,
         },

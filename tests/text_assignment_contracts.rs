@@ -489,7 +489,7 @@ fn failed_cross_allocator_adoption_releases_the_incoming_heap_result() {
         r#"
 bool probe(void) {
     SkMemoryRegion arena = {0};
-    if (!sk_mem_region_init(&arena, 1, false, false)) return false;
+    if (!sk_mem_region_init(&arena, 1, false)) return false;
     const char *value = "old";
     SkTextOwner owner = sk_text_owner(value, false);
     owner.region = &arena;

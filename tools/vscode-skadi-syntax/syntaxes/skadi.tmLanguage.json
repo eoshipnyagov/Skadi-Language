@@ -303,7 +303,7 @@
       "patterns": [
         {
           "name": "storage.modifier.skd",
-          "match": "\\b(external|danger|new|constant|hide|local|allow|grow|drop|edit|view|move)\\b"
+          "match": "\\b(external|danger|new|constant|hide|local|allow|grow|edit|view|move)\\b"
         }
       ]
     },

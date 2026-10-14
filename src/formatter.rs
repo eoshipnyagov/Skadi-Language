@@ -147,7 +147,6 @@ impl Formatter {
                 size,
                 kind,
                 allow_grow,
-                allow_drop,
                 on_error,
                 ..
             } => {
@@ -163,9 +162,6 @@ impl Formatter {
                 self.out.push_str(&self.render_expression(size, 0));
                 if *allow_grow {
                     self.out.push_str(", allow grow");
-                }
-                if *allow_drop {
-                    self.out.push_str(", allow drop");
                 }
                 self.out.push(')');
                 if let Some(on_error) = on_error {

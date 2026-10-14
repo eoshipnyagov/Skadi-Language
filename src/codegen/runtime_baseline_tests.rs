@@ -44,7 +44,8 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             emit_thread_local_support,
             (117, 6283845116930409541),
         ),
-        ("memory", emit_memory_runtime, (11620, 2601647076636487628)),
+        // Removed the unused allow_drop flag and initializer arguments.
+        ("memory", emit_memory_runtime, (11475, 7539952352130315102)),
         (
             "unicode_channels",
             emit_unicode_channel_runtime,

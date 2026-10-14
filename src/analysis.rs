@@ -2,6 +2,8 @@ use std::collections::HashSet;
 
 use crate::ast_nodes::{Expression, Location, Program, Statement};
 
+mod view_candidates;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnalysisFactKind {
     BlockingChannelSend,
@@ -16,6 +18,7 @@ pub enum AnalysisFactKind {
     ResourceClosed,
     TaskLifecycle,
     MemoryLifecycle,
+    ReadOnlyListParameter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +88,7 @@ impl AnalysisFact {
             AnalysisFactKind::ResourceClosed => "resource_closed",
             AnalysisFactKind::TaskLifecycle => "task_lifecycle",
             AnalysisFactKind::MemoryLifecycle => "memory_lifecycle",
+            AnalysisFactKind::ReadOnlyListParameter => "read_only_list_parameter",
         }
     }
 
@@ -344,9 +348,38 @@ fn collect_statement_facts(
                 collect_expression_facts(value, loc, false, function, task_entries, facts)
             }
             Statement::FunctionDef {
-                name, body, loc, ..
+                name,
+                params,
+                body,
+                loc,
+                is_external,
+                ..
             } => {
-                let _ = loc;
+                if !is_external && !task_entries.contains(name) {
+                    for parameter in view_candidates::candidates(params, body) {
+                        push_fact(
+                            facts,
+                            AnalysisFactKind::ReadOnlyListParameter,
+                            AnalysisFactLevel::Attention,
+                            "SC-AN-401",
+                            loc,
+                            Some(name),
+                            task_entries,
+                            Some(&parameter.name),
+                            None,
+                            format!(
+                                "consider view for read-only List parameter '{}'",
+                                parameter.name
+                            ),
+                            "an ordinary List parameter receives independent backing; this function only reads it in the supported analysis subset",
+                            &format!(
+                                "consider 'view {} {}' and explicit 'view <binding>' at ordinary call sites; keep value passing if an independent snapshot is intentional",
+                                parameter.param_type.as_deref().unwrap(),
+                                parameter.name
+                            ),
+                        );
+                    }
+                }
                 collect_statement_facts(&body.statements, Some(name), task_entries, facts);
             }
             Statement::StructDecl { methods, .. } => {
@@ -789,6 +822,7 @@ fn push_lifecycle_fact(
         | AnalysisFactKind::ResourceMoved
         | AnalysisFactKind::ResourceClosed
         | AnalysisFactKind::IncompleteWhen => AnalysisSubjectKind::Resource,
+        AnalysisFactKind::ReadOnlyListParameter => AnalysisSubjectKind::Resource,
     };
     push_fact(
         facts,

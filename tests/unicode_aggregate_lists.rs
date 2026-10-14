@@ -347,7 +347,7 @@ int main(void) {{
     CHECK(sk_unicode_aggregate_list_0_push(&source,&source.data[0],NULL));
     CHECK(source.length==5 && source.data[4].numbers.data[0]==7);
     SkMemoryRegion region;
-    CHECK(sk_mem_region_init(&region,4096,false,false));
+    CHECK(sk_mem_region_init(&region,4096,false));
     SkUnicodeRecord_0 regional = sk_unicode_record_0_empty(&region);
     CHECK(sk_unicode_record_0_copy(&regional,&row));
     const SkUnicodeTextBlock *regional_name=regional.name.value.block;
@@ -379,7 +379,7 @@ fn region_list_destructors_do_not_traverse_cleared_or_destroyed_backing() {
         r#"{prefix}
 int main(void) {{
     SkMemoryRegion region;
-    if (!sk_mem_region_init(&region,32,true,false)) return 1;
+    if (!sk_mem_region_init(&region,32,true)) return 1;
     SkUnicodeAggregateList_0 list = sk_unicode_aggregate_list_0_empty(&region);
     SkUnicodeRecord_0 row = sk_unicode_record_0_empty(&region);
     SkInt number=7;

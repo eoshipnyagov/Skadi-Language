@@ -5072,7 +5072,6 @@ fn emit_statement_body(
             size,
             kind,
             allow_grow,
-            allow_drop,
             on_error,
             ..
         } => {
@@ -5120,18 +5119,14 @@ fn emit_statement_body(
             }
             out.push_str("(size_t)");
             out.push_str(name);
-            out.push_str("_capacity, ");
+            out.push_str("_capacity");
             match kind {
                 crate::ast_nodes::MemoryKind::Dynamic => {
-                    out.push_str(if *allow_grow { "true, " } else { "false, " });
-                    out.push_str(if *allow_drop { "true" } else { "false" });
+                    out.push_str(if *allow_grow { ", true" } else { ", false" });
                 }
-                crate::ast_nodes::MemoryKind::Child => {
-                    out.push_str(if *allow_drop { "true" } else { "false" });
-                }
+                crate::ast_nodes::MemoryKind::Child => {}
                 crate::ast_nodes::MemoryKind::Static => {
-                    out.push_str("false, false, ");
-                    out.push_str(if *allow_drop { "true" } else { "false" });
+                    out.push_str(", false, false");
                 }
             }
             out.push_str(")) {\n");

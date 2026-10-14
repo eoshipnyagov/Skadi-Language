@@ -31,12 +31,12 @@ fn run(source: &str, expected: &[&str]) {
 #[test]
 fn static_and_child_regions_keep_unicode_and_independent_heap_snapshots() {
     let source = r#"
-Memory parent = memory.static(8kb, allow drop)
+Memory parent = memory.static(8kb)
 new Text saved = "old"
 new Text List words = []
 new Int List List rows = []
 place in parent {
-    Memory child = memory.child(4kb, allow drop)
+    Memory child = memory.child(4kb)
     place in child {
         new Text value = concat("Я", "\0🙂")
         saved = value

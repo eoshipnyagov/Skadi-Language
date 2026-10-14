@@ -95,24 +95,25 @@ Wrapper/stage codes used by CLI pipeline:
 - `SC-AN-311..313` Task start/stop/wait lifecycle facts
 - `SC-AN-314` Duration-bounded Task wait with conditional handle consumption
 - `SC-AN-321..322` Memory create/clear lifecycle facts
+- `SC-AN-401` read-only List parameter: consider view at the declaration and ordinary call sites; keep intentional independent snapshots
 - `SC-RT-320` monotonic clock or blocking sleep runtime failure
 
 ## 4. Module / CLI Pipeline Codes
 
 - `SC-MOD-001`
-  - stage: `skadi-cli` import/merge pipeline
+  - stage: `skadi` import/merge pipeline
   - meaning: path-import contract violation or import graph failure
   - includes: unsupported unquoted import, invalid alias, missing import file, cyclic import
 - `SC-MOD-002`
-  - stage: `skadi-cli` import/merge pipeline
+  - stage: `skadi` import/merge pipeline
   - meaning: deterministic public symbol collision across imported modules
   - includes: same public `fn/struct/label` name declared in multiple imported modules
 - `SC-MOD-003`
-  - stage: `skadi-cli` import/merge pipeline
+  - stage: `skadi` import/merge pipeline
   - meaning: direct-import-only visibility violation at entry file
   - includes: entry file calling symbol available only through transitive import chain
 - `SC-MOD-004`
-  - stage: `skadi-cli` local package resolver
+  - stage: `skadi` local package resolver
   - meaning: unknown package dependency, invalid package path, or package-root escape
   - contract: package imports use `import "dependency/path/file.skd"`, where the
     dependency is declared as a local path in `[dependencies]`
