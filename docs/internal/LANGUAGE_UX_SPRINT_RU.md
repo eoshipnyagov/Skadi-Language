@@ -29,7 +29,7 @@ integration suites также проходят. Полный долгий compil
 | Ситуация | Сейчас | Предлагаемый принцип |
 | --- | --- | --- |
 | Read/input/args/fs.list, File methods, checked conversions, pop | on error | Внешний отказ или отсутствие результата — явно восстанавливаемый путь |
-| Whole-file write | Int status, без on error | Рассмотреть checked write с обязательным handler; переход ещё не одобрен |
+| Whole-file write | Checked statement без результата, обязательный on error | Одобрено и реализовано 2026-10-14; внешняя запись не транзакционна |
 | Неверный индекс Text/List, integer overflow, invalid resource lifecycle | Runtime diagnostic / остановка | Ошибка программы: не скрывать пустой строкой или нулём |
 | NaN/Infinity и вещественные области | IEEE/math.h, явные queries | Сохранить математическую модель; checked domain helpers только при прикладной необходимости |
 | Memory allocation | Creation/placement/danger boundaries; иначе остановка | Согласовать единые правила recovery без скрытого rollback |
@@ -49,9 +49,10 @@ On error не универсальный try/catch. Нужно разобрат�
 - Pop пустого List вызывает handler и сохраняет destination и длину списка.
 - Bounds внутри danger fn не перехватывается его caller handler: SC-RT-351 и
   остановка. Recovery не превращает ошибку индекса в успешное значение.
-- Whole-file write возвращает 0 при успехе, 1 при отказе; отсутствие parent
-  directory проверено на Windows/Linux. Linux /dev/full подтверждает обработку
-  отложенного отказа buffered write/fclose. On error для этого builtin запрещён.
+- Whole-file write требует on error и не возвращает значение. Отсутствие parent
+  directory вызывает handler на Windows/Linux. Linux /dev/full подтверждает
+  обработку отложенного отказа buffered write/fclose. До этого изменения
+  существовал статус 0/1; он сохранён только в историческом reference backend.
 - Fs.is_dir возвращает false и для отсутствующего пути, и для обычного файла;
   stat/GetFileAttributes OS errors не разделяются с отрицательным ответом.
   Invalid-path/OOM при подготовке аргумента — отдельный failure, не обещание
@@ -62,9 +63,9 @@ Regression suite: tests/error_model_contracts.rs (4 Windows / 5 Linux cases),
 tests/unicode_source_io.rs (13 cases), tests/unicode_recovery_lowering.rs (14 cases).
 Новые error probes и nested writes проверены с ASan/UBSan в WSL.
 
-### Следующее решение, ещё не изменение реализации
+### Одобрено и реализовано: checked write
 
-Рекомендуется перевести whole-file write в checked statement без полезного
+Whole-file write переведён в checked statement без полезного
 результата: `write(path, text) on error { ... }`, как File.write. Это убирает
 два разных способа проверки одной категории внешнего отказа. Read/input остаются
 checked value producers; fs.is_dir остаётся лёгким predicate, не подтверждением
@@ -78,6 +79,13 @@ overflow и неверный resource lifecycle остаются ошибкам�
 NaN/Infinity не переименовываются в I/O errors. Читаемые typed error details
 в handler и диагностика unchecked output — последующие вопросы, не часть
 текущего изменения индексной записи.
+
+Tests/unicode_write_contracts.rs закрепляет parser/formatter/lowering, exact-once
+arguments и lifetime path, nested recovery, OOM payload до открытия, short fwrite
+и fclose failure. В fault probes используется настоящий fclose и проверяется,
+что handler уже не держит открытый дескриптор; short-write fixture содержит
+записанный префикс, подтверждая отсутствие rollback. CLI seam проверяет
+format/check/build/run/quick-run и frontend rejection старого status-style.
 
 ## 2. View и игра-полигон
 

@@ -74,12 +74,13 @@ actions TUI. Обычное format работает независимо от co
 
 ```skadi
 new Text value = "Я\0中"
-output(write("data.txt", value))
+write("data.txt", value) on error { return 1 }
 new Text restored = read("data.txt") on error { return 1 }
 output(restored)
 ```
 
-Read/input/args/fs.list требуют on error; invalid UTF-8 не заменяется на U+FFFD
+Read/write/input/args/fs.list требуют on error; write не возвращает значение.
+Invalid UTF-8 не заменяется на U+FFFD
 и не становится пустым успешным Text. Fs.list возвращает Path List имен
 относительно directory, fs.join — Path. Переменные Text и Path не смешиваются
 неявно; OS paths с NUL отвергаются.

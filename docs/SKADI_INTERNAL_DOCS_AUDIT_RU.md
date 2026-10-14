@@ -174,8 +174,9 @@ imports через `[dependencies]` и правило direct-import-only. Это
 - `return error Code`;
 - обязательный `on error` на danger-вызове.
 
-Индексация остаётся fail-soft и не поддерживает `on error`. Ошибки I/O сейчас
-также не создают новый typed error abstraction.
+Default Unicode индексация проверяет границы и останавливает выполнение с
+SC-RT-351/355, без on error. Checked read/write/input/args/fs.list требуют handler;
+write не возвращает значение. Новый единый typed error abstraction не введён.
 
 Ранний blockers-документ упоминал stream API как возможное продолжение
 `read/write`. Это не принятое обязательство: текущая линия сознательно

@@ -30,20 +30,20 @@ output("count: ", count, ", ready: ", ready)
 
 ```skadi
 new Path path = "notes.txt"
-new Int status = write(path, "hello")
-if status != 0 { return 1 }
+write(path, "hello") on error { return 1 }
 new Text content = read(path) on error { return 1 }
 output(content)
 ```
 
-`read`, `input`, `args` и `fs.list` являются checked builtins и требуют
+`read`, `write`, `input`, `args` и `fs.list` являются checked builtins и требуют
 `on error`: отказ I/O или некорректный UTF-8 не возвращает пустой успешный Text.
 UTF-8 проверяется у текстовых источников. Fs.list сохраняет имена как Path:
 POSIX-имя с нетекстовыми байтами не требует неявного преобразования в Text.
-`write` пока возвращает статус `0` при успехе и `1` при отказе и не принимает
-`on error`. Ошибка учитывает также отказ завершения записи при закрытии файла;
-частичная запись и очистка прежнего содержимого не откатываются. Это отдельная
-модель проверки результата, которую предстоит унифицировать по контракту ошибок.
+`write` не возвращает значение: это checked statement с обязательным `on error`,
+как `File.write`. Ошибки открытия, короткой записи и закрытия вызывают handler;
+дескриптор закрывается до его выполнения. Частичная запись и очистка прежнего
+содержимого не откатываются. Для намеренного игнорирования отказа допустим
+`on error { pass }`. Старую проверку числового статуса нужно заменить handler.
 
 Если нужен явный ресурс, раннее закрытие или несколько операций над одним
 дескриптором, используйте built-in `File`:
@@ -106,7 +106,7 @@ iterate names as name {
 | `input(prompt)` | `Text` |
 | `output(value, ...)` | `Int`; минимум один printable-аргумент |
 | `read(path)` | `Text` |
-| `write(path, text)` | `Int` |
+| `write(path, text)` | без результата; требует `on error` |
 | `fs.open(path, FileMode)` | `File`; только typed fallible declaration |
 | `file.read_all()` | `Text`; требует `on error` |
 | `file.write(text)` | без результата; требует `on error` |

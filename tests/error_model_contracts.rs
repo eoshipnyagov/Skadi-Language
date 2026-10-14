@@ -70,21 +70,37 @@ fn eof_is_not_an_empty_line_and_preserves_existing_target() {
 }
 
 #[test]
-fn whole_file_write_is_a_status_not_a_checked_call_today() {
+fn whole_file_write_requires_handler_and_has_no_result() {
     run(
-        "output(write(\"copy.txt\", \"ok\"))\noutput(write(\"missing-parent/copy.txt\", \"fail\"))\noutput(fs.is_dir(\"missing-parent\"), \"|\", fs.is_dir(\"empty.txt\"), \"|\", fs.is_dir(\".\"))",
+        "write(\"copy.txt\", \"ok\") on error { return 1 }\nwrite(\"missing-parent/copy.txt\", \"fail\") on error { output(\"write failed\") }\noutput(fs.is_dir(\"missing-parent\"), \"|\", fs.is_dir(\"empty.txt\"), \"|\", fs.is_dir(\".\"))",
         "",
-        &["0", "1", "false|false|true"],
+        &["write failed", "false|false|true"],
     );
-    let tokens = v01::lexer::lex("write(\"copy.txt\", \"ok\") on error { pass }").unwrap();
-    let program = v01::parser::parse_program(&tokens).unwrap();
-    let error =
-        v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
-            .unwrap_err();
-    assert!(
-        error.contains("SC-SEM-") && error.contains("danger"),
-        "{error}"
-    );
+    for (source, wording) in [
+        ("write(\"copy.txt\", \"ok\")", "on error"),
+        (
+            "new Int status = write(\"copy.txt\", \"ok\") on error { return 1 }",
+            "does not return a value",
+        ),
+        (
+            "new Int status = 0\nstatus = write(\"copy.txt\", \"ok\") on error { pass }",
+            "does not return a value",
+        ),
+        ("write(\"copy.txt\", true) on error { pass }", "expects"),
+        ("write(3, \"ok\") on error { pass }", "expects"),
+        ("write(\"copy.txt\") on error { pass }", "expects"),
+        ("if write(\"copy.txt\", \"ok\") == 1 { pass }", "on error"),
+    ] {
+        let tokens = v01::lexer::lex(source).unwrap();
+        let program = v01::parser::parse_program(&tokens).unwrap();
+        let error =
+            v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
+                .unwrap_err();
+        assert!(
+            error.contains("SC-SEM-") && error.contains(wording),
+            "{error}\n{source}"
+        );
+    }
 }
 
 #[test]
@@ -116,5 +132,9 @@ fn programmer_bounds_failure_bypasses_danger_handler() {
 #[test]
 fn delayed_file_write_failure_is_not_reported_as_success() {
     // /dev/full accepts open but fails the buffered write/close path.
-    run("output(write(\"/dev/full\", \"payload\"))", "", &["1"]);
+    run(
+        "write(\"/dev/full\", \"payload\") on error { output(\"write failed\") }",
+        "",
+        &["write failed"],
+    );
 }

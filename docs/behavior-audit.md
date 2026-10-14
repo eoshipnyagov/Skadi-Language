@@ -105,7 +105,9 @@ Fault injection изменяет только копию сгенерирова�
   terminating handler во вспомогательной функции и повторное чтение владельцем.
 - File.write: короткий fwrite и ошибка fflush; handler и следующая операция.
 - File.close: ошибка fclose видна handler.
-- Короткий fwrite простого `write`: ненулевой статус и частично записанный файл.
+- Короткий fwrite простого `write`: частично записанный файл. Исторический
+  reference backend возвращает ненулевой статус; default Unicode backend
+  вызывает on error (tests/unicode_write_contracts.rs, включая fclose failure).
 
 Partial I/O не считается атомарным: handler не обязан отменять уже записанные
 байты. External danger с `edit Buffer(u16)` проверяется тем же принципом:

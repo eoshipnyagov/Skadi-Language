@@ -9,8 +9,7 @@ new Text name = input("Name: ") on error { return 1 }
 output("Hello, ", name)
 
 new Path path = "notes.txt"
-new Int status = write(path, "hello")
-if status != 0 { return 1 }
+write(path, "hello") on error { return 1 }
 new Text content = read(path) on error { return 1 }
 ```
 
@@ -34,15 +33,16 @@ output("count: ", count, ", ready: ", ready)
 Write spaces and punctuation explicitly. This path does not allocate an
 intermediate `Text`.
 
-Read, input, args and fs.list are checked builtins and require `on error`.
+Read, write, input, args and fs.list are checked builtins and require `on error`.
 I/O failure or invalid UTF-8 never returns an empty successful Text. Fs.list
 returns Path List names relative to the directory; fs.join returns Path.
 UTF-8 validation belongs to Text sources; POSIX directory names remain opaque
 Path bytes and are not implicitly converted into Text.
-Write still returns 0 on success and 1 on failure and does not accept `on error`.
-Failures include buffered write/close failures; truncation and partial file
-writes are not rolled back. Unifying these result-checking conventions remains
-a separate error-model decision.
+Write returns no value: it is a checked statement with mandatory `on error`,
+just like File.write. Open, short-write and close failures invoke the handler;
+the file handle is closed before recovery runs. Truncation and partial writes
+are not rolled back. Use `on error { pass }` to intentionally ignore failure;
+replace old numeric-status checks with a handler.
 
 Input distinguishes EOF before data (handler) from a newline-terminated empty
 line (successful empty Text). Reading an empty file also succeeds. A failed

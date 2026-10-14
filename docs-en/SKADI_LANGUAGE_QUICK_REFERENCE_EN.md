@@ -122,7 +122,7 @@ Readonly, hidden-field and Memory lifetime checks apply to the root owner.
 | `output` | one or more `Int\|Float\|Bool\|Char\|Text` values | `Int`; no implicit separators, one newline |
 | `input` | `Text` | `Text`; Unicode CLI requires `on error` |
 | `read` | `Text\|Path` | `Text`; Unicode CLI requires `on error` |
-| `write` | `Text\|Path, Text` | `Int` |
+| `write` | `Text\|Path, Text` | no value; mandatory `on error` |
 | `fs.open` | `Text\|Path, FileMode` | `File`; typed declaration plus `on error` |
 | `fs.list` | `Text\|Path` | `Path List`; Unicode CLI requires `on error` |
 | `fs.join` | `Text\|Path, Text\|Path` | `Path`; lexical path composition |

@@ -1677,10 +1677,8 @@ impl Lowerer {
                 let text = self.argument(&text);
                 let error = self.id();
                 self.write(format!("SkUnicodeTextError {error} = {{0}};"));
-                Ok(self.scalar(
-                    Type::Int,
-                    format!("sk_unicode_write_path({path},{text},&{error}) ? 0 : 1"),
-                ))
+                self.require_source(format!("sk_unicode_write_path({path},{text},&{error})"), &error);
+                Ok(Value { ty: Type::Unit, code: "0".into(), owned: false, literal: false })
             }
             Expression::Move(name) => {
                 let variable = self.variable(name)?;

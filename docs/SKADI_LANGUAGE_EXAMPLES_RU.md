@@ -136,10 +136,10 @@ iterate entries as entry {
 }
 
 new Text body = read("input.txt") on error { return 1 }
-new Int written = write("output.txt", body)
+write("output.txt", body) on error { return 1 }
 ```
 
-Read и fs.list требуют on error. Write пока проверяется по числовому статусу;
+Read, write и fs.list требуют on error. Write не возвращает значение;
 fs.join возвращает Path, fs.is_dir — Bool без handler.
 
 ## Математика и углы

@@ -29,7 +29,8 @@ name lowering, numeric runtime, Memory, Unicode codec/carriers и guards.
 - Базовая checked Int арифметика, increment/decrement, Bool short-circuit,
   if, while, loop, lexical blocks и ранние return.
 - Dynamic Memory с literal capacity, placement с/без on error, clear.
-- Checked read/input с on error, length-aware file write с прежним Int status.
+- Checked read/input и length-aware write с on error. С 2026-10-14 write
+  является statement без результата, не возвращает прежний Int status.
 - Checked args -> Text List, fs.list -> Path List, fs.join -> Path и fs.is_dir predicate.
 - Owning File/FileMode: fs.open, read_all/write/close, edit/view borrows, move параметры/результаты.
 - Channel(Text): snapshots, send/receive/try_send, timed operations и scoped timed_out;

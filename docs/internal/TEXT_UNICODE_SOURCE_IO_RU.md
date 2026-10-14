@@ -1,6 +1,7 @@
 # Unicode Text: источники и граница Path
 
-Дата: 2026-10-11. Development checkpoint; не API установленного CLI.
+Первый checkpoint: 2026-10-11. Обновление 2026-10-14: этот контракт включён
+в default Unicode backend установленного CLI; write стал checked statement.
 
 ## Реализовано
 
@@ -11,21 +12,22 @@
 принимается. Одинокий CR и U+001A остаются данными. Ограничение 4096 байт не
 переносится; scratch растет геометрически в destination allocator/profile.
 
-`write(path, text)` сохраняет существующий Int status: 0 при успехе, 1 при ошибке.
+`write(path, text) on error { ... }` не возвращает значения. Open/write/close
+failure передаётся в scoped recovery; статус 0/1 больше не является source API.
 Он пишет известную длину в binary-mode файл, а не strlen и не префикс до NUL.
 Failure может уже изменить внешний файл: транзакция всего I/O не обещается.
 
-Пример для development seam, не команда запуска установленного skadi:
+Пример текущего source API:
 
 ```skadi
 new Path file = "данные.txt"
 new Text value = read(file) on error { return 1 }
 output(len(value), "|", value)
-output(write("copy.txt", value))
+write("copy.txt", value) on error { return 1 }
 ```
 
-Len в этом physical migration slice пока байтовый. Символьный API включается
-позднее общим rollout, а не отдельно для файлов и локальных литералов.
+Len считает Unicode scalars; byte_len считает UTF-8 bytes. Файловые значения
+используют тот же Text-контракт, что локальные литералы и параметры.
 
 ## Проверка и recovery
 

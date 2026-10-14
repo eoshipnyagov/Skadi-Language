@@ -30,7 +30,7 @@ A task without a result has type `Task`:
 
 ```skadi
 fn save_report(Text report) {
-    write("report.txt", report)
+    write("report.txt", report) on error { output("report write failed") }
 }
 
 Task save_task = run save_report("ready")

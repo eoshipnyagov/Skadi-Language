@@ -273,7 +273,7 @@ fn project_and_quick_run_keep_unicode_nul_and_imported_functions() {
         r#"
 import "./lib.skd" as helper
 new Text value = helper.echo("Я\0中")
-output(write("payload.bin", value))
+write("payload.bin", value) on error { return 1 }
 new Text readback = read("payload.bin") on error { return 1 }
 output(readback)
 new Text List arguments = args() on error { return 2 }

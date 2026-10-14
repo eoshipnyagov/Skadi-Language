@@ -349,6 +349,9 @@ declaration recovery, methods и payload/I/O source lowering еще не под�
 
 ## Source read/input и Path: checkpoint 2026-10-11
 
+Исторический checkpoint ниже. С 2026-10-14 default Unicode write требует
+on error и не возвращает значения; см. [текущий I/O контракт](TEXT_UNICODE_SOURCE_IO_RU.md).
+
 Подключены checked read/input с on error и binary length-aware write с прежним
 Int status. Invalid UTF-8/EOF/I/O/profile errors не превращаются в пустой успех;
 failure сохраняет target. Read закрывает файл до commit, input принимает длинные

@@ -64,8 +64,9 @@ save_state() on error {
 ```
 
 `on error` применяется к danger-вызовам и явно checked operations, включая
-`read`, `input`, `args`, `fs.list`, `split`, checked conversions и File methods.
-Обычный вызов или `write` не принимает этот обработчик. Это не универсальный
+`read`, `write`, `input`, `args`, `fs.list`, `split`, checked conversions и File methods.
+`write` не возвращает значение и используется как checked statement. Обычный
+non-danger вызов не принимает этот обработчик. Это не универсальный
 try/catch: неверный индекс List/Text завершает выполнение с диагностикой
 `SC-RT-351`/`SC-RT-355`, а не возвращает значение по умолчанию.
 

@@ -182,7 +182,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | `output` | `output(printable, ...)` | `Int` | Stable; 1+ аргументов без неявных разделителей, один перевод строки |
 | `input` | `input(Text)` | `Text` | Unicode CLI требует `on error` |
 | `read` | `read(Text\|Path)` | `Text` | Unicode CLI требует `on error` |
-| `write` | `write(Text\|Path, Text)` | `Int` | Stable |
+| `write` | `write(Text\|Path, Text) on error { ... }` | без результата | Stable; обязательный handler |
 | `fs.open` | `fs.open(Text\|Path, FileMode)` | `File` | Experimental; только typed declaration + `on error` |
 | `fs.list` | `fs.list(Text\|Path)` | `Path List` | Unicode CLI требует `on error` |
 | `fs.join` | `fs.join(Text\|Path, Text\|Path)` | `Path` | Unicode CLI; лексическое соединение путей |

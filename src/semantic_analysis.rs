@@ -3766,6 +3766,13 @@ fn analyze_statement(
                     None
                 };
                 if let Some(return_type) = builtin_result {
+                    if return_type == ValueType::Unknown {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_TYPE_MISMATCH,
+                            format!("builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."),
+                        ));
+                    }
                     for arg in args {
                         record_task_effects_in_expr(stmt, arg, scope, memory_state)?;
                     }
@@ -5516,6 +5523,13 @@ fn analyze_statement(
                     fn_ctx.as_ref(),
                 )?;
                 let target_ty = &resolved_target;
+                if result == ValueType::Unknown {
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_TYPE_MISMATCH,
+                        format!("builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."),
+                    ));
+                }
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
                     return Err(err_at_code(
                         stmt,

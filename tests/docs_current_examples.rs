@@ -35,6 +35,14 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
             &["fn add", "label ErrorCode"][..],
         ),
         (
+            "docs/SKADI_CONCURRENCY_GUIDE_RU.md",
+            &["fn save_report"][..],
+        ),
+        (
+            "docs-en/SKADI_CONCURRENCY_GUIDE_EN.md",
+            &["fn save_report"][..],
+        ),
+        (
             "docs/SKADI_LISTS_RU.md",
             &[
                 "new Int List values",

@@ -25,6 +25,7 @@ pub(super) fn result(builtin: Builtin) -> Option<ValueType> {
     }
     match builtin {
         Builtin::Read | Builtin::Input => Some(ValueType::Text),
+        Builtin::Write => Some(ValueType::Unknown),
         Builtin::Args | Builtin::Split => Some(ValueType::List(Box::new(ValueType::Text))),
         Builtin::FsList => Some(ValueType::List(Box::new(ValueType::Path))),
         Builtin::SymbolFromText | Builtin::SymbolFromCode => Some(ValueType::Symbol),
@@ -44,6 +45,7 @@ pub(super) fn validate(
 ) -> Result<ValueType, String> {
     let name = match builtin {
         Builtin::Read => "read",
+        Builtin::Write => "write",
         Builtin::Input => "input",
         Builtin::Args => "args",
         Builtin::FsList => "fs.list",
@@ -67,6 +69,20 @@ pub(super) fn validate(
                 args.len()
             ),
         ));
+    }
+    if builtin == Builtin::Write {
+        let path = infer_expression_type(&args[0], scope, memory, functions, structs, context)?;
+        let text = infer_expression_type(&args[1], scope, memory, functions, structs, context)?;
+        if !matches!(path, ValueType::Text | ValueType::Path) || text != ValueType::Text {
+            return Err(sem_err(
+                SEM_TYPE_MISMATCH,
+                format!(
+                    "builtin 'write' expects (Text or Path, Text), got {:?} and {:?}.",
+                    path, text
+                ),
+            ));
+        }
+        return Ok(ValueType::Unknown);
     }
     if matches!(builtin, Builtin::Replace | Builtin::TextBytes) {
         for argument in args {

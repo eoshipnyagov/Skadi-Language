@@ -37,7 +37,7 @@ fn unicode_filename_read_and_write_preserve_full_nul_payload() {
 new Path file = "данные_中.txt"
 new Text value = read(file) on error { return 1 }
 output(len(value), "|", value)
-output(write("copy.txt", value))
+write("copy.txt", value) on error { return 1 }
 new Text copied = read("copy.txt") on error { return 1 }
 output(copied == value, "|", len(copied))
 "#;
@@ -52,7 +52,7 @@ output(copied == value, "|", len(copied))
         let exe = support::build(&cc, &c, &workspace.0, &[opt]).unwrap();
         support::assert_lines(
             &support::execute(&exe, &workspace.0, &[], ""),
-            &["4|Я\0中🙂", "0", "true|4"],
+            &["4|Я\0中🙂", "true|4"],
         );
         assert_eq!(
             std::fs::read(workspace.0.join("copy.txt")).unwrap(),
@@ -69,13 +69,13 @@ fn input_handles_long_utf8_lines_without_the_legacy_size_limit() {
         r#"
 new Text value = input("") on error { return 1 }
 output(len(value))
-output(write("line.txt", value))
+write("line.txt", value) on error { return 1 }
 new Text copied = read("line.txt") on error { return 1 }
 output(value == copied)
 "#,
         &stdin,
         &[],
-        &["5001", "0", "true"],
+        &["5001", "true"],
     );
 }
 
@@ -161,7 +161,8 @@ fn nul_os_paths_are_rejected_before_reading_or_truncating_the_prefix_file() {
     let source = r#"
 new Text value = "saved"
 value = read("safe.txt\0ignored") on error { output("invalid path") }
-output(value, "|", write("safe.txt\0ignored", "bad"))
+write("safe.txt\0ignored", "bad") on error { output("write rejected") }
+output(value)
 "#;
     let c = checked(&generate(source));
     let Some(cc) = support::compiler() else {
@@ -173,7 +174,7 @@ output(value, "|", write("safe.txt\0ignored", "bad"))
         let exe = support::build(&cc, &c, &workspace.0, &[opt]).unwrap();
         support::assert_lines(
             &support::execute(&exe, &workspace.0, &[], ""),
-            &["invalid path", "saved|1"],
+            &["invalid path", "write rejected", "saved"],
         );
         assert_eq!(
             std::fs::read(workspace.0.join("safe.txt")).unwrap(),
@@ -273,7 +274,7 @@ fn development_semantic_policy_does_not_leak_into_default_or_other_threads() {
         "new Int value = 0\nvalue = read(\"file\") on error { pass }",
         "new Path file = \"a\"\nnew Text value = input(file) on error { return 1 }",
         "new Text text = \"a\"\nnew Path path = text",
-        "new Path path = \"a\"\noutput(write(\"target\", path))",
+        "new Path path = \"a\"\nwrite(\"target\", path) on error { return 1 }",
     ] {
         let error =
             v01::codegen::transpile_unicode_carrier_slice(&parse(source), Default::default())

@@ -4,7 +4,7 @@
 Статус: зафиксированный контракт для `v1`.
 
 Это исторический контракт reference backend, не справка текущего CLI.
-Default Unicode backend уже требует on error у read/input/args/fs.list;
+Default Unicode backend уже требует on error у read/write/input/args/fs.list;
 неверные индексы останавливают программу, а не используют fail-soft.
 Актуальные правила: [Функции и ошибки](../user/functions-errors.md) и
 [Ввод-вывод](../user/io-files.md). Не переносить ограничения v1 в новые примеры.

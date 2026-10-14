@@ -32,7 +32,8 @@ checked = require_positive(10) on error {
 and a danger call requires visible `on error` recovery.
 
 On error applies to danger calls and explicitly checked operations, including
-read, input, args, fs.list, split, checked conversions and File methods.
-Ordinary calls and whole-file write do not accept it. It is not universal
+read, write, input, args, fs.list, split, checked conversions and File methods.
+Write returns no value and is used as a checked statement. Ordinary non-danger
+calls do not accept this handler. It is not universal
 try/catch: invalid List/Text indexes terminate with SC-RT-351/SC-RT-355,
 not a default value.
