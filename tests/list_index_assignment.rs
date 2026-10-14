@@ -20,6 +20,7 @@ fn parses_nested_index_expression_and_struct_value() {
         index,
         value,
         loc,
+        ..
     } = &program.statements[0]
     else {
         panic!("expected indexed assignment");

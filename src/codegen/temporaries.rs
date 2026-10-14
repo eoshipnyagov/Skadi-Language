@@ -10,7 +10,16 @@ pub(super) fn capacity_typed(
         | Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression(value),
-        Statement::IndexAssignment { index, value, .. } => expression(index) + expression(value),
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices.iter().map(&expression).sum::<usize>()
+                + expression(index)
+                + expression(value)
+        }
         Statement::ExpressionStatement { expr, .. } => expression(expr),
         Statement::ReturnStatement { value, .. } => value.as_deref().map(expression).unwrap_or(0),
         Statement::WhileLoop { condition, .. } | Statement::IfStatement { condition, .. } => {

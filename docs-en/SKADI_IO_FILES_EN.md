@@ -9,7 +9,8 @@ new Text name = input("Name: ") on error { return 1 }
 output("Hello, ", name)
 
 new Path path = "notes.txt"
-new Int written = write(path, "hello")
+new Int status = write(path, "hello")
+if status != 0 { return 1 }
 new Text content = read(path) on error { return 1 }
 ```
 
@@ -38,8 +39,16 @@ I/O failure or invalid UTF-8 never returns an empty successful Text. Fs.list
 returns Path List names relative to the directory; fs.join returns Path.
 UTF-8 validation belongs to Text sources; POSIX directory names remain opaque
 Path bytes and are not implicitly converted into Text.
-Write still returns a numeric status and does not accept `on error`; unifying
-these result-checking conventions remains a separate error-model decision.
+Write still returns 0 on success and 1 on failure and does not accept `on error`.
+Failures include buffered write/close failures; truncation and partial file
+writes are not rolled back. Unifying these result-checking conventions remains
+a separate error-model decision.
+
+Input distinguishes EOF before data (handler) from a newline-terminated empty
+line (successful empty Text). Reading an empty file also succeeds. A failed
+read/input assignment preserves the existing destination value.
+Fs.is_dir returns false for missing paths, ordinary files and OS metadata query
+failures. It is a simple predicate, not a permissions or availability check.
 
 Use `File` when a handle, early close, or multiple operations are required:
 

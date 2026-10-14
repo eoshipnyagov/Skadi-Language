@@ -96,11 +96,15 @@ impl Effects {
                 }
                 Statement::IndexAssignment {
                     target,
+                    prefix_indices,
                     index,
                     value,
                     ..
                 } => {
                     self.writes |= is_my(target);
+                    for prefix in prefix_indices {
+                        self.expression(prefix);
+                    }
                     self.expression(index);
                     self.expression(value);
                 }

@@ -286,11 +286,15 @@ fn statements(stmts: &mut [Statement]) {
             }
             Statement::IndexAssignment {
                 target,
+                prefix_indices,
                 index,
                 value,
                 ..
             } => {
                 path(target);
+                for prefix in prefix_indices {
+                    expression(prefix);
+                }
                 expression(index);
                 expression(value);
             }

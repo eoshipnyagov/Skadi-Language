@@ -3003,21 +3003,45 @@ impl Lowerer {
             }
             Statement::IndexAssignment {
                 target,
+                prefix_indices,
                 index,
                 value,
                 ..
             } => {
-                let target = self.place(target)?;
+                let mut target = self.place(target)?;
+                let mut path = Vec::new();
+                let mut ty = target.ty;
+                for prefix in prefix_indices {
+                    let index = self.expression(prefix)?;
+                    if !index.ty.integer() {
+                        return Err(self.error("non-Int List index"));
+                    }
+                    path.push(self.scalar(index.ty, index.code));
+                    ty = self.element(ty).ok_or_else(|| self.error("non-List nested index assignment"))?;
+                }
                 let element = self
-                    .element(target.ty)
+                    .element(ty)
                     .ok_or_else(|| self.error("non-List index assignment"))?;
                 let index = self.expression(index)?;
                 if !index.ty.integer() {
                     return Err(self.error("non-Int List index"));
                 }
+                let index = self.scalar(index.ty, index.code);
                 let value = self.expression_as(value, Some(element))?;
                 if value.ty != element {
                     return Err(self.error("List element type"));
+                }
+                // Resolve the live owner after all indices and RHS: either can
+                // replace/grow a backing array. Never retain a raw slot pointer.
+                for prefix in path {
+                    self.list_bounds(&target.code, &prefix.code, prefix.ty.numeric_unsigned());
+                    target.ty = self.element(target.ty).unwrap();
+                    let slot = self.id();
+                    self.write(format!(
+                        "{} *{slot} = &(({}).data[(size_t){}]);",
+                        target.ty.c(), target.code, prefix.code
+                    ));
+                    target.code = format!("(*{slot})");
                 }
                 self.list_bounds(&target.code, &index.code, index.ty.numeric_unsigned());
                 self.require(format!(
@@ -3174,8 +3198,8 @@ fn statement_nodes(statement: &Statement) -> usize {
         | Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_nodes(value),
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_nodes(index) + expression_nodes(value)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().map(expression_nodes).sum::<usize>() + expression_nodes(index) + expression_nodes(value)
         }
         Statement::ExpressionStatement { expr, .. } => expression_nodes(expr),
         Statement::ReturnStatement { value, .. } => {
@@ -3219,7 +3243,7 @@ pub(super) fn transpile_unicode_with_map(
             }
         }
     }
-    super::c::ensure_codegen_supported_with_options(&preflight, options)?;
+    super::c::ensure_codegen_supported_for_backend(&preflight, options, true)?;
     let program = super::names::lower(program);
     let nominals = super::unicode_nominals::collect(&program);
     let mut aggregate_lists = Vec::new();

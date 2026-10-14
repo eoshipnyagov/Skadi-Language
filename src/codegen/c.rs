@@ -317,8 +317,8 @@ fn statements_use_vector(statements: &[Statement]) -> bool {
             expression_uses_vector(size)
                 || on_error.as_deref().map(&block_uses_vector).unwrap_or(false)
         }
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_uses_vector(index) || expression_uses_vector(value)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(expression_uses_vector) || expression_uses_vector(index) || expression_uses_vector(value)
         }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
@@ -1116,8 +1116,8 @@ fn statement_uses_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_task_surface(value),
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_uses_task_surface(index) || expression_uses_task_surface(value)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(expression_uses_task_surface) || expression_uses_task_surface(index) || expression_uses_task_surface(value)
         }
         Statement::ReturnStatement { value, .. } => value
             .as_deref()
@@ -1292,8 +1292,8 @@ fn statement_uses_deferred_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_deferred_task_surface(value),
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_uses_deferred_task_surface(index)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(expression_uses_deferred_task_surface) || expression_uses_deferred_task_surface(index)
                 || expression_uses_deferred_task_surface(value)
         }
         Statement::ReturnStatement { value, .. } => value
@@ -1472,6 +1472,14 @@ pub fn ensure_codegen_supported(program: &Program) -> Result<(), String> {
 pub fn ensure_codegen_supported_with_options(
     program: &Program,
     options: CodegenOptions,
+) -> Result<(), String> {
+    ensure_codegen_supported_for_backend(program, options, false)
+}
+
+pub(super) fn ensure_codegen_supported_for_backend(
+    program: &Program,
+    options: CodegenOptions,
+    recursive_lists: bool,
 ) -> Result<(), String> {
     for statement in &program.statements {
         if let Statement::StructDecl { name, fields, .. } = statement
@@ -1694,9 +1702,26 @@ pub fn ensure_codegen_supported_with_options(
         statements: &[Statement],
         width: IntWidth,
         inherited_ints: &HashSet<String>,
+        recursive_lists: bool,
     ) -> Result<(), String> {
         let mut int_names = inherited_ints.clone();
         for statement in statements {
+            if let Statement::IndexAssignment { prefix_indices, .. } = statement {
+                if !recursive_lists && !prefix_indices.is_empty() {
+                    return Err("[SC-CG-301] nested indexed assignment requires the Unicode backend.".to_string());
+                }
+            }
+            match statement {
+                Statement::VarDecl { on_error: Some(handler), .. }
+                | Statement::MemoryDecl { on_error: Some(handler), .. }
+                | Statement::PlaceIn { on_error: Some(handler), .. }
+                | Statement::DangerAssignOnError { on_error: handler, .. }
+                | Statement::DangerCallOnError { on_error: handler, .. }
+                | Statement::ListPopOnError { on_error: handler, .. } => {
+                    validate_statements(&handler.statements, width, &int_names, recursive_lists)?;
+                }
+                _ => {}
+            }
             match statement {
                 Statement::VarDecl {
                     name,
@@ -1736,7 +1761,7 @@ pub fn ensure_codegen_supported_with_options(
                             function_ints.insert(param.name.clone());
                         }
                     }
-                    validate_statements(&body.statements, width, &function_ints)?;
+                    validate_statements(&body.statements, width, &function_ints, recursive_lists)?;
                     if returns.as_deref().map(normalize_type_token).as_deref() == Some("Int") {
                         for nested in &body.statements {
                             if let Statement::ReturnStatement {
@@ -1750,7 +1775,7 @@ pub fn ensure_codegen_supported_with_options(
                 }
                 Statement::StructDecl { methods, .. } => {
                     for method in methods {
-                        validate_statements(&method.body.statements, width, &HashSet::new())?;
+                        validate_statements(&method.body.statements, width, &HashSet::new(), recursive_lists)?;
                     }
                 }
                 Statement::IfStatement {
@@ -1758,9 +1783,9 @@ pub fn ensure_codegen_supported_with_options(
                     else_block,
                     ..
                 } => {
-                    validate_statements(&then_block.statements, width, &int_names)?;
+                    validate_statements(&then_block.statements, width, &int_names, recursive_lists)?;
                     if let Some(else_block) = else_block {
-                        validate_statements(&else_block.statements, width, &int_names)?;
+                        validate_statements(&else_block.statements, width, &int_names, recursive_lists)?;
                     }
                 }
                 Statement::ForLoop { body, .. }
@@ -1768,21 +1793,21 @@ pub fn ensure_codegen_supported_with_options(
                 | Statement::LoopStatement { body, .. }
                 | Statement::OnBlock { body, .. }
                 | Statement::PlaceIn { body, .. } => {
-                    validate_statements(&body.statements, width, &int_names)?;
+                    validate_statements(&body.statements, width, &int_names, recursive_lists)?;
                 }
                 Statement::WhenBlock {
                     cases, else_block, ..
                 } => {
                     for (_, block) in cases {
-                        validate_statements(&block.statements, width, &int_names)?;
+                        validate_statements(&block.statements, width, &int_names, recursive_lists)?;
                     }
                     if let Some(block) = else_block {
-                        validate_statements(&block.statements, width, &int_names)?;
+                        validate_statements(&block.statements, width, &int_names, recursive_lists)?;
                     }
                 }
                 Statement::BlockStatement { statements, .. }
                 | Statement::OnErrorBlock { statements, .. } => {
-                    validate_statements(statements, width, &int_names)?;
+                    validate_statements(statements, width, &int_names, recursive_lists)?;
                 }
                 _ => {}
             }
@@ -1790,7 +1815,7 @@ pub fn ensure_codegen_supported_with_options(
         Ok(())
     }
 
-    validate_statements(&program.statements, options.int_width, &HashSet::new())
+    validate_statements(&program.statements, options.int_width, &HashSet::new(), recursive_lists)
 }
 
 fn collect_task_entries_from_expression(expr: &Expression, entries: &mut HashSet<String>) {
@@ -1836,7 +1861,8 @@ fn collect_task_entries_from_statements(statements: &[Statement], entries: &mut 
                     collect_task_entries_from_statements(&on_error.statements, entries);
                 }
             }
-            Statement::IndexAssignment { index, value, .. } => {
+            Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+                for prefix in prefix_indices { collect_task_entries_from_expression(prefix, entries); }
                 collect_task_entries_from_expression(index, entries);
                 collect_task_entries_from_expression(value, entries);
             }
@@ -5276,10 +5302,15 @@ fn emit_statement_body(
         }
         Statement::IndexAssignment {
             target,
+            prefix_indices,
             index,
             value,
             ..
         } => {
+            if !prefix_indices.is_empty() {
+                out.push_str("#error SC-CG-301 nested indexed assignment requires the Unicode backend\n");
+                return;
+            }
             let elem = declared
                 .get(target)
                 .and_then(|ty| list_elem_from_decl(ty))
@@ -9554,8 +9585,8 @@ fn stmt_uses_expression(stmt: &Statement, expression_matches: fn(&Expression) ->
                         .any(|stmt| stmt_uses_expression(stmt, expression_matches))
                 })
         }
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_matches(index) || expression_matches(value)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(&expression_matches) || expression_matches(index) || expression_matches(value)
         }
         Statement::Assignment { value, .. }
         | Statement::ExpressionStatement { expr: value, .. } => expression_matches(value),
@@ -9814,8 +9845,8 @@ fn stmt_uses_time(stmt: &Statement) -> bool {
         | Statement::ExpressionStatement { expr: value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_time_call(value),
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_uses_time_call(index) || expression_uses_time_call(value)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(expression_uses_time_call) || expression_uses_time_call(index) || expression_uses_time_call(value)
         }
         Statement::ReturnStatement { value, .. } => value
             .as_ref()

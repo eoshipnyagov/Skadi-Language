@@ -8,7 +8,15 @@ pub(super) fn expressions(stmt: &Statement, visit: &mut impl FnMut(&Expression))
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => visit(value),
         Statement::MemoryDecl { size, .. } => visit(size),
-        Statement::IndexAssignment { index, value, .. } => {
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            for prefix in prefix_indices {
+                visit(prefix);
+            }
             visit(index);
             visit(value);
         }

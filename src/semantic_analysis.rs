@@ -1679,8 +1679,11 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                     visit_statements(&on_error.statements, user_types, out);
                 }
                 Statement::IndexAssignment {
-                    index, value, loc, ..
+                    prefix_indices, index, value, loc, ..
                 } => {
+                    for prefix in prefix_indices {
+                        visit_expression_style(prefix, loc.line, loc.column, out);
+                    }
                     visit_expression_style(index, loc.line, loc.column, out);
                     visit_expression_style(value, loc.line, loc.column, out);
                 }
@@ -2272,7 +2275,8 @@ fn collect_task_context_functions(statements: &[Statement]) -> HashSet<String> {
                         visit_block(on_error, out);
                     }
                 }
-                Statement::IndexAssignment { index, value, .. } => {
+                Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+                    for prefix in prefix_indices { visit_expr(prefix, out); }
                     visit_expr(index, out);
                     visit_expr(value, out);
                 }
@@ -4249,11 +4253,12 @@ fn analyze_statement(
         }
         Statement::IndexAssignment {
             target,
+            prefix_indices,
             index,
             value,
             ..
         } => {
-            let list_ty = infer_expression_type(
+            let mut list_ty = infer_expression_type(
                 &Expression::VariableReference(target.clone()),
                 scope,
                 memory_state,
@@ -4267,6 +4272,17 @@ fn analyze_statement(
                     SEM_INVALID_CONTEXT,
                     format!("{} '{}' cannot be modified.", kind, target),
                 ));
+            }
+            for prefix in prefix_indices {
+                let index_ty = infer_expression_type(prefix, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+                if !is_integer_type(&index_ty) {
+                    return Err(err_at_code(stmt, SEM_TYPE_MISMATCH, format!("indexed assignment to '{}' requires integer index, got {:?}.", target, index_ty)));
+                }
+                let ValueType::List(element) = list_ty else {
+                    return Err(err_at_code(stmt, SEM_TYPE_MISMATCH, format!("indexed assignment requires List at every indexed level of '{}'.", target)));
+                };
+                list_ty = *element;
+                record_task_effects_in_expr(stmt, prefix, scope, memory_state)?;
             }
             let ValueType::List(elem_ty) = list_ty else {
                 return Err(err_at_code(
@@ -6675,8 +6691,9 @@ fn statements_use_task_handle(statements: &[Statement], names: &HashSet<String>)
                     .as_deref()
                     .is_some_and(|block| statements_use_task_handle(&block.statements, names))
         }
-        Statement::IndexAssignment { index, value, .. } => {
-            expression_uses_task_handle(index, names) || expression_uses_task_handle(value, names)
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+            prefix_indices.iter().any(|prefix| expression_uses_task_handle(prefix, names))
+                || expression_uses_task_handle(index, names) || expression_uses_task_handle(value, names)
         }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
@@ -6856,9 +6873,12 @@ fn process_task_flow_statement(
             }
             Ok(outputs)
         }
-        Statement::IndexAssignment { index, value, .. } => {
+        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
             let mut outputs = Vec::new();
             for mut state in states {
+                for prefix in prefix_indices {
+                    apply_task_flow_expression(stmt, prefix, &mut state)?;
+                }
                 apply_task_flow_expression(stmt, index, &mut state)?;
                 apply_task_flow_expression(stmt, value, &mut state)?;
                 outputs.push(state);

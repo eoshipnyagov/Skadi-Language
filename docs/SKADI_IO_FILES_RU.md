@@ -30,7 +30,8 @@ output("count: ", count, ", ready: ", ready)
 
 ```skadi
 new Path path = "notes.txt"
-new Int written = write(path, "hello")
+new Int status = write(path, "hello")
+if status != 0 { return 1 }
 new Text content = read(path) on error { return 1 }
 output(content)
 ```
@@ -39,7 +40,9 @@ output(content)
 `on error`: отказ I/O или некорректный UTF-8 не возвращает пустой успешный Text.
 UTF-8 проверяется у текстовых источников. Fs.list сохраняет имена как Path:
 POSIX-имя с нетекстовыми байтами не требует неявного преобразования в Text.
-`write` пока возвращает числовой статус и не принимает `on error`; это отдельная
+`write` пока возвращает статус `0` при успехе и `1` при отказе и не принимает
+`on error`. Ошибка учитывает также отказ завершения записи при закрытии файла;
+частичная запись и очистка прежнего содержимого не откатываются. Это отдельная
 модель проверки результата, которую предстоит унифицировать по контракту ошибок.
 
 Если нужен явный ресурс, раннее закрытие или несколько операций над одним
@@ -114,3 +117,9 @@ iterate names as name {
 
 Streams, async I/O, seek и typed file error values пока не реализованы. Текущий
 `File` является небольшим синхронным resource API, а не stream abstraction.
+
+`input` различает EOF до данных (handler) и пустую строку с переводом строки
+(успешный пустой Text). `read` пустого файла также успешен. При failed read/input
+в форме присваивания прежнее значение destination сохраняется.
+`fs.is_dir` возвращает false для отсутствующего пути, обычного файла и отказа
+OS metadata query. Это простой predicate, не проверка доступности или прав.

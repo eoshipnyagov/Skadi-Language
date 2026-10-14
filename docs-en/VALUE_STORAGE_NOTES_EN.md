@@ -102,8 +102,9 @@ output(copied[0])   // 42
   the old value unchanged; recovery uses a placement/danger boundary.
 - Owning resources cannot be implicitly copied into List/struct. Nested Lists
   and List fields in copyable structs are supported; recursive copies produce
-  independent values. To update `matrix[0][1]`, use a local row copy and assign
-  it back with `matrix[0] = row`.
+  independent values. Direct `matrix[0][1] = value` updates the original element
+  without copying the entire row; extracting `row = matrix[0]` still creates an
+  independent value copy.
 
 Large copies cost time and memory proportional to their payload. Use view/edit
 when reading or modifying the original is sufficient.

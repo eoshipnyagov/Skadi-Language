@@ -177,12 +177,18 @@ impl Formatter {
             }
             Statement::IndexAssignment {
                 target,
+                prefix_indices,
                 index,
                 value,
                 ..
             } => {
                 self.write_indent(indent);
                 self.out.push_str(target);
+                for prefix in prefix_indices {
+                    self.out.push('[');
+                    self.out.push_str(&self.render_expression(prefix, 0));
+                    self.out.push(']');
+                }
                 self.out.push('[');
                 self.out.push_str(&self.render_expression(index, 0));
                 self.out.push_str("] = ");

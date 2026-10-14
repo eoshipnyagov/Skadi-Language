@@ -117,6 +117,7 @@ pub enum Statement {
     },
     IndexAssignment {
         target: String,
+        prefix_indices: Vec<Expression>,
         index: Box<Expression>,
         value: Box<Expression>,
         loc: Location,

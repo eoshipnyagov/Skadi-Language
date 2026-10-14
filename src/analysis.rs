@@ -120,7 +120,15 @@ fn collect_task_entries(statements: &[Statement], entries: &mut HashSet<String>)
                     collect_task_entries(&on_error.statements, entries);
                 }
             }
-            Statement::IndexAssignment { index, value, .. } => {
+            Statement::IndexAssignment {
+                prefix_indices,
+                index,
+                value,
+                ..
+            } => {
+                for prefix in prefix_indices {
+                    collect_task_entries_from_expr(prefix, entries);
+                }
                 collect_task_entries_from_expr(index, entries);
                 collect_task_entries_from_expr(value, entries);
             }
@@ -337,8 +345,15 @@ fn collect_statement_facts(
                 }
             }
             Statement::IndexAssignment {
-                index, value, loc, ..
+                prefix_indices,
+                index,
+                value,
+                loc,
+                ..
             } => {
+                for prefix in prefix_indices {
+                    collect_expression_facts(prefix, loc, false, function, task_entries, facts);
+                }
                 collect_expression_facts(index, loc, false, function, task_entries, facts);
                 collect_expression_facts(value, loc, false, function, task_entries, facts);
             }

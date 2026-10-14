@@ -76,9 +76,22 @@ row[1] = 99
 matrix[0] = row
 ```
 
-Row is a copy: without the last line, matrix stays unchanged. Direct
-`matrix[0][1] = 99` is not supported yet. This is an indexed-lvalue limitation,
-not a ban on nested Lists; extending writes is a separate proposal.
+Row is a copy: without the last line, matrix stays unchanged. To modify the
+original without copying an entire row, use direct assignment:
+
+```skadi
+new Int List List matrix = [[1, 2], [3, 4]]
+matrix[0][1] = 99
+output(matrix[0][1])
+```
+
+Multiple levels and owning field paths are supported: `grid.cells[0][1] = 99`.
+Indices are evaluated once, left to right, followed by the right-hand side.
+Before committing the write, bounds are checked against the current container:
+the right-hand side may replace or grow the List. Invalid indices stop execution
+with SC-RT-351; `on error` does not catch them. Writes through view/constant are
+forbidden. Numeric writes neither copy rows nor allocate; composite replacements
+follow the ordinary value-copy rules and preserve the destination allocator.
 
 See [internal storage notes](../internal/value-storage.en.md) for allocator
 restrictions, storage details, and copying costs.

@@ -40,6 +40,45 @@ On error не универсальный try/catch. Нужно разобрат�
 Проверить также fs.is_dir: false может обозначать отсутствие каталога/ошибку,
 а не отдельное проверенное filesystem состояние.
 
+### Проверено на default Unicode backend
+
+- Отсутствующий файл и неверный UTF-8 вызывают handler; прежний Text при
+  присваивании сохраняется. Пустой файл успешно возвращает пустой Text.
+- Input с EOF до данных вызывает handler; пустая строка с переводом строки
+  успешна. При failed assignment прежнее значение сохраняется.
+- Pop пустого List вызывает handler и сохраняет destination и длину списка.
+- Bounds внутри danger fn не перехватывается его caller handler: SC-RT-351 и
+  остановка. Recovery не превращает ошибку индекса в успешное значение.
+- Whole-file write возвращает 0 при успехе, 1 при отказе; отсутствие parent
+  directory проверено на Windows/Linux. Linux /dev/full подтверждает обработку
+  отложенного отказа buffered write/fclose. On error для этого builtin запрещён.
+- Fs.is_dir возвращает false и для отсутствующего пути, и для обычного файла;
+  stat/GetFileAttributes OS errors не разделяются с отрицательным ответом.
+  Invalid-path/OOM при подготовке аргумента — отдельный failure, не обещание
+  тотальной функции, которая всегда возвращает Bool. Checked filesystem query
+  пока не добавлен.
+
+Regression suite: tests/error_model_contracts.rs (4 Windows / 5 Linux cases),
+tests/unicode_source_io.rs (13 cases), tests/unicode_recovery_lowering.rs (14 cases).
+Новые error probes и nested writes проверены с ASan/UBSan в WSL.
+
+### Следующее решение, ещё не изменение реализации
+
+Рекомендуется перевести whole-file write в checked statement без полезного
+результата: `write(path, text) on error { ... }`, как File.write. Это убирает
+два разных способа проверки одной категории внешнего отказа. Read/input остаются
+checked value producers; fs.is_dir остаётся лёгким predicate, не подтверждением
+доступности filesystem. Если нужен точный статус metadata/permissions, сначала
+нужен отдельный прикладной сценарий, а не молчаливое расширение predicate.
+
+Failed write не обещает rollback файла: open может его очистить, а write/close
+могут оставить часть данных. Для atomic save потребуется отдельный контракт
+temporary file + replace, не автоматическая транзакция каждого write. Bounds,
+overflow и неверный resource lifecycle остаются ошибками программы; Math
+NaN/Infinity не переименовываются в I/O errors. Читаемые typed error details
+в handler и диагностика unchecked output — последующие вопросы, не часть
+текущего изменения индексной записи.
+
 ## 2. View и игра-полигон
 
 Показать разницу между самостоятельной копией и чтением original binding;
@@ -52,7 +91,7 @@ snapshots. Сравнить frame scratch, долгоживущие данные
 Не перепроектировать Memory без этих результатов. Разработка игры ведётся
 отдельно; эта страница не создаёт ещё один игровой проект.
 
-## 3. Вложенная запись: предложение, ещё не реализация
+## 3. Вложенная запись: реализовано
 
 Сейчас чтение внутреннего списка как значения создаёт копию:
 
@@ -64,19 +103,30 @@ matrix[0] = row
 ```
 
 Без последней строки matrix остаётся прежней. Чтение `matrix[0][1]` допустимо;
-запись `matrix[0][1] = 99` пока не представлена текущим indexed-lvalue AST.
+запись `matrix[0][1] = 99` теперь также допустима и меняет original container.
 
-Предлагается естественная запись в original container, без implicit whole-row
-copy. Все индексы вычисляются один раз слева направо, затем RHS; bounds каждого
-уровня проверены. View запрещает запись. Allocator конечного owner сохраняется;
-при OOM подготовки нового payload старый элемент остаётся целым. Проверить
-side-effect RHS, aliasing, pop/grow внутри RHS и изменение container до commit.
-Не сохранять сырой pointer в backing через вычисление RHS: оно может заменить
-или увеличить список. Перед записью разрешить путь снова и проверить актуальные
-bounds; точное поведение таких side-effect выражений входит в review контракта.
-Не обещать транзакционный rollback внешних эффектов или одновременно всей матрицы.
+Нет implicit whole-row copy. Все индексы вычисляются один раз слева направо и
+фиксируются до RHS; bounds каждого уровня проверяются после RHS на актуальном
+контейнере. View/constant запрещают запись. Allocator конечного owner сохраняется;
+при OOM подготовки нового payload старый элемент остаётся целым. Не сохраняется
+сырой pointer в backing через RHS: оно может заменить или увеличить список.
+Если RHS укоротил контейнер, запись останавливается с SC-RT-351. Bounds не
+перехватывается on error. Нет транзакционного rollback внешних эффектов или всей
+матрицы. Копирование самого нового элемента сохраняет обычный value-контракт.
+Старый reference backend явно отклоняет эту форму; CLI использует Unicode backend.
+
+Проверки записи: 12 targeted tests (parser/formatter/types, независимые копии,
+Text/Path/nominal/fixed-width/record leaves, порядок индексов, RHS replace/grow,
+актуальные bounds, Memory OOM и Task wait в prefix), CLI format/check/build/run/
+quick-run seam. Numeric write cost проверен на размерах 1/64/1024: без allocations
+во время самой записи. Все 12 cases также проходят ASan/UBSan в WSL. Установленные
+Windows skadi/skadi-cli обновлены; quick-run fixture выводит 99. Полный долгий
+compiler suite не запускался. RU/EN HTML справка собрана в strict mode.
 
 ## 4. Учебный бюджет задач: обсуждение, не реализовано
+
+По решению пользователя slots не являются приоритетом текущего спринта.
+Ни numbered-slot syntax, ни runtime cap сейчас не добавляются.
 
 Пользователь уточнил: цель — защита от массового run в цикле, не только warning.
 Предыдущий вариант [tasks] soft_limit=8 остаётся лишь исходным предложением.

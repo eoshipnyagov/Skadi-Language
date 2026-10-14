@@ -1349,36 +1349,7 @@ pub fn parse_identifier_led_statement(
             ));
         }
         if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "[" {
-            let mut depth = 1usize;
-            let mut end = cursor + 1;
-            while end < line_end {
-                match tokens[end].lexeme.as_str() {
-                    "[" => depth += 1,
-                    "]" => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-                end += 1;
-            }
-            if end >= line_end || end + 1 >= line_end || tokens[end + 1].lexeme != "=" {
-                return Err(parse_err(
-                    "SC-PARSE-131",
-                    "expected '] =' in indexed assignment.",
-                ));
-            }
-            return Ok((
-                Statement::IndexAssignment {
-                    target: path,
-                    index: Box::new(parse_expression_range(tokens, cursor + 1, end)?),
-                    value: Box::new(parse_expression_range(tokens, end + 2, line_end)?),
-                    loc,
-                },
-                line_end - start_index,
-            ));
+            return parse_indexed_assignment(tokens, start_index, path, cursor, line_end, loc);
         }
         if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "(" {
             if path.ends_with(".push") {
@@ -1667,46 +1638,68 @@ pub fn parse_identifier_led_statement(
     }
 
     if start_index + 1 < line_end && tokens[start_index + 1].lexeme == "[" {
+        return parse_indexed_assignment(
+            tokens,
+            start_index,
+            tokens[start_index].lexeme.clone(),
+            start_index + 1,
+            line_end,
+            loc,
+        );
+    }
+    parse_assignment_statement(tokens, start_index)
+}
+
+fn parse_indexed_assignment(
+    tokens: &[Token],
+    start: usize,
+    target: String,
+    mut cursor: usize,
+    end: usize,
+    loc: Location,
+) -> ParseResult<Statement> {
+    let mut indices = Vec::new();
+    while cursor < end && tokens[cursor].lexeme == "[" {
+        let open = cursor;
         let mut depth = 1usize;
-        let mut end = start_index + 2;
-        while end < line_end {
-            match tokens[end].lexeme.as_str() {
+        cursor += 1;
+        while cursor < end && depth != 0 {
+            match tokens[cursor].lexeme.as_str() {
                 "[" => depth += 1,
-                "]" => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
-                    }
-                }
+                "]" => depth -= 1,
                 _ => {}
             }
-            end += 1;
+            if depth != 0 {
+                cursor += 1;
+            }
         }
-        if end >= line_end {
+        if cursor >= end {
             return Err(parse_err(
                 "SC-PARSE-131",
                 "expected ']' in indexed assignment.",
             ));
         }
-        if end + 1 >= line_end || tokens[end + 1].lexeme != "=" {
-            return Err(parse_err(
-                "SC-PARSE-131",
-                "expected '=' in indexed assignment.",
-            ));
-        }
-        let index = parse_expression_range(tokens, start_index + 2, end)?;
-        let value = parse_expression_range(tokens, end + 2, line_end)?;
-        return Ok((
-            Statement::IndexAssignment {
-                target: tokens[start_index].lexeme.clone(),
-                index: Box::new(index),
-                value: Box::new(value),
-                loc,
-            },
-            line_end - start_index,
+        indices.push(parse_expression_range(tokens, open + 1, cursor)?);
+        cursor += 1;
+    }
+    if cursor >= end || tokens[cursor].lexeme != "=" {
+        return Err(parse_err(
+            "SC-PARSE-131",
+            "expected '=' in indexed assignment.",
         ));
     }
-    parse_assignment_statement(tokens, start_index)
+    let index = indices.pop().expect("indexed assignment starts with '['");
+    let value = parse_expression_range(tokens, cursor + 1, end)?;
+    Ok((
+        Statement::IndexAssignment {
+            target,
+            prefix_indices: indices,
+            index: Box::new(index),
+            value: Box::new(value),
+            loc,
+        },
+        end - start,
+    ))
 }
 
 pub fn parse_new_declaration(tokens: &[Token], start_index: usize) -> ParseResult<Statement> {
