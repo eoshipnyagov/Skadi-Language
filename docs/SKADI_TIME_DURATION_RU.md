@@ -125,8 +125,8 @@ new Time earlier = deadline - 1ms
 |---|---|
 | `Duration + Duration` | `Duration` |
 | `Duration - Duration` | `Duration` |
-| `Duration * Int`, `Int * Duration` | `Duration` |
-| `Duration / Int` | `Duration`, целочисленное деление наносекунд |
+| `Duration * integer`, `integer * Duration` | `Duration`; Int или fixed-width integer |
+| `Duration / integer` | `Duration`, целочисленное деление наносекунд |
 | `Duration / Duration` | `Float` |
 | `Time + Duration` | `Time` |
 | `Duration + Time` | `Time` |

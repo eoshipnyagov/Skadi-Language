@@ -74,8 +74,8 @@ Supported combinations:
 |---|---|
 | `Duration + Duration` | `Duration` |
 | `Duration - Duration` | `Duration` |
-| `Duration * Int`, `Int * Duration` | `Duration` |
-| `Duration / Int` | `Duration`, using integer nanosecond division |
+| `Duration * integer`, `integer * Duration` | `Duration`; Int or fixed-width integer |
+| `Duration / integer` | `Duration`, using integer nanosecond division |
 | `Duration / Duration` | `Float` |
 | `Time + Duration` | `Time` |
 | `Duration + Time` | `Time` |

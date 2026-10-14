@@ -74,7 +74,7 @@ Draft описывает направление мысли, но не являе
 | Task/Channel MVP | Experimental runtime contract | Реализованный bounded MVP | Есть close/drain/try_send, timed Channel и timed Task wait; нет async, select и task groups |
 | Time/Duration, ByteSize, Angle, Vector | Experimental user/runtime contracts | Реализованы end-to-end | API ещё не объявлен stable |
 | Systems Additions MVP | Смешанный implementation/future ledger | Частично реализован | Time/units готовы; resources, context и devices впереди |
-| Visual Core Draft/MVP | Draft + accepted Canvas v0 | Реализован experimental Canvas/Win32 slice | Events, text/images, transforms и дополнительные backend впереди |
+| Visual Core Draft/MVP | Draft + accepted Canvas v0 | Реализованы software drawing, bitmap text/measure_text, Win32 Window/Input | Ordered events, text input/images, transforms и Linux/macOS presenters впереди |
 | Math/Vector RFC | Исторический proposal | Частично принят | Math реализован в `v1.1`, vectors в `v1.2`, Matrix2D отложен |
 
 ## 4. Расхождения исходных идей и текущей реализации
@@ -278,7 +278,8 @@ backend и embedded display adapter.
    где обычные `List`/`Channel`/`Memory` дают заметно худший и менее ясный код.
    `allow drop` не обещает ни такую коллекцию, ни неявную потерю данных.
 7. Win32 Canvas Input snapshot, keyboard/mouse state и interactive showcase
-   выполнены. Ordered events, text input, text/images и следующие presentation
+   выполнены; bitmap text/measure_text также готовы. Ordered events, text input,
+   images и следующие presentation
    backends остаются впереди.
 8. Ограниченный C ABI slice включает `external fn`, fixed scalar types,
    call-scoped `view`/`edit Buffer(T)` и `[native]` sources/libraries. Первый

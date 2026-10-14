@@ -172,3 +172,82 @@ slots = 8
 многократный reuse после wait; вложенный запуск; Channel меньше числа workers;
 timeout и stop; native launch failure. Очередь/thread pool — другая модель,
 не обязательная часть этого предложения.
+
+## 5. Прикладная математика и вывод: предложения, не реализовано
+
+Сверка 2026-10-14: Vec2/3/4 с dot/cross/length/normalize/distance, Angle с
+тригонометрией/normalize_angle, Time/Duration и ByteSize уже работают. Не
+планировать их повторную реализацию. Duration / 1s уже выражает секунды как
+Float; отдельный as_seconds не обязателен. Общая dimensional algebra, calendar,
+quaternions, generic vectors и SIMD не требуются для текущего bounded ядра.
+
+| Кандидат | Прикладная причина | Статус |
+| --- | --- | --- |
+| lerp(VecN, VecN, scalar) | Анимация положения/направления и сглаживание sensor values | Предлагаемая перегрузка существующего builtin; сейчас numeric only |
+| rotate(Vec2, Angle) | Steering и 2D-движение без повторения sin/cos формулы | Кандидат имени, ещё не builtin |
+| angle_delta(from, to) | Кратчайший поворот через границу -PI/PI | Кандидат; нужно закрепить порядок аргументов и направление ровно пол-оборота |
+| lerp_angle(from, to, t) | Не путать линейное смешивание radians с коротким поворотом | Кандидат; нужны extrapolation и normalization policy |
+| Checked создание Duration из fractional seconds | Внешние sensor/simulation значения; не для литерала, который можно выразить в ms/us/ns | Второй приоритет; rounding до ns, NaN/Infinity и i64 range требуют явного контракта |
+
+Не добавлять VecN * Duration: это спрятало бы, в каких единицах задана скорость.
+Сегодня `velocity * (step / 1s)` корректен и прозрачен. Для базовой ByteSize
+арифметики достаточно существующих точных integer operations; fractional-byte
+scaling без прикладной необходимости не добавлять.
+
+### Читаемый вывод и получение Text — разные операции
+
+- Расширить output(VecN/Angle/Duration/ByteSize) можно без промежуточного Text:
+  печатать компоненты и явно видимую единицу. Сейчас эти формы отклоняются.
+- Default units/precision, signed zero, NaN/Infinity, бинарные suffixes ByteSize
+  и формат VecN должны быть закреплены до реализации. Не полагаться на locale
+  процесса и не подбирать precision непредсказуемо по текущему значению.
+- Time — monotonic point с непубличной epoch, не календарная дата. Допустим
+  только диагностический формат, не обещание даты/Unix timestamp.
+- Для Canvas.text и записи численного отчёта нужен owning Text. Общая явная
+  конверсия, например кандидат to_text(value), полезнее набора несвязанных
+  print-функций. Это ещё не реализованное имя и не новый string interpolation syntax.
+- Такая конверсия выделяет память в выбранном allocator; OOM должен следовать
+  существующим Memory/danger recovery boundaries. Output не должен вызывать её
+  неявно для каждого аргумента. Оба пути разделяют правила представления,
+  но не стоимость и lifetime результата.
+
+Это проект следующего bounded slice, не автоматически утверждённые API.
+
+## 6. Canvas Linux/macOS: оценка для отдельной реализации
+
+Рекомендация: добавить desktop presenters без смены Canvas source API и без
+переписывания software rasterizer. На текущем checkpoint GUI есть только у
+Win32; headless POSIX coverage не является Linux/macOS window acceptance.
+Embedded display остаётся отдельным проектом; desktop work не расширяет его
+контракт и не переименовывает SDK-проверку в hardware acceptance.
+
+Первая версия: open/is_open/present/close, title и фиксированный logical size,
+keyboard/mouse Input snapshots с теми же frame edges/focus-loss правилами,
+responsive event processing, resource cleanup и coded failures без тихого
+headless fallback. Images, shaping, resize API, touchscreen и GPU API не нужны.
+High-DPI display нельзя просто проигнорировать: отображаемые pixels и mouse
+coordinates должны согласовываться с logical Canvas, даже без нового resize API.
+
+SDL3 является подходящим C-adapter кандидатом для обоих desktop targets:
+[platforms](https://wiki.libsdl.org/SDL3/README-platforms).
+Это рекомендация, не выбранная зависимость и не утверждение её готовой интеграции.
+Native Cocoa/X11/Wayland adapters возможны, но увеличивают отдельную platform
+maintenance работу; X11-only MVP нужно объявлять именно X11-only.
+
+Важная граница: SDL_CreateWindow требует main thread;
+[официальный контракт](https://wiki.libsdl.org/SDL3/SDL_CreateWindow).
+Текущий Win32 runtime допускает отдельные окна worker-задач. Перед переносом
+нужно решить, будет ли main-thread правило переносимым ограничением Window либо
+явной capability выбранного backend. Не вводить скрытую очередь GUI-dispatch,
+которая может deadlock при wait в main. Worker Canvas computation и native UI
+thread ownership — разные вопросы. Новое ограничение нельзя выдавать за уже
+реализованный общий языковой контракт.
+
+Acceptance: default CLI build/run; реальные close/key/mouse/focus сценарии;
+быстрые pressed+released между кадрами; frame snapshot stability; fail/open and
+cleanup; coordinate/HiDPI mapping; отсутствие display session и зависимости;
+headless checksum parity и unchanged Win32 smoke. На Linux отдельно определить
+X11/Wayland coverage, на macOS реально проверить main/event-loop lifecycle.
+Зависимости должны учитываться installer/package/doctor, а не требовать от
+новичка случайного ручного linker flag. До этой приёмки user docs остаются честно
+Windows GUI / POSIX headless / macOS unverified presenter.

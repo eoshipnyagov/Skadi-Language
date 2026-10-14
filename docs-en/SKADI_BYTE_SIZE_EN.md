@@ -33,8 +33,9 @@ Fractional literals and standalone spaced forms are rejected. The legacy
 
 ## Arithmetic
 
-`ByteSize +/- ByteSize`, `ByteSize * Int`, `Int * ByteSize`, and
-`ByteSize / Int` return `ByteSize`; scalar division uses integer byte division.
+`ByteSize +/- ByteSize`, `ByteSize * integer`, `integer * ByteSize`, and
+`ByteSize / integer` return `ByteSize`; integer includes Int and fixed-width
+integers. Scalar division uses integer byte division.
 `ByteSize / ByteSize` returns `Float`. Comparisons between two `ByteSize` values
 return `Bool`. Addition/subtraction with ordinary numbers, `Float` scaling, and
 implicit conversions are rejected. `as_bytes(ByteSize) returns i64` exposes the

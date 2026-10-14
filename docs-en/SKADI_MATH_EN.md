@@ -1,5 +1,35 @@
 # Math
 
+## Implemented core
+
+The default Unicode CLI supports scalar math, Angle, Vec2/3/4, Time/Duration and
+ByteSize through functions, structs/Lists and value-safe Task/Channel boundaries.
+Experimental means an unfrozen API, not a missing implementation. Angle/VecN use
+f32; Duration/Time and ByteSize use signed i64. These scalar values need no heap
+allocation; Lists and newly produced Text have separate storage costs.
+Canvas/Window are owning resources, not implicitly copied values.
+
+## Frame motion and duration
+
+```skadi
+new Vec2 velocity = {x = 120.0, y = 0.0}
+new Duration step = 16ms
+new Float seconds = step / 1s
+new Vec2 displacement = velocity * seconds
+new Angle heading = atan2(displacement.y, displacement.x)
+new ByteSize budget = 2kb
+output("dx: ", displacement.x, ", heading: ", rad_to_deg(heading), "deg")
+output("step: ", step / 1ms, "ms, budget: ", as_bytes(budget), "b")
+```
+
+Duration / Duration already yields a numeric ratio: step / 1s expresses seconds
+without another function or implicit unit mixing. Direct output of VecN/Angle/
+Duration/Time/ByteSize is still rejected; print components and explicit units.
+Vector/Angle lerp, rotate and a general value-to-Text conversion are not implemented.
+Duration ratios are Float, not exact integer counts; use as_nanoseconds for an
+exact nanosecond count. The same distinction applies to ByteSize ratios versus
+as_bytes. Display preferences do not change the stored nominal type.
+
 `PI`, `TAU`, `E`, and `EPSILON` are import-free `Float` constants.
 
 Scalar functions: `abs`, `min`, `max`, `clamp`, `floor`, `ceil`, `round`,

@@ -2,6 +2,10 @@
 
 This is the compact inventory of the current public language surface.
 
+Implemented core forms use the default Unicode CLI backend. Numeric/unit/vector
+Lists and value-safe Task/Channel boundaries are supported. Future APIs and
+platform restrictions are listed separately; see the [rollout](unicode-rollout.en.md).
+
 - **Stable**: the `v1.1` base;
 - **Experimental**: executable `v1.2` MVP with an unfrozen API;
 - **Compatibility**: accepted for old source, not recommended;
@@ -215,6 +219,21 @@ operators are checked, and unary `-` is rejected for unsigned values.
 | `timed_out` | Timed Channel/Task handler reason; contextual identifier | Experimental |
 
 ## Canvas (experimental)
+
+| Form | Meaning |
+|---|---|
+| `color(r, g, b, a)`, `color_hex("#rrggbb", a)` | RGBA value and hex spelling |
+| `rect(x, y, width, height)` | Rect value |
+| `canvas(width, height)` | Owning software framebuffer |
+| `canvas.clear(color)`, `canvas.pixel(position, color)` | Clear or draw a pixel |
+| `canvas.line(from, to, color)` | Line |
+| `canvas.rect(area, color)`, `canvas.fill_rect(area, color)` | Outline or filled rectangle |
+| `canvas.circle(center, radius, color)`, `canvas.fill_circle(center, radius, color)` | Outline or filled circle |
+| `canvas.text(position, text, color[, scale])` | Bitmap text: ASCII/Russian Cyrillic; scalar fallback |
+| `canvas.measure_text(text[, scale])` | Text block dimensions as Vec2, without drawing |
+| `windows.open(title, width, height)` | Owning Win32 window; other presenters are not implemented yet |
+| `window.present(edit canvas)` | Present the framebuffer |
+| `window.is_open()`, `window.close()` | Window lifecycle |
 
 `canvas.checksum()` returns a deterministic frame checksum as `Int`, bounded
 by the configured integer width. See the [Canvas guide](canvas.en.md) for

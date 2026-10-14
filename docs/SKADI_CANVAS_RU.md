@@ -12,6 +12,23 @@ Canvas рисует в программный framebuffer; платформен�
 синтаксис, модель ресурсов, базовый rasterizer и отделение платформенного
 backend от кода рисования.
 
+## Актуальная поверхность
+
+На 2026-10-14 software drawing, bitmap text/measure_text и Window/Input
+подключены к default Unicode CLI. Это исполняемое ядро, не future API.
+
+| Платформа | Software Canvas и текст | Окно и живой ввод |
+|---|---|---|
+| Windows | Реализованы | Реализованы через Win32 |
+| Linux/POSIX | Реализованы, headless | Presenter пока не реализован |
+| macOS | Общий host rasterizer; отдельная native-проверка ещё нужна | Presenter пока не реализован |
+| Embedded | Наличие общего C-кода не является поддержкой конкретного display | Отдельный display contract не реализован |
+
+Базовые Linux/macOS presenters являются следующим платформенным расширением.
+Они должны сохранять source API и software framebuffer, не превращать Canvas
+в GPU API. Сборка headless-программы не доказывает работу окна и доставки ввода.
+Настоящая GUI-приёмка и установка зависимостей проверяются отдельно.
+
 ## Быстрый пример
 
 ```skadi

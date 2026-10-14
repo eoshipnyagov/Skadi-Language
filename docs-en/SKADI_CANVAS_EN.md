@@ -41,6 +41,23 @@ for read-only access. Explicit ownership transfer is supported:
 `returns Canvas`. The old name becomes unavailable after transfer.
 See [resource ownership](ownership.md).
 
+## Current implementation
+
+As of 2026-10-14, software drawing, bitmap text/measure_text and Window/Input
+use the default Unicode CLI. They are executable core features, not future APIs.
+
+| Platform | Software Canvas and text | Window and live input |
+|---|---|---|
+| Windows | Implemented | Win32 presenter implemented |
+| Linux/POSIX | Implemented, headless | Presenter not implemented yet |
+| macOS | Shared host rasterizer; separate native validation still required | Presenter not implemented yet |
+| Embedded | Shared C code does not establish display support | No device display contract yet |
+
+Basic Linux/macOS presenters are the next platform extension. They should retain
+the source API and software framebuffer, not turn Canvas into a GPU API.
+Headless compilation does not establish working windows or input delivery;
+real GUI acceptance and dependency installation must be tested separately.
+
 ## Types and constructors
 
 | Form | Result | Purpose |

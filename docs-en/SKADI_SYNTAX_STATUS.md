@@ -59,7 +59,10 @@ checks, and explicit angle/unit representation access. Duration literals cover
 - Git/registry dependencies, transitive resolution, lock files, and re-exports;
 - Channel `select`/`try_receive`, and async/task groups;
 - release-tested ESP32 hardware matrix and other MCU backends;
-- Matrix2D, ordered Canvas events, text input/text/images, non-Windows presenters, and generic units/vectors.
+- Matrix2D, ordered Canvas events, text input/images, non-Windows presenters, and generic units/vectors.
+
+Bitmap Canvas.text and measure_text are implemented, including Unicode-length
+input, ASCII/Russian Cyrillic glyphs, and fallback for unsupported scalars.
 
 The [quick reference](language-quick-reference.en.md) lists every public form and
 builtin.

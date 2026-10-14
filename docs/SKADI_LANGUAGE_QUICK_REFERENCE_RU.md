@@ -3,9 +3,9 @@
 Это полный компактный каталог публичных языковых форм текущего компилятора.
 Он предназначен и как памятка, и как карта для сверки дизайна с реализацией.
 
-CLI в текущих исходниках использует новый Unicode backend с неполной пока
-поверхностью. Наличие формы в общем каталоге не означает ее перенос в этот backend;
-проверяйте [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text уже включены
+CLI использует Unicode backend. Перечисленные ниже реализованные core surfaces
+подключены к нему; будущие формы и платформенные ограничения отмечены отдельно.
+См. [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text включены
 scalar len/index/iterate/slice/find/contains, checked split, join и явные Symbol conversions;
 replace и UTF-8 byte conversions также подключены. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
 bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
@@ -290,8 +290,8 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | Тип | Разрешено |
 |---|---|
 | `Time` | `Time - Time -> Duration`, `Time +/- Duration -> Time`, comparisons |
-| `Duration` | `+/- Duration`, `*`/`Int`, `/ Int`, ratio двух `Duration`, comparisons |
-| `ByteSize` | `+/- ByteSize`, `*`/`Int`, `/ Int`, ratio двух `ByteSize`, comparisons |
+| `Duration` | `+/- Duration`, integer `*`/`/` (Int/fixed), ratio двух `Duration`, comparisons |
+| `ByteSize` | `+/- ByteSize`, integer `*`/`/` (Int/fixed), ratio двух `ByteSize`, comparisons |
 | `Angle` | `+/- Angle`, scalar `*`/`/`, `Angle / Angle -> Float`, comparisons |
 | Vector | Same-dimension `+/-`, unary `-`, scalar `*`/`/`, component access |
 
@@ -314,6 +314,8 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `canvas.fill_rect(area, color)` | Заполненный прямоугольник |
 | `canvas.circle(center, radius, color)` | Окружность |
 | `canvas.fill_circle(center, radius, color)` | Заполненный круг |
+| `canvas.text(position, text, color[, scale])` | Bitmap-текст: ASCII/русская кириллица, Unicode scalars с fallback |
+| `canvas.measure_text(text[, scale])` | Размер текстового блока как `Vec2`; не рисует |
 | `canvas.checksum()` | Детерминированная проверка кадра как `Int`; зависит от настроенной ширины `Int` |
 | `windows.open(title, width, height)` | Создать Win32 `Window` |
 | `window.present(edit canvas)` | Показать Canvas с явным borrow |
@@ -337,7 +339,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `allow grow` вне `memory(...)` | Не является общей языковой формой |
 | Channel `select` и `try_receive` | Future |
 | async/await, futures, task groups | Future |
-| `Matrix2D`, Canvas text/images/ordered events и non-Windows Window | Future |
+| `Matrix2D`, Canvas images/ordered events/text input и non-Windows Window | Future |
 | Generics, decorators, operator overloading | Conscious non-goals текущего языка |
 
 Подробности: [полная справка](language-reference.md) и

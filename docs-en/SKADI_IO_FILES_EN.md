@@ -23,7 +23,8 @@ iterate names as name {
 }
 ```
 
-`output` accepts one or more `Int`, `Float`, `Bool`, `Char`, or `Text` values.
+`output` accepts ordinary numeric values (Int, fixed-width integers, Float/f32/f64),
+Bool, Char, Symbol, Text and Path.
 It writes them consecutively with no implicit spaces, then writes one newline:
 
 ```skadi
@@ -32,6 +33,10 @@ output("count: ", count, ", ready: ", ready)
 
 Write spaces and punctuation explicitly. This path does not allocate an
 intermediate `Text`.
+
+Direct output of VecN/Angle/Duration/Time/ByteSize is not implemented. Print
+components and explicit units; see the [Math example](math.en.md).
+A general numeric/unit-to-owning-Text conversion for Canvas.text is not implemented.
 
 Read, write, input, args and fs.list are checked builtins and require `on error`.
 I/O failure or invalid UTF-8 never returns an empty successful Text. Fs.list

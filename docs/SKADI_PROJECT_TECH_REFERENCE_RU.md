@@ -269,7 +269,8 @@ CI проверяет:
 - Channel `select`, task groups и async/await;
 - shared mutable state model;
 - release-tested ESP32 matrix и другие embedded runtime backends;
-- Canvas ordered events/text/images, Matrix2D, generic units и operator overloading;
+- Canvas ordered events/text input/images, Matrix2D, generic units и operator overloading;
+  bitmap text/measure_text входят в текущую реализованную поверхность;
 - remote package manager и dependency version resolution;
 - static policy для остальных embedded resources и hardware CI/HIL;
 - non-Windows и embedded Canvas presentation backends.

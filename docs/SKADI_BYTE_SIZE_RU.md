@@ -58,8 +58,8 @@ Compiler проверяет переполнение при переводе lit
 |---|---|
 | `ByteSize + ByteSize` | `ByteSize` |
 | `ByteSize - ByteSize` | `ByteSize` |
-| `ByteSize * Int`, `Int * ByteSize` | `ByteSize` |
-| `ByteSize / Int` | `ByteSize`, целочисленное деление байтов |
+| `ByteSize * integer`, `integer * ByteSize` | `ByteSize`; Int или fixed-width integer |
+| `ByteSize / integer` | `ByteSize`, целочисленное деление байтов |
 | `ByteSize / ByteSize` | `Float` |
 | сравнения двух `ByteSize` | `Bool` |
 

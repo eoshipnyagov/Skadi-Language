@@ -112,8 +112,9 @@ handler subset. The experimental `esp32-idf` backend adds FreeRTOS
 Task/Channel, static allocation, hardware GPTimer/GPIO, ISR-safe `try_send`,
 and project/build/flash tooling. It still needs real-device or HIL validation.
 Canvas v0 provides `Color`, `Rect`, a software `Canvas`, deterministic
-drawing/checksum, a Win32 `Window` presenter, and frame snapshots for keyboard
-and mouse input. Ordered events, text/images, transforms, and other presenters
+drawing/checksum, bitmap text/measure_text, a Win32 `Window` presenter, and frame
+snapshots for keyboard and mouse input. Ordered events, text input/images,
+transforms, and other presenters
 remain future.
 
 ## Priority after the 2026-07-30 checkpoint
@@ -126,7 +127,8 @@ remain future.
    static storage policy, and manifest stack/priority/core controls.
 5. Keep `Ring`/bounded `Pool` as research candidates until real use cases
    justify them.
-6. Grow Canvas with ordered events, text/images, and additional presenters.
+6. Grow Canvas with ordered events, text input/images, and additional presenters;
+   bitmap text/measure_text are already implemented.
 7. The bounded C ABI slice includes `external fn`, fixed scalar values,
    call-scoped `view`/`edit Buffer(T)`, and manifest native sources/libraries.
    Continue remote package/module ergonomics, lockfiles, custom struct layout, opaque

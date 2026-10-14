@@ -107,7 +107,8 @@ API, а не из-за отсутствующего backend.
 - shared mutable state model;
 - automatic `allow drop` reclamation и user drop hooks;
 - child/static allocators как замороженный stable API;
-- Canvas ordered events, text/images, transforms и дополнительные presenters;
+- Canvas ordered events, text input/images, transforms и дополнительные presenters;
+  bitmap text/measure_text уже реализованы и не относятся к non-goals;
 - Git/registry dependencies, transitive package resolver, lock-файл и re-exports
   поверх реализованных path-imports, aliases и local `[dependencies]` slice.
 

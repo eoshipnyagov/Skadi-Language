@@ -2,6 +2,36 @@
 
 Math core доступен без imports.
 
+## Реализованное ядро
+
+Default Unicode CLI поддерживает scalar math, Angle, Vec2/3/4, Time/Duration
+и ByteSize, включая обычные функции, struct/List и value-safe Task/Channel.
+Experimental означает незамороженный API, а не отсутствие реализации.
+Angle/VecN используют f32; Duration/Time и ByteSize — signed i64. Самостоятельные
+значения этих типов не требуют heap allocation; Lists и новые Text-результаты
+имеют отдельную стоимость хранения. Canvas/Window, напротив, являются ресурсами.
+
+## Движение и длительность кадра
+
+```skadi
+new Vec2 velocity = {x = 120.0, y = 0.0}
+new Duration step = 16ms
+new Float seconds = step / 1s
+new Vec2 displacement = velocity * seconds
+new Angle heading = atan2(displacement.y, displacement.x)
+new ByteSize budget = 2kb
+output("dx: ", displacement.x, ", heading: ", rad_to_deg(heading), "deg")
+output("step: ", step / 1ms, "ms, budget: ", as_bytes(budget), "b")
+```
+
+`Duration / Duration` уже даёт числовое отношение: `step / 1s` выражает секунды
+без новой функции и без неявного смешивания единиц. Прямые output(VecN/Angle/
+Duration/Time/ByteSize) пока запрещены: выводите компоненты и явно выбранные единицы.
+Vector/Angle lerp, rotate и общий перевод значения в Text пока не реализованы.
+Отношение длительностей является Float, не точным целым числом: для точного
+количества наносекунд используйте as_nanoseconds. То же различие действует между
+ByteSize ratio и точным as_bytes; красивое представление не меняет тип хранения.
+
 ## Константы
 
 `PI`, `TAU`, `E`, `EPSILON` имеют тип `Float`.
