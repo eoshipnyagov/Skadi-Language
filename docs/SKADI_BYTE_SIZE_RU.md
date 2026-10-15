@@ -58,6 +58,7 @@ Compiler проверяет переполнение при переводе lit
 |---|---|
 | `ByteSize + ByteSize` | `ByteSize` |
 | `ByteSize - ByteSize` | `ByteSize` |
+| `-ByteSize` | `ByteSize`; проверка переполнения i64 |
 | `ByteSize * integer`, `integer * ByteSize` | `ByteSize`; Int или fixed-width integer |
 | `ByteSize / integer` | `ByteSize`, целочисленное деление байтов |
 | `ByteSize / ByteSize` | `Float` |
@@ -109,12 +110,13 @@ new ByteSize capacity = wait calculation_task
 new ByteSize List options = [2kb, capacity]
 ```
 
+Output(ByteSize) и to_text(ByteSize) выбирают компактную бинарную единицу,
+например 1536b -> 1.5kb; точное число байтов возвращает as_bytes.
+
 ## Ограничения MVP
 
 - нет decimal `kB/MB` и отдельной IEC-нотации `KiB/MiB`;
 - нет fractional literals;
-- нет автоматического форматирования `ByteSize` для `output`;
-- прямой output(ByteSize) отклоняется; для числа байтов используется as_bytes;
 - нет общей dimensional algebra;
 - allocator policies описаны в отдельном Memory contract.
 

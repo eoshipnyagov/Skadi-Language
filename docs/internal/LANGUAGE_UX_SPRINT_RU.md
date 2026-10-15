@@ -173,7 +173,7 @@ slots = 8
 timeout и stop; native launch failure. Очередь/thread pool — другая модель,
 не обязательная часть этого предложения.
 
-## 5. Прикладная математика: реализовано; форматированный вывод отложен
+## 5. Прикладная математика и читаемый вывод: реализовано
 
 Сверка 2026-10-14: Vec2/3/4 с dot/cross/length/normalize/distance, Angle с
 тригонометрией/normalize_angle, Time/Duration и ByteSize уже работают. Не
@@ -211,22 +211,31 @@ scaling без прикладной необходимости не добавл
 
 ### Читаемый вывод и получение Text — разные операции
 
-- Расширить output(VecN/Angle/Duration/ByteSize) можно без промежуточного Text:
-  печатать компоненты и явно видимую единицу. Сейчас эти формы отклоняются.
-- Default units/precision, signed zero, NaN/Infinity, бинарные suffixes ByteSize
-  и формат VecN должны быть закреплены до реализации. Не полагаться на locale
-  процесса и не подбирать precision непредсказуемо по текущему значению.
-- Time — monotonic point с непубличной epoch, не календарная дата. Допустим
-  только диагностический формат, не обещание даты/Unix timestamp.
-- Для Canvas.text и записи численного отчёта нужен owning Text. Общая явная
-  конверсия, например кандидат to_text(value), полезнее набора несвязанных
-  print-функций. Это ещё не реализованное имя и не новый string interpolation syntax.
-- Такая конверсия выделяет память в выбранном allocator; OOM должен следовать
-  существующим Memory/danger recovery boundaries. Output не должен вызывать её
-  неявно для каждого аргумента. Оба пути разделяют правила представления,
-  но не стоимость и lifetime результата.
+Реализовано 2026-10-15. Пользователь отклонил fixed-six-fractional formatting и
+потребовал компактные значения и автоматические единицы для времени/размеров.
 
-Этот подраздел вывода остаётся предложением, не реализованным API.
+- Output(VecN/Angle/Duration/ByteSize) форматирует в bounded stack buffer без
+  выделения Text. Существующий Int write status и склейка аргументов сохранены.
+- To_text(value) явно создаёт owning Text в текущем allocator; OOM использует
+  обычные Memory/place/danger boundaries. Numeric/Bool/Symbol/Text также поддержаны.
+  Нет implicit conversion для Path/Char/Time/контейнеров/ресурсов.
+- Angle выводится в deg без нормализации; VecN — (x, y, ...). До 6 значащих
+  цифр, scientific notation допускается. Signed zero -> 0; nan/inf/-inf стабильны.
+- Duration: ns/us/ms/s/min/h; ByteSize: бинарные b/kb/mb/gb/tb. Крупнейшая единица
+  по модулю, до 6 дробных знаков, nearest ties-away, без хвостовых нулей.
+  Integer quotient/remainder исключают скрытую потерю i64 точности до округления.
+  Округление границы может повысить единицу. Это display, не serialization.
+- Десятичная точка не зависит от locale; global setlocale не вызывается.
+  Старый output(Float/f64) пока сохраняет прежние шесть дробных знаков.
+- Time — monotonic point с непубличной epoch, не дата; остаётся без to_text/output.
+- Закрыт пробел алгебры: unary -Duration/-ByteSize с checked i64 negation;
+  INT64_MIN даёт SC-RT-350. Unary -Time запрещён.
+
+Tests/applied_display.rs проверяет output/conversion parity, unit thresholds,
+rounding и i64 extremes, Unicode/NUL, Memory OOM с сохранением destination,
+Task/Channel/file composition и стоимость (одна Text allocation на conversion
+при 1/4096 iterations, без Text allocation для output). Полный compiler suite
+для bounded addition не запускается. Registry дополнен до 102 builtins.
 
 ## 6. Canvas Linux/macOS: оценка для отдельной реализации
 

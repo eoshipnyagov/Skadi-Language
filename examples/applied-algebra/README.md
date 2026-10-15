@@ -4,6 +4,11 @@ Headless frame-motion example: checked Duration from seconds, vector lerp,
 Vec2 rotation and shortest-path Angle interpolation. Source angles use degrees;
 as_degrees selects degrees for display. No window or embedded SDK is needed.
 
+The final lines also show compact output for Duration, Angle and Vec2, plus
+explicit to_text for an owning report string suitable for Canvas.text or files.
+Duration and ByteSize choose readable units automatically; this is display, not
+exact serialization. Floating-point steering may leave a tiny nonzero component.
+
 From this directory run `skadi check`, `skadi build`, then `skadi run`.
 From the repository root use `skadi quick-run examples/applied-algebra/main.skd`.
 

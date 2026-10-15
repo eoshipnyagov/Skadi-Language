@@ -24,7 +24,7 @@ iterate names as name {
 ```
 
 `output` accepts ordinary numeric values (Int, fixed-width integers, Float/f32/f64),
-Bool, Char, Symbol, Text and Path.
+Bool, Char, Symbol, Text, Path, Angle, Duration, ByteSize and Vec2/3/4.
 It writes them consecutively with no implicit spaces, then writes one newline:
 
 ```skadi
@@ -34,9 +34,9 @@ output("count: ", count, ", ready: ", ready)
 Write spaces and punctuation explicitly. This path does not allocate an
 intermediate `Text`.
 
-Direct output of VecN/Angle/Duration/Time/ByteSize is not implemented. Print
-components and explicit units; see the [Math example](math.en.md).
-A general numeric/unit-to-owning-Text conversion for Canvas.text is not implemented.
+Output(VecN/Angle/Duration/ByteSize) uses compact display with appropriate units.
+Explicit to_text(value) creates owning Text for Canvas.text or files. Time is not
+formatted as a date. See [Math](math.en.md) for rounding rules and accepted types.
 
 Read, write, input, args and fs.list are checked builtins and require `on error`.
 I/O failure or invalid UTF-8 never returns an empty successful Text. Fs.list

@@ -55,6 +55,10 @@ once in source order; these operations allocate no List/Text or heap storage.
 
 ## Value boundaries and MVP limits
 
+Output(VecN) prints compact components, e.g. (1, 2.5), with up to six significant
+digits. To_text(VecN) creates owning Text with the same display format for Canvas
+or a file; it is not an exact serialization format. See [Math](math.en.md).
+
 Vectors are value-safe in structs, Lists, function arguments/results,
 `Task(VecN)`, and `Channel(VecN)`. They lower to small C structs containing
 `float` components.

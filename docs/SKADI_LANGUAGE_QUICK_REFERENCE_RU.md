@@ -202,6 +202,10 @@ value = items.pop() on error {
 
 ## Math constants и builtins
 
+`to_text(value)` возвращает owning Text для numeric/Bool/Symbol/Text, Angle,
+Duration, ByteSize и Vec2/3/4. Output поддерживает эти же прикладные типы без
+временного Text. Компактные единицы и округление: [Математика](math.md).
+
 Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 
 | Функция | Аргументы | Возвращает |

@@ -154,6 +154,10 @@ sentinel. See the [current rollout status](../docs/SKADI_UNICODE_ROLLOUT_RU.md).
 
 ## Math
 
+To_text(value) produces owning Text for numeric/Bool/Symbol/Text, Angle,
+Duration, ByteSize and Vec2/3/4. Output supports these applied types without
+temporary Text. See [Math](math.en.md) for compact units and rounding rules.
+
 Constants: `PI`, `TAU`, `E`, `EPSILON`.
 
 | Builtins | Result |

@@ -17,6 +17,7 @@ fn case(name: &'static str, body: &str, invalid: &str) -> Case {
 // Each registry entry has executable assertions, not just a mention in a source file.
 pub fn cases() -> Vec<Case> {
     let mut cases = vec![
+        case("to_text", "output(to_text(90deg) == \"90deg\")\noutput(to_text(1536b) == \"1.5kb\")", "to_text([1])"),
         case("rotate", "new Vec2 a = {x = 1.0, y = 0.0}\nnew Vec2 b = rotate(a, 90deg)\noutput(abs(b.y - 1.0) < 0.0001)\nb = rotate(a, 0deg)\noutput(b.x == 1.0)", "rotate(1, 90deg)"),
         case("angle_delta", "output(abs(as_degrees(angle_delta(350deg, 10deg))-20.0) < 0.0001)\noutput(abs(as_degrees(angle_delta(0deg,180deg))+180.0) < 0.0001)", "angle_delta(0, 90deg)"),
         case("lerp_angle", "output(abs(as_degrees(lerp_angle(350deg,10deg,0.5))) < 0.0001)\noutput(abs(as_degrees(lerp_angle(350deg,10deg,2.0))-30.0) < 0.0001)", "lerp_angle(0deg,90deg,true)"),

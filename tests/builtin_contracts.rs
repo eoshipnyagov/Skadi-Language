@@ -17,6 +17,7 @@ fn unicode_only(name: &str) -> bool {
     matches!(
         name,
         "replace"
+            | "to_text"
             | "text_bytes"
             | "text_from_utf8"
             | "split"

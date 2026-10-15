@@ -4,6 +4,7 @@ mod channels;
 mod applied;
 mod control;
 mod debug;
+mod display;
 mod ffi;
 mod input;
 mod interrupts;
@@ -439,6 +440,7 @@ struct Lowerer {
     needs_time: bool,
     needs_math: bool,
     needs_applied: bool,
+    needs_display: bool,
     needs_bits: bool,
     needs_wrapping: bool,
     needs_unsigned_units: bool,
@@ -2042,7 +2044,7 @@ impl Lowerer {
                             "if (printf(\"%.6f\", (double){}) < 0) {status} = 1;",
                             value.code
                         )),
-                        Type::F64 | Type::Angle => self.write(format!(
+                        Type::F64 => self.write(format!(
                             "if (printf(\"%.6f\", (double){}) < 0) {status} = 1;",
                             value.code
                         )),
@@ -2056,6 +2058,7 @@ impl Lowerer {
                             },
                             value.code
                         )),
+                        Type::Angle | Type::Duration | Type::ByteSize | Type::Vec2 | Type::Vec3 | Type::Vec4 => self.output_display(&value, &status)?,
                         _ => return Err(self.error("output operand type")),
                     }
                 }
@@ -2075,6 +2078,9 @@ impl Lowerer {
                     return Ok(value);
                 }
                 if let Some(value) = self.text_call(name, args)? {
+                    return Ok(value);
+                }
+                if let Some(value) = self.display_call(name, args)? {
                     return Ok(value);
                 }
                 if let Some(value) = self.applied_call(name, args)? {
@@ -3289,6 +3295,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_time: false,
         needs_math: false,
         needs_applied: false,
+        needs_display: false,
         needs_bits: false,
         needs_wrapping: false,
         needs_unsigned_units: false,
@@ -3635,6 +3642,9 @@ pub(super) fn transpile_unicode_with_map(
     prelude.push_str(super::temporaries::RUNTIME);
     super::runtime_memory::emit_unicode_memory_runtime(&mut prelude);
     super::unicode_texts::emit_text_runtime(&mut prelude, channels || tasks);
+    if lower.needs_display {
+        prelude.push_str(include_str!("value_display.c"));
+    }
     if visual {
         prelude.push_str(include_str!("unicode_canvas.c"));
         if window {

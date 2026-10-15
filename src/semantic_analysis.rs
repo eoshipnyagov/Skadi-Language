@@ -7992,6 +7992,20 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
+                    Builtin::ToText if unicode_sources::enabled() => {
+                        let ty = infer_expression_type(
+                            &args[0], scope, memory_state, functions, structs, fn_ctx,
+                        )?;
+                        if is_numeric_type(&ty)
+                            || matches!(ty, ValueType::Bool | ValueType::Symbol | ValueType::Text
+                                | ValueType::Angle | ValueType::Duration | ValueType::ByteSize
+                                | ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4)
+                        {
+                            Ok(ValueType::Text)
+                        } else {
+                            Err(sem_err(SEM_TYPE_MISMATCH, format!("builtin 'to_text' expects a numeric, Bool, Symbol, Text, Angle, Duration, ByteSize or vector value, got {:?}.", ty)))
+                        }
+                    }
                     Builtin::Join | Builtin::Replace | Builtin::TextBytes | Builtin::SymbolText | Builtin::SymbolCode
                         if unicode_sources::enabled() =>
                     {
@@ -8007,7 +8021,8 @@ fn infer_expression_type(
                     | Builtin::SymbolText
                     | Builtin::SymbolCode
                     | Builtin::SymbolFromText
-                    | Builtin::SymbolFromCode => Err(sem_err(
+                    | Builtin::SymbolFromCode
+                    | Builtin::ToText => Err(sem_err(
                         SEM_INVALID_CONTEXT,
                         format!(
                             "builtin '{name}' requires the Unicode Text backend{}.",
@@ -8256,7 +8271,10 @@ fn infer_expression_type(
                                         | ValueType::Symbol
                                         | ValueType::Text
                                         | ValueType::Path
-                                ))
+                                )
+                                || (unicode_sources::enabled()
+                                    && matches!(ty, ValueType::Angle | ValueType::Duration | ValueType::ByteSize
+                                        | ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4)))
                             {
                                 return Err(sem_err(
                                     SEM_TYPE_MISMATCH,
@@ -9339,7 +9357,9 @@ fn infer_expression_type(
                         ),
                     ));
                 }
-                if is_numeric_type(&lt) || lt == ValueType::Angle || vector_dimension(&lt).is_some()
+                if is_numeric_type(&lt)
+                    || matches!(lt, ValueType::Angle | ValueType::Duration | ValueType::ByteSize)
+                    || vector_dimension(&lt).is_some()
                 {
                     return Ok(lt);
                 }

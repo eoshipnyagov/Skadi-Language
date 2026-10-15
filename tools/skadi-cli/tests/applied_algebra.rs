@@ -31,6 +31,8 @@ fn applied_algebra_showcase_runs_through_official_workflow() {
                     text.contains("turn (deg):") && text.contains("display position:"),
                     "{text}"
                 );
+                assert!(text.contains("compact: 16ms | 20deg | (0.96, "), "{text}");
+                assert!(text.contains("position: (0.96, "), "{text}");
             }
         }
     }

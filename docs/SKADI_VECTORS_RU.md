@@ -108,7 +108,8 @@ new Vec3 result = wait axis_task
 new Vec3 List axes = [result]
 ```
 
-`output(VecN)` намеренно не добавлен: выводите нужные компоненты явно.
+`output(VecN)` выводит компоненты компактно: (1, 2.5). `to_text(VecN)` создаёт
+Text с тем же форматом для Canvas/файла; до шести значащих цифр, не сериализация.
 
 ## C lowering и границы MVP
 

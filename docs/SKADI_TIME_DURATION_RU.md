@@ -11,6 +11,12 @@ Checkpoint 2026-10-12: scalar Time/Duration, функции, поля и Task va
 - `Time` - точка на monotonic clock;
 - `Duration` - длительность или разница между двумя `Time`.
 
+Output(Duration) и to_text(Duration) выбирают компактную единицу ns/us/ms/s/min/h:
+1500us печатается как 1.5ms. Это читаемое округлённое представление; точное число
+наносекунд возвращает as_nanoseconds. [Правила вывода](math.md).
+Унарный -Duration разрешён с checked i64 negation (SC-RT-350 при переполнении).
+Унарный минус для Time запрещён: точка времени не является интервалом.
+
 Они не являются aliases для `Int` и не смешиваются с обычными числами неявно.
 
 ## Быстрый пример
@@ -198,9 +204,8 @@ ESP-IDF timing является experimental и пока не обещает har
 - нет `Timer`;
 - нет fractional duration literals;
 - нет general units algebra;
-- `output(Time/Duration)` не добавляет скрытое форматирование;
-- прямой output этих nominal значений отклоняется; Duration выводится через
-  as_nanoseconds, Time используется в сравнениях и разностях;
+- прямой output(Time) отклоняется: Time используется в сравнениях и разностях;
+- Duration выводится с компактной единицей; точные counts доступны через as_nanoseconds;
 - `as_nanoseconds(Duration) returns i64` является точным явным преобразованием;
 - `send_for`, `receive_for` и `wait task for Duration` используют один nominal
   тип длительности и обязательную явную timeout-границу.

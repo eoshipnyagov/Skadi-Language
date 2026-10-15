@@ -23,18 +23,62 @@ output("step: ", step / 1ms, "ms, budget: ", as_bytes(budget), "b")
 ```
 
 Duration / Duration already yields a numeric ratio: step / 1s expresses seconds
-without another function or implicit unit mixing. Direct output of VecN/Angle/
-Duration/Time/ByteSize is still rejected; print components and explicit units.
+without another function or implicit unit mixing. Output accepts VecN, Angle,
+Duration and ByteSize directly; Time is not directly printable.
 Vector lerp, rotate(Vec2, Angle), angle_delta and lerp_angle are implemented.
 Use deg literals and as_degrees for a degree-first interface. Duration from
-fractional seconds uses duration_from_seconds with on error. A general
-value-to-Text conversion is not implemented yet.
+fractional seconds uses duration_from_seconds with on error. Explicit
+to_text(value) produces owning Text for a file, Canvas or further processing.
 Runnable headless project: [applied-algebra](../examples/applied-algebra/README.md).
 Use skadi check/build/run from its directory, or
 `skadi quick-run examples/applied-algebra/main.skd` from the repository root.
 Duration ratios are Float, not exact integer counts; use as_nanoseconds for an
 exact nanosecond count. The same distinction applies to ByteSize ratios versus
 as_bytes. Display preferences do not change the stored nominal type.
+
+## Readable output and Text
+
+```skadi
+new Vec2 point = {x = 1.0, y = 2.5}
+output(point, " | ", 90deg, " | ", 16ms, " | ", 1536b)
+// (1, 2.5) | 90deg | 16ms | 1.5kb
+new Text caption = concat("Position: ", to_text(point))
+output(caption)
+```
+
+Output formats these values in bounded stack storage without temporary Text.
+Its existing Int write-failure status is unchanged. To_text creates owning Text
+in the current allocator: OOM follows existing Memory/place/danger boundaries,
+not a mandatory handler at each call. The result works with Canvas.text, write,
+Lists, Tasks and Channels.
+
+| Value | Representation |
+| --- | --- |
+| Angle | Degrees with deg, e.g. 90deg; no implicit normalization |
+| Vec2/3/4 | Parenthesized components, e.g. (1, 2.5), (1, 2, 3) |
+| Duration | Largest applicable ns/us/ms/s/min/h unit; 1500us -> 1.5ms |
+| ByteSize | Largest applicable binary b/kb/mb/gb/tb unit; 1536b -> 1.5kb |
+
+Angles/vector components use up to six significant digits, with scientific
+notation for very small/large numbers. Duration/ByteSize use up to six fractional
+places, rounded nearest with ties away from zero. Unit selection uses magnitude;
+rounding at a unit boundary can promote the unit. Trailing zeros are removed.
+Zero is 0deg/0ns/0b; floating negative zero becomes 0. Nonfinite values are nan,
+inf, -inf. Decimal separators are always dots, independent of the process locale.
+Angle retains its suffix for nonfinite values as well: nandeg, infdeg, -infdeg.
+
+To_text also accepts Int/fixed-width integers, Float/f64, Bool, Symbol and Text.
+Integers keep all digits; floating values use the same compact six-significant-
+digit representation. Bool becomes true/false; Symbol becomes its Unicode scalar,
+including NUL; Text copies preserve contents and metadata. Path, Char, Time,
+Lists, structs and resources are not implicitly converted. Use text_from_utf8
+for byte data. Existing output(Float/f64) keeps its six fractional places.
+
+Display is not exact serialization or a round-trip parsing promise. Stored values
+are unchanged: use as_nanoseconds/as_bytes for exact counts and explicit ratios
+for a chosen unit. Printed 1.5ms/1.5kb do not introduce fractional unit literals.
+
+## Scalar math
 
 `PI`, `TAU`, `E`, and `EPSILON` are import-free `Float` constants.
 

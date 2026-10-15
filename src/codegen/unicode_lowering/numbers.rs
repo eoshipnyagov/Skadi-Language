@@ -215,6 +215,9 @@ impl Lowerer {
             "neg" if value.ty.floating() || value.ty == Type::Angle => {
                 (value.ty, format!("-{}", value.code))
             }
+            "neg" if matches!(value.ty, Type::Duration | Type::ByteSize) => {
+                (value.ty, format!("sk_num_neg_i64({})", value.code))
+            }
             _ => return Ok(None),
         };
         Ok(Some(self.scalar(ty, code)))

@@ -285,8 +285,7 @@ fn invalid_unit_mixes_are_coded_and_restored_surface_compiles() {
         "output(as_nanoseconds(1b))",
         "Memory arena = memory(4096)",
         "sleep(1)",
-        "output(1ns)",
-        "output(1b)",
+        "output(now())",
     ] {
         assert!(
             generate(source, Default::default())
@@ -304,6 +303,7 @@ fn invalid_unit_mixes_are_coded_and_restored_surface_compiles() {
         assert!(c.contains("int main(void)"));
         run(source, &[]);
     }
+    run("output(1ns, \"|\", 1b)", &["1ns|1b"]);
 }
 
 #[test]

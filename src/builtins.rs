@@ -14,6 +14,7 @@ pub enum Builtin {
     SymbolFromText,
     SymbolCode,
     SymbolFromCode,
+    ToText,
     Concat,
     FsList,
     FsIsDir,
@@ -124,6 +125,13 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::ToText,
+        name: "to_text",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::Replace,
         name: "replace",

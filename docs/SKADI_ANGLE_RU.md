@@ -104,11 +104,13 @@ new Angle result = wait calculation_task
 new Angle List headings = [45deg, result]
 ```
 
+`output(Angle)` и `to_text(Angle)` используют компактные градусы с deg;
+`as_degrees`/`as_radians` явно возвращают число в выбранной единице.
+
 ## Ограничения MVP
 
 - нет общей dimensional algebra и angular velocity;
 - нет implicit `Float <-> Angle` conversions;
-- нет автоматического `output(Angle)`: единицу нужно выбрать явно;
 - нет special fixed-point/embedded representation;
 - runtime-результаты scalar arithmetic не получают отдельной finite-проверки.
 

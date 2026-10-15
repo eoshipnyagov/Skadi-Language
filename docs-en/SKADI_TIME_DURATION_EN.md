@@ -7,9 +7,12 @@ are available in the default Unicode CLI, including Time/Duration Lists.
 Time/Duration Channels are also supported.
 
 Elapsed rejects an i64-overflowing difference from an artificially shifted
-timestamp with SC-RT-320 before subtraction. Direct output(Time/Duration)
-is rejected: use as_nanoseconds(Duration) -> i64 for durations, and compare
-or subtract Time values. Nanoseconds describe representation, not scheduler precision.
+timestamp with SC-RT-320 before subtraction. Output(Duration) and to_text(Duration)
+choose compact ns/us/ms/s/min/h units, e.g. 1500us -> 1.5ms. Use
+as_nanoseconds(Duration) -> i64 for exact counts; direct output(Time) is rejected.
+Nanoseconds describe representation, not scheduler precision.
+Unary -Duration is supported with checked i64 negation (SC-RT-350 on overflow).
+Unary -Time remains invalid: a time point is not an interval.
 
 The time layer provides two nominal types:
 

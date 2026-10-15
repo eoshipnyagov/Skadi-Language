@@ -6,8 +6,8 @@ Checkpoint 2026-10-14: scalar ByteSize, functions/fields/Task values and compute
 dynamic Memory capacity with on error are supported by the default Unicode CLI.
 ByteSize Lists/Channels and Memory.child/static are also supported. Static
 capacity must be a compile-time literal; child storage is reserved from the
-active parent. Direct output(ByteSize) is rejected;
-use as_bytes(ByteSize) -> i64 explicitly.
+active parent. Output(ByteSize) and to_text(ByteSize) choose a compact binary
+unit, e.g. 1536b -> 1.5kb; as_bytes(ByteSize) -> i64 exposes exact counts.
 
 `ByteSize` is a nominal byte-count type. It is not an alias for `Int` and does
 not mix with ordinary numbers implicitly.
@@ -41,6 +41,9 @@ return `Bool`. Addition/subtraction with ordinary numbers, `Float` scaling, and
 implicit conversions are rejected. `as_bytes(ByteSize) returns i64` exposes the
 exact byte count.
 
+Unary -ByteSize is supported with checked i64 negation. The minimum i64 value
+cannot be negated and fails with SC-RT-350 rather than wrapping.
+
 ## Memory integration
 
 `memory(...)` accepts a `ByteSize` expression, including variables and function
@@ -61,8 +64,7 @@ Memory assets_memory = memory(capacity)
 
 ## MVP limits
 
-Decimal/IEC unit families, fractional literals, automatic
-`output` formatting, general dimensional algebra, and extended allocator
+Decimal/IEC unit families, fractional literals, general dimensional algebra, and extended allocator
 policies remain out of scope.
 
 Compile-checked showcase: `benchmarks/bench_14_byte_size_budget.skd`.

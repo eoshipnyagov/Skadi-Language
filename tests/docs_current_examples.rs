@@ -64,7 +64,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         ),
         (
             "docs/SKADI_MATH_RU.md",
-            &["new Vec2 velocity = {x = 120.0"][..],
+            &["new Vec2 velocity = {x = 120.0", "new Vec2 point ="][..],
         ),
         (
             "docs/SKADI_ANGLE_RU.md",
@@ -80,7 +80,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         ),
         (
             "docs-en/SKADI_MATH_EN.md",
-            &["new Vec2 velocity = {x = 120.0"][..],
+            &["new Vec2 velocity = {x = 120.0", "new Vec2 point ="][..],
         ),
         (
             "docs-en/SKADI_MEMORY_ADVANCED_EN.md",

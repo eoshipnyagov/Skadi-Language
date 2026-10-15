@@ -38,3 +38,20 @@ fn legacy_preflight_explicitly_rejects_unicode_only_helpers() {
         assert!(error.contains("require the Unicode backend"), "{error}");
     }
 }
+
+#[test]
+fn legacy_unit_negation_uses_checked_i64_operations() {
+    let c = support::generate(
+        "new Duration interval = -16ms\nnew ByteSize difference = -2kb\noutput(as_nanoseconds(interval), \"|\", as_bytes(difference))",
+    );
+    assert!(c.contains("sk_num_neg_i64("));
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    let exe = support::build(&cc, &c, &workspace.0, &["-O2"]).unwrap();
+    support::assert_lines(
+        &support::execute(&exe, &workspace.0, &[], ""),
+        &["-16000000|-2048"],
+    );
+}

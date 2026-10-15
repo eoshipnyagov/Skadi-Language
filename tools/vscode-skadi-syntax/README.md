@@ -21,7 +21,7 @@ Skadi surface.
 1. Build package:
    - `npx @vscode/vsce package --allow-missing-repository`
 2. Install in VS Code:
-   - `code --install-extension skadi-syntax-0.3.14.vsix`
+   - `code --install-extension skadi-syntax-0.3.15.vsix`
 
 ## File extensions and naming
 
@@ -41,7 +41,7 @@ Skadi surface.
 - core type names, constants, and canonical aliases (`Bool`, `Char`, `PI`, `TAU`, `EPSILON`)
 - builtins (`output`, `read`, `contains`, `len`, `byte_len`, `slice`, `split`, `find`, `concat`, `args`, `fs.*`, math core)
 - Unicode scalar `Symbol` type; highlighting is a syntax aid, not a guarantee that every form is migrated to the current CLI backend
-- Unicode composition/conversions: `join`, `symbol_text`, `symbol_code`, `symbol_from_text`, `symbol_from_code`
+- Unicode composition/conversions: `join`, `symbol_text`, `symbol_code`, `symbol_from_text`, `symbol_from_code`, `to_text`
 - member calls/access (`.push()`, `.pop()`, `.field`, and custom methods like `.inc()`)
 - struct literal field names, `ByteSize`, memory size literals and
   `memory.child`/`memory.static`

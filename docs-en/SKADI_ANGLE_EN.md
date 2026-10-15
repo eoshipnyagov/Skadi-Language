@@ -71,6 +71,7 @@ results follow the ordinary math policy.
 
 `Angle` is value-safe in structs, Lists, `Task(Angle)`, and `Channel(Angle)`.
 The MVP does not include dimensional algebra, angular
-velocity, automatic `output(Angle)`, or a fixed-point embedded representation.
+velocity or a fixed-point embedded representation. Output(Angle) and to_text(Angle)
+use compact degrees with deg; as_degrees/as_radians explicitly extract a numeric value.
 
 Compile-checked showcase: `benchmarks/bench_15_angle_navigation.skd`.
