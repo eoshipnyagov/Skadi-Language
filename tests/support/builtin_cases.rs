@@ -17,6 +17,11 @@ fn case(name: &'static str, body: &str, invalid: &str) -> Case {
 // Each registry entry has executable assertions, not just a mention in a source file.
 pub fn cases() -> Vec<Case> {
     let mut cases = vec![
+        case("rotate", "new Vec2 a = {x = 1.0, y = 0.0}\nnew Vec2 b = rotate(a, 90deg)\noutput(abs(b.y - 1.0) < 0.0001)\nb = rotate(a, 0deg)\noutput(b.x == 1.0)", "rotate(1, 90deg)"),
+        case("angle_delta", "output(abs(as_degrees(angle_delta(350deg, 10deg))-20.0) < 0.0001)\noutput(abs(as_degrees(angle_delta(0deg,180deg))+180.0) < 0.0001)", "angle_delta(0, 90deg)"),
+        case("lerp_angle", "output(abs(as_degrees(lerp_angle(350deg,10deg,0.5))) < 0.0001)\noutput(abs(as_degrees(lerp_angle(350deg,10deg,2.0))-30.0) < 0.0001)", "lerp_angle(0deg,90deg,true)"),
+        case("as_degrees", "output(abs(as_degrees(90deg)-90.0) < 0.0001)\noutput(as_degrees(0deg) == 0.0)", "as_degrees(90)"),
+        case("duration_from_seconds", "new Duration value = duration_from_seconds(0.25) on error { return 1 }\noutput(value == 250ms)\nvalue = duration_from_seconds(sqrt(-1.0)) on error { output(value == 250ms) }", "new Duration value = duration_from_seconds(true) on error { return 1 }"),
         case("replace", "output(replace(\"aaaaa\", \"aa\", \"b\") == \"bba\")\noutput(replace(\"ab\", \"\", \"-\") == \"-a-b-\")", "replace(true, \"a\", \"b\")"),
         case("text_bytes", "new u8 List bytes = text_bytes(\"Я\\0\")\noutput(len(bytes) == 3)\noutput(bytes[0] == 208 and bytes[2] == 0)", "text_bytes(1)"),
         case("text_from_utf8", "new Text text = text_from_utf8([208, 175]) on error { return 1 }\noutput(text == \"Я\")\ntext = text_from_utf8([255]) on error { output(text == \"Я\") }", "new Text text = text_from_utf8([true]) on error { return 1 }"),

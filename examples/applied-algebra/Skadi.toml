@@ -1,0 +1,6 @@
+[package]
+name = "applied_algebra"
+version = "0.1.0"
+
+[build]
+entry = "main.skd"

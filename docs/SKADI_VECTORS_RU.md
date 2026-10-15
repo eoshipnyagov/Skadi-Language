@@ -63,6 +63,8 @@ new Vec2 halfway = position + (delta * 0.5)
 | `distance` | два `VecN` одной размерности | `Float` |
 | `distance_sq` | два `VecN` одной размерности | `Float` |
 | `cross` | два `Vec3` | `Vec3` |
+| `lerp` | два одинаковых VecN и numeric t | тот же VecN; t не ограничен |
+| `rotate` | Vec2 и Angle | Vec2 |
 
 ```skadi
 new Vec3 east = {x = 1.0, y = 0.0, z = 0.0}
@@ -74,6 +76,21 @@ new Float separation = distance(east, north)
 
 `normalize` возвращает нулевой вектор для нулевого входа. Это исключает
 непредсказуемый `NaN` в обычном безопасном сценарии.
+
+```skadi
+new Vec2 start = {x = 0.0, y = 0.0}
+new Vec2 finish = {x = 10.0, y = 20.0}
+new Vec2 middle = lerp(start, finish, 0.5)
+new Vec2 turned = rotate(finish, 90deg)
+output(middle.x, ", ", turned.y)
+```
+
+Lerp смешивает компоненты и допускает экстраполяцию. Double intermediates
+предотвращают лишнее переполнение разности конечных f32 endpoints; результат
+по-прежнему VecN из f32. Rotate использует обычную математическую ориентацию:
+(1,0) при +90deg становится примерно (0,1). На Canvas ось y направлена вниз,
+поэтому положительный поворот выглядит по часовой стрелке. Аргументы вычисляются
+один раз слева направо; операции не создают List/Text и не выделяют память.
 
 ## Value semantics и границы
 

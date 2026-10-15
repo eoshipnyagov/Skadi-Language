@@ -1,0 +1,18 @@
+fn advance(Vec2 position, Vec2 velocity, Duration step) returns Vec2 {
+    return position + velocity * (step / 1s)
+}
+
+new Duration step = duration_from_seconds(0.016) on error {
+    output("invalid frame duration")
+    return 1
+}
+new Vec2 position = {x = 0.0, y = 0.0}
+new Vec2 velocity = {x = 120.0, y = 0.0}
+new Angle heading = lerp_angle(350deg, 10deg, 0.5)
+new Angle turn = angle_delta(350deg, 10deg)
+new Vec2 directed = rotate(velocity, heading)
+new Vec2 next = advance(position, directed, step)
+new Vec2 display = lerp(position, next, 0.5)
+output("frame (ms): ", step / 1ms)
+output("turn (deg): ", as_degrees(turn))
+output("display position: ", display.x, ", ", display.y)

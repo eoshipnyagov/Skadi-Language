@@ -173,7 +173,7 @@ slots = 8
 timeout и stop; native launch failure. Очередь/thread pool — другая модель,
 не обязательная часть этого предложения.
 
-## 5. Прикладная математика и вывод: предложения, не реализовано
+## 5. Прикладная математика: реализовано; форматированный вывод отложен
 
 Сверка 2026-10-14: Vec2/3/4 с dot/cross/length/normalize/distance, Angle с
 тригонометрией/normalize_angle, Time/Duration и ByteSize уже работают. Не
@@ -183,11 +183,26 @@ quaternions, generic vectors и SIMD не требуются для текуще
 
 | Кандидат | Прикладная причина | Статус |
 | --- | --- | --- |
-| lerp(VecN, VecN, scalar) | Анимация положения/направления и сглаживание sensor values | Предлагаемая перегрузка существующего builtin; сейчас numeric only |
-| rotate(Vec2, Angle) | Steering и 2D-движение без повторения sin/cos формулы | Кандидат имени, ещё не builtin |
-| angle_delta(from, to) | Кратчайший поворот через границу -PI/PI | Кандидат; нужно закрепить порядок аргументов и направление ровно пол-оборота |
-| lerp_angle(from, to, t) | Не путать линейное смешивание radians с коротким поворотом | Кандидат; нужны extrapolation и normalization policy |
-| Checked создание Duration из fractional seconds | Внешние sensor/simulation значения; не для литерала, который можно выразить в ms/us/ns | Второй приоритет; rounding до ns, NaN/Infinity и i64 range требуют явного контракта |
+| lerp(VecN, VecN, scalar) | Анимация положения/направления и сглаживание sensor values | Реализовано; endpoints одной размерности, factor не ограничен |
+| rotate(Vec2, Angle) | Steering и 2D-движение без повторения sin/cos формулы | Реализовано; +90deg переводит (1,0) в (0,1) |
+| angle_delta(from, to) | Кратчайший поворот через границу диапазона | Реализовано; target-source в [-180deg,180deg), tie -180deg |
+| lerp_angle(from, to, t) | Кратчайший поворот, включая extrapolation | Реализовано; factor не ограничен, результат normalized [-180deg,180deg) |
+| duration_from_seconds(numeric) | Внешние fractional seconds | Реализовано; checked declaration/assignment, nearest ns с half-away-from-zero, finite/i64 checks |
+
+Уточнение 2026-10-15: degree-first source API. Angle хранится в radians, но
+пользователь пишет deg и выводит as_degrees; старый rad_to_deg сохранён.
+Нормализация результата lerp_angle отдельно одобрена пользователем. Integer
+seconds конвертируются точно без промежуточного double; Float/f64 следуют
+точности входного числа. Все helpers без heap allocation и clock/OS calls.
+Default Unicode backend поддержан; historical reference path явно отклоняет
+новые helper names, vector lerp использует общий C helper.
+
+Evidence: tests/applied_algebra.rs (7 parser/semantic/native/composition cases),
+tests/applied_algebra_cost.rs (no allocations at 1/4096 iterations, O0/O2),
+registry inventory with ordinary/boundary observations for all 101 builtins,
+existing Unicode numeric/unit/vector suites and official CLI showcase smoke.
+ASan/UBSan проверяет новый slice в WSL. Full slow compiler suite не запускается
+для этого bounded addition. VS Code 0.3.14 и docs lexer знают все новые names.
 
 Не добавлять VecN * Duration: это спрятало бы, в каких единицах задана скорость.
 Сегодня `velocity * (step / 1s)` корректен и прозрачен. Для базовой ByteSize
@@ -211,7 +226,7 @@ scaling без прикладной необходимости не добавл
   неявно для каждого аргумента. Оба пути разделяют правила представления,
   но не стоимость и lifetime результата.
 
-Это проект следующего bounded slice, не автоматически утверждённые API.
+Этот подраздел вывода остаётся предложением, не реализованным API.
 
 ## 6. Canvas Linux/macOS: оценка для отдельной реализации
 

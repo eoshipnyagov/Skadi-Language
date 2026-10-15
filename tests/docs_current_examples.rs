@@ -67,6 +67,18 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
             &["new Vec2 velocity = {x = 120.0"][..],
         ),
         (
+            "docs/SKADI_ANGLE_RU.md",
+            &["new Angle turn = angle_delta"][..],
+        ),
+        (
+            "docs/SKADI_VECTORS_RU.md",
+            &["new Vec2 start ="][..],
+        ),
+        (
+            "docs/SKADI_TIME_DURATION_RU.md",
+            &["new Float seconds = 0.25"][..],
+        ),
+        (
             "docs-en/SKADI_MATH_EN.md",
             &["new Vec2 velocity = {x = 120.0"][..],
         ),

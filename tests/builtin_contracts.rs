@@ -25,6 +25,11 @@ fn unicode_only(name: &str) -> bool {
             | "symbol_code"
             | "symbol_from_text"
             | "symbol_from_code"
+            | "rotate"
+            | "angle_delta"
+            | "lerp_angle"
+            | "as_degrees"
+            | "duration_from_seconds"
     )
 }
 

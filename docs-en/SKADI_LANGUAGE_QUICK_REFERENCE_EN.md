@@ -194,6 +194,13 @@ operators are checked, and unary `-` is rejected for unsigned values.
 
 ## Systems surface
 
+Applied helpers: `lerp(VecN, VecN, numeric)` preserves the vector dimension;
+`rotate(Vec2, Angle)` rotates in the x/y plane; `as_degrees(Angle)` returns Float.
+`angle_delta(from, to)` and `lerp_angle(from, to, t)` use shortest turns and
+normalize to [-180deg, 180deg), with -180deg for a half-turn. T is not clamped.
+`duration_from_seconds(numeric)` is a checked Duration declaration/assignment
+requiring on error; fractional nanoseconds round halfway away from zero.
+
 | Form | Meaning | Status |
 |---|---|---:|
 | `now`, `elapsed`, `sleep`, `delay` | Monotonic time and blocking delay | Experimental |

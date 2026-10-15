@@ -66,7 +66,23 @@ Builtins:
 On desktop hosts, `sleep` and `delay` currently have the same blocking behavior
 and return `0` after successful completion.
 
-## Arithmetic
+## Checked duration from seconds
+
+```skadi
+new Float seconds = 0.25
+new Duration interval = duration_from_seconds(seconds) on error { return 1 }
+output(as_nanoseconds(interval)) // 250000000
+```
+
+The checked declaration/assignment accepts numeric seconds (Float/f64 or integers),
+not Duration/Angle/Bool. On error is mandatory; failed assignment preserves the
+old destination. Fractional seconds round to the nearest nanosecond, halfway away
+from zero. Negative intervals are valid. NaN, Infinity and i64-nanosecond overflow
+invoke recovery before integer conversion. Integer seconds scale exactly with
+range checking. The operation performs no allocation or clock/OS call; precision
+already lost in an input Float cannot be recovered. Exact counts use integer * 1ns.
+
+## Arithmetic rules
 
 Supported combinations:
 

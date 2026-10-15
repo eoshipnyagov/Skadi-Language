@@ -25,7 +25,13 @@ output("step: ", step / 1ms, "ms, budget: ", as_bytes(budget), "b")
 Duration / Duration already yields a numeric ratio: step / 1s expresses seconds
 without another function or implicit unit mixing. Direct output of VecN/Angle/
 Duration/Time/ByteSize is still rejected; print components and explicit units.
-Vector/Angle lerp, rotate and a general value-to-Text conversion are not implemented.
+Vector lerp, rotate(Vec2, Angle), angle_delta and lerp_angle are implemented.
+Use deg literals and as_degrees for a degree-first interface. Duration from
+fractional seconds uses duration_from_seconds with on error. A general
+value-to-Text conversion is not implemented yet.
+Runnable headless project: [applied-algebra](../examples/applied-algebra/README.md).
+Use skadi check/build/run from its directory, or
+`skadi quick-run examples/applied-algebra/main.skd` from the repository root.
 Duration ratios are Float, not exact integer counts; use as_nanoseconds for an
 exact nanosecond count. The same distinction applies to ByteSize ratios versus
 as_bytes. Display preferences do not change the stored nominal type.

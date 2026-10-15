@@ -42,8 +42,16 @@ supported.
 | `normalize` | `VecN` | the same `VecN` |
 | `distance`, `distance_sq` | two same-dimension vectors | `Float` |
 | `cross` | two `Vec3` values | `Vec3` |
+| `lerp` | same-dimension VecN endpoints and numeric t | same VecN, without clamping t |
+| `rotate` | Vec2, Angle | Vec2 |
 
 `normalize` returns a zero vector for zero input.
+
+Vector lerp mixes components and allows extrapolation; double intermediates avoid
+overflowing a finite f32 endpoint difference unnecessarily. Results remain f32
+vectors. Rotate uses mathematical orientation: (1,0) rotated by +90deg becomes
+approximately (0,1). On a y-down Canvas this looks clockwise. Arguments evaluate
+once in source order; these operations allocate no List/Text or heap storage.
 
 ## Value boundaries and MVP limits
 

@@ -27,7 +27,13 @@ output("step: ", step / 1ms, "ms, budget: ", as_bytes(budget), "b")
 `Duration / Duration` уже даёт числовое отношение: `step / 1s` выражает секунды
 без новой функции и без неявного смешивания единиц. Прямые output(VecN/Angle/
 Duration/Time/ByteSize) пока запрещены: выводите компоненты и явно выбранные единицы.
-Vector/Angle lerp, rotate и общий перевод значения в Text пока не реализованы.
+Vector lerp, rotate(Vec2, Angle), angle_delta и lerp_angle реализованы.
+Для углов используйте deg-литералы и as_degrees; радианы не обязательны.
+Duration из дробных секунд создаётся через duration_from_seconds с on error.
+Общий перевод значения в Text пока не реализован.
+Готовый проект без окна: [applied-algebra](../examples/applied-algebra/README.md).
+Из его директории доступны skadi check/build/run; из корня репозитория —
+`skadi quick-run examples/applied-algebra/main.skd`.
 Отношение длительностей является Float, не точным целым числом: для точного
 количества наносекунд используйте as_nanoseconds. То же различие действует между
 ByteSize ratio и точным as_bytes; красивое представление не меняет тип хранения.

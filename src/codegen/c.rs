@@ -1481,6 +1481,9 @@ pub(super) fn ensure_codegen_supported_for_backend(
     options: CodegenOptions,
     recursive_lists: bool,
 ) -> Result<(), String> {
+    if !recursive_lists && program.statements.iter().any(|statement| stmt_uses_expression(statement, expression_uses_applied_math)) {
+        return Err("[SC-CG-301] applied angle/vector/duration helpers require the Unicode backend.".into());
+    }
     for statement in &program.statements {
         if let Statement::StructDecl { name, fields, .. } = statement
             && fields
@@ -2493,6 +2496,9 @@ pub fn transpile_program_to_c_with_options(
     if needs_vector_runtime {
         emit_vector_declarations(&mut out);
         emit_vector_runtime(&mut out, needs_math_runtime);
+        if needs_math_runtime {
+            out.push_str(include_str!("applied_math.c"));
+        }
     }
     if needs_visual_runtime {
         emit_visual_runtime(&mut out, needs_window_runtime);
@@ -8209,7 +8215,7 @@ fn vector_expr_type(expr: &Expression, declared: &HashMap<String, String>) -> Op
                 .and_then(|ty| list_elem_from_decl(ty))
                 .and_then(from_type_name)
         }
-        Expression::Call { name, args } if name == "normalize" => {
+        Expression::Call { name, args } if matches!(name.as_str(), "normalize" | "lerp") => {
             args.first().and_then(|arg| vector_expr_type(arg, declared))
         }
         Expression::Call { name, .. } if name == "cross" => Some("vec3"),
@@ -8997,6 +9003,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                         );
                     }
                     Builtin::Lerp if args.len() == 3 => {
+                        if let Some(vector) = vector_expr_type(&args[0], declared) {
+                            return format!("sk_applied_{vector}_lerp({}, {}, {})", emit_expr(&args[0], declared), emit_expr(&args[1], declared), emit_expr(&args[2], declared));
+                        }
                         let rendered = args
                             .iter()
                             .map(|arg| emit_expr(arg, declared))
@@ -9477,6 +9486,17 @@ fn stmt_uses_numeric_runtime(stmt: &Statement) -> bool {
 
 fn program_uses_numeric_runtime(program: &Program) -> bool {
     program.statements.iter().any(stmt_uses_numeric_runtime)
+}
+
+fn expression_uses_applied_math(expr: &Expression) -> bool {
+    match expr {
+        Expression::Call { name, args } => matches!(name.as_str(), "rotate" | "angle_delta" | "lerp_angle" | "duration_from_seconds" | "as_degrees") || args.iter().any(expression_uses_applied_math),
+        Expression::BinaryOp { left, right, .. } => expression_uses_applied_math(left) || right.as_deref().is_some_and(expression_uses_applied_math),
+        Expression::Index { base, index } => expression_uses_applied_math(base) || expression_uses_applied_math(index),
+        Expression::ListLiteral(items) => items.iter().any(expression_uses_applied_math),
+        Expression::StructConstruction { fields } => fields.values().any(|value| expression_uses_applied_math(value)),
+        _ => false,
+    }
 }
 
 fn expression_uses_math_call(expr: &Expression) -> bool {

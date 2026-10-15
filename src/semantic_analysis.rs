@@ -12,6 +12,7 @@ mod memory_effects;
 mod places;
 mod regions;
 mod unicode_sources;
+mod applied_math;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2466,6 +2467,7 @@ fn checked_numeric_conversion_target(builtin: Builtin) -> Option<ValueType> {
         Builtin::AsU32 => Some(ValueType::U32),
         Builtin::AsU64 => Some(ValueType::U64),
         Builtin::AsF32 => Some(ValueType::Float),
+        Builtin::DurationFromSeconds => Some(ValueType::Duration),
         _ => None,
     }
 }
@@ -8410,7 +8412,7 @@ fn infer_expression_type(
                     | Builtin::AsU16
                     | Builtin::AsU32
                     | Builtin::AsU64
-                    | Builtin::AsF32 => Err(sem_err(
+                    | Builtin::AsF32 | Builtin::DurationFromSeconds => Err(sem_err(
                         SEM_INVALID_CONTEXT,
                         format!(
                             "checked numeric conversion '{}' requires assignment with 'on error'.",
@@ -8682,7 +8684,8 @@ fn infer_expression_type(
                         }
                         Ok(numeric_result_type(&[ty], false))
                     }
-                    Builtin::Lerp | Builtin::InverseLerp | Builtin::Smoothstep => {
+                    Builtin::Lerp | Builtin::InverseLerp | Builtin::Smoothstep
+                    | Builtin::Rotate | Builtin::AngleDelta | Builtin::LerpAngle => {
                         let arg_tys = args
                             .iter()
                             .map(|arg| {
@@ -8696,6 +8699,11 @@ fn infer_expression_type(
                                 )
                             })
                             .collect::<Result<Vec<_>, _>>()?;
+                        if matches!(builtin, Builtin::Rotate | Builtin::AngleDelta | Builtin::LerpAngle)
+                            || (builtin == Builtin::Lerp && matches!(arg_tys[0], ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4))
+                        {
+                            return applied_math::result(name, builtin, &arg_tys);
+                        }
                         ensure_numeric_args(name, &arg_tys)?;
                         Ok(numeric_result_type(&arg_tys, false))
                     }
@@ -8782,7 +8790,7 @@ fn infer_expression_type(
                         }
                         Ok(ValueType::Angle)
                     }
-                    Builtin::RadToDeg | Builtin::AsRadians => {
+                    Builtin::RadToDeg | Builtin::AsRadians | Builtin::AsDegrees => {
                         let ty = infer_expression_type(
                             &args[0],
                             scope,

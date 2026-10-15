@@ -212,13 +212,19 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `floor`, `ceil`, `round` | numeric | `Float` |
 | `sign` | numeric | Сохраняет `Int`, иначе `Float` |
 | `trunc`, `fract` | numeric | `Float` |
-| `lerp`, `inverse_lerp`, `smoothstep` | numeric, numeric, numeric | `Float` |
+| `lerp` | numeric endpoints и t; либо два одинаковых VecN и numeric t | Float/f64 либо тот же VecN; без clamp |
+| `inverse_lerp`, `smoothstep` | numeric, numeric, numeric | `Float` |
 | `remap` | пять numeric | `Float` |
 | `sqrt`, `root` | numeric; numeric, numeric | `Float` |
 | `sin`, `cos`, `tan` | `Angle` | `Float` |
 | `asin`, `acos`, `atan` | numeric | `Angle` |
 | `atan2` | numeric, numeric | `Angle` |
 | `normalize_angle` | `Angle` | `Angle` в `[-PI, PI)` |
+| `angle_delta` | Angle from, Angle to | Кратчайшая разница в [-180deg, 180deg); tie -180deg |
+| `lerp_angle` | Angle from, Angle to, numeric t | Кратчайший поворот, normalized [-180deg, 180deg); без clamp |
+| `as_degrees` | Angle | Float в градусах; без необходимости работать в радианах |
+| `rotate` | Vec2, Angle | Vec2 |
+| `duration_from_seconds` | numeric seconds | Duration; checked declaration/assignment с on error |
 | `is_nan`, `is_finite`, `is_infinite` | numeric или `Angle` | `Bool` |
 | `deg_to_rad` | numeric degrees | `Angle` |
 | `rad_to_deg`, `as_radians` | `Angle` | `Float` |

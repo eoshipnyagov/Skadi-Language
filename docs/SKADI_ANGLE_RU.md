@@ -2,7 +2,9 @@
 
 Статус: experimental `Angle` MVP текущей линии `v1.2`.
 
-`Angle` - nominal-тип угла. Он хранится как `f32` radians, но не является alias
+`Angle` - nominal-тип угла. В пользовательском коде удобно писать `90deg` и
+читать результат через `as_degrees(angle)`; знание радиан для этих операций не
+требуется. Он хранится как `f32` radians, но не является alias
 для `Float`: единица и назначение значения остаются видимыми в исходном коде и
 проверяются semantic pass.
 
@@ -13,7 +15,7 @@ new Angle heading = 45deg
 new Float x = cos(heading)
 new Float y = sin(heading)
 new Angle measured = atan2(y, x)
-new Float measured_degrees = rad_to_deg(measured)
+new Float measured_degrees = as_degrees(measured)
 ```
 
 ## Литералы
@@ -57,6 +59,7 @@ new Float degrees = rad_to_deg(measured)
 - `deg_to_rad(Int/Float)` возвращает `Angle`;
 - `atan2(Float, Float)` возвращает `Angle`;
 - `rad_to_deg(Angle)` возвращает `Float` в градусах;
+- `as_degrees(Angle)` возвращает тот же результат под более прямым именем;
 - `as_radians(Angle)` возвращает `Float` в радианах;
 - literal `...rad` создаёт `Angle` непосредственно из radians.
 
@@ -68,6 +71,23 @@ numeric и возвращают `Angle`; `normalize_angle(Angle)` приводи
 Обычные math domain failures следуют IEEE 754 / C `math.h`: например,
 `asin(2.0)` возвращает `NaN`. Результат проверяется через `is_nan`, `is_finite`
 или `is_infinite`, без обязательного `on error`.
+
+## Кратчайший поворот
+
+```skadi
+new Angle turn = angle_delta(350deg, 10deg)
+new Angle middle = lerp_angle(350deg, 10deg, 0.5)
+output(as_degrees(turn))   // около 20 градусов
+output(as_degrees(middle)) // около 0 градусов
+```
+
+`angle_delta(from, to)` возвращает кратчайшую знаковую разницу target-source.
+`lerp_angle(from, to, t)` идёт по этому пути; t не ограничивается 0..1, поэтому
+экстраполяция допустима. Оба результата нормализованы в `[-180deg, 180deg)`.
+Ровно половина оборота выбирает `-180deg`. Это означает, что при t=0 результат
+эквивалентен исходному направлению, но может иметь другую числовую запись:
+350deg нормализуется примерно в -10deg. IEEE NaN/Infinity следуют math policy.
+Радианный эквивалент диапазона — [-PI, PI); это не требование писать код в радианах.
 
 ## Контейнеры и concurrency
 

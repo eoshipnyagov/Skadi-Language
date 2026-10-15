@@ -40,7 +40,7 @@ class SyntaxHighlightingTests(unittest.TestCase):
         self.assertIn((Name.Builtin, "byte_len"), tokens)
         self.assertIsNotNone(re.search(grammar_pattern("builtins"), 'split(text, ",")'))
         self.assertIn((Name.Builtin, "split"), docs_tokens('split(text, ",")'))
-        for name in ("replace", "text_bytes", "text_from_utf8", "join", "symbol_text", "symbol_code", "symbol_from_text", "symbol_from_code"):
+        for name in ("replace", "text_bytes", "text_from_utf8", "join", "symbol_text", "symbol_code", "symbol_from_text", "symbol_from_code", "rotate", "angle_delta", "lerp_angle", "as_degrees", "duration_from_seconds"):
             with self.subTest(builtin=name):
                 self.assertIsNotNone(re.search(grammar_pattern("builtins"), f"{name}(value)"))
                 self.assertIn((Name.Builtin, name), docs_tokens(f"{name}(value)"))

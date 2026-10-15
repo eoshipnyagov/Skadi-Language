@@ -90,6 +90,23 @@ new Duration spent = elapsed(started_at)
 Если разница с искусственно сдвинутой точкой времени не помещается в i64,
 runtime сообщает SC-RT-320 до вычитания, без signed overflow.
 
+### `duration_from_seconds(number) returns Duration`
+
+```skadi
+new Float seconds = 0.25
+new Duration interval = duration_from_seconds(seconds) on error { return 1 }
+output(as_nanoseconds(interval)) // 250000000
+```
+
+Checked declaration/assignment принимает обычное numeric значение (Float/f64
+или integer), не Duration/Angle/Bool. Требуется on error; отказ присваивания
+сохраняет прежний destination. Дробные секунды округляются к ближайшей
+наносекунде, ровно половина — от нуля. Отрицательные интервалы допустимы;
+NaN, Infinity и выход за i64 nanoseconds вызывают handler до integer cast.
+Integer seconds масштабируются точно с предварительной проверкой диапазона.
+Операция не выделяет память и не обращается к clock/OS. Точность, уже потерянная
+во входном Float, не восстанавливается; для точных counts используйте integer * 1ns.
+
 ### `sleep(Duration) returns Int` и `delay(Duration) returns Int`
 
 ```skadi

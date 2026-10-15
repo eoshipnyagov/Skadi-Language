@@ -1,6 +1,7 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
 mod channels;
+mod applied;
 mod control;
 mod debug;
 mod ffi;
@@ -437,6 +438,7 @@ struct Lowerer {
     needs_canvas_text: bool,
     needs_time: bool,
     needs_math: bool,
+    needs_applied: bool,
     needs_bits: bool,
     needs_wrapping: bool,
     needs_unsigned_units: bool,
@@ -2075,6 +2077,9 @@ impl Lowerer {
                 if let Some(value) = self.text_call(name, args)? {
                     return Ok(value);
                 }
+                if let Some(value) = self.applied_call(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.vector_call(name, args)? {
                     return Ok(value);
                 }
@@ -3283,6 +3288,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_canvas_text: false,
         needs_time: false,
         needs_math: false,
+        needs_applied: false,
         needs_bits: false,
         needs_wrapping: false,
         needs_unsigned_units: false,
@@ -3577,6 +3583,9 @@ pub(super) fn transpile_unicode_with_map(
         super::runtime_numbers::emit_unsigned_unit_runtime(&mut prelude);
     }
     super::runtime_vectors::emit_vector_declarations(&mut prelude);
+    if lower.needs_applied {
+        prelude.push_str(include_str!("applied_math.c"));
+    }
     if lower.needs_vectors {
         super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
     }
