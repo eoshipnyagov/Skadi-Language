@@ -237,7 +237,31 @@ Task/Channel/file composition и стоимость (одна Text allocation н
 при 1/4096 iterations, без Text allocation для output). Полный compiler suite
 для bounded addition не запускается. Registry дополнен до 102 builtins.
 
-## 6. Canvas Linux/macOS: оценка для отдельной реализации
+## 6. Числовые диапазоны без списка
+
+Связанный bounded UX slice 2026-10-17: реализован range(stop), range(start, stop)
+и range(start, stop, step) как прямой источник iterate/for-in, не новый value-type
+или List. Оба C backend используют общий stack cursor O(1). Start включён,
+stop исключён; default start=0, step=1. Неверное направление даёт пустой обход.
+Нулевой literal-шаг отклоняется semantic pass; computed zero — SC-RT-350 даже
+для пустого диапазона. Ошибка шага не перехватывается on error.
+
+Границы/шаг вычисляются один раз слева направо до binding переменной цикла.
+Переменная получает отдельное значение на каждой итерации; её изменение не
+меняет cursor. Поддержаны Int и одинаковые signed fixed-width types с fitting
+literal operands; width не угадывается только по внешней форме выражения.
+Unsigned/Float/Bool, mixed widths и first-class range expressions отклоняются.
+Последний шаг не выполняет переполняющее сложение: unsigned distance/stride
+сравниваются до продвижения, включая полный i64 span и INT64_MIN step.
+
+Tests/range_iteration.rs: формы/formatter, пустые и обратные ranges, exact-once
+side effects, shadowing/item mutation, break/continue/return и resource cleanup,
+signed widths/Int profiles, i64 boundaries, Task/Memory recovery и отсутствие
+allocator calls при 1/4096 iterations. CLI seam проверяет format/check/build/run/
+quick-run; пример examples/range-counting. Public RU/EN control-flow справка
+описывает реализованный контракт; registry содержит 103 builtins.
+
+## 7. Canvas Linux/macOS: оценка для отдельной реализации
 
 Рекомендация: добавить desktop presenters без смены Canvas source API и без
 переписывания software rasterizer. На текущем checkpoint GUI есть только у

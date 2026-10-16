@@ -1,0 +1,15 @@
+new Int total = 0
+iterate range(5) as i {
+    total = total + i
+}
+output("sum: ", total)
+
+new Int List squares = []
+iterate range(1, 6) as i {
+    squares.push(i * i)
+}
+output("last square: ", squares[4])
+
+iterate range(5, 0, -2) as remaining {
+    output("tick: ", remaining)
+}

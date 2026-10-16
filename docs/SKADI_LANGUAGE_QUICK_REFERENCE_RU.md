@@ -127,6 +127,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Условный цикл | `while condition { ... }` | Stable |
 | Бесконечный цикл | `loop { ... }` | Stable |
 | Канонический обход | `iterate items as item { ... }` | Stable |
+| Числовой диапазон (`range`) | `iterate range(stop) as i { ... }`; также range(start, stop[, step]) | Без List; конец исключён, шаг не 0 |
 | Альтернативный обход | `for item in items { ... }` | Stable |
 | Управление циклом | `break`, `continue` | Stable |
 | Пустой statement | `pass` | Stable |

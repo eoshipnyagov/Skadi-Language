@@ -5,6 +5,7 @@ mod applied;
 mod control;
 mod debug;
 mod display;
+mod ranges;
 mod ffi;
 mod input;
 mod interrupts;
@@ -441,6 +442,7 @@ struct Lowerer {
     needs_math: bool,
     needs_applied: bool,
     needs_display: bool,
+    needs_range: bool,
     needs_bits: bool,
     needs_wrapping: bool,
     needs_unsigned_units: bool,
@@ -2468,6 +2470,9 @@ impl Lowerer {
         if self.when_statement(statement)? {
             return Ok(());
         }
+        if self.range_statement(statement)? {
+            return Ok(());
+        }
         if self.memory_statement(statement)? {
             return Ok(());
         }
@@ -3296,6 +3301,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_math: false,
         needs_applied: false,
         needs_display: false,
+        needs_range: false,
         needs_bits: false,
         needs_wrapping: false,
         needs_unsigned_units: false,
@@ -3577,6 +3583,9 @@ pub(super) fn transpile_unicode_with_map(
         prelude.push_str(include_str!("debug_runtime.c"));
     }
     super::runtime_numbers::emit_numeric_runtime(&mut prelude, options.int_width);
+    if lower.needs_range {
+        prelude.push_str(include_str!("range_runtime.c"));
+    }
     if lower.needs_math {
         super::runtime_numbers::emit_math_runtime(&mut prelude);
     }

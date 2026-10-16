@@ -2319,7 +2319,10 @@ pub fn transpile_program_to_c_with_options(
     let needs_io_runtime = program_uses_io_runtime(program);
     let needs_math_runtime = program_uses_math_runtime(program);
     let needs_bit_runtime = program_uses_bit_runtime(program);
-    let needs_numeric_runtime = program_uses_numeric_runtime(program);
+    let needs_range_runtime = program.statements.iter().any(|statement| {
+        stmt_uses_expression(statement, |expr| matches!(expr, Expression::Call { name, .. } if name == "range"))
+    });
+    let needs_numeric_runtime = program_uses_numeric_runtime(program) || needs_range_runtime;
     let needs_external_buffer = program.statements.iter().any(|statement| {
         matches!(
             statement,
@@ -2393,6 +2396,9 @@ pub fn transpile_program_to_c_with_options(
     }
     if needs_numeric_runtime {
         emit_numeric_runtime(&mut out, options.int_width);
+    }
+    if needs_range_runtime {
+        out.push_str(include_str!("range_runtime.c"));
     }
     if needs_wrapping_runtime {
         emit_wrapping_runtime(&mut out);
@@ -5604,6 +5610,33 @@ fn emit_statement_body(
                     Expression::VariableReference(v) => v.clone(),
                     _ => "item".to_string(),
                 };
+                if let Expression::Call { name, args } = coll.as_ref()
+                    && name == "range"
+                {
+                    let ty = args.iter().filter(|arg| signed_integer_literal(arg).is_none())
+                        .find_map(|arg| fixed_integer_expr_suffix(arg, declared)).unwrap_or("Int");
+                    let c_type = map_skadi_type_to_c(Some(ty));
+                    out.push_str(&format!("{pad}{{\n"));
+                    let mut values = Vec::new();
+                    for arg in args {
+                        let value = format!("__sk_range_arg_{}", state.next_id());
+                        out.push_str(&format!("{pad}    {c_type} {value} = {};\n", emit_contextual_expr(arg, Some(ty), declared)));
+                        values.push(value);
+                    }
+                    let (start, stop, step) = match values.as_slice() {
+                        [stop] => ("0", stop.as_str(), "1"),
+                        [start, stop] => (start.as_str(), stop.as_str(), "1"),
+                        [start, stop, step] => (start.as_str(), stop.as_str(), step.as_str()),
+                        _ => unreachable!("validated range arity"),
+                    };
+                    let cursor = format!("__sk_range_{}", state.next_id());
+                    out.push_str(&format!("{pad}    for (SkRange {cursor} = sk_range_create({start}, {stop}, {step}); {cursor}.active; sk_range_advance(&{cursor})) {{\n{pad}        {c_type} {var_name} = ({c_type}){cursor}.current;\n"));
+                    let mut inner = declared.clone();
+                    inner.insert(var_name, ty.to_string());
+                    emit_loop_block(body, out, indent + 2, &mut inner, fn_ctx, place_ctx, state);
+                    out.push_str(&format!("{pad}    }}\n{pad}}}\n"));
+                    return;
+                }
                 let mut coll_expr = emit_expr(coll, declared);
                 if expression_returns_owned_list(coll, declared) {
                     let ty = match coll.as_ref() {

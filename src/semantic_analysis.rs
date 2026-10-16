@@ -13,6 +13,7 @@ mod places;
 mod regions;
 mod unicode_sources;
 mod applied_math;
+mod ranges;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4705,9 +4706,16 @@ fn analyze_statement(
             let original_memory_state = memory_state.clone();
             let mut loop_scope = scope.clone();
             let mut loop_memory_state = original_memory_state.clone();
+            let range_item_ty = if let Some(collection) = condition {
+                ranges::item_type(collection, scope, memory_state, functions, structs, fn_ctx.as_ref())?
+            } else {
+                None
+            };
             if let Some(init) = initialization {
                 if let Expression::VariableReference(name) = init.as_ref() {
-                    let inferred_item_ty = if let Some(coll) = condition {
+                    let inferred_item_ty = if let Some(ty) = &range_item_ty {
+                        ty.clone()
+                    } else if let Some(coll) = condition {
                         match infer_expression_type(
                             coll,
                             &loop_scope,
@@ -4745,7 +4753,7 @@ fn analyze_statement(
                     )?;
                 }
             }
-            if let Some(cond) = condition {
+            if let Some(cond) = condition && range_item_ty.is_none() {
                 let _ = infer_expression_type(
                     cond,
                     &loop_scope,
@@ -7992,6 +8000,10 @@ fn infer_expression_type(
                     ));
                 }
                 return match builtin {
+                    Builtin::Range => Err(sem_err(
+                        SEM_INVALID_CONTEXT,
+                        "builtin 'range' is only available as a direct for/iterate loop source; it does not create a List.".into(),
+                    )),
                     Builtin::ToText if unicode_sources::enabled() => {
                         let ty = infer_expression_type(
                             &args[0], scope, memory_state, functions, structs, fn_ctx,

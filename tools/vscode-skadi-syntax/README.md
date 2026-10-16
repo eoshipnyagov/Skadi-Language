@@ -21,7 +21,7 @@ Skadi surface.
 1. Build package:
    - `npx @vscode/vsce package --allow-missing-repository`
 2. Install in VS Code:
-   - `code --install-extension skadi-syntax-0.3.15.vsix`
+   - `code --install-extension skadi-syntax-0.3.16.vsix`
 
 ## File extensions and naming
 
@@ -54,7 +54,7 @@ Skadi surface.
   `Key`, `MouseButton`, `windows.open`, and current drawing/input methods
 - label members, struct field declarations, and typed variable declarations
 - paired control forms like `on error`, `place in`, and `iterate ... as ...`
-- operators and function call highlighting
+- operators and function call highlighting, including allocation-free range loop sources
 - snippets for functions, error handling, regions, tasks/channels, interrupts,
   ownership borrows, Canvas windows, and frame input
 

@@ -15,6 +15,7 @@ pub enum Builtin {
     SymbolCode,
     SymbolFromCode,
     ToText,
+    Range,
     Concat,
     FsList,
     FsIsDir,
@@ -125,6 +126,13 @@ pub struct BuiltinSpec {
 }
 
 const BUILTIN_SPECS: &[BuiltinSpec] = &[
+    BuiltinSpec {
+        builtin: Builtin::Range,
+        name: "range",
+        arity: 1,
+        category: BuiltinCategory::CoreCollectionText,
+        enabled: true,
+    },
     BuiltinSpec {
         builtin: Builtin::ToText,
         name: "to_text",
@@ -859,6 +867,7 @@ pub fn builtin_arity(b: Builtin) -> usize {
 pub fn builtin_accepts_arity(b: Builtin, actual: usize) -> bool {
     match b {
         Builtin::Output => actual >= 1,
+        Builtin::Range => (1..=3).contains(&actual),
         _ => actual == builtin_arity(b),
     }
 }
@@ -866,6 +875,7 @@ pub fn builtin_accepts_arity(b: Builtin, actual: usize) -> bool {
 pub fn builtin_arity_description(b: Builtin) -> String {
     match b {
         Builtin::Output => "at least 1 argument".to_string(),
+        Builtin::Range => "1, 2 or 3 arguments".to_string(),
         _ => format!("{} arguments", builtin_arity(b)),
     }
 }
