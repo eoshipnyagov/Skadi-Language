@@ -191,7 +191,7 @@ place in outer {
         saved = recovered
     }
 } on error { output("unexpected outer failure") }
-outer.clear()
+outer.reset()
 output(saved)
 "#,
         &["parent allocator"],

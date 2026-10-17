@@ -2662,8 +2662,12 @@ pub fn transpile_program_to_c_with_options(
             );
         }
     }
+    let main_returns_status = options.target == CTarget::Desktop && program.statements.iter().any(|stmt| {
+        matches!(stmt, Statement::FunctionDef { name, returns: Some(ty), .. } if name == "main" && ty == "Int")
+    });
     if user_main_present {
         out.push_str("    ");
+        if main_returns_status { out.push_str("SkInt __sk_entry_status = "); }
         out.push_str(&map_function_name("main"));
         out.push_str("();\n");
     }
@@ -2676,7 +2680,7 @@ pub fn transpile_program_to_c_with_options(
         out.push_str("    sk_debug_leave();\n");
     }
     if options.target == CTarget::Desktop {
-        out.push_str("    return 0;\n");
+        out.push_str(if main_returns_status { "    return (int)__sk_entry_status;\n" } else { "    return 0;\n" });
     }
     out.push_str("}\n");
 

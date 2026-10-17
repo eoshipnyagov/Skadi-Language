@@ -1,5 +1,13 @@
 # Memory
 
+## Region Reset
+
+The region operation is `Memory.reset()`. The former `Memory.clear()` is rejected
+with a migration hint, not kept as an alias. Reset invalidates regional data but
+does not close the region; its budget can be reused. There is no per-object
+`free()`. `.clear()` is an ordinary method name, as in `Canvas.clear(Color)` or
+a user-defined method; this does not add List.clear().
+
 The `v1.2` memory model is an experimental region runtime with fixed, growing,
 child, and static regions.
 
@@ -15,15 +23,15 @@ place in scratch {
     output("budget exceeded")
 }
 
-scratch.clear()
+scratch.reset()
 ```
 
 `Memory` is a capability, not a regular copyable value. Dynamic payload created
 inside `place in` is tied to the active region. Semantic checks reject dangerous
-escapes and use after `clear`.
+escapes and use after `reset()`.
 
 These rules also apply through functions: if `reset(scratch)` may call
-`scratch.clear()`, previous regional values become unavailable. Methods, nested
+`scratch.reset()`, previous regional values become unavailable. Methods, nested
 calls and continuing `on error` handlers are included. A fresh result after
 region reuse is valid; old values do not become valid again. An independent
 copy made outside the region before clearing it remains usable.
@@ -54,7 +62,7 @@ place in scratch {
     }
     // scratch remains the active region here.
 }
-scratch.clear()
+scratch.reset()
 ```
 
 A loop inside `place in` preserves its active region. A loop exit that crosses

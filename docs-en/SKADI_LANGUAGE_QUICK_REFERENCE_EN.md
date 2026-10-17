@@ -1,5 +1,11 @@
 # Skadi Language Quick Reference
 
+Programs use either ordered top-level script statements without main, or an
+automatically invoked main without top-level executable statements or variables.
+Explicit main calls are forbidden; see [entrypoints](functions-errors.en.md#entrypoint).
+`output` also prints [nested Lists](lists.en.md#readable-output) without a List
+copy or temporary Text. `to_text(List)` remains unsupported.
+
 This is the compact inventory of the current public language surface.
 
 Implemented core forms use the default Unicode CLI backend. Numeric/unit/vector
@@ -123,7 +129,7 @@ Readonly, hidden-field and Memory lifetime checks apply to the root owner.
 | `slice` | `Text, Int, Int` | `Text` |
 | `concat` | `Text, Text` | `Text` |
 | `args` | none | `Text List`; Unicode CLI requires `on error` |
-| `output` | one or more `Int\|Float\|Bool\|Char\|Text` values | `Int`; no implicit separators, one newline |
+| `output` | one or more printable values, including nested Lists | `Int`; no implicit separators, one newline |
 | `input` | `Text` | `Text`; Unicode CLI requires `on error` |
 | `read` | `Text\|Path` | `Text`; Unicode CLI requires `on error` |
 | `write` | `Text\|Path, Text` | no value; mandatory `on error` |
@@ -218,7 +224,7 @@ requiring on error; fractional nanoseconds round halfway away from zero.
 | `memory.child(1kb)` | Fixed child of the active parent region | Experimental |
 | `memory.static(4kb)` | Root-only static buffer | Experimental |
 | `place in m { ... } on error { ... }` | Region placement/recovery | Experimental |
-| `m.clear()` | Clear a region | Experimental |
+| `m.reset()` | Clear a region | Experimental |
 | `Task t = run worker()` | Spawn a native task | Experimental |
 | `value = wait t` | Join and retrieve result | Experimental |
 | `value = wait t for 250ms on error { ... }` | Timed wait; success consumes the handle, timeout preserves it in the handler | Experimental |

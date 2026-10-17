@@ -272,7 +272,7 @@
   - полный контракт: [Векторы](vectors.md).
 - memory model MVP surface - `Experimental / Partial`
   - frontend принимает `Memory name = memory(size[, policies])`, `memory.child`,
-    `memory.static`, `place in memory { ... } on error { ... }` и `memory.clear()`;
+    `memory.static`, `place in memory { ... } on error { ... }` и `memory.reset()`;
   - semantic layer проверяет базовые escape / use-after-clear правила только для dynamic payload (`Text`, `List`, и struct-значений с такими полями);
   - `Memory` считается capability/resource handle, а не обычным storable value type;
   - `allow grow` использует segmented chunks без перемещения старых allocations;

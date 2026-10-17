@@ -143,7 +143,7 @@ fn inside(Memory arena) returns Int {
 }
 Memory arena = memory(4kb)
 output(inside(arena))
-arena.clear()
+arena.reset()
 new Text after = concat("after", " return")
 output(after)
 "#,

@@ -201,7 +201,7 @@ place in arena {
     words = make(arena)
     row.name = concat("copied", " field")
 }
-arena.clear()
+arena.reset()
 output(words[0], "|", row.name)
 "#,
         &["region text|copied field"],

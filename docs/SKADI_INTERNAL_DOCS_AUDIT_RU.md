@@ -92,7 +92,7 @@ regions и policy-driven bounded allocation.
 - `memory.child(ByteSize)` внутри активного parent-region;
 - root-only `memory.static(<ByteSize literal>)`;
 - `place in name { ... } on error { ... }`;
-- `name.clear()`;
+- `name.reset()`;
 - проверки escape/use-after-clear для динамического payload;
 - thread-local active region;
 - `move` state machine для `Canvas`, `Window`, `Interrupt` и owning `Channel`;

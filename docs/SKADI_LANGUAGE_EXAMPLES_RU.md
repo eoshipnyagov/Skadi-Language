@@ -231,11 +231,11 @@ place in scratch_memory {
     new Text preview_text = read("input.txt") on error { return 1 }
     output(preview_text)
 } on error {
-    scratch_memory.clear()
+    scratch_memory.reset()
     output("memory region overflow")
 }
 
-scratch_memory.clear()
+scratch_memory.reset()
 ```
 
 Region имеет фиксированную ёмкость. Dynamic payload из локальной `Memory` нельзя

@@ -153,7 +153,7 @@ fn render(Memory scratch) {
 Memory scratch = memory(1kb)
 place in scratch {
     new Int List values = [1]
-    scratch.clear()
+    scratch.reset()
     values[0] = 3
 }
 "#;

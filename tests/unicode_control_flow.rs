@@ -218,7 +218,7 @@ Memory arena = memory(4kb)
 new Text List words = make(arena)
 new Text removed = "previous"
 removed = words.pop() on error { return 1 }
-arena.clear()
+arena.reset()
 output(removed, "|", len(removed))
 "#,
         &["region item|11"],

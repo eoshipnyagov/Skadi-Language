@@ -149,14 +149,14 @@ fn build(Memory arena) returns Row List {
 Memory arena = memory(128b, allow grow)
 new Row List saved = []
 saved = build(arena)
-arena.clear()
+arena.reset()
 new Row value = saved[0]
 output(value.name, "|", value.numbers[1])
 place in arena {
     new Row List rows = [{name = "A", numbers = [1,2,3]}]
     rows.push({name = "B", numbers = [4,5,6]})
 }
-arena.clear()
+arena.reset()
 output("cleared")
 "#,
         &["Я🙂|2", "cleared"],
@@ -293,7 +293,7 @@ fn nested_lists_do_not_bypass_type_readonly_resource_or_clear_rules() {
         "struct Row { File file }\nChannel(Row List) messages = channel(1)",
         "struct Node { Node List children Memory arena }\nChannel(Node) messages = channel(1)",
         "new matrix = [[1]]",
-        "fn make(Memory arena) returns Int List List { place in arena { return [[1]] } }\nMemory arena = memory(2kb)\nnew Int List List values = make(arena)\narena.clear()\noutput(values[0][0])",
+        "fn make(Memory arena) returns Int List List { place in arena { return [[1]] } }\nMemory arena = memory(2kb)\nnew Int List List values = make(arena)\narena.reset()\noutput(values[0][0])",
     ] {
         let error = match generate(source) {
             Err(error) => error,

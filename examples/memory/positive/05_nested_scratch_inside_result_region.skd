@@ -17,7 +17,7 @@ danger fn load_with_preview(Memory assets_memory, Memory scratch_memory, Path pa
             new Text head_text = slice(preview_text, 0, 24)
             output(head_text)
         } on error {
-            scratch_memory.clear()
+            scratch_memory.reset()
             output("scratch overflow")
         }
         new Text result_text = read(path) on error {

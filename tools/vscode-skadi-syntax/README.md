@@ -21,7 +21,7 @@ Skadi surface.
 1. Build package:
    - `npx @vscode/vsce package --allow-missing-repository`
 2. Install in VS Code:
-   - `code --install-extension skadi-syntax-0.3.16.vsix`
+   - `code --install-extension skadi-syntax-0.3.17.vsix`
 
 ## File extensions and naming
 
@@ -46,6 +46,7 @@ Skadi surface.
 - struct literal field names, `ByteSize`, memory size literals and
   `memory.child`/`memory.static`
 - `Time`, `Duration`, duration literals (`5ms`, `2s`, `3min`) and time builtins
+- `Memory.reset()` lifecycle; `clear()` remains an ordinary type-directed method
 - `Angle`, angle literals (`45deg`, `0.25rad`) and trigonometry integration
 - `Vec2`, `Vec3`, `Vec4`, component fields and vector math builtins
 - `Interrupt`, `interrupts.periodic`, and paired `on interrupt`

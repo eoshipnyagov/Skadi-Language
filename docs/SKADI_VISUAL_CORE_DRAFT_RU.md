@@ -336,7 +336,7 @@ fn game_loop(Window window, World world) {
     new canvas = window.canvas()
 
     loop {
-        frame_memory.clear()
+        frame_memory.reset()
 
         place in frame_memory {
             canvas.clear(Color.black)
@@ -346,7 +346,7 @@ fn game_loop(Window window, World world) {
 
             window.present()
         } on error {
-            frame_memory.clear()
+            frame_memory.reset()
             output("Frame memory overflow")
             continue
         }

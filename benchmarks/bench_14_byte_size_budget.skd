@@ -43,4 +43,4 @@ output("archive half bytes: ", as_bytes(archive_half))
 
 output("archive ratio: ", archive_ratio)
 
-buffer_memory.clear()
+buffer_memory.reset()

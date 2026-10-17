@@ -6,7 +6,7 @@ reference. Runtime региона и пользовательский синта
 ## Контракт
 
 - Очистка через функцию или метод инвалидирует прежние значения вызывающего
-  кода так же, как прямой `region.clear()`.
+  кода так же, как прямой `region.reset()`.
 - Нельзя очищать активный регион, его родителя или внешний активный регион
   из вложенного `place in`; запрет действует и через цепочку вызовов.
 - Условная очистка считается возможной: анализ не доказывает значения условий.
@@ -33,7 +33,7 @@ fn load(Memory arena) returns Text {
         return value
     }
 }
-fn reset(Memory arena) { arena.clear() }
+fn reset(Memory arena) { arena.reset() }
 
 Memory arena = memory(1kb, allow grow)
 new Text regional = load(arena)

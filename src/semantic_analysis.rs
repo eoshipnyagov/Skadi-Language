@@ -14,6 +14,8 @@ mod regions;
 mod unicode_sources;
 mod applied_math;
 mod ranges;
+mod display;
+mod entrypoint;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -712,6 +714,7 @@ pub(crate) fn semantic_analyze_unicode_sources(program: &Program) -> Result<(), 
 }
 
 fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
+    entrypoint::validate(program)?;
     let mut functions: HashMap<String, FunctionSig> = HashMap::new();
     let mut labels: HashMap<String, Vec<LabelVariant>> = HashMap::new();
     let mut tags: HashMap<String, Vec<String>> = HashMap::new();
@@ -2874,6 +2877,7 @@ fn validate_call_args(
     structs: &HashMap<String, StructInfo>,
     fn_ctx: Option<&FnContext>,
 ) -> Result<(), String> {
+    entrypoint::reject_call(name, scope, functions, structs)?;
     if args.len() != sig.param_types.len() {
         return Err(sem_err(
             SEM_ARG_COUNT,
@@ -5136,7 +5140,7 @@ fn analyze_statement(
                     stmt,
                     SEM_MEMORY_RULE,
                     format!(
-                        "clear() is only allowed on Memory values, got {:?}.",
+                        "reset() is only allowed on Memory values, got {:?}.",
                         memory_ty
                     ),
                 ));
@@ -5151,7 +5155,7 @@ fn analyze_statement(
                     stmt,
                     SEM_MEMORY_RULE,
                     format!(
-                        "forbidden in-block clear: '{}.clear()' is not allowed inside an active 'place in {} {{ ... }}' block. Clear the region after the block or in the trailing on error handler.",
+                        "forbidden in-block clear: '{}.reset()' is not allowed inside an active 'place in {} {{ ... }}' block. Reset the region after the block or in the trailing on error handler.",
                         memory_name, memory_name
                     ),
                 ));
@@ -7454,6 +7458,16 @@ fn infer_expression_type(
                 require_owned_resource(memory_state, receiver)?;
             }
             if let Some((receiver, method)) = name.rsplit_once('.')
+                && matches!(method, "clear" | "reset")
+                && places::lookup(receiver, scope, structs) == Some(ValueType::Memory)
+            {
+                return Err(sem_err(SEM_INVALID_CONTEXT, if method == "clear" {
+                    "Memory.clear() was replaced by Memory.reset(); use 'reset()' to reset the region.".into()
+                } else {
+                    "Memory.reset() requires a standalone statement with no arguments.".into()
+                }));
+            }
+            if let Some((receiver, method)) = name.rsplit_once('.')
                 && matches!(method, "key" | "button")
                 && (receiver == "my" || receiver.starts_with("my.")
                     || scope.contains_key(places::root(receiver)))
@@ -8285,8 +8299,9 @@ fn infer_expression_type(
                                         | ValueType::Path
                                 )
                                 || (unicode_sources::enabled()
-                                    && matches!(ty, ValueType::Angle | ValueType::Duration | ValueType::ByteSize
-                                        | ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4)))
+                                    && (matches!(ty, ValueType::Angle | ValueType::Duration | ValueType::ByteSize
+                                        | ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4)
+                                        || display::printable_list(&ty))))
                             {
                                 return Err(sem_err(
                                     SEM_TYPE_MISMATCH,

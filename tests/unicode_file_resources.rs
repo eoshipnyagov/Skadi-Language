@@ -222,7 +222,7 @@ place in arena {
     new Text data = file.read_all() on error { return 2 }
     saved = data
 } on error { return 3 }
-arena.clear()
+arena.reset()
 output(saved)
 new Text next = file.read_all() on error { return 4 }
 output(next)

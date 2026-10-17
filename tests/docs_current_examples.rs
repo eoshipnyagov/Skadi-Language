@@ -34,7 +34,11 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         ),
         (
             "docs/SKADI_FUNCTIONS_ERRORS_RU.md",
-            &["fn add", "label ErrorCode"][..],
+            &["fn main() returns Int", "fn add", "label ErrorCode"][..],
+        ),
+        (
+            "docs-en/SKADI_FUNCTIONS_ERRORS_EN.md",
+            &["fn main() returns Int"][..],
         ),
         (
             "docs/SKADI_CONCURRENCY_GUIDE_RU.md",
@@ -47,6 +51,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         (
             "docs/SKADI_LISTS_RU.md",
             &[
+                "new Text List words",
                 "new Int List values",
                 "new Int List original",
                 "new Int List List matrix",
@@ -55,6 +60,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         (
             "docs-en/SKADI_LISTS_EN.md",
             &[
+                "new Text List words",
                 "new Int List values",
                 "new Int List original",
                 "new Int List List matrix",

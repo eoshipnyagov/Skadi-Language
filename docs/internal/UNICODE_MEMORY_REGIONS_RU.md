@@ -14,9 +14,9 @@ place in parent_memory {
     place in child_memory {
         saved = concat("Я", "🙂")
     } on error { return 2 }
-    child_memory.clear()
+    child_memory.reset()
 }
-parent_memory.clear()
+parent_memory.reset()
 output(saved)
 ```
 

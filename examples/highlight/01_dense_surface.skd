@@ -45,11 +45,11 @@ fn preview_log(Path log_path) returns Int {
         output(contains(preview_text, "service"))
         output(head_text)
     } on error {
-        scratch_memory.clear()
+        scratch_memory.reset()
         return 2
     }
 
-    scratch_memory.clear()
+    scratch_memory.reset()
     return 0
 }
 
@@ -144,7 +144,7 @@ place in assets_memory {
     output(label_text)
     output(last_sample)
 } on error {
-    assets_memory.clear()
+    assets_memory.reset()
     output("placement failed")
 }
 

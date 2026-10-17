@@ -58,6 +58,13 @@ struct LoadedSource {
     origins: Vec<SourceOrigin>,
 }
 
+fn diagnostic_source_context(message: &str, loaded: &LoadedSource) -> String {
+    let pattern = Regex::new(r"at line ([0-9]+), col ([0-9]+)").expect("static diagnostic position regex");
+    let Some(position) = pattern.captures(message) else { return message.to_string() };
+    let Some(line) = position[1].parse::<usize>().ok().and_then(|line| line.checked_sub(1)) else { return message.to_string() };
+    let Some(origin) = loaded.origins.get(line) else { return message.to_string() };
+    format!("{message}\nsource: {}:{}:{}", origin.path.display(), origin.line, &position[2])
+}
 #[derive(Clone, Debug)]
 pub struct ToolchainOutput {
     pub invocation: CompilerInvocation,
@@ -100,7 +107,15 @@ pub fn compile_frontend_with_options(
     // Validate with the same Text/Path policy that emits this whole program.
     let codegen = transpile_unicode_program_to_c_with_options(&program, codegen_options).map_err(|e| {
         if e.starts_with("Semantic error") {
-            format!("[SC-SEM-000] stage=semantic: {e}\nhint: follow Unicode Text/Path/Symbol types and handle checked input/read/args/fs.list/split/text_from_utf8/symbol_from_text/symbol_from_code with 'on error'.")
+            let hint = if e.contains("entrypoint 'main'") {
+                "use either top-level script statements or an automatically invoked main, not both; move reusable logic into an ordinary function."
+            } else if e.contains("Memory.clear() was replaced") {
+                "use region.reset() to reset Memory; clear is an ordinary method of other object types."
+            } else {
+                "follow Unicode Text/Path/Symbol types and handle checked input/read/args/fs.list/split/text_from_utf8/symbol_from_text/symbol_from_code with 'on error'."
+            };
+            let e = diagnostic_source_context(&e, &loaded);
+            format!("[SC-SEM-000] stage=semantic: {e}\nhint: {hint}")
         } else {
             format!("[SC-CG-000] stage=codegen: {e}\nhint: Unicode is the default CLI backend; this form/target may not be migrated yet. No legacy fallback is performed.")
         }

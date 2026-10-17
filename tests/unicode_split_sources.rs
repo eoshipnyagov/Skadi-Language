@@ -146,7 +146,7 @@ fn pieces(Text text, Memory arena) returns Text List {
 Memory arena = memory(8kb)
 new Text List saved = []
 saved = pieces("Я|中🙂", arena)
-arena.clear()
+arena.reset()
 iterate saved as word { saved = ["changed"]
     output(word)
     break }
@@ -237,7 +237,7 @@ place in arena {
     new Text source = concat("Я|", "中🙂")
     saved = split(source, "|") on error { return 1 }
 }
-arena.clear()
+arena.reset()
 output(saved[0], "|", saved[1])
 "#,
         &["Я|中🙂"],

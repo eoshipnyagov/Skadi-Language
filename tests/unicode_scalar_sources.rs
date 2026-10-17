@@ -206,7 +206,7 @@ new Text text = concat("Я", "中🙂")
 new Text part = ""
 part = piece(text, arena)
 output(first(text, arena), "|", part, "|", len(part))
-arena.clear()
+arena.reset()
 output(part[1])
 "#,
         &["Я|中🙂|2", "🙂"],

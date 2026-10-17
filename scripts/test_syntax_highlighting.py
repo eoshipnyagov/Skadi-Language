@@ -24,6 +24,14 @@ def docs_tokens(source: str) -> list[tuple[object, str]]:
 
 
 class SyntaxHighlightingTests(unittest.TestCase):
+    def test_memory_reset_is_distinct_from_ordinary_clear(self) -> None:
+        special = grammar_pattern("member-call")
+        self.assertIsNotNone(re.search(special, "scratch.reset()"))
+        self.assertIsNone(re.search(special, "counter.clear()"))
+        ordinary = GRAMMAR["repository"]["member-call"]["patterns"][1]["match"]
+        self.assertIsNotNone(re.search(ordinary, "counter.clear()"))
+        self.assertIsNotNone(re.search(ordinary, "canvas.clear(color)"))
+
     def test_removed_drop_policy_is_not_a_keyword(self) -> None:
         self.assertIn((Name, "drop"), docs_tokens("new Int drop = 1\n"))
         self.assertIsNone(re.fullmatch(grammar_pattern("modifiers"), "drop"))

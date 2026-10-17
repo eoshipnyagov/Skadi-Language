@@ -5,6 +5,18 @@
 
 Этот файл фиксирует покрытие тестами для элементов языка в текущем Rust-прототипе.
 
+## UX checkpoint: 2026-10-17
+
+| Контракт | Активные проверки |
+|---|---|
+| `output(List)` без копии/временного Text | `list_display`: вложенность, типы, Unicode/NUL, escaping, временные значения, порядок аргументов, write status; allocation probe на 1/64/1024 элементах при O0/O2 |
+| Скрипт или единственный автоматический main | `entrypoint_contracts`: оба backend, смешивание и literal/constant initializers, сигнатура, прямые/recursive/task calls, одноимённый метод, exit status |
+| `Memory.reset()` и обычный `.clear()` | `memory_reset_contracts`, `memory_clear_effects`, `memory_model_frontend`, `unicode_memory_regions`: parser/formatter, dispatch, migration hint, active child и stale values, повторное размещение, независимые копии |
+| Официальный CLI и справка | CLI `core_ux_contracts`, `maintained_examples`; core `docs_current_examples`; пример `examples/list-output` |
+
+Новые List/main/reset suites проходят native и ASan/UBSan в WSL. Это targeted
+checkpoint, не заявление о полном прогоне всех тестов языка.
+
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же

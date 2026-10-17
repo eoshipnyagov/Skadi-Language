@@ -90,7 +90,7 @@ pub fn ownership() -> Vec<Case> {
         ),
         case(
             "function_region_restoration",
-            "fn preview(Memory scratch) {\nplace in scratch {\nnew Text text = concat(\"hel\", \"lo\")\noutput(text)\n}\n}\nMemory scratch = memory(4kb)\npreview(scratch)\nscratch.clear()\nnew Text value = concat(\"out\", \"side\")\noutput(value)",
+            "fn preview(Memory scratch) {\nplace in scratch {\nnew Text text = concat(\"hel\", \"lo\")\noutput(text)\n}\n}\nMemory scratch = memory(4kb)\npreview(scratch)\nscratch.reset()\nnew Text value = concat(\"out\", \"side\")\noutput(value)",
             &["hello", "outside"],
         ),
         case(

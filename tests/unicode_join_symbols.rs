@@ -146,7 +146,7 @@ fn extract(Memory arena) returns Symbol {
 }
 Memory arena = memory(1kb)
 new Symbol kept = extract(arena)
-arena.clear()
+arena.reset()
 output(kept)
 new Symbol target = "Я"
 new Int count = 0
@@ -472,7 +472,7 @@ struct Message { Text value }
 Memory arena = memory(4kb)
 new Text saved = ""
 saved = make(arena)
-arena.clear()
+arena.reset()
 new Text List parts = ["Я", "中🙂"]
 new Message message = {value = compose(view parts)}
 parts[0] = "changed"

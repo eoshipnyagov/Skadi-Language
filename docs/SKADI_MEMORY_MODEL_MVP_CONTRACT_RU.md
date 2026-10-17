@@ -26,7 +26,7 @@
 5. `memory(size)` как fixed-capacity регион по умолчанию;
 6. `on error` при невозможности создать `Memory`;
 7. `on error` при нехватке места внутри `place in`;
-8. `Memory.clear()` как уничтожение всего содержимого региона;
+8. `Memory.reset()` как уничтожение всего содержимого региона;
 9. упрощённое safety rule для возврата значений из `place in`;
 10. ограниченно разрешённое nested `place in` для отдельного scratch-region внутри result-region;
 11. сегментированный рост через `allow grow`;
@@ -222,7 +222,7 @@ place in level_memory {
     new Text file_text = read(path)
     output(file_text)
 } on error {
-    level_memory.clear()
+    level_memory.reset()
     return LoadStatus.OutOfMemory
 }
 ```
@@ -231,15 +231,15 @@ MVP-контракт:
 
 ```text
 Если внутри региона не хватает места, аллокация попадает в общий on error блока place in.
-Автоматический rollback уже созданных объектов не обещается: если нужен чистый регион, это делается явно через Memory.clear().
+Автоматический rollback уже созданных объектов не обещается: если нужен чистый регион, это делается явно через Memory.reset().
 ```
 
-## 9. `Memory.clear()`
+## 9. `Memory.reset()`
 
 MVP допускает явную очистку региона:
 
 ```scadi
-frame_memory.clear()
+frame_memory.reset()
 ```
 
 MVP-контракт:
@@ -249,7 +249,7 @@ clear уничтожает всё содержимое выбранной Memory
 ```
 
 Это group-destroy primitive, а не пообъектное освобождение.
-Внутри активного `place in` того же Memory вызов `clear()` считается ошибкой: канонический стиль — очищать регион после блока или в trailing `on error`.
+Внутри активного `place in` того же Memory вызов `reset()` считается ошибкой: канонический стиль — очищать регион после блока или в trailing `on error`.
 
 ## 10. Главный safety rule для MVP
 
@@ -323,7 +323,7 @@ place in assets_memory {
         new Text preview_text = read(path)
         output(preview_text)
     } on error {
-        scratch_memory.clear()
+        scratch_memory.reset()
         output("scratch overflow")
     }
 
@@ -361,7 +361,7 @@ MVP memory model обещает:
 - явное создание регионов памяти;
 - fixed-capacity поведение по умолчанию;
 - явную обработку out-of-memory;
-- явный `clear`;
+- явный `reset()`;
 - базовую защиту от возврата значения из умершего региона.
 - `Memory` как special capability handle, а не как обычный storable value;
 - segmented growth без `realloc` ранее выданных region allocations;
@@ -397,7 +397,7 @@ Nested `place in` при этом не обещает:
 
 Bounded MVP был реализован в следующем порядке:
 
-1. Сначала зафиксировать syntax surface `Memory`, `memory(size)`, `place in`, `clear`.
+1. Сначала зафиксировать syntax surface `Memory`, `memory(size)`, `place in`, `reset()`.
 2. Затем определить, какие типы в MVP вообще считаются region-relevant.
 3. Затем реализовать semantic rule на возврат из `place in`.
 4. Добавить `allow grow` через новые chunks без invalidation.

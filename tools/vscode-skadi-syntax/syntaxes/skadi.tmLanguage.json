@@ -393,7 +393,7 @@
       "patterns": [
         {
           "name": "meta.member.call.memory.skd",
-          "match": "\\.\\s*(clear)\\b(?=\\s*\\()",
+          "match": "\\.\\s*(reset)\\b(?=\\s*\\()",
           "captures": {
             "1": { "name": "support.function.memory.lifecycle.skd" }
           }

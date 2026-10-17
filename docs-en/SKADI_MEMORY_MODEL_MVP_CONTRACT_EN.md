@@ -36,7 +36,7 @@ checks reject:
 
 - returning dynamic payload from a local region;
 - storing shorter-lived payload in a longer-lived owner;
-- use after `clear`;
+- use after `reset()`;
 - clearing a currently active region;
 - nested placement in the same region;
 - use of a child after its parent is cleared.
@@ -111,7 +111,7 @@ invalidates values; later region reuse does not restore old bindings.
 - it is not transferred through `move`;
 - it may be passed as an external capability to a synchronous function.
 
-`Memory.clear()` resets the whole region at once. No per-object `free` or user
+`Memory.reset()` resets the whole region at once. No per-object `free` or user
 drop hook is part of this bounded slice.
 
 ## Not promised

@@ -257,12 +257,12 @@ place in arena {
     words[0][0] = concat("new", " value")
     saved = words
 }
-arena.clear()
+arena.reset()
 output(saved[0][0])
 "#,
         &["new value"],
     );
-    let source = "fn clear(Memory arena) returns Int { arena.clear()\nreturn 0 }\nMemory arena = memory(16kb)\nplace in arena { new Int List List m = [[1]]\nm[clear(arena)][0] = 2 }";
+    let source = "fn clear(Memory arena) returns Int { arena.reset()\nreturn 0 }\nMemory arena = memory(16kb)\nplace in arena { new Int List List m = [[1]]\nm[clear(arena)][0] = 2 }";
     let error = v01::semantic_analysis::semantic_analyze(&parse(source)).unwrap_err();
     assert!(
         error.contains("SC-SEM-") && error.contains("clear"),

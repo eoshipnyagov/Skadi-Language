@@ -23,13 +23,13 @@ fn make(Memory arena) returns Text List {
 }
 Memory arena = memory(32b, allow grow)
 new Text List values = make(arena)
-arena.clear()
+arena.reset()
 output(values[0])
 "#;
     let result = support::frontend(source);
     assert!(
         result.is_err(),
-        "KR-040: frontend accepted use of the factory result after its Memory.clear()"
+        "KR-040: frontend accepted use of the factory result after its Memory.reset()"
     );
     let error = result.unwrap_err();
     assert!(
@@ -517,7 +517,7 @@ fn kr033_indexed_text_oom_uses_region_error_boundary() {
 #[test]
 fn kr033_fixed_region_indexed_text_overflow_without_injection() {
     native(
-        "Memory space = memory.static(256b)\nplace in space {\nnew Text List words = [\"cat\"]\nwords[0] = \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\"\n} on error { output(\"oom\") }\nspace.clear()\n",
+        "Memory space = memory.static(256b)\nplace in space {\nnew Text List words = [\"cat\"]\nwords[0] = \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\"\n} on error { output(\"oom\") }\nspace.reset()\n",
         &["oom"],
         false,
     );
@@ -526,7 +526,7 @@ fn kr033_fixed_region_indexed_text_overflow_without_injection() {
 #[test]
 fn kr034_independent_region_blocks_keep_separate_scopes() {
     native(
-        "Memory space = memory(1kb)\nplace in space {\nnew Int value = 1\noutput(value)\n}\nspace.clear()\nplace in space {\nnew Int value = 2\noutput(value)\n}\n",
+        "Memory space = memory(1kb)\nplace in space {\nnew Int value = 1\noutput(value)\n}\nspace.reset()\nplace in space {\nnew Int value = 2\noutput(value)\n}\n",
         &["1", "2"],
         false,
     );

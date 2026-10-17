@@ -11,7 +11,7 @@ fn load_config(Memory assets_memory, Path path) returns ConfigText {
         new ConfigText config_result = {content = raw_text, fallback_used = false}
         return config_result
     } on error {
-        assets_memory.clear()
+        assets_memory.reset()
         return {content = "memory overflow", fallback_used = true}
     }
 }

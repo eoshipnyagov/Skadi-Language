@@ -192,7 +192,7 @@ Memory arena = memory(2kb)
 place in arena {
     data.value = make() on error { return 3 }
 }
-arena.clear()
+arena.reset()
 output(data.value)
 "#,
         &["caught", "old", "new|3", "new"],
@@ -212,7 +212,7 @@ fn make(Memory arena) returns Data {
 fn use(view Text List values) { output(values[0]) }
 Memory arena = memory(2kb)
 new Data data = make(arena)
-arena.clear()
+arena.reset()
 "#;
     for statement in [
         "output(data.values[0])",

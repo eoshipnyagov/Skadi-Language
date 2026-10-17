@@ -193,8 +193,8 @@ place in parent {
     output(after)
 } on error { return 1 }
 output(audit_hits())
-child.clear()
-parent.clear()
+child.reset()
+parent.reset()
 "#,
             expected: &["child oom", "parent value", "parent restored", "1"],
             defect: None,
@@ -210,7 +210,7 @@ place in space {
     output("unexpected")
 } on error { output("oom") }
 output(audit_hits())
-space.clear()
+space.reset()
 place in space {
     new Text text = concat("o", "k")
     output(text)
@@ -230,7 +230,7 @@ place in space {
     output("unexpected")
 } on error { output("oom") }
 output(audit_hits())
-space.clear()
+space.reset()
 place in space {
     new Text text = concat("o", "k")
     output(text)
@@ -269,7 +269,7 @@ place in space {
     output("unexpected")
 } on error { output("oom") }
 output(audit_hits())
-space.clear()
+space.reset()
 place in space {
     new Text List recovered_words = ["cat"]
     new Text first = recovered_words[0]
@@ -398,7 +398,7 @@ place in space {
     output("unexpected")
 } on error { output("oom") }
 output(audit_hits())
-space.clear()
+space.reset()
 place in space {
     new Text List recovered_words = ["cat"]
     recovered_words[0] = "ox"

@@ -154,7 +154,7 @@ fn make(Memory arena) returns Symbol List {
 Memory arena = memory(2kb)
 new Symbol List saved = []
 saved = make(arena)
-arena.clear()
+arena.reset()
 output(saved[0], "|", saved[1])
 new Char List bytes = ['A']
 new Char value = 'X'

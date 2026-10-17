@@ -96,7 +96,7 @@ fn memory_active_region_is_thread_local_at_runtime() {
     let mut c_src = compile_program_to_c(
         r#"
 Memory bootstrap_memory = memory(64b)
-bootstrap_memory.clear()
+bootstrap_memory.reset()
 "#,
     );
     c_src = c_src.replacen("int main(void)", "static int skadi_original_main(void)", 1);
@@ -361,11 +361,11 @@ fn preview_file(Path path) Int {
         new Text file_text = read(path)
         output(contains(file_text, "temperature"))
     } on error {
-        scratch_memory.clear()
+        scratch_memory.reset()
         return 2
     }
 
-    scratch_memory.clear()
+    scratch_memory.reset()
     return 0
 }
 
@@ -421,7 +421,7 @@ fn load_config(Memory assets_memory, Path path) returns ConfigText {
         new ConfigText config_result = {content = raw_text, fallback_used = false}
         return config_result
     } on error {
-        assets_memory.clear()
+        assets_memory.reset()
         return {content = "memory overflow", fallback_used = true}
     }
 }
@@ -456,7 +456,7 @@ fn load_with_preview(Memory assets_memory, Memory scratch_memory, Path path) ret
             new Text head_text = slice(preview_text, 0, 16)
             output(head_text)
         } on error {
-            scratch_memory.clear()
+            scratch_memory.reset()
             output("scratch overflow")
         }
 
@@ -464,7 +464,7 @@ fn load_with_preview(Memory assets_memory, Memory scratch_memory, Path path) ret
         new LoadedSnippet result = {content = result_text}
         return result
     } on error {
-        assets_memory.clear()
+        assets_memory.reset()
         return {content = "outer overflow"}
     }
 }

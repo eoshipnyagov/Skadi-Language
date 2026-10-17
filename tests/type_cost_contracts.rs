@@ -112,7 +112,7 @@ fn fixed_memory_allocations_do_not_call_the_host_allocator() {
     for flags in [vec![], vec!["-O2"]] {
         for n in SIZES {
             let source = format!(
-                "Memory pool = memory(1mb)\ncost_reset()\nnew Int count = 0\nplace in pool {{ new Int i = 0\nwhile i < {n} {{ new Text item = concat(\"a\", \"b\")\ncount = count + len(item)\ni = i + 1 }} }} on error {{ return 1 }}\npool.clear()\ncost_end()\noutput(count)"
+                "Memory pool = memory(1mb)\ncost_reset()\nnew Int count = 0\nplace in pool {{ new Int i = 0\nwhile i < {n} {{ new Text item = concat(\"a\", \"b\")\ncount = count + len(item)\ni = i + 1 }} }} on error {{ return 1 }}\npool.reset()\ncost_end()\noutput(count)"
             );
             let Some(s) = measure("memory_fixed", n, source, (2 * n).to_string(), &flags) else {
                 return;
@@ -200,7 +200,7 @@ fn growing_memory_uses_geometric_chunks_not_one_host_allocation_per_value() {
     for flags in [vec![], vec!["-O2"]] {
         for n in SIZES {
             let source = format!(
-                "Memory pool = memory(64b, allow grow)\ncost_reset()\nnew Int count = 0\nplace in pool {{ new Int i = 0\nwhile i < {n} {{ new Text item = concat(\"a\", \"b\")\ncount = count + len(item)\ni = i + 1 }} }} on error {{ return 1 }}\npool.clear()\ncost_end()\noutput(count)"
+                "Memory pool = memory(64b, allow grow)\ncost_reset()\nnew Int count = 0\nplace in pool {{ new Int i = 0\nwhile i < {n} {{ new Text item = concat(\"a\", \"b\")\ncount = count + len(item)\ni = i + 1 }} }} on error {{ return 1 }}\npool.reset()\ncost_end()\noutput(count)"
             );
             let Some(s) = measure("memory_grow_clear", n, source, (2 * n).to_string(), &flags)
             else {

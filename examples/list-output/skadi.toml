@@ -1,0 +1,6 @@
+[package]
+name = "list_output"
+version = "0.1.0"
+
+[build]
+entry = "main.skd"

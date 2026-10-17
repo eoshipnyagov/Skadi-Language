@@ -168,7 +168,7 @@ place in scratch {
     saved = temporary
     saved = concat(saved, "!")
 } on error { return 1 }
-scratch.clear()
+scratch.reset()
 output(saved)
 "#,
         &["hello!"],
@@ -322,7 +322,7 @@ fn make(Memory arena) returns Text {
 Memory arena = memory(32b, allow grow)
 new Text saved = "old"
 saved = make(arena)
-arena.clear()
+arena.reset()
 output(saved)
 "#,
         &["hello"],
@@ -341,7 +341,7 @@ fn make(Memory arena) returns Text {
 Memory arena = memory(32b, allow grow)
 new Text original = make(arena)
 new Text copy = original
-arena.clear()
+arena.reset()
 output(copy)
 "#,
         &["hello"],
@@ -362,7 +362,7 @@ fn make(Memory arena) returns Text {
 }
 Memory arena = memory(32b, allow grow)
 new Text value = make(arena)
-arena.clear()
+arena.reset()
 output(value)
 "#,
     )
@@ -387,7 +387,7 @@ place in arena {
     value = "literal"
     output(value)
 } on error { return 1 }
-arena.clear()
+arena.reset()
 "#,
         &["failed", "old", "literal"],
         false,
@@ -469,7 +469,7 @@ fn change(edit Text value) returns Text {
 Memory arena = memory(32b, allow grow)
 new Text original = make(arena)
 new Text saved = change(edit original)
-arena.clear()
+arena.reset()
 output(saved)
 "#,
         &["changed"],

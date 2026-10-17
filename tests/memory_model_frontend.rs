@@ -38,7 +38,7 @@ place in arena {
     output("overflow")
 }
 
-arena.clear()
+arena.reset()
 "#;
     let program = parse_ok(src);
     assert_eq!(program.statements.len(), 3);
@@ -238,10 +238,10 @@ fn warmup() Int {
         new Text msg = "hello"
         output(msg)
     } on error {
-        scratch.clear()
+        scratch.reset()
         return 1
     }
-    scratch.clear()
+    scratch.reset()
     return 0
 }
 "#;
@@ -295,7 +295,7 @@ fn make_frame(Memory arena) returns Text {
 }
 fn render(Memory arena) Int {
     new Text frame = make_frame(arena)
-    arena.clear()
+    arena.reset()
     output(frame)
     return 0
 }
@@ -311,7 +311,7 @@ fn semantic_rejects_clear_inside_active_place_block() {
     let src = r#"
 fn render(Memory frame_memory) Int {
     place in frame_memory {
-        frame_memory.clear()
+        frame_memory.reset()
     }
     return 0
 }
@@ -331,7 +331,7 @@ fn load(Memory assets_memory, Memory scratch_memory, Path path) Text {
             new Text preview_text = read(path)
             output(preview_text)
         } on error {
-            scratch_memory.clear()
+            scratch_memory.reset()
             output("scratch overflow")
         }
 

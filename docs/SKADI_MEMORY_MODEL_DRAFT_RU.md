@@ -269,7 +269,7 @@ place in level_memory {
     new texture = load_texture(Path("huge_texture.png"))
     new mesh = load_mesh(Path("level.mesh"))
 } on error {
-    level_memory.clear()
+    level_memory.reset()
     return LoadStatus.OutOfMemory
 }
 ```
@@ -279,7 +279,7 @@ place in level_memory {
 ```text
 Любая нехватка памяти внутри блока попадает в общий on error.
 Автоматический rollback уже созданного внутри блока не гарантируется.
-Если нужен чистый регион, это делается явно через Memory.clear().
+Если нужен чистый регион, это делается явно через Memory.reset().
 ```
 
 Это лучше, чем требовать `on error` после каждой отдельной аллокации.
@@ -446,7 +446,7 @@ fn run_level() {
 Также возможна явная очистка:
 
 ```scadi
-frame_memory.clear()
+frame_memory.reset()
 ```
 
 Типичный frame allocator:
@@ -462,7 +462,7 @@ loop {
     }
 
     render()
-    frame_memory.clear()
+    frame_memory.reset()
 }
 ```
 
@@ -561,7 +561,7 @@ fn load_text(Path path) returns LoadedText {
 4. place in Memory размещает динамические данные в выбранной памяти.
 5. Memory имеет fixed capacity по умолчанию.
 6. Если места нет — это on error.
-7. Memory.clear() уничтожает всё содержимое региона.
+7. Memory.reset() уничтожает всё содержимое региона.
 8. allow grow и allow drop существуют как явные политики.
 ```
 
@@ -620,7 +620,7 @@ fn load_level(Memory level_memory, Path path) returns LevelLoadResult {
 
         return {level = level_value, status = LoadStatus.Ok}
     } on error {
-        level_memory.clear()
+        level_memory.reset()
         return {level = Level.empty(), status = LoadStatus.OutOfMemory}
     }
 }
@@ -650,12 +650,12 @@ fn game_loop(Level level) {
 
             render(draw_commands, ui_commands)
         } on error {
-            frame_memory.clear()
+            frame_memory.reset()
             output("Frame memory overflow")
             continue
         }
 
-        frame_memory.clear()
+        frame_memory.reset()
     }
 }
 ```
@@ -673,7 +673,7 @@ fn sensor_main() {
     fixed Memory sensor_memory = memory.static(4kb)
 
     loop {
-        sensor_memory.clear()
+        sensor_memory.reset()
 
         place in sensor_memory {
             new samples = List(Sample)
@@ -684,7 +684,7 @@ fn sensor_main() {
 
             process_samples(samples)
         } on error {
-            sensor_memory.clear()
+            sensor_memory.reset()
             output("Sensor memory overflow")
             continue
         }
@@ -708,7 +708,7 @@ fn sensor_main() {
 1. Значение нельзя вернуть, если оно зависит от умершей `Memory`.
 2. Значение нельзя сохранить в более долгоживущий owner, если его dynamic payload живёт в более короткой `Memory`.
 3. `place in` должно менять не lifetime значения как такового, а место размещения его динамических данных.
-4. `Memory.clear()` должно считаться точкой уничтожения всех объектов, размещённых в этом регионе.
+4. `Memory.reset()` должно считаться точкой уничтожения всех объектов, размещённых в этом регионе.
 5. `allow grow` и `allow drop` — это не синтаксический шум, а реальные runtime-policy флаги.
 
 ## 24. Что пока не надо обещать

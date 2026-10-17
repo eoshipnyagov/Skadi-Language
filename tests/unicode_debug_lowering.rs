@@ -256,7 +256,7 @@ int main(void) {{
 
 #[test]
 fn probes_do_not_change_ordinary_execution_or_keep_allocator_frames_alive() {
-    let source = "fn helper(Text value) returns Text { return concat(value,\"🙂\") }\nMemory arena = memory(2kb)\nnew Text saved = \"old\"\nplace in arena { saved = helper(\"Я\") }\narena.clear()\noutput(saved)";
+    let source = "fn helper(Text value) returns Text { return concat(value,\"🙂\") }\nMemory arena = memory(2kb)\nnew Text saved = \"old\"\nplace in arena { saved = helper(\"Я\") }\narena.reset()\noutput(saved)";
     let output = generate(source, true);
     let Some(cc) = support::compiler() else {
         return;

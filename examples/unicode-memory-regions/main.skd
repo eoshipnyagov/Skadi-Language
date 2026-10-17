@@ -16,9 +16,9 @@ place in parent_memory {
         output("child memory is full")
         return 2
     }
-    child_memory.clear()
+    child_memory.reset()
 }
-parent_memory.clear()
+parent_memory.reset()
 output(saved, "|", words[1])
 
 Channel(Text List) messages = channel(1)

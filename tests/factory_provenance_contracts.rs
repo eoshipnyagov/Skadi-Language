@@ -60,7 +60,7 @@ fn rejects_list_text_and_path_factory_results_after_clear() {
     ] {
         rejects(
             &format!(
-                "{FACTORIES}\nMemory arena = memory(32b, allow grow)\nnew {declaration} values = {factory}(arena)\narena.clear()\noutput({use_value})"
+                "{FACTORIES}\nMemory arena = memory(32b, allow grow)\nnew {declaration} values = {factory}(arena)\narena.reset()\noutput({use_value})"
             ),
             "values",
         );
@@ -76,7 +76,7 @@ fn inner(Memory arena) returns Text List {{ return make(arena) }}
 {FACTORIES}
 Memory arena = memory(1kb)
 new Text List values = util.outer(arena)
-arena.clear()
+arena.reset()
 output(values[0])
 "#
     );
@@ -96,7 +96,7 @@ struct Service {{
 new Service service = {{marker = 0}}
 Memory arena = memory(1kb)
 new Text List values = service.load(arena) on error {{ return 1 }}
-arena.clear()
+arena.reset()
 output(values[0])
 "#
         ),
@@ -114,7 +114,7 @@ fn heap(Memory unused) returns Text List {
 }
 Memory arena = memory(1kb)
 new Text List values = heap(arena)
-arena.clear()
+arena.reset()
 output(values[0])
 "#,
         &["hello"],
@@ -131,7 +131,7 @@ fn copied(Text List source) returns Text List {{ return source }}
 Memory arena = memory(32b, allow grow)
 new Text List original = make(arena)
 new Text List independent = copied(original)
-arena.clear()
+arena.reset()
 output(independent[0])
 "#
         ),
@@ -155,7 +155,7 @@ new Text List values = choose(left, right, true)
     );
     for region in ["left", "right"] {
         rejects(
-            &format!("{factory}\n{region}.clear()\noutput(values[0])"),
+            &format!("{factory}\n{region}.reset()\noutput(values[0])"),
             region,
         );
     }
@@ -175,8 +175,8 @@ Memory left = memory(1kb)
 Memory right = memory(1kb)
 new Text List original = choose(left, right, false)
 new Text List copied = original
-left.clear()
-right.clear()
+left.reset()
+right.reset()
 output(copied[0])
 "#
         ),
@@ -192,7 +192,7 @@ fn reuse_does_not_revalidate_old_values_or_aliases() {
 {FACTORIES}
 Memory arena = memory(32b, allow grow)
 new Text List old = make(arena)
-arena.clear()
+arena.reset()
 new Text List fresh = make(arena)
 output(fresh[0])
 output(old[0])
@@ -210,7 +210,7 @@ fn a_new_factory_value_is_valid_after_region_reuse() {
 {FACTORIES}
 Memory arena = memory(32b, allow grow)
 new Text List old = make(arena)
-arena.clear()
+arena.reset()
 new Text List fresh = make(arena)
 output(fresh[0])
 "#
@@ -258,7 +258,7 @@ fn make(Memory arena) returns Item {
 Memory arena = memory(1kb)
 new Item item = make(arena)
 new Item alias = item.copied()
-arena.clear()
+arena.reset()
 output(alias.name)
 "#,
         &["hello"],
@@ -274,7 +274,7 @@ fn conditional_clear_invalidates_results_on_continuing_paths() {
 Memory arena = memory(1kb)
 new Text List values = make(arena)
 new Bool clear_now = true
-if clear_now {{ arena.clear() }}
+if clear_now {{ arena.reset() }}
 output(values[0])
 "#
         ),
@@ -292,7 +292,7 @@ fn outer(Memory unused, Memory result) returns Text List {{ return make(result) 
 Memory unused = memory(1kb)
 Memory result = memory(1kb)
 new Text List values = outer(unused, result)
-unused.clear()
+unused.reset()
 output(values[0])
 "#
         ),
@@ -318,7 +318,7 @@ fn make(Memory arena) returns Item {
 Memory arena = memory(32b, allow grow)
 new Item item = make(arena)
 new Text independent = item.title()
-arena.clear()
+arena.reset()
 output(independent)
 "#,
         &["hello"],
@@ -341,7 +341,7 @@ fn make(Memory arena) returns Item {
 }
 Memory arena = memory(1kb)
 new Item item = make(arena)
-arena.clear()
+arena.reset()
 output(item.name)
 "#,
         "item",
@@ -359,7 +359,7 @@ fn inspect(view Text List input) {{ output(input[0]) }}
 fn mutate(edit Text List input) {{ input[0] = "changed" }}
 Memory arena = memory(1kb)
 new Text List values = make(arena)
-arena.clear()
+arena.reset()
 {invocation}
 "#
             ),

@@ -130,7 +130,7 @@ place in pool {
     source[0] = "changed"
     records[0] = {name = "changed", path = "changed"}
 } on error { return 1 }
-pool.clear()
+pool.reset()
 output(words[0])
 output(words[1])
 new Item saved = items[1]
@@ -209,7 +209,7 @@ place in pool {
     output(words[0])
     output(words[2])
 } on error { output("unexpected oom") }
-pool.clear()
+pool.reset()
 "#,
         &["dog", "dog"],
     );

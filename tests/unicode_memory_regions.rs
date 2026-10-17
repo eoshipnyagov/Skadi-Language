@@ -44,9 +44,9 @@ place in parent {
         rows = [[1,2], [3]]
         output(len(value), "|", byte_len(value))
     }
-    child.clear()
+    child.reset()
 }
-parent.clear()
+parent.reset()
 output(saved, "|", words[1], "|", rows[0][1])
 "#;
     let c = generate(source).unwrap();
@@ -72,7 +72,7 @@ place in outer {
     new Text value = concat("outer", "🙂")
     output(value)
 }
-outer.clear()
+outer.reset()
 output(saved)
 "#,
         &["child🙂", "outer🙂", "inner🙂"],
@@ -90,10 +90,10 @@ place in parent {
     place in child { new Text large = concat("0123456789012345678901234567890123456789", "0123456789012345678901234567890123456789")
         new Text other = concat(large, large)
     } on error { output("child full") }
-    child.clear()
+    child.reset()
     place in child { output(concat("reused", "🙂")) }
 } on error { output("unexpected parent error") }
-parent.clear()
+parent.reset()
 place in parent { output(concat("parent", "🙂")) }
 "#,
         &["reservation failed", "child full", "reused🙂", "parent🙂"],
@@ -140,11 +140,11 @@ new Int calls = 0
 place in parent {
     Memory child = memory.child(capacity(edit calls))
     place in child { output(concat("first", "🙂")) }
-    child.clear()
+    child.reset()
     place in child { output(concat("second", "🙂")) }
 }
 output(calls)
-parent.clear()
+parent.reset()
 place in parent { Memory child = memory.child(1kb)
     place in child { output(concat("third", "🙂")) }
 }
@@ -169,9 +169,9 @@ fn compute(Memory parent, Int mode) returns Int {
 }
 Memory parent = memory.static(8kb)
 output(compute(parent, 1))
-parent.clear()
+parent.reset()
 output(compute(parent, 0))
-parent.clear()
+parent.reset()
 new Int count = 0
 place in parent {
     Memory child = memory.child(2kb)
@@ -182,7 +182,7 @@ place in parent {
         }
     }
 }
-parent.clear()
+parent.reset()
 new Text heap = concat("heap", "🙂")
 output(count, "|", heap)
 "#,
@@ -204,9 +204,9 @@ place in parent {
         new Text List values = [concat("Я", "🙂"), "A"]
         snapshot = values
     }
-    child.clear()
+    child.reset()
 }
-parent.clear()
+parent.reset()
 messages.send(snapshot)
 Task(Text) task = run worker(snapshot)
 new Text answer = wait task
@@ -233,7 +233,7 @@ place in parent {
     place in child { output(concat("still", "🙂")) }
     place in sibling { output(concat("sibling", "🙂")) }
 }
-parent.clear()
+parent.reset()
 output(saved)
 "#,
         &["parent🙂", "still🙂", "sibling🙂", "child🙂"],
@@ -269,7 +269,7 @@ fn invalid_child_static_sizes_growth_and_parent_clear_remain_coded() {
         "new ByteSize size = 1kb\nMemory value = memory.static(size)",
         "Memory value = memory.static(0b)",
         "fn create() { Memory value = memory.static(1kb) }",
-        "Memory parent = memory(4kb)\nplace in parent { Memory child = memory.child(1kb)\nplace in child { parent.clear() } }",
+        "Memory parent = memory(4kb)\nplace in parent { Memory child = memory.child(1kb)\nplace in child { parent.reset() } }",
     ] {
         let error = generate(source).unwrap_err();
         assert!(error.contains("SC-SEM-"), "{error}");

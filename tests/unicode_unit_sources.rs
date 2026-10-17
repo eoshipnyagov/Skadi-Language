@@ -219,7 +219,7 @@ fn capacity() returns ByteSize { output("capacity evaluated")
 Memory arena = memory(capacity()) on error { return 1 }
 new Text saved = ""
 place in arena { saved = concat("Я", "中🙂") }
-arena.clear()
+arena.reset()
 output(saved)
 new ByteSize zero = 0b
 Memory empty = memory(zero) on error { output("zero rejected") }

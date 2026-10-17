@@ -442,6 +442,7 @@ struct Lowerer {
     needs_math: bool,
     needs_applied: bool,
     needs_display: bool,
+    needs_list_output: bool,
     needs_range: bool,
     needs_bits: bool,
     needs_wrapping: bool,
@@ -2013,7 +2014,7 @@ impl Lowerer {
                 let status = self.id();
                 self.write(format!("SkInt {status} = 0;"));
                 for arg in args {
-                    let value = self.expression(arg)?;
+                    let value = self.expression_read(arg)?;
                     match value.ty {
                         Type::Path => {
                             let argument = self.argument(&value);
@@ -2061,6 +2062,7 @@ impl Lowerer {
                             value.code
                         )),
                         Type::Angle | Type::Duration | Type::ByteSize | Type::Vec2 | Type::Vec3 | Type::Vec4 => self.output_display(&value, &status)?,
+                        ty if self.element(ty).is_some() => self.output_list(&value, &status)?,
                         _ => return Err(self.error("output operand type")),
                     }
                 }
@@ -3301,6 +3303,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_math: false,
         needs_applied: false,
         needs_display: false,
+        needs_list_output: false,
         needs_range: false,
         needs_bits: false,
         needs_wrapping: false,
@@ -3651,6 +3654,9 @@ pub(super) fn transpile_unicode_with_map(
     prelude.push_str(super::temporaries::RUNTIME);
     super::runtime_memory::emit_unicode_memory_runtime(&mut prelude);
     super::unicode_texts::emit_text_runtime(&mut prelude, channels || tasks);
+    if lower.needs_list_output {
+        prelude.push_str(include_str!("list_output.c"));
+    }
     if lower.needs_display {
         prelude.push_str(include_str!("value_display.c"));
     }

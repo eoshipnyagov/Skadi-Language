@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 fn cli(cwd: &Path, args: &[&str]) -> std::process::Output {
-    support::execute(Path::new(env!("CARGO_BIN_EXE_skadi-cli")), cwd, args, "")
+    support::execute(Path::new(env!("CARGO_BIN_EXE_skadi")), cwd, args, "")
 }
 
 fn success(output: &std::process::Output) {

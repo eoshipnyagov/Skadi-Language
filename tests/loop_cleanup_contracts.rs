@@ -245,7 +245,7 @@ fn worker() returns Int {
     Memory scratch = memory(4kb)
     new Int i = 0
     while i < 20 {
-        scratch.clear()
+        scratch.reset()
         i = i + 1
         new Text heap = concat("hel", "lo")
         place in scratch {

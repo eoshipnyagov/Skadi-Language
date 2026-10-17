@@ -192,7 +192,7 @@ place in pool {
     words.push(words[1])
     output(words[2])
 } on error { return 1 }
-pool.clear()
+pool.reset()
 "#,
         &["dog"],
     );

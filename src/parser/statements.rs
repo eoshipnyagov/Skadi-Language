@@ -1413,11 +1413,11 @@ pub fn parse_identifier_led_statement(
     }
 
     if on_idx.is_none()
-        && start_index + 4 < line_end
+        && start_index + 5 == line_end
         && tokens[start_index].kind() == TokenKind::Identifier
         && tokens[start_index + 1].lexeme == "."
         && tokens[start_index + 2].kind() == TokenKind::Identifier
-        && tokens[start_index + 2].lexeme == "clear"
+        && tokens[start_index + 2].lexeme == "reset"
         && tokens[start_index + 3].lexeme == "("
         && tokens[start_index + 4].lexeme == ")"
     {

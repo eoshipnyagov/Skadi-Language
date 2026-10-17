@@ -10,7 +10,7 @@ fn make_frame(Memory frame_memory) returns Text {
 fn render_frame(Memory frame_memory) returns Int {
     new Text frame_text = make_frame(frame_memory)
 
-    frame_memory.clear()
+    frame_memory.reset()
     output(frame_text)
     return 0
 }

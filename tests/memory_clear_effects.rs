@@ -7,7 +7,7 @@ fn load(Memory arena) returns Text {
         return value
     }
 }
-fn reset(Memory arena) { arena.clear() }
+fn reset(Memory arena) { arena.reset() }
 "#;
 
 fn parse(source: &str) -> v01::ast_nodes::Program {
@@ -288,7 +288,7 @@ fn hidden_clear_invalidates_all_regional_payload_kinds() {
 fn aliased_memory_arguments_cannot_hide_active_placement() {
     for helper in [
         "fn clean(Memory first, Memory second) { place in second { reset(first) } }",
-        "fn clean(Memory first, Memory second) { place in second { first.clear() } second.clear() }",
+        "fn clean(Memory first, Memory second) { place in second { first.reset() } second.reset() }",
     ] {
         rejects(&format!(
             "{FACTORY}\n{helper}\nMemory arena = memory(1b, allow grow)\nclean(arena, arena)"
@@ -302,7 +302,7 @@ fn clearing_outer_placement_from_inner_placement_is_forbidden() {
         "{FACTORY}\nMemory first = memory(1kb)\nMemory second = memory(1kb)\nplace in first {{ place in second {{ reset(first) }} }}"
     ));
     let error = v01::semantic_analysis::semantic_analyze(&parse(
-        "Memory first = memory(1kb)\nMemory second = memory(1kb)\nplace in first { place in second { first.clear() } }"
+        "Memory first = memory(1kb)\nMemory second = memory(1kb)\nplace in first { place in second { first.reset() } }"
     )).unwrap_err();
     assert!(
         error.contains("SC-SEM-060") && error.contains("clear"),
@@ -368,7 +368,7 @@ fn unused_capabilities_and_local_clears_do_not_infect_the_caller() {
 {FACTORY}
 fn local_reset(Memory unused) {{
     Memory scratch = memory(1b, allow grow)
-    scratch.clear()
+    scratch.reset()
 }}
 Memory arena = memory(1b, allow grow)
 new Text value = load(arena)

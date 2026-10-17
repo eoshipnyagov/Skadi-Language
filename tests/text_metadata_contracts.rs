@@ -165,7 +165,7 @@ place in arena {
     new Text part = slice(paths[1], 1, 4)
     output(part)
 } on error { return 1 }
-arena.clear()
+arena.reset()
 "#,
         &["6", "1", "6", "bcd"],
     );

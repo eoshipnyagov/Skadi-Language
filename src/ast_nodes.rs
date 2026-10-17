@@ -240,6 +240,7 @@ pub enum Statement {
         body: Box<BlockStatement>,
         loc: Location,
     },
+    // Internal region-reset operation; the source spelling is Memory.reset().
     MemoryClear {
         memory_name: String,
         loc: Location,

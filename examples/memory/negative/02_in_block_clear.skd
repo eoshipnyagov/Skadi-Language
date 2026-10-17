@@ -3,7 +3,7 @@
 fn render_frame(Memory frame_memory) returns Int {
     place in frame_memory {
         new Text line_text = "hello"
-        frame_memory.clear()
+        frame_memory.reset()
         output(line_text)
     }
 

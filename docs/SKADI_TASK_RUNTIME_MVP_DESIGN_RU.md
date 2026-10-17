@@ -253,7 +253,7 @@ static SK_THREAD_LOCAL SkTask *sk_current_task = NULL;
 в worker, принадлежит только этому worker. Передача `Memory` между tasks в MVP
 запрещена.
 
-`Memory.clear()` не синхронизируется автоматически с tasks. Owner не имеет права
+`Memory.reset()` не синхронизируется автоматически с tasks. Owner не имеет права
 очищать region, пока task может читать принадлежащий ему payload; frontend MVP
 решает это жёстким запретом region-owned payload через task boundary.
 

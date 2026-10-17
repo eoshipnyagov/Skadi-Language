@@ -176,7 +176,7 @@ fn decode(Memory arena, view u8 List bytes) returns Text {
 new u8 List bytes = text_bytes("Я\0中🙂")
 Memory arena = memory(2kb)
 text = decode(arena, view bytes)
-arena.clear()
+arena.reset()
 output(text)
 "#,
         &["old|3", "Я\0中🙂"],
@@ -566,7 +566,7 @@ fn make(Memory arena) returns u8 List {
 Memory arena = memory(4kb)
 new u8 List saved = []
 saved = make(arena)
-arena.clear()
+arena.reset()
 Task(Text) worker = run transform(saved)
 saved[0] = 65
 new Text result = wait worker

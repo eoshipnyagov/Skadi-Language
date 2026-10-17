@@ -191,7 +191,7 @@ place in arena {
     new Int List regional = wait work
     saved = regional
 }
-arena.clear()
+arena.reset()
 output(saved[0], "|", len(saved))
 "#,
         &["1|2"],

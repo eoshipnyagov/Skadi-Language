@@ -232,7 +232,7 @@ new Item original = make(arena)
 new Item copied = original
 new Item saved = {name = ""}
 place in arena { saved.name = original.name }
-arena.clear()
+arena.reset()
 output(copied.name)
 output(saved.name)
 "#,
@@ -452,7 +452,7 @@ fn copy(view Item item) returns Item { return item }
 Memory arena = memory(32b, allow grow)
 new Item original = make(arena)
 new Item saved = copy(view original)
-arena.clear()
+arena.reset()
 output(saved.name)
 "#,
         &["hello"],
@@ -501,7 +501,7 @@ place in tiny {
     new Bool result = contains(concat("too", "large"), "large")
     output("unreachable")
 } on error { output("contains handled") }
-tiny.clear()
+tiny.reset()
 place in tiny {
     new Int result = len(concat("too", "large"))
     output("unreachable")

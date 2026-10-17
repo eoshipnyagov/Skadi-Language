@@ -856,7 +856,7 @@ fn asset_loader(
                 status = LoadStatus.Ok
             })
         } on error {
-            assets.clear()
+            assets.reset()
             results.send(LoadResult {
                 path = request.path,
                 texture = Texture.empty(),

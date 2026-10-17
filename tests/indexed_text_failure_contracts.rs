@@ -34,7 +34,7 @@ place in space {{
     words[0] = "{LONG}"
     output("unexpected")
 }} on error {{ output("oom") }}
-space.clear()
+space.reset()
 place in space {{
     new Path List words = ["cat"]
     words[0] = "ox"
@@ -83,7 +83,7 @@ place in space {{
     words[0] = "ox"
     output(words[0])
 }} on error {{ output("unexpected placement error") }}
-space.clear()
+space.reset()
 "#
             ),
             &[
@@ -118,7 +118,7 @@ place in space {{
     new Int result = forward(edit words)
     output("unexpected placement")
 }} on error {{ output("oom") }}
-space.clear()
+space.reset()
 place in space {{
     new Text List words = ["cat"]
     words[0] = "ox"
@@ -155,7 +155,7 @@ place in space {{
     output(result)
     output(words[0])
 }} on error {{ output("unexpected place error") }}
-space.clear()
+space.reset()
 "#
         ),
         &["caught", "7", "cat"],
@@ -180,8 +180,8 @@ place in outer {{
     words[0] = "ox"
     output(words[0])
 }} on error {{ output("unexpected outer error") }}
-outer.clear()
-inner.clear()
+outer.reset()
+inner.reset()
 "#
         ),
         &["inner oom", "cat", "ox"],
@@ -269,7 +269,7 @@ place in space {{
     new Int result = replace_value(move frame, edit words)
     output("unexpected placement")
 }} on error {{ output("oom") }}
-space.clear()
+space.reset()
 "#
         ),
         &["oom"],
@@ -327,7 +327,7 @@ place in space {{
     new Int result = replace_value(edit words)
     output("unexpected")
 }} on error {{ output("oom") }}
-space.clear()
+space.reset()
 "#
         );
         for formatted in [false, true] {

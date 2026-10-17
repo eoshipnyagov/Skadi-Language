@@ -234,7 +234,7 @@ place in arena {
     result = wait job
     saved = result
 } on error { return 1 }
-arena.clear()
+arena.reset()
 output(saved)
 "#,
         &["Я\0中"],

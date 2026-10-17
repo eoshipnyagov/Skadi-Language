@@ -73,7 +73,7 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 | `memory.child(size)` | P | Y | Y | Y | Y | fixed storage from active parent |
 | `memory.static(literal)` | P | Y | Y | Y | Y | root-only static buffer |
 | `place in` / trailing `on error` | Y | Y | Y | Y | Y | placement and overflow recovery covered |
-| `memory.clear()` | Y | Y | Y | Y | Y | use-after-clear and active-region rules covered |
+| `memory.reset()` | Y | Y | Y | Y | Y | use-after-clear and active-region rules covered |
 | `Task` / `Task(T)` / `run` | Y | Y | Y | Y | Y | experimental native Win32/pthread runtime |
 | `wait` / `stop` / `stopping` | Y | Y | Y | Y | Y | path-sensitive lifecycle; stop wakes blocking Channel waits |
 | `wait task for Duration on error` | P (`wait`/`for` + identifiers) | Y | Y | Y | Y | success consumes handle; timeout preserves it in handler |

@@ -2,6 +2,42 @@
 use super::*;
 
 impl Lowerer {
+    pub(super) fn output_list(&mut self, value: &Value, status: &str) -> Result<(), String> {
+        self.needs_list_output = true;
+        let element = self
+            .element(value.ty)
+            .ok_or_else(|| self.error("non-List display operand"))?;
+        let list = self.id();
+        let index = self.id();
+        self.write(format!(
+            "const {} *{list} = &({});",
+            value.ty.c(),
+            value.code
+        ));
+        self.write(format!("if (fputc('[',stdout) == EOF) {status} = 1;"));
+        self.write(format!(
+            "for (size_t {index} = 0; {index} < {list}->length; ++{index}) {{"
+        ));
+        self.write(format!(
+            "if ({index} && fputs(\", \",stdout) == EOF) {status} = 1;"
+        ));
+        let code = format!("{list}->data[{index}]");
+        match element {
+            Type::Text => self.write(format!("{{ SkUtf8View view = sk_unicode_text_view({code}); if (!sk_list_output_quoted(view.data,view.info.bytes,'\"',false)) {status} = 1; }}")),
+            Type::Path => self.write(format!("if (!sk_list_output_quoted((const unsigned char*){code}.data,{code}.bytes,'\"',false)) {status} = 1;")),
+            Type::Symbol => self.write(format!("{{ unsigned char bytes[4]; size_t length; if (!sk_utf8_encode({code},bytes,&length,NULL) || !sk_list_output_quoted(bytes,length,39,false)) {status} = 1; }}")),
+            Type::Char => self.write(format!("{{ unsigned char byte = (unsigned char){code}; if (!sk_list_output_quoted(&byte,1,39,true)) {status} = 1; }}")),
+            _ => {
+                let child = Value { ty: element, code, owned: false, literal: false };
+                if self.element(element).is_some() { self.output_list(&child, status)?; }
+                else { self.output_display(&child, status)?; }
+            }
+        }
+        self.write("}");
+        self.write(format!("if (fputc(']',stdout) == EOF) {status} = 1;"));
+        Ok(())
+    }
+
     fn display_value(&mut self, value: &Value) -> Result<String, String> {
         self.needs_display = true;
         let display = self.id();

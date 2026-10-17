@@ -496,7 +496,7 @@ new Text List values = words(arena)
 new Text text = message(arena)
 output(values[0])
 output(text)
-arena.clear()
+arena.reset()
 "#,
         &["hello", "hello"],
         false,

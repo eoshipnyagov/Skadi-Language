@@ -96,7 +96,7 @@ danger fn load_text(Memory assets_memory, Path path) returns LoadedText {
 
 - локальная `Memory` подходит для временной работы;
 - значение не утекает наружу;
-- `clear()` вызывается после блока и в trailing `on error`, а не внутри active `place in`.
+- `reset()` вызывается после блока и в trailing `on error`, а не внутри active `place in`.
 
 ### 3.3. Возврат `List` из внешней `Memory`
 
@@ -115,7 +115,7 @@ danger fn load_text(Memory assets_memory, Path path) returns LoadedText {
 Что показывает:
 
 - `place in ... on error ...` не обещает неявный rollback;
-- если нужен чистый регион, пользователь делает это явно через `assets_memory.clear()`;
+- если нужен чистый регион, пользователь делает это явно через `assets_memory.reset()`;
 - fallback path должен быть таким же читаемым и самодостаточным, как happy path.
 
 ### 3.5. Большой canonical example: log analyzer
@@ -202,7 +202,7 @@ new LoadedText result = {content}
 
 - `SC-SEM-061`
 
-### 5.2. Нельзя вызывать `clear()` внутри активного `place in` того же региона
+### 5.2. Нельзя вызывать `reset()` внутри активного `place in` того же региона
 
 Файл: `examples/memory/negative/02_in_block_clear.skd`
 
@@ -265,7 +265,7 @@ new LoadedText result = {content}
 - `Memory` остаётся отдельным capability-like surface;
 - имена region handles заканчиваются на `_memory`;
 - `place in` сначала показывает основной блок, а `on error` идёт trailing-веткой;
-- `clear()` используется после placement-блока или в trailing `on error`;
+- `reset()` используется после placement-блока или в trailing `on error`;
 - поле и локальная переменная по возможности не должны называться одинаково;
 - если пример про memory, он не должен одновременно требовать знания скрытой бизнес-модели.
 

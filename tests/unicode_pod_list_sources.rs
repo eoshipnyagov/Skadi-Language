@@ -178,7 +178,7 @@ fn make() returns Duration List {
     place in arena { new Duration List list = [1ns,2ns]
         result = list
     }
-    arena.clear()
+    arena.reset()
     return result
 }
 new Duration List list = make()

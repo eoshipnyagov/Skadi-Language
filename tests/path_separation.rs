@@ -41,7 +41,7 @@ fn create(Memory arena) returns Path {
 }
 Memory arena = memory(4kb)
 new Path result = create(arena)
-arena.clear()
+arena.reset()
 output(result)
 "#;
     let error = support::frontend(source).unwrap_err();

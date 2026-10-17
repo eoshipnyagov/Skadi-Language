@@ -135,7 +135,7 @@ place in arena {
     new Vec2 position = {x = 1.0, y = 2.0}
     saved = to_text(position)
 }
-arena.clear()
+arena.reset()
 output(saved)
 "#,
         &["out of memory", "old", "(1, 2)"],

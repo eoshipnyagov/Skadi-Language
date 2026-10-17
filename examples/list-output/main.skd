@@ -1,0 +1,26 @@
+struct Counter {
+    Int value
+
+    fn clear() {
+        my.value = 0
+    }
+}
+
+fn main() returns Int {
+    new Text List words = ["cat", "dog", "a\0b"]
+    output(words)
+    output([[1, 2], [], [3]])
+    output([90deg, 180deg])
+    Memory scratch = memory(2kb)
+    place in scratch {
+        output(concat("temporary ", "preview"))
+    }
+    scratch.reset()
+    place in scratch {
+        output(concat("region ", "reused"))
+    }
+    new Counter counter = {value = 9}
+    counter.clear()
+    output(counter.value)
+    return 0
+}

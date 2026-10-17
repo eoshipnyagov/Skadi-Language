@@ -1,5 +1,11 @@
 # Skadi: быстрая справка по языку
 
+Программа либо выполняет верхнеуровневый код без main, либо автоматически
+запускает main без соседних исполняемых инструкций и переменных. Явный вызов
+main запрещён: [точка входа](functions-errors.md).
+`output` также печатает [вложенные List](lists.md) без копии
+списка и промежуточного Text. `to_text(List)` не добавлен.
+
 Это полный компактный каталог публичных языковых форм текущего компилятора.
 Он предназначен и как памятка, и как карта для сверки дизайна с реализацией.
 
@@ -12,8 +18,8 @@ bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD 
 Bool, units и VecN также поддержаны. Task/Channel принимают эти value-safe типы,
 поддержанные List и structs с ними как независимые snapshots.
 Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on error также
-подключены, включая List/Channel forms. Вывод units требует
-as_nanoseconds/as_bytes, без скрытого форматирования.
+подключены, включая List/Channel forms. Units поддерживают компактный вывод;
+для выбора единицы явно используйте преобразования и арифметику размерностей.
 Старый Rust reference backend сохраняет байтовую семантику.
 [Передача payloads в задачах и каналах](SKADI_CONCURRENCY_PAYLOADS_RU.md).
 
@@ -275,7 +281,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `memory.child(1kb)` | Fixed child активного parent-region | Experimental |
 | `memory.static(4kb)` | Root-only static buffer | Experimental |
 | `place in arena { ... } on error { ... }` | Region placement/recovery | Experimental |
-| `arena.clear()` | Очистка region | Experimental |
+| `arena.reset()` | Очистка region | Experimental |
 | `Task work = run worker()` | Запуск void task | Experimental |
 | `Task(Int) work = run compute()` | Запуск task с результатом | Experimental |
 | `result = wait work` | Join и получение результата | Experimental |

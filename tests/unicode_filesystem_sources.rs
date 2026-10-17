@@ -183,7 +183,7 @@ new Path List original = make(arena)
 new Path List saved = original
 new Row row = {names = saved, file = "file"}
 new Row copied = row
-arena.clear()
+arena.reset()
 row.names = ["changed"]
 output(copied.names[0], "|", copied.names[1], "|", saved[0])
 "#,

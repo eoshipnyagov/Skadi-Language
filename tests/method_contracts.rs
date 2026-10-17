@@ -165,7 +165,7 @@ while cycle < 3 {
             output(saved)
         } on error { output("child overflow") }
     } on error { output("parent overflow") }
-    parent.clear()
+    parent.reset()
     cycle = cycle + 1
 }
 Memory small = memory(32b)
@@ -173,7 +173,7 @@ place in small {
     new Text large = concat("this allocation is too large", " for the small region")
 } on error {
     output("overflow")
-    small.clear()
+    small.reset()
 }
 "#,
         &["stored", "stored", "stored", "overflow"],

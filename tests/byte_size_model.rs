@@ -89,7 +89,7 @@ new Float usage = half / capacity
 new i64 exact_bytes = as_bytes(half)
 new Bool enough = remaining >= 3kb
 Memory scratch_memory = memory(capacity)
-scratch_memory.clear()
+scratch_memory.reset()
 "#,
     );
 }

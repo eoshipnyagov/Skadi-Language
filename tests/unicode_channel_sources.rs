@@ -187,7 +187,7 @@ place in arena {
     new Text value = messages.receive()
     saved = value
 } on error { return 1 }
-arena.clear()
+arena.reset()
 output(saved)
 "#,
         &["Я🙂"],

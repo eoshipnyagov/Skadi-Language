@@ -329,7 +329,7 @@ output(saved)
 Memory arena = memory(16kb)
 place in arena {
     new Text value = read("ok.bin") on error { return 1 }
-    arena.clear()
+    arena.reset()
     output(value)
 }
 "#,

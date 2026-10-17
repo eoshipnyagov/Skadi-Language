@@ -65,6 +65,7 @@ fn maintained_projects_check_build_and_run_with_default_cli() {
         ("unicode-text-composition", Some("Preserved:")),
         ("unicode-units", Some("Monotonic: true")),
         ("unicode-vectors", Some("Snapshot:")),
+        ("list-output", Some("[\"cat\", \"dog\", \"a\\0b\"]")),
     ];
     for (name, expected) in projects {
         let workspace = support::Workspace::new();

@@ -54,10 +54,10 @@ fn preview_log(Path log_path) returns Int {
         output("preview contains service")
         output(contains(preview_text, "service"))
     } on error {
-        scratch_memory.clear()
+        scratch_memory.reset()
         return 2
     }
-    scratch_memory.clear()
+    scratch_memory.reset()
     return 0
 }
 

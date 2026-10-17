@@ -240,7 +240,7 @@ place in arena {
     outer.set(inside.get())
     saved = inside.get()
 } on error { return 1 }
-arena.clear()
+arena.reset()
 output(outer.get(), "|", saved)
 "#,
         &["🙂|🙂"],

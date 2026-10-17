@@ -567,7 +567,7 @@ impl Formatter {
             Statement::MemoryClear { memory_name, .. } => {
                 self.write_indent(indent);
                 self.out.push_str(memory_name);
-                self.out.push_str(".clear()");
+                self.out.push_str(".reset()");
             }
             Statement::StopTask { task_name, .. } => {
                 self.write_indent(indent);

@@ -188,7 +188,7 @@ fn make(Memory arena) returns Text List {
 Memory arena = memory(32b, allow grow)
 new Text List original = make(arena)
 new Text List copied = original
-arena.clear()
+arena.reset()
 output(copied[0])
 copied[0] = "changed"
 output(copied[0])
@@ -348,7 +348,7 @@ place in scratch {
     replace_value(edit target, view source)
     target = [7, 8]
 }
-scratch.clear()
+scratch.reset()
 output(target[0])
 output(target[1])
 output(source[0])

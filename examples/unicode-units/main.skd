@@ -6,7 +6,7 @@ fn sample(Duration interval, ByteSize capacity) returns Text {
     place in scratch {
         result = concat("Готово: ", "Я中🙂")
     }
-    scratch.clear()
+    scratch.reset()
     sleep(interval)
     return result
 }
