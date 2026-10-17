@@ -10,8 +10,8 @@ Documentation: [GitHub Pages](https://eoshipnyagov.github.io/Skadi-Language/)
 
 The current implementation is a working prototype: lexer, parser, semantic analysis, formatter, CLI/TUI, documentation tooling, and a practical `Skadi -> C` backend.
 
-The current release candidate is `v1.2.0-rc.4`. It builds on the stable `v1.1`
-toolchain surface and includes experimental Memory and ownership,
+The source tree currently uses version `v1.2.0-rc.4`. Skadi is not production-ready.
+The current implementation includes experimental Memory and ownership,
 Task/Channel/Interrupt, Time/Duration, ByteSize, Angle, vector, and Canvas MVPs.
 
 The long-term design direction is broader:
@@ -35,8 +35,8 @@ The repository includes:
 - parser,
 - semantic analysis,
 - C code generation,
-- `skadi-cli` as the main user interface,
-- full-screen `skadi-cli tui`,
+- `skadi` as the main user interface,
+- full-screen `skadi tui`,
 - formatter,
 - math/core support for `v1.1`,
 - relative path imports, `local`/`hide`, and qualified `module.symbol` access,
@@ -286,7 +286,7 @@ Current MVP syntax:
 Memory frame_memory = memory(16mb)
 
 loop {
-    frame_memory.clear()
+    frame_memory.reset()
 
     place in frame_memory {
         update_world(world)
@@ -356,6 +356,11 @@ Cancellation of file I/O and advanced scheduling remain future work. See the
 [Concurrency Guide](https://eoshipnyagov.github.io/Skadi-Language/en/user/concurrency/).
 
 ### 3. Canvas
+
+Canvas also supports built-in bitmap text with printable ASCII and Russian
+Cyrillic: `frame.text(position, caption, color[, scale])` and
+`frame.measure_text(caption[, scale])`. The font uses a 6x8 cell with integer
+scaling and works headless. See the [text example](examples/canvas-text/README.md).
 
 **Status: experimental `v1.2` software Canvas and Win32 presenter MVP.**
 
@@ -486,11 +491,14 @@ A focused language has to know what it is not.
 
 ## Toolchain
 
-The main user entrypoint is:
+**The main command in the new build is `skadi`:**
 
-```bash
-skadi-cli
-```
+- `skadi check`, `skadi build`, `skadi run` — the regular CLI.
+- `skadi tui` — the primary interactive interface.
+- `skadi-cli` — a compatibility entry point for older scripts.
+
+This applies to the new build from current sources. The published release has
+not been updated yet; its commands and archive contents may differ from this guide.
 
 Skadi currently uses a practical `Skadi -> C` backend for portability.
 
@@ -499,7 +507,19 @@ The goal is to make the language real enough to test syntax, semantics, diagnost
 
 ## Quick Start
 
-Install the `v1.2.0-rc.4` release candidate first.
+For the new `skadi` command, build from the current source tree first:
+
+```bash
+cargo build --release -p skadi-cli --bins
+cargo run -p skadi-cli --bin skadi -- --version
+```
+
+Add `target/release/` to PATH or run its `skadi` binary directly (`skadi.exe`
+on Windows). The Rust package name remains `skadi-cli`.
+
+The installer commands below download the published `v1.2.0-rc.4` archive.
+That release has not been updated to the new command layout yet; check its
+actual binary names. The following examples use the new source build.
 
 Windows PowerShell:
 
@@ -519,60 +539,81 @@ curl -fsSL \
   | sh -s -- --version 1.2.0-rc.4
 ```
 
-The installer verifies the release SHA-256 and installs `skadi-cli` without
+The installer verifies the release SHA-256 and installs the published CLI without
 requiring Rust. A host C compiler is still required for `build` and `run`;
-`skadi-cli doctor` reports the available toolchains.
+`skadi doctor` reports the available toolchains.
 
-Then, from a working directory:
+With the new build available, create `hello.skd` in a working directory:
+
+```skadi
+output("Hello from Skadi")
+```
+
+Run it:
 
 ```bash
-skadi-cli quick-run hello.skd
+skadi quick-run hello.skd
 ```
+
+Expected program output: `Hello from Skadi`.
 
 `quick-run` builds and executes one `.skd` file without `Skadi.toml`, Cargo, or
 persistent build artifacts. A host C compiler is still required. Use `--` to
-forward program arguments: `skadi-cli quick-run hello.skd -- first second`.
+forward program arguments: `skadi quick-run hello.skd -- first second`.
 
 For a regular project:
 
 ```bash
-skadi-cli new hello_skadi
+skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
-skadi-cli debug --break src/main.skd:1
+skadi check
+skadi format
+skadi build
+skadi run
+skadi debug --break src/main.skd:1
 ```
 
 For interactive work:
 
 ```bash
-skadi-cli tui
+skadi tui
 ```
 
 If you want to run directly from the source tree, use Cargo as a fallback:
 
 ```bash
-cargo run -p skadi-cli -- check
+cargo run -p skadi-cli --bin skadi -- check
 ```
+
+## Program Entry
+
+A source program either runs top-level statements without `main`, or defines
+`main` as its single automatic entrypoint. With `main`, keep executable code and
+variable declarations inside functions; the two modes cannot be mixed. Do not
+call `main()` explicitly or start it as a task. See [entrypoint rules](docs/SKADI_FUNCTIONS_ERRORS_RU.md#entrypoint).
+
+The current source build also supports readable nested List output through
+`output(values)` without an implicit List copy; `to_text(List)` is not yet
+supported. Memory regions reset through `region.reset()`; the former
+`Memory.clear()` spelling is rejected. These are source-build changes, not a
+claim that the published release was updated.
 
 ## CLI Commands
 
 ```bash
-skadi-cli doctor
-skadi-cli new <name>
-skadi-cli init
-skadi-cli check
-skadi-cli analyze --json
-skadi-cli build
-skadi-cli run
-skadi-cli debug [-b file.skd:line]
-skadi-cli quick-run <file.skd> [-- <args>]
-skadi-cli embedded prepare|build|flash|monitor
-skadi-cli format
-skadi-cli tui
-skadi-cli target list
+skadi doctor
+skadi new <name>
+skadi init
+skadi check
+skadi analyze --json
+skadi build
+skadi run
+skadi debug [-b file.skd:line]
+skadi quick-run <file.skd> [-- <args>]
+skadi embedded prepare|build|flash|monitor
+skadi format
+skadi tui
+skadi target list
 ```
 
 ESP32 projects use the same `Task`, `Channel`, `Duration`, and `on interrupt`
@@ -588,11 +629,15 @@ User-facing docs:
 
 - [User docs](docs/SKADI_DOCS_USER_RU.md)
 - [Installation](docs/SKADI_INSTALLATION_RU.md)
-- [Migration from v1.1 to v1.2](docs/SKADI_V1_2_MIGRATION_RU.md)
-- [Getting Started](docs/SKADI_GETTING_STARTED_RU.md)
-- [CLI Quick Start](docs/SKADI_CLI_QUICK_START_RU.md)
+- [First Run](docs/SKADI_GETTING_STARTED_RU.md)
+- [Everyday Commands](docs/SKADI_CLI_QUICK_START_RU.md)
 - [CLI Reference](docs/SKADI_CLI_REFERENCE_RU.md)
-- [Language Reference](docs/SKADI_LANGUAGE_REFERENCE_RU.md)
+- [Reference Topics](docs/SKADI_LANGUAGE_REFERENCE_RU.md)
+- [Error handling: on error](docs/SKADI_ERROR_HANDLING_RU.md)
+- [Argument passing and data access](docs/SKADI_ARGUMENT_PASSING_RU.md)
+- [Unicode scalars and symbols](docs/SKADI_SYMBOLS_RU.md)
+- [UTF-8 bytes](docs/SKADI_TEXT_BYTES_RU.md)
+- [Filesystem paths](docs/SKADI_PATHS_RU.md)
 - [Short language examples](docs/SKADI_LANGUAGE_EXAMPLES_RU.md)
 - [Time and Duration](docs/SKADI_TIME_DURATION_RU.md)
 - [Byte Sizes](docs/SKADI_BYTE_SIZE_RU.md)
@@ -601,7 +646,7 @@ User-facing docs:
 - [Embedded / ESP-IDF status](docs/SKADI_EMBEDDED_STATUS_RU.md)
 - [Ownership and borrowing](docs/SKADI_OWNERSHIP_RU.md)
 - [Concurrency](docs/SKADI_CONCURRENCY_GUIDE_RU.md)
-- [Canvas and Visual Core](docs/SKADI_VISUAL_CORE_MVP_CONTRACT_RU.md)
+- [Canvas and Visual Core](docs/SKADI_CANVAS_RU.md)
 - [Showcase programs](docs/SHOWCASE_PROGRAMS.md)
 
 Internal docs:
@@ -639,8 +684,8 @@ The repository already includes:
 - parser,
 - semantic analysis,
 - C code generation,
-- `skadi-cli` as the main user interface,
-- full-screen `skadi-cli tui`,
+- `skadi` as the main user interface,
+- full-screen `skadi tui`,
 - formatter,
 - math/core support for `v1.1`,
 - relative path imports, `local`/`hide`, and qualified `module.symbol` access,

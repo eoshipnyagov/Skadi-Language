@@ -1,5 +1,9 @@
 # I/O and Filesystem
 
+See [Path and OS paths](paths.en.md) for Text/Path differences and directory names.
+
+See [error handling](error-handling.en.md) for `on error` syntax and recovery choices.
+
 The current I/O model is small and synchronous. It offers both convenient
 whole-file builtins and an explicit owning `File` resource.
 
@@ -92,3 +96,16 @@ explicit `close` releases it earlier while exposing close failure.
 
 Streams, async I/O, seek, and typed file error values are not implemented. The
 current API is a bounded synchronous resource surface, not a stream abstraction.
+
+## Printing lists
+
+```skadi
+new Int List values = [3, 1, 2]
+output(values) // [3, 1, 2]
+```
+
+Empty and nested Lists of supported printable types can be printed without an
+intermediate Text or an implicit List copy. Text, character, and path elements
+are escaped; see [readable List output](lists.en.md#readable-output) for exact rules.
+`to_text(List)` is not supported yet: printing and creating a text value are
+distinct operations.

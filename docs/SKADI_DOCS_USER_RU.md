@@ -1,53 +1,64 @@
 # Пользовательская документация Skadi
 
-Текущий release candidate — `v1.2.0-rc.4`: stable base `v1.1` плюс
-experimental, но исполняемые Memory, Task/Channel, Time/Duration, ByteSize,
-Angle и Vector MVP.
+Здесь собраны инструкции для работы с `skadi` и справка для написания программ.
+Начните с установки и первого запуска; остальные страницы можно читать по задаче.
 
-## 1. Начать
+Документация описывает новую сборку из текущих исходников (`v1.2.0-rc.4`).
+Skadi пока не готов к production-использованию. Основная команда новой сборки —
+`skadi`, интерактивный интерфейс — `skadi tui`; `skadi-cli` оставлен для старых
+скриптов. Опубликованный релиз ещё не обновлён. Способ получить новую сборку
+описан в [установке](installation.md), ограничения — в
+[статусе синтаксиса](syntax-status.md).
 
-- [Быстрый старт](getting-started.md) — идея языка, установка, первый проект.
-- [Установка](installation.md) — Windows, Linux, macOS, checksums и uninstall.
-- [Переход с v1.1](v1-2-migration.md) — совместимость и новые systems types.
+## С чего начать
 
-## 2. Пользоваться toolchain
+1. [Установка](installation.md) — подготовить toolchain и проверить окружение.
+2. [Первый запуск](getting-started.md) — запустить файл или создать первый проект.
+3. [Повседневные команды](cli-quick-start.md) — проверять, форматировать и запускать код.
 
-- [Справочник CLI/TUI](cli-reference.md) — важные команды, полный перечень,
-  diagnostics, targets, TUI и planned work.
-- [Короткий CLI-рецепт](cli-quick-start.md) — минимальная последовательность
-  команд без языкового руководства.
+После первого запуска читайте [основы языка](language-basics.md), затем
+[Text/Path](text-path.md), [списки](lists.md), [ветвления](control-flow.md),
+[функции](functions-errors.md) и [структуры](structs.md).
+Memory, Task/Channel и платформенная интеграция нужны по мере появления задачи.
+Незнакомые термины объясняет [словарь](glossary.md).
 
-## 3. Найти форму языка
+## Найти ответ по задаче
 
-- [Быстрая справка](language-quick-reference.md) — полная таблица syntax,
-  types, constants, builtins, statuses и future reservations.
-- [Полная справка](language-reference.md) — тематический каталог.
-- [Как писать и чего избегать](practices.md) — канонический стиль и антипримеры.
+| Задача | Страница |
+|---|---|
+| Найти команду, флаг, диагностику или режим TUI | [Справочник CLI/TUI](cli-reference.md) |
+| Вспомнить запись конструкции или builtin | [Быстрая справка](language-quick-reference.md) |
+| Разобраться в правилах языка | [Темы справочника](language-reference.md) |
+| Выбрать скрипт или функцию main | [Точка входа](functions-errors.md#entrypoint) |
+| Организовать файлы и импорты проекта | [Модули и видимость](modules.md) |
+| Выбрать копию, чтение оригинала или его изменение | [Передача аргументов](argument-passing.md), [доступ к данным](data-access.md) |
+| Разобраться в символах и кодировке | [Symbol](symbols.md), [UTF-8-байты](text-bytes.md) |
+| Работать с текстом, структурами и списками | [Данные: обзор](data-model.md) |
+| Обработать отказ, выбрать запасное значение или вернуть ошибку | [on error](error-handling.md) |
+| Читать и писать файлы | [Ввод, вывод и файлы](io-files.md), [Path](paths.md) |
+| Управлять ресурсами и размещением данных | [Владение](ownership.md), [Memory](memory.md) |
+| Запускать задачи и передавать сообщения | [Task и Channel](concurrency.md) |
+| Подключить C-код | [C ABI и native C](c-abi.md) |
+| Рисовать и показывать кадры | [Canvas и Visual Core](canvas.md) |
+| Выбрать embedded target и проверить ограничения | [Embedded](embedded.md) |
 
-## 4. Изучить по темам
+## Как устроена справка
 
-- [Типы и выражения](language-basics.md)
-- [Ветвления и циклы](control-flow.md)
-- [Функции и ошибки](functions-errors.md)
-- [Struct, Text и List](data-model.md)
-- [Модули](modules.md)
-- [I/O и файлы](io-files.md)
-- [Математика](math.md)
-- [Memory](memory.md)
-- [Владение и передача ресурсов](ownership.md)
-- [Task и Channel](concurrency.md)
-- [Time/Duration](time-duration.md)
-- [ByteSize](byte-size.md)
-- [Angle](angle.md)
-- [Vectors](vectors.md)
+- **Основы языка:** [типы и выражения](language-basics.md),
+  [ветвления и циклы](control-flow.md), [функции и ошибки](functions-errors.md),
+  [данные](data-model.md), [модули](modules.md).
+- **Числа и единицы:** [математика](math.md), [целые и биты](bits.md),
+  [время и длительности](time-duration.md), [размеры памяти](byte-size.md),
+  [углы](angle.md), [векторы](vectors.md).
+- **Ресурсы и выполнение:** [владение](ownership.md), [Memory](memory.md),
+  [I/O](io-files.md), [многопоточность](concurrency.md).
+- **Платформы и интеграция:** [C ABI](c-abi.md), [Canvas](canvas.md),
+  [Embedded](embedded.md).
+- **Практика и примеры:** [рекомендации и антипримеры](practices.md),
+  [короткие примеры](language-examples.md), [showcase-программы](showcases.md),
+  [работа с AI](ai-guide.md).
 
-## 5. Платформы, будущее и примеры
-
-- [Embedded status](embedded.md)
-- [Canvas / Visual Core](canvas.md)
-- [Короткие примеры](language-examples.md)
-- [Showcase-программы](showcases.md)
-- [Skadi для AI-assisted разработки](ai-guide.md)
-
-Внутренние compiler contracts, historical plans и design drafts находятся в
-[разделе разработки](../internal/index.md).
+Статус `Experimental` означает, что API ещё может меняться. Будущие формы
+проверяйте по явным пометкам на странице: наличие идеи в draft не обещает её
+поддержку компилятором. Контракты реализации, отчёты аудитов и планы находятся
+во [внутренней документации](../internal/index.md).

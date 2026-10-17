@@ -1,63 +1,63 @@
-# Быстрый старт
+# Первый запуск Skadi
 
-Skadi — компилируемый системный язык с читаемым синтаксисом, явными recovery и
-ownership boundaries и предсказуемым понижением в C.
+CLI сейчас проходит частичный Unicode rollout: [что уже работает и что временно недоступно](SKADI_UNICODE_ROLLOUT_RU.md).
 
-## Идея языка
+За этот проход вы запустите программу из одного файла, затем создадите проект.
+Нужны установленный `skadi` и C-компилятор. Если их ещё нет, начните с
+[установки](installation.md). Rust и Cargo для готового `skadi` не нужны.
 
-Skadi старается соединить:
+Эти команды относятся к новой сборке из текущих исходников. Опубликованный
+релиз ещё не обновлён: для этого маршрута используйте сборку из исходников,
+описанную в [установке](installation.md).
 
-- простую запись прикладного кода;
-- видимую стоимость системных операций;
-- управляемую память без скрытого garbage collector;
-- message-passing-first многопоточность;
-- один понятный toolchain от проекта до native binary.
+## 1. Проверить окружение
 
-Язык сознательно не стремится собрать все популярные возможности. Generics,
-decorators, pipelines, implicit async runtime и свободное operator overloading
-не входят в текущую модель только потому, что существуют в других языках.
+Откройте терминал и выполните:
 
-## Установка
-
-Готовые installers и архивы выпускаются для Windows, Linux и macOS. Полные
-команды, проверка checksum, update и uninstall:
-
-[Установка Skadi](installation.md)
-
-После установки проверьте окружение:
-
-```powershell
-skadi-cli --version
-skadi-cli doctor
+```text
+skadi --version
+skadi doctor
 ```
 
-Skadi генерирует C, поэтому для `build` и `run` нужен подходящий C compiler.
-Команда `check` работает без него.
+Первая команда показывает версию, вторая — доступные инструменты сборки.
+Если `skadi` не найден, перезапустите терминал после установки и проверьте PATH.
+Если `doctor` не находит C-компилятор, завершите его настройку по странице установки.
 
-## Первый одиночный файл
+## 2. Создать и запустить файл
 
-Для небольшого примера или утилиты manifest не нужен:
+В удобной папке создайте текстовый файл **`hello.skd`**. Сохраните в нём:
 
-```powershell
-skadi-cli quick-run hello.skd
+```skadi
+output("Hello from Skadi")
 ```
 
-`quick-run` использует временную native-сборку и удаляет артефакты после
-завершения. Cargo установленному пользователю не нужен. Аргументы программы
-передаются после `--`.
+В терминале перейдите в эту папку и запустите:
 
-## Первый проект
+```text
+skadi quick-run hello.skd
+```
 
-В рабочей директории:
+Ожидаемый вывод программы:
 
-```powershell
-skadi-cli new hello_skadi
+```text
+Hello from Skadi
+```
+
+Строка `output(...)` печатает текст. Операторы на верхнем уровне файла выполняются
+как программа: для этого примера не нужно объявлять функцию `main`.
+Расширение исходного файла — `.skd`. Команда `quick-run` сама выполняет временную
+сборку; файл конфигурации проекта для неё не нужен.
+
+## 3. Создать проект
+
+Для программы из нескольких файлов удобнее отдельный проект:
+
+```text
+skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli run
 ```
 
-Проект содержит:
+Основные файлы:
 
 ```text
 hello_skadi/
@@ -66,103 +66,43 @@ hello_skadi/
     main.skd
 ```
 
-`src/main.skd`:
+`Skadi.toml` — настройки проекта; `src/main.skd` — его исходный файл входа.
+Откройте созданный **`src/main.skd` и замените его содержимое**:
 
 ```skadi
 new Text greeting = "Hello from Skadi"
 output(greeting)
-
-new Angle quarter_turn = 90deg
-output("Quarter turn: ", rad_to_deg(quarter_turn), " degrees")
 ```
 
-## Повседневный цикл
+Из папки `hello_skadi` выполните:
 
-```powershell
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+```text
+skadi check
+skadi run
 ```
 
-- `check` проверяет imports, syntax и semantics;
-- `format` приводит `.skd` к канонической записи;
-- `build` создаёт C и native executable;
-- `run` собирает и запускает программу.
+`check` проверяет код, а `run` собирает и запускает его. Программа снова напечатает
+`Hello from Skadi`. В отличие от `quick-run`, проектные команды читают `Skadi.toml`.
 
-Для интерактивной работы:
+## 4. Изменить программу
 
-```powershell
-skadi-cli tui
-```
+Замените текст в кавычках, сохраните файл и повторите `skadi run`.
+`new Text greeting` объявляет переменную текстового типа; `output(greeting)`
+печатает её значение. Точки с запятой в конце этих строк не нужны.
 
-CLI остаётся каноническим интерфейсом для scripts и CI; TUI — полноценный
-keyboard-first интерфейс для ручной работы.
+## Если запуск не удался
 
-## Минимум языка
+| Что произошло | Что проверить |
+|---|---|
+| Команда `skadi` не найдена | Установка, PATH и новый сеанс терминала |
+| Файл `hello.skd` не найден | Текущую папку и имя файла, включая расширение |
+| Команда требует проект | Выполняйте проектные команды из папки с `Skadi.toml`; для одного файла используйте `quick-run` |
+| `check` сообщает об ошибке | Файл и строку в сообщении; сравните код с примером |
+| `check` прошёл, сборка не удалась | Вывод C-компилятора и `skadi doctor` |
 
-```skadi
-fn sum_positive(Int List values) returns Int {
-    new Int total = 0
+## Следующий шаг
 
-    iterate values as value {
-        if value > 0 {
-            total = total + value
-        }
-    }
-
-    return total
-}
-
-new Int List samples = [3, -1, 8]
-output(sum_positive(samples))
-```
-
-Здесь показаны typed function, `List`, канонический цикл `iterate`, условие,
-присваивание и builtin `output`.
-
-## Явные ошибки
-
-```skadi
-label ErrorCode {
-    Ok = 0
-    InvalidValue = 1
-}
-
-danger fn require_positive(Int value) returns Int {
-    if value <= 0 {
-        return error InvalidValue
-    }
-    return value
-}
-
-new Int checked = 0
-checked = require_positive(10) on error {
-    output("invalid value")
-}
-```
-
-Recovery виден в месте вызова; `danger fn` нельзя вызвать и забыть проверить.
-
-## Системные возможности `v1.2`
-
-Текущая линия добавляет experimental, но исполняемые end-to-end возможности:
-
-- experimental [Memory regions](memory.md);
-- call-scoped borrow и явная передача resource ownership через `move`;
-- native [Task и Channel](concurrency.md);
-- [Time и Duration](time-duration.md);
-- [ByteSize](byte-size.md);
-- [Angle](angle.md);
-- [Vec2/Vec3/Vec4](vectors.md).
-
-Experimental означает, что API ещё может уточняться, а не то, что это
-parser-only макет.
-
-## Куда идти дальше
-
-1. [Справочник CLI/TUI](cli-reference.md)
-2. [Быстрая справка по всему языку](language-quick-reference.md)
-3. [Полная справка по темам](language-reference.md)
-4. [Как писать и чего избегать](practices.md)
-5. [Showcase-программы](showcases.md)
+- [Основы языка](language-basics.md) — объявления, типы, выражения и области видимости.
+- [Повседневные команды](cli-quick-start.md) — проверка, форматирование и запуск.
+- [Темы справочника](language-reference.md) — выбрать нужную возможность.
+- [Короткие примеры](language-examples.md) — небольшие рецепты после знакомства с основами.

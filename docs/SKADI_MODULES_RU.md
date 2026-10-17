@@ -10,7 +10,7 @@ new math.Point origin = {x = 0.0, y = 0.0}
 ```
 
 Имя qualifier берётся из имени файла без `.skd`. Import graph загружает
-`skadi-cli`; core parser получает уже объединённую программу.
+`skadi`; core parser получает уже объединённую программу.
 
 Импорту можно дать локальный alias:
 

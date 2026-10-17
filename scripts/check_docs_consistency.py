@@ -64,15 +64,41 @@ def main() -> int:
         if not source_path.is_file():
             errors.append(f"missing RU source for route '{route}': {source}")
 
+    routes = [route for route, _ in ROUTE_MAP]
+    for route in sorted(set(routes)):
+        if routes.count(route) > 1:
+            errors.append(f"duplicate documentation route: {route}")
+
+    # A page can be generated successfully yet remain undiscoverable in the menu.
+    # Keep this check dependency-free so it can run before installing MkDocs.
+    config = read(ROOT / "mkdocs.yml")
+    nav = config.partition("\nnav:\n")[2]
+    nav_targets = re.findall(
+        r":\s+((?:user|internal)/[a-z0-9-]+\.md)\s*$", nav, flags=re.M
+    )
+    generated = {f"{route}.md" for route in routes}
+    generated.update({"user/index.md", "internal/index.md"})
+    for target in sorted(set(nav_targets) - generated):
+        errors.append(f"navigation references unknown documentation page: {target}")
+    user_pages = {f"{route}.md" for route in routes if route.startswith("user/")}
+    for target in sorted(user_pages - set(nav_targets)):
+        errors.append(f"user documentation route missing from navigation: {target}")
+    for target in sorted(set(nav_targets)):
+        if nav_targets.count(target) > 1:
+            errors.append(f"duplicate documentation navigation entry: {target}")
+
     routed_source_names = {Path(source).name for _, source in ROUTE_MAP}
-    intentionally_unrouted = {"SKADI_DOCS_INTERNAL_RU.md", "SKADI_DOCS_USER_RU.md"}
+    intentionally_unrouted = {
+        "SKADI_DOCS_INTERNAL_RU.md",
+        "SKADI_DOCS_USER_RU.md",  # Used directly for the generated user overview.
+        "SKADI_TUTORIAL_RU.md",  # Tutorial publishing is maintained separately.
+    }
     for path in sorted((ROOT / "docs").glob("*.md")):
         if path.name not in routed_source_names and path.name not in intentionally_unrouted:
             errors.append(f"documentation source has no site route: {path.name}")
 
     required_user_routes = {
         "user/installation",
-        "user/v1-2-migration",
         "user/getting-started",
         "user/cli-reference",
         "user/language-quick-reference",
@@ -99,8 +125,6 @@ def main() -> int:
         ROOT / "tools" / "skadi-cli" / "README.md",
         ROOT / "docs" / "SKADI_INSTALLATION_RU.md",
         ROOT / "docs-en" / "SKADI_INSTALLATION_EN.md",
-        ROOT / "docs" / "SKADI_V1_2_MIGRATION_RU.md",
-        ROOT / "docs-en" / "SKADI_V1_2_MIGRATION_EN.md",
     ]
     if release_version:
         for path in current_version_docs:
@@ -185,6 +209,23 @@ def main() -> int:
             errors.append(f"language quick reference does not mention '{form}'")
 
     bilingual_core_routes = {
+        'user/argument-passing',
+        'user/data-access',
+        'user/symbols',
+        'user/text-bytes',
+        'user/paths',
+        "user/error-handling",
+        'user/text-path',
+        'user/lists',
+        'user/structs',
+        'user/tags-labels',
+        'user/numeric-types',
+        'user/glossary',
+        'user/memory-advanced',
+        'user/channels',
+        'user/task-control',
+        'user/interrupts',
+        'user/concurrency-platforms',
         "user/getting-started",
         "user/cli-quick-start",
         "user/cli-reference",

@@ -43,8 +43,8 @@ library_paths = []
 Use the normal project workflow:
 
 ```powershell
-skadi-cli check
-skadi-cli run
+skadi check
+skadi run
 ```
 
 `check` validates the Skadi declaration and manifest. `build`/`run` also verify

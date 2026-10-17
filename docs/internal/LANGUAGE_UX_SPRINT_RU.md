@@ -268,6 +268,8 @@ exact-once evaluation и lifetime временных аргументов; faile
 CLI smoke и синхронизация пользовательской RU/EN справки. Evidence:
 tests/list_display.rs и tools/skadi-cli/tests/core_ux_contracts.rs; проверки
 allocation-free чтения whole List и indexed row на размерах 1/64/1024.
+На ESP-IDF позднейший mutating argument после borrowed List отклоняется:
+аргументы вычисляются до output mutex, скрытая копия не создаётся.
 
 To_text(List) — отдельная последующая задача, не часть этого изменения output:
 она потребует owning Text и памяти под полное представление, с обычными

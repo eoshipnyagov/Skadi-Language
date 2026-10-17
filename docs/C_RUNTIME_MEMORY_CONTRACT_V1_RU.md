@@ -6,7 +6,7 @@
 Это исторический контракт. Его process-lifetime допущения не описывают
 текущий runtime `v1.2`, в котором уже есть lexical cleanup и передача owner
 при возврате. Для актуальной модели см.
-[bounded memory contract](memory-model-mvp-contract.md) и
+[bounded memory contract](memory-model-mvp.md) и
 [реестр остающихся дефектов](behavior-audit.md).
 
 ## 1. Цель

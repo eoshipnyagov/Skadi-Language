@@ -58,13 +58,13 @@ feature by itself.
 ### Memory and ownership
 
 The implemented region slice supports fixed capacity by default, segmented
-`allow grow`, declarative `allow drop`, child regions, root-only static
+`allow grow`, child regions, root-only static
 regions, `place in`, `clear`, dynamic-payload escape checks, and thread-local
 active regions. `Canvas`, `Window`, `Interrupt`, and owning `Channel` handles
 share explicit `move` transfer with branch/loop checks and deterministic
 cleanup.
 
-Automatic `allow drop` reclamation, an embedded allocator backend, first-class
+An embedded allocator backend, first-class
 references, and a general lifetime calculus are not implemented. `Memory`
 remains a non-movable region capability and `Task` retains consume-through-
 `wait`.

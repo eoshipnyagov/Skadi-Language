@@ -12,7 +12,7 @@ Create a Cargo-like tool for Skadi projects with:
 - project initialization,
 - build/check/run flows,
 - target compilation,
-- optional interactive mode via `skadi-cli tui`.
+- optional interactive mode via `skadi tui`.
 
 ## Command surface (v0.1)
 
@@ -22,7 +22,7 @@ Create a Cargo-like tool for Skadi projects with:
 - `skadi build [--target <triple>]`: compile project.
 - `skadi run`: build and run.
 - `skadi target list`: show supported targets.
-- `skadi-cli tui`: interactive mode.
+- `skadi tui`: interactive mode.
 - `skadi format`: source formatting command.
 - `skadi doctor`: environment checks.
 

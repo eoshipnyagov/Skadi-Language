@@ -4,42 +4,47 @@
 и ESP-IDF codegen. [Статус backend](SKADI_UNICODE_ROLLOUT_RU.md) описывает
 платформенные ограничения; автоматического fallback к byte-Text нет.
 
-`skadi-cli` — основной пользовательский toolchain Skadi линии `v1.2`.
-Обычные команды предназначены для terminal/scripts/CI, а `tui` — для
-интерактивной работы.
+**Основная команда новой сборки — `skadi`:**
+
+- `skadi check`, `skadi build`, `skadi run` — обычный CLI.
+- `skadi tui` — основной интерактивный интерфейс.
+- `skadi-cli` — совместимый вход для старых скриптов.
+
+Это относится к новой сборке из текущих исходников. Опубликованный релиз ещё
+не обновлён; его команды и состав архива могут отличаться от этого руководства.
 
 ## Самое важное
 
 Новый проект:
 
 ```powershell
-skadi-cli new hello_skadi
+skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli run
+skadi check
+skadi run
 ```
 
 Одиночный файл без manifest:
 
 ```powershell
-skadi-cli quick-run hello.skd
-skadi-cli quick-run hello.skd -- first second
+skadi quick-run hello.skd
+skadi quick-run hello.skd -- first second
 ```
 
 Обычный цикл:
 
 ```powershell
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+skadi check
+skadi format
+skadi build
+skadi run
 ```
 
 Проверка среды и интерактивный режим:
 
 ```powershell
-skadi-cli doctor
-skadi-cli tui
+skadi doctor
+skadi tui
 ```
 
 ## Команды
@@ -110,8 +115,8 @@ Dependency path задаётся относительно текущего manif
 ## `new` и `init`
 
 ```powershell
-skadi-cli new telemetry
-skadi-cli init
+skadi new telemetry
+skadi init
 ```
 
 `new` создаёт отдельную директорию. `init` работает в текущей и не требует
@@ -120,7 +125,7 @@ skadi-cli init
 ## `check`
 
 ```powershell
-skadi-cli check
+skadi check
 ```
 
 Команда не запускает C compiler. Ошибки сохраняют стадии и коды:
@@ -129,9 +134,9 @@ skadi-cli check
 ## `format`
 
 ```powershell
-skadi-cli format
-skadi-cli format src/main.skd
-skadi-cli format --check
+skadi format
+skadi format src/main.skd
+skadi format --check
 ```
 
 Без путей форматируется entry текущего проекта. `--check` ничего не меняет и
@@ -140,12 +145,14 @@ skadi-cli format --check
 ## `analyze`
 
 ```powershell
-skadi-cli analyze
-skadi-cli analyze --json
+skadi analyze
+skadi analyze --json
 ```
 
 Команда запускает тот же frontend, что `check`, и выводит explainable facts по
-Task, Channel, Memory, ownership/resources и неполному `when`. Обычный режим
+Task, Channel, Memory, ownership/resources и неполному `when`, а также advisory
+SC-AN-401 для читающих List-параметров: рассмотреть view вместо value-copy.
+Подсказка не меняет код и не запрещает намеренные snapshots. Обычный режим
 предназначен для чтения человеком. `--json` использует схему
 `skadi.analysis.v1`: каждый факт содержит стабильный ID в рамках исходника,
 statement-anchor span, код, уровень, контекст, typed subject, объяснение и
@@ -155,9 +162,9 @@ statement-anchor span, код, уровень, контекст, typed subject, 
 ## `build` и `run`
 
 ```powershell
-skadi-cli build
-skadi-cli build --target host --cc clang
-skadi-cli run --target host --cc gcc
+skadi build
+skadi build --target host --cc clang
+skadi run --target host --cc gcc
 ```
 
 Ошибки классифицируются по источнику:
@@ -182,9 +189,9 @@ skadi-cli run --target host --cc gcc
 ## `debug`
 
 ```powershell
-skadi-cli debug
-skadi-cli debug --break src/main.skd:12
-skadi-cli debug -b src/main.skd:12 -b src/worker.skd:8 -- input.txt
+skadi debug
+skadi debug --break src/main.skd:12
+skadi debug -b src/main.skd:12 -b src/worker.skd:8 -- input.txt
 ```
 
 Команда создаёт отдельную opt-in debug-сборку с compiler probes. Без точек
@@ -208,26 +215,26 @@ loopback TCP-каналу, поэтому команды отладчика не
 Короткий путь для примеров и небольших независимых программ:
 
 ```powershell
-skadi-cli quick-run examples/hello.skd
-skadi-cli quick-run tools/inspect.skd -- input.txt --verbose
+skadi quick-run examples/hello.skd
+skadi quick-run tools/inspect.skd -- input.txt --verbose
 ```
 
 Команда не ищет `Skadi.toml`. Imports по-прежнему разрешаются относительно
 исходного файла. Сгенерированные C и executable размещаются во временной папке
 и удаляются после завершения. Используется host target, C compiler можно выбрать
 через `--cc`, а аргументы программы передаются только после `--`. Установленному
-`skadi-cli` Cargo для этого не нужен.
+`skadi` Cargo для этого не нужен.
 
 ## `embedded`
 
 Экспериментальный ESP32 workflow использует ESP-IDF 5.4+:
 
 ```powershell
-skadi-cli embedded prepare
-skadi-cli embedded build
-skadi-cli embedded flash --port COM7
-skadi-cli embedded flash --port COM7 --monitor
-skadi-cli embedded monitor --port COM7
+skadi embedded prepare
+skadi embedded build
+skadi embedded flash --port COM7
+skadi embedded flash --port COM7 --monitor
+skadi embedded monitor --port COM7
 ```
 
 `prepare` выполняет frontend-проверку и создаёт ESP-IDF-проект в
@@ -235,7 +242,7 @@ skadi-cli embedded monitor --port COM7
 команды требуют активированной ESP-IDF environment с `idf.py` и `IDF_PATH`.
 Переменная `SKADI_IDF_PY` переопределяет launcher.
 
-Обычный `skadi-cli build --target esp32-idf` использует тот же backend.
+Обычный `skadi build --target esp32-idf` использует тот же backend.
 `run` для firmware-target запрещён, а `--cc` неприменим: toolchain выбирает
 ESP-IDF. Полный статус и ограничения описаны на странице
 [Embedded](embedded.md).
@@ -254,8 +261,8 @@ int = "target" # target, i8, i16, i32 или i64
 форматов данных используйте явные fixed-width типы, а не проектный `Int`.
 
 ```powershell
-skadi-cli target list
-skadi-cli doctor
+skadi target list
+skadi doctor
 ```
 
 `doctor` отдельно показывает readiness host compiler, ESP-IDF и cross-target
@@ -266,7 +273,7 @@ compiler/runtime/CLI slice реализован, но hardware smoke и release 
 ## TUI
 
 ```powershell
-skadi-cli tui
+skadi tui
 ```
 
 Экраны:
@@ -296,16 +303,16 @@ skadi-cli tui
 | `1`-`5` | Фильтр All/Tasks/Channels/Memory/Resources в Lifecycle |
 | `o` | Открыть другой проект |
 | `g` | Создать отсутствующий entry из Config |
-| `Tab`, `Shift+Tab` | Сменить экран/focus |
+| `Tab`, `Shift+Tab` | Выбрать следующую/предыдущую кнопку |
 | `j/k`, стрелки | Навигация |
 | `Enter` | Активировать |
 | `q` | Выход |
 
 TUI восстанавливает terminal state при выходе и показывает отдельный fallback
-для слишком узкого terminal. Build-подготовка debug-сессии пока синхронна;
+для слишком узкого terminal. Подготовка debug-сессии выполняется в фоне;
 showcase browser и source editor отсутствуют. Debugged-программа в TUI получает
 EOF на `input()`: интерактивный stdin и source breakpoints пока доступны через
-обычный `skadi-cli debug`.
+обычный `skadi debug`.
 
 После успешного `check/build` тот же compiler core передаёт TUI structured
 analysis facts. Diagnostics оставляет ошибки и предупреждения в общем action
@@ -324,7 +331,7 @@ ownership/resources/Task/Memory chains. Это информационный work
 cargo run -p skadi-cli -- check
 ```
 
-Установленному пользователю следует писать `skadi-cli check`.
+Установленному пользователю следует писать `skadi check`.
 
 ## Что запланировано
 
@@ -336,3 +343,63 @@ cargo run -p skadi-cli -- check
 
 Имена текущих команд являются стабильной automation surface; планируемые
 возможности не следует закладывать в scripts заранее.
+
+
+### Новый интерактивный workspace
+
+TUI — дополнительный визуальный режим; CLI остаётся самостоятельным интерфейсом
+для терминала, скриптов и CI. Главная предлагает следующий шаг, палитра объясняет
+действия и показывает CLI-эквиваленты. Исходник открывается для просмотра;
+редактирование выполняется во внешнем редакторе.
+
+| Клавиша | Действие |
+| --- | --- |
+| `:` / `Ctrl+P` | Палитра действий: поиск, пояснение, Enter для запуска |
+| `Enter` на главной | Предложенный следующий шаг |
+| `u`, `a`, `v`, `z` | Исходник, короткий учебный маршрут, Git, manifest/артефакты |
+| `?`, `Esc` | Справка; закрыть диалог или вернуться на главную |
+| `F6` | Обновить проект, исходник и Git-данные |
+| `Up/Down`, `PgUp/PgDn`, `Home` | Прокрутка исходника, Git и справки |
+
+Git показывает текущую ветку, локальные ветки, пять последних коммитов,
+изменённые и новые пути, staged/unstaged и конфликты. Для upstream показываются
+ahead/behind по последней локально известной информации; fetch не выполняется.
+Статус охватывает весь репозиторий, включая файлы вне выбранного Skadi-проекта.
+Git-операции изменения репозитория не выполняются; Git не обязателен для Skadi.
+Данные загружаются в фоне и обновляются каждые десять секунд или через F6.
+
+Check/build/run/format/doctor и подготовка отладки выполняются в фоне. Вывод
+внешних процессов поступает в Build/Run; Esc отменяет операцию, Ctrl+C отменяет
+её, повторное Ctrl+C завершает TUI. Отмена не откатывает уже записанные файлы.
+Живой журнал хранит до 1000 строк; захваченный вывод каждого потока ограничен
+8 МиБ. Обычный CLI сохраняет прежнюю обработку вывода.
+
+Ввод имени, пути и настроек не запускает глобальные горячие клавиши.
+Для несохранённого manifest предлагаются Save, Discard и Cancel.
+Главная, исходник, Git, учебный маршрут, вывод, окружение, справка и bootstrap
+доступны в компактном терминале от 60×20; существующие сложные
+workspace требуют 96×28. Боковая навигация и палитра поддерживают мышь,
+но все действия доступны с клавиатуры. Цветовой акцент отключается через NO_COLOR.
+
+Программы в TUI получают EOF на stdin. Для интерактивного ввода используйте
+`skadi quick-run` или `skadi debug`. Встроенный редактор и полноценный showcase
+browser пока не реализованы; совместимость всех терминалов требует отдельной проверки.
+
+### Навигация «как меню телевизора»
+
+В обычном интерфейсе действует единый виртуальный курсор:
+
+- `Up/Down` сразу открывают предыдущую/следующую вкладку, с переходом по кругу.
+- `Left/Right` выбирают доступную кнопку текущей вкладки, пропуская недоступные.
+- `Enter` нажимает выбранную кнопку. Выбор отмечен `>` и подчёркиванием,
+  а в цветном режиме — жёлтым фоном.
+- `Tab` / `Shift+Tab` — дополнительный способ выбрать следующую/предыдущую кнопку.
+
+PageUp/PageDown прокручивают содержимое; в списках также работают j/k.
+В диагностике и lifecycle `[` / `]` переключают панели. Шаги урока меняются
+кнопками Previous step / Next step после Enter; сами стрелки перемещают курсор.
+В узком окне вверх/вниз также сразу меняют вкладку, без отдельного меню или фокуса.
+
+Палитра и диалоги имеют собственную навигацию: стрелки выбирают их элементы,
+не переключая вкладки основного экрана. Во время ввода текста стрелки не уходят
+в другие вкладки; Tab переводит курсор на Confirm/Cancel, Enter выполняет выбор.

@@ -1,6 +1,7 @@
 # Аудит стоимости типов и операций
 
 Дата первого прохода: 2026-10-07. Расширенный проход: 2026-10-08.
+Проверочный/lifecycle проход: 2026-10-09.
 Внутренний документ разработки.
 Приоритет: убрать лишнюю работу, не ослабляя владение, lifetime, bounds и OOM safety.
 
@@ -218,7 +219,7 @@ Shape/e2e guards также проверены. Clippy -D warnings, rustfmt, dif
 check sanitizer script прошли. Полный compiler suite повторно не запускался;
 CLI/TUI, HTML build и остальные performance backlog items вне этого прохода.
 
-## Расширенный проход 2026-10-08
+## Расширенный проход 2026-10-08 {#extended-2026-10-08}
 
 База: `7a5be63d0ccf5e4be18193b933232c2f544a9a3a`, Windows x86-64,
 MinGW GCC 15.2.0. Compiler/runtime не изменялись. Здесь измеряется стоимость
@@ -313,7 +314,7 @@ Task probe: последовательные launch/wait, warmup=1, median 5 run
 ### Найденные correctness-дефекты
 
 Полное описание, severity и reproducer paths находятся в
-[реестре поведения](behavior-audit.md#реестр-открытых-дефектов).
+[реестре поведения](behavior-audit.md#defect-registry).
 
 - **KR-043**: contextual struct literal в field assignment / Canvas Vec2
   argument проходит frontend, но генерирует bare `{.field=...}` вместо typed
@@ -450,3 +451,156 @@ representation/producer-metadata работа не объявлена завер
 KR-047 обнаружен и закрыт: direct len отсутствующего Text List element вызывал
 strlen(NULL), подтверждённый UBSan. Query helpers теперь NULL-safe, как прежние
 safe function/temporary paths. См. [контракт и paired report](TEXT_METADATA_COST_REPORT_RU.md).
+
+## Проверочный и lifecycle проход 2026-10-09 {#lifecycle-2026-10-09}
+
+База `4962b7c`. Windows x86-64/GCC 15.2; ASan/UBSan/TSan — WSL/GCC 12.3.
+Compiler/runtime не изменялись. Повторены fixes KR-043..047 и cost checkpoints,
+добавлены cross-feature stress и numerical boundary probes. Это не полное
+sampling-профилирование и не аудит всех возможных schedules/типов.
+
+### Повторные измерения исправлений
+
+`type_cost_extended_report`: 60 combinations (10 scenarios × 32/128/512 ×
+O0/O2), semantic outputs проверены. Для всех строк ниже O0/O2 operation counts
+совпадают. «До» — 8 октября, `7a5be63`; «после» — текущий commit. Это counts,
+не время; allocator/syscall internals и implicit compiler copies не учитываются.
+
+| Сценарий, n=512 | До | После | Что сохранено |
+|---|---:|---:|---|
+| Text parameter len: scanned bytes | 262144 | **0** | 512 scoped reader frames; payload copies/allocations=0 |
+| Text List element len: scanned bytes | 262144 | **0** | Bounds/default checks |
+| Full/closed Channel(Text): snapshot allocations | 512 | **0** | Все 512 sends отклонены, queue contents прежние |
+| Те же sends: copied bytes | 262656 | **0** | OOM/preflight/enqueue race contracts отдельно зелёные |
+| Малый Text subtree: copied bytes | 263680 | **1024** | Independent named Leaf snapshot |
+| Малый Text subtree: allocations | 1024 | **512** | Parent payload не копируется; atomic failure сохранён |
+| fs.list: allocations | 1025 | **513** | n names + array allocation; realloc=7 отдельно |
+| fs.list: copied bytes | 10752 | **5632** | Одна независимая copy имени |
+| Offscreen fill_rect 512×512: attempted pixels | 262144 | **0** | Canvas checksum не изменён |
+
+Scalar-only subtree и Vec2 normalize/length allocation probes остались zero
+heap/scan/copy/frame. File.read_all одного 512-byte файла: 1 allocation и 1
+logical-length scan на 512 bytes; first-NUL contract не разрешает автоматически
+приравнивать logical length к capacity. При successful Text Channel roundtrip
+остаётся producer/receive bookkeeping: два strlen на `"payload"` в существующем
+probe. Нулевой бюджет failed send нельзя переносить на accepted transfer.
+
+Task timing отдельно повторён без counters и перекрывающихся sanitizer runs:
+1 warmup, median 5 measured runs, O0/O2. O2 ms:
+
+| Новый Task + wait на каждый элемент | n=32 | n=128 | n=512 |
+|---|---:|---:|---:|
+| Scalar result | 3.422 | 13.037 | 50.449 |
+| Struct(Text), payload length=n | 3.312 | 13.016 | 50.295 |
+
+Это примерно 0.10 ms/job для тривиальных OS-thread jobs на данном хосте.
+Не worker-pool throughput, не promised latency, не доказательство zero copy
+Task capture. Небольшое отличие рядов находится на уровне scheduler noise.
+
+### Стресс-прогоны и safety
+
+Обычные suites: 119 tests / 0 failures в 14 native modules. Подтвердились
+contextual literals, Canvas geometry/alpha/range, borrowed receivers, fast reject,
+I/O snapshots, narrow struct/Task ownership, Text metadata, Memory frontend/examples,
+File и Task timeout/stop/close runtime. Это targeted suites, не полный compiler/CLI.
+
+`tests/lifecycle_stress_audit.rs`:
+
+- Четыре producers, 512 Message(Int,Text), capacity 1/8/64. Для каждого ID
+  проверяются диапазон, отсутствие дубля, ожидаемый payload и полное покрытие.
+  Blocking send — 8 повторов каждого O0/O2 binary; retry try_send с backoff —
+  4 повтора. Итого последняя версия delivery probe: 72 process runs и 36864
+  messages на каждый режим Native/ASan/TSan. Проверка — exact oracle, не только
+  сумма ID. Worker-local scratch clear выполняется каждый шаг; очередь получает
+  heap-owned Message, а не нелегально escaped region data.
+- Отдельный negative frontend case сохраняет запрет отправки local-region
+  owned Message: SC-SEM-080. Первоначальный region-send вариант стресс-сценария
+  корректно отклонён и не назван runtime-дефектом.
+- 128 циклов grow + child region + Text List + scalar List + clear; проверяется
+  независимый checksum 1050624. O0/O2, по 3 запуска; LSan без leaks.
+- 32 последовательных cancellation cycles: blocked Text send отменяется,
+  pending snapshot освобождается, ранее принятый `"occupied"` остаётся в очереди.
+  O0/O2, по 8 запусков; повторные stop/wait/close безопасны.
+
+Windows native: 4 новых positive/negative tests зелёные. WSL selected
+ASan/UBSan matrix: 120 tests / 0 failures, включая эти 4; positive sanitizer
+control отдельно прошёл, leak detection включён. Existing TSan script:
+48 tests / 0 failures (включая control обнаружения намеренной race); 4 новых
+lifecycle tests отдельно прошли. Финальный retry delivery variant дополнительно
+прогнан Native, ASan и TSan. Эти filtered rechecks не добавляют уникальных tests.
+
+Новые positive stress cases включены в ASan contracts и TSan runtime списка
+`scripts/run_sanitizer_audit.sh`. Полный script после добавления строки повторно
+не запускался: те же cases проверены отдельно в требуемых режимах. Измерения
+скорости не используют sanitizer binaries.
+
+### Находки и текущее состояние
+
+**KR-048, high memory safety.** Межпроцедурный Memory.clear был отмечен как
+ограничение модели; теперь подтверждены два конкретных failing сценария:
+
+Checkpoint 2026-10-12: закрыт frontend-анализом clear effects, без GC или новых
+runtime checks. Active suite `memory_clear_effects` проверяет caller invalidation,
+active placements, транзитивные/рекурсивные вызовы, методы, временные factory
+readers, recovery, aliases и повторение циклов. Ниже сохранены исходные
+наблюдения аудита. [Текущий контракт](internal/MEMORY_CLEAR_EFFECTS_RU.md).
+
+1. `reset(arena_memory)` внутри active `place`, затем чтение local Text.
+2. Region Text возвращается factory, clear через `reset` выполняется уже вне
+   placement, затем caller читает возвращённое значение.
+
+Оба проходят frontend. Growth buffer освобождается, metadata/value caller
+остаётся доступной; ASan фиксирует heap-use-after-free. Два tracked reproducers
+в `docs/repros/memory-clear*.skd` подтверждены при O0 и O2: 4 failures, exit=1.
+Два ignored safety tests ожидают frontend rejection либо controlled Memory
+failure до invalid access; их явный запуск сейчас **красный**. Только guard
+active-region clear недостаточен: необходимо закрыть второй вариант и
+transitive clear effects/aliases, не сломав legitimate clear/reuse и cleanup.
+
+**KR-049, numerical correctness; не UB.**
+Checkpoint 2026-10-12: дефект закрыт shared hypotf/scaled normalization;
+описание ниже сохраняет исходные наблюдения аудита. Active regression в
+unicode_vector_sources, O0/O2 и ASan/UBSan; numeric_range_audit explicit repro зелёный.
+
+Исходно векторы с компонентами
+`(3e20,4e20,0,0)` либо `(3e-30,4e-30,0,0)` конечны, ненулевые; их нормы
+`5e20`/`5e-30` и unit components ~0.6/0.8 представимы в f32.
+Текущий `sqrtf(dot(v,v))` получает Inf/0 на промежуточном f32 square,
+normalize выдаёт zero. Все 6 independent direction predicates false на O0/O2.
+Tracked `repros/vector-norm-range.skd`, ignored `numeric_range_audit`.
+Нужен scaled norm/normalization или явно ограниченный checked domain.
+Это не требование, чтобы `length_sq` возвращал непредставимое значение,
+и не blanket запрет IEEE overflow в scalar math.
+
+Реестр/приоритет: [behavior audit](behavior-audit.md#defect-registry).
+KR-001..049 закрыты соответствующими suites и последующими checkpoints.
+Known-defect repro failures не входят в «зелёные» counts выше.
+
+### Evidence и повторение
+
+Raw logs/counts/timings и snapshots существующих TSan logs:
+`target/audit-20261009/`. `summary.json` отделяет success suites, filtered
+повторы и expected failing KR tests. `kr048-variants.json` содержит полные
+ASan reports и source hashes; `vector-norm-range.json` — actual/expected
+predicates. Target artifacts игнорируются Git; сводные числа и repro sources
+сохранены в tracked документации. Результаты 8 октября не перезаписаны.
+
+```powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+cargo test -p skadi-compiler --test lifecycle_stress_audit -- --nocapture --test-threads=1
+$env:SKADI_TYPE_AUDIT_REPORT = "1"
+$env:SKADI_TYPE_AUDIT_OUTPUT_DIR = "target/audit-20261009"
+cargo test -p skadi-compiler --test type_cost_extended_report -- --nocapture --test-threads=1
+```
+
+Для positive sanitizer gates — existing script inside WSL. Для KR-048 явно
+задать `SKADI_AUDIT_SANITIZERS=address,undefined`, working CC/require flags,
+ASAN_OPTIONS и выполнить `--test lifecycle_stress_audit -- --ignored --nocapture`.
+Для KR-049 — `--test numeric_range_audit -- --ignored --nocapture`.
+Эти ignored tests сохраняют исторические repro аудита; текущие обязательные
+регрессии активны в `memory_clear_effects` и `unicode_vector_sources`.
+
+Не проверялись физический Window/presentation/input, embedded RTOS/Interrupt,
+все возможные schedules, полное live-allocation timeline и все numerical domains.
+Сохраняются отдельные gaps, перечисленные в COST-07; этот проход не объявляет
+язык полностью безопасным или весь аудит завершённым.

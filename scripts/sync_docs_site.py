@@ -14,8 +14,27 @@ BUILD = ROOT / ".docs-build"
 
 
 ROUTE_MAP = [
+    ('user/argument-passing', 'SKADI_ARGUMENT_PASSING_RU.md'),
+    ('user/data-access', 'SKADI_DATA_ACCESS_RU.md'),
+    ('user/symbols', 'SKADI_SYMBOLS_RU.md'),
+    ('user/text-bytes', 'SKADI_TEXT_BYTES_RU.md'),
+    ('user/paths', 'SKADI_PATHS_RU.md'),
+    ('user/text-path', 'SKADI_TEXT_PATH_RU.md'),
+    ('user/lists', 'SKADI_LISTS_RU.md'),
+    ('user/structs', 'SKADI_STRUCTS_RU.md'),
+    ('user/tags-labels', 'SKADI_TAGS_LABELS_RU.md'),
+    ('user/numeric-types', 'SKADI_NUMERIC_TYPES_RU.md'),
+    ('user/glossary', 'SKADI_GLOSSARY_RU.md'),
+    ('user/memory-advanced', 'SKADI_MEMORY_ADVANCED_RU.md'),
+    ('user/channels', 'SKADI_CHANNELS_RU.md'),
+    ('user/task-control', 'SKADI_TASK_CONTROL_RU.md'),
+    ('user/interrupts', 'SKADI_INTERRUPTS_RU.md'),
+    ('user/concurrency-platforms', 'SKADI_CONCURRENCY_PLATFORMS_RU.md'),
+    ('internal/value-storage', 'VALUE_STORAGE_NOTES_RU.md'),
+    ('internal/showcase-maintenance', 'SHOWCASE_MAINTENANCE_RU.md'),
+    ('internal/struct-cost-report', 'STRUCT_COST_REPORT_RU.md'),
+    ('internal/text-metadata-cost', 'TEXT_METADATA_COST_REPORT_RU.md'),
     ("user/installation", "SKADI_INSTALLATION_RU.md"),
-    ("user/v1-2-migration", "SKADI_V1_2_MIGRATION_RU.md"),
     ("user/getting-started", "SKADI_GETTING_STARTED_RU.md"),
     ("user/cli-quick-start", "SKADI_CLI_QUICK_START_RU.md"),
     ("user/cli-reference", "SKADI_CLI_REFERENCE_RU.md"),
@@ -24,6 +43,7 @@ ROUTE_MAP = [
     ("user/language-basics", "SKADI_LANGUAGE_BASICS_RU.md"),
     ("user/control-flow", "SKADI_CONTROL_FLOW_RU.md"),
     ("user/functions-errors", "SKADI_FUNCTIONS_ERRORS_RU.md"),
+    ("user/error-handling", "SKADI_ERROR_HANDLING_RU.md"),
     ("user/data-model", "SKADI_DATA_MODEL_RU.md"),
     ("user/modules", "SKADI_MODULES_RU.md"),
     ("user/c-abi", "SKADI_C_ABI_RU.md"),
@@ -53,6 +73,13 @@ ROUTE_MAP = [
     ("internal/test-coverage", "TEST_COVERAGE_MATRIX.md"),
     ("internal/behavior-audit", "behavior-audit.md"),
     ("internal/sanitizer-audit", "sanitizer-audit.md"),
+    ("internal/documentation-review", "DOCUMENTATION_REVIEW_RU.md"),
+    ("internal/type-cost-audit", "TYPE_COST_AUDIT_RU.md"),
+    ("internal/list-snapshot-reclamation", "LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md"),
+    ("internal/list-storage-cost", "LIST_STORAGE_COST_REPORT_RU.md"),
+    ("internal/temporary-frame-cost", "TEMPORARY_FRAME_COST_REPORT_RU.md"),
+    ("internal/canvas-io-cost-fixes", "CANVAS_IO_COST_FIXES_RU.md"),
+    ("internal/receiver-channel-fixes", "RECEIVER_CHANNEL_FIXES_RU.md"),
     ("internal/diagnostics-style", "DIAGNOSTICS_STYLE.md"),
     ("internal/diagnostic-codes", "DIAGNOSTIC_CODES_REFERENCE.md"),
     ("internal/token-construct-coverage", "TOKEN_CONSTRUCT_COVERAGE_MATRIX.md"),
@@ -125,6 +152,7 @@ ROUTE_MAP = [
     ("internal/interrupt-model-contract", "SKADI_INTERRUPT_MODEL_CONTRACT_RU.md"),
     ("internal/visual-core-draft", "SKADI_VISUAL_CORE_DRAFT_RU.md"),
     ("internal/visual-core-mvp", "SKADI_VISUAL_CORE_MVP_CONTRACT_RU.md"),
+    ("internal/canvas-platform-host-plan", "internal/CANVAS_PLATFORM_HOST_PLAN_RU.md"),
     ("internal/systems-additions-draft", "SKADI_SYSTEMS_ADDITIONS_DRAFT_RU.md"),
     ("internal/systems-additions-mvp", "SKADI_SYSTEMS_ADDITIONS_MVP_CONTRACT_RU.md"),
     ("internal/rfc-text", "RFC_TEXT.md"),
@@ -200,62 +228,11 @@ This is the HTML documentation layer for Skadi.
 
 
 def make_user_index_ru() -> str:
-    return """# Пользовательские документы
-
-Этот раздел предназначен для тех, кто пишет программы на Skadi и работает с
-`skadi-cli` и `skadi-cli tui`.
-
-Текущий release candidate — `v1.2.0-rc.4`. Он наследует stable base
-`v1.1` и добавляет experimental Memory/ownership, Task/Channel, Time/Duration,
-ByteSize, Angle и Vector tracks.
-
-## Рекомендуемый маршрут
-
-1. [Быстрый старт](getting-started.md)
-2. [Справочник CLI/TUI](cli-reference.md)
-3. [Полная таблица языка](language-quick-reference.md)
-4. [Тематическая справка](language-reference.md)
-5. [Как писать и чего избегать](practices.md)
-
-## Дополнительно
-
-- [Установка](installation.md)
-- [Переход с v1.1 на v1.2](v1-2-migration.md)
-- [Embedded status](embedded.md)
-- [Canvas / Visual Core](canvas.md)
-- [Владение и передача ресурсов](ownership.md)
-- [Короткие примеры](language-examples.md)
-- [Showcase-программы](showcases.md)
-"""
+    return read_text(DOCS_RU / "SKADI_DOCS_USER_RU.md")
 
 
 def make_user_index_en() -> str:
-    return """# User Docs
-
-This section is for people writing programs in Skadi and using `skadi-cli` and
-`skadi-cli tui`.
-
-The current release candidate is `v1.2.0-rc.4`. It builds on the stable `v1.1`
-base and adds experimental Memory/ownership, Task/Channel, Time/Duration,
-ByteSize, Angle, and Vector tracks.
-
-## Recommended path
-
-1. [Quick Start](getting-started.en.md)
-2. [CLI/TUI Reference](cli-reference.en.md)
-3. [Complete Language Table](language-quick-reference.en.md)
-4. [Topic Reference](language-reference.en.md)
-5. [Recommended Practices](practices.en.md)
-
-## More
-
-- [Installation](installation.en.md)
-- [Migrating from v1.1](v1-2-migration.en.md)
-- [Embedded Status](embedded.en.md)
-- [Canvas / Visual Core](canvas.en.md)
-- [Ownership and Resource Transfer](ownership.en.md)
-- [Showcase Programs](showcases.en.md)
-"""
+    return read_text(DOCS_EN / "SKADI_DOCS_USER_EN.md")
 
 
 def make_internal_index_ru() -> str:
@@ -268,6 +245,9 @@ def make_internal_index_ru() -> str:
 
 - [Аудит актуальности и расхождений](internal-docs-audit.md);
 - [Аудит поведения и открытые дефекты](behavior-audit.md);
+- [Обзор документации и очередь сверки](documentation-review.md);
+- [Аудит стоимости типов](type-cost-audit.md);
+- [Проверки с санитайзерами](sanitizer-audit.md);
 - текущее состояние компилятора;
 - контракты `v1`;
 - планы и блокеры;
@@ -287,6 +267,9 @@ experimental tracks, and future-track development work.
 
 - [Current documentation audit](internal-docs-audit.en.md);
 - [Behavior audit and open defects (RU source)](behavior-audit.en.md);
+- [Documentation review and follow-up checks](documentation-review.en.md);
+- [Type cost audit (RU source)](type-cost-audit.en.md);
+- [Sanitizer checks (RU source)](sanitizer-audit.en.md);
 - current compiler state;
 - `v1` contracts;
 - plans and blockers;

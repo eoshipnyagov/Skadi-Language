@@ -171,12 +171,14 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - `clear/pixel/line/rect/fill_rect/circle/fill_circle` lower'ятся в небольшой
   allocation-free rasterizer с source-over alpha blending и clipping;
 - `checksum` даёт deterministic headless regression seam;
+- `text` и `measure_text` используют встроенный 5×7 bitmap font в ячейке 6×8,
+  scalar UTF-8 walk, кириллицу, integer scale и explicit-length Text adapters;
 - `Window` является отдельным linear resource;
 - `windows.open` и `present(edit canvas)` используют Win32/GDI backend;
 - headless Canvas не включает Window runtime, а Windows toolchain добавляет
-  `gdi32` только для соответствующего target path;
+  `gdi32` и `user32` только для соответствующего target path;
 - `Color`/`Rect` value-safe, `Canvas`/`Window` запрещены в Task/Channel и
-  передаются функциям только через explicit borrow.
+  передаются функциям через explicit borrow или ownership `move`.
 
 ## Platform scope
 

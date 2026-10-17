@@ -7,6 +7,13 @@
 Связанный рабочий документ:
 
 - [Visual Core MVP Contract](visual-core-mvp.md)
+- [Platform host и публикация кадров: план](internal/CANVAS_PLATFORM_HOST_PLAN_RU.md)
+
+Уточнение 2026-10-11: первый bitmap text slice реализован; актуальные сигнатуры
+`text(position, text, color[, scale])` и `measure_text(text[, scale]) returns Vec2`
+описаны в разделе 7 рабочего контракта. Обход выполняется по Unicode scalar value,
+а не байтам UTF-8. Примеры этого широкого draft, включая overload без Color,
+тип `Size`, text_style и другие future формы, не определяют доступное API.
 
 ## 1. Основная идея
 

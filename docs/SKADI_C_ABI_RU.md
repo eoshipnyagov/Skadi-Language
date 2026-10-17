@@ -42,8 +42,8 @@ library_paths = []
 Запуск выполняется обычным проектным потоком:
 
 ```powershell
-skadi-cli check
-skadi-cli run
+skadi check
+skadi run
 ```
 
 `check` проверяет Skadi-сигнатуру и manifest. `build`/`run` дополнительно

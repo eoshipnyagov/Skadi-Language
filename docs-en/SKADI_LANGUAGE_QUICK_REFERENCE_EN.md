@@ -38,6 +38,7 @@ platform restrictions are listed separately; see the [rollout](unicode-rollout.e
 | Integer | `Int`, `i8..i64`, `u8..u64`; `0b`, `0o`, `0x`, `_` | Stable |
 | Floating point | `Float`/`f32` (32-bit), explicit double-precision `f64`, `0.5` | Stable |
 | Boolean/character | `Bool`, `Char`, `true`, `'a'` | Stable |
+| Unicode scalar | `Symbol`, typed literal `"🙂"`; [Symbol/Char](symbols.en.md) | Unicode CLI |
 | Text/path | `Text`, `Path`, `"hello"` | Stable |
 | Collections/data | `Element List`, `struct Name` | Stable |
 | Time | `Time`, `Duration`, `1ns`, `10us`, `5ms`, `2s`, `3min`, `1h` | Experimental |
@@ -277,3 +278,7 @@ text input/images, and non-Windows window presenters are not implemented.
 
 See the [topic reference](language-reference.en.md) and
 [syntax status](syntax-status.en.md).
+
+Detailed rules: [argument passing](argument-passing.en.md),
+[data access](data-access.en.md), [Symbol](symbols.en.md), [UTF-8 bytes](text-bytes.en.md),
+[Path](paths.en.md), [Task/Channel values](concurrency-payloads.en.md).

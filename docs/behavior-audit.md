@@ -3,8 +3,13 @@
 Дата: 2026-10-02. Первый проход: `70d3d03`; расширенный проход: `79735d2`;
 проход отказов и workflow: `366144b`; арифметика и startup: `e58712f`.
 Это базовые коммиты перед проходами.
-Рабочая версия `1.2.0-rc.4`. Зарегистрированы 47 классов дефектов:
+Рабочая версия `1.2.0-rc.4`. Зарегистрированы 49 классов дефектов:
 KR-001..KR-047 закрыты; KR-042 исправлен scoped Text read guards.
+Проверочный проход 2026-10-09 зарегистрировал открытые KR-048 и KR-049.
+Checkpoint 2026-10-12 закрывает KR-049 через hypotf/scaled normalization в shared
+vector runtime; active regression — unicode_vector_sources. Последующий checkpoint
+закрывает KR-048 frontend-анализом эффектов очистки: active regression —
+memory_clear_effects, включая исходный и Unicode routes.
 Расширенный type-cost проход 2026-10-08 зарегистрировал KR-043..KR-045;
 последующий fix checkpoint закрыл их и выявил KR-046, затем исправленный.
 Это не доказательство отсутствия других ошибок: дополнительные варианты объединяются
@@ -181,7 +186,7 @@ Text/Path pop (бывший KR-014), включён в активный набо
 случаев не доказывает полного покрытия. У color проверены два наблюдения
 палитры, не все значения RGBA. У i64/u64 не закрыт полный literal range.
 
-## Реестр открытых дефектов
+## Реестр открытых дефектов {#defect-registry}
 
 Исторические базовые симптомы подтверждены локально на Windows/GCC 15.2;
 POSIX-вариант namespace collision дополнительно подтверждён в WSL/GCC 12.
@@ -199,13 +204,34 @@ POSIX-вариант namespace collision дополнительно подтве
 | **KR-045** | Закрыт; исходно высокая, undefined behavior | Consumed raster coordinates/radii ограничены finite диапазоном -2147483647..2147483647 до casts. Geometry arithmetic помещается в int64_t. Оба reproducers дают SC-RT-330, без sanitizer UB. |
 | **KR-046** | Закрыт; исходно средняя, build failure | Method prototypes предшествуют вызовам, borrowed receiver передаётся напрямую. Shared receiver effects обеспечивают const-correct signatures и отклоняют mutable methods через view/constant. Repro: `repros/borrowed-struct-method.skd` активен в borrowed_method_contracts. |
 | **KR-047** | Закрыт; исходно высокая, undefined behavior | Direct len default NULL element Text List вызывал strlen(NULL), подтверждённый GCC12 UBSan. Len и contains теперь используют safe query helpers; invalid slot metadata даёт 0 без header probe. Repro: `repros/text-list-missing-length.skd` активен в text_metadata_contracts. |
+| **KR-048** | Закрыт; исходно высокая, memory safety | Interprocedural clear effects инвалидируют caller values и запрещают очистку активных placements. Active suite `memory_clear_effects` покрывает оба исходных repro, forwarding/recursion/methods, factory temporaries, recovery, aliases и повторение циклов; легальный clear/reuse проверен O0/O2. Исходные ignored audit repro также явно перепроверены и зелёные. |
+| **KR-049** | Закрыт; исходно средняя, numerical correctness | Hypotf length и scaled normalization сохраняют направление конечных больших/малых Vec2/3/4. Active O0/O2 + ASan/UBSan regression в unicode_vector_sources; старый explicit numeric_range_audit repro тоже зелёный. Length_sq/dot сохраняют IEEE f32 policy. |
 
-Открытых зарегистрированных KR сейчас нет. Подробная методика, counters и compiler/version:
-[расширенный аудит стоимости типов](TYPE_COST_AUDIT_RU.md#расширенный-проход-2026-10-08).
+После checkpoint 2026-10-12 KR-001..KR-049 закрыты. Подробная исходная методика, counters и compiler/version:
+[расширенный аудит стоимости типов](TYPE_COST_AUDIT_RU.md#extended-2026-10-08).
 В измерительном проходе исправления не делались; последующий fix checkpoint
 описан в конце документа.
 Это не доказательство полноты поиска ошибок;
-ограничения interprocedural Memory.clear и полного borrow alias analysis сохраняются.
+bounded interprocedural Memory.clear теперь проверяется статически, но полный
+borrow alias analysis по-прежнему не заявляется.
+[Контракт текущей проверки](internal/MEMORY_CLEAR_EFFECTS_RU.md).
+
+Проверочный проход 2026-10-09: `4962b7c`, Windows/GCC 15.2 и WSL/GCC 12.3.
+119 existing native tests, 4 новых positive/negative lifecycle tests, 120 выбранных
+ASan/UBSan tests и 48 tests существующего TSan script прошли. Новые lifecycle
+tests отдельно прошли TSan; дополнительный retry-send delivery прогнан на Native,
+ASan и TSan. Эти successful suites не включают явные failing repro runs: KR-048
+на момент аудита давал два failed ignored safety tests, KR-049 — один failed ignored numeric test.
+Это ожидание правильного поведения, а не закрепление текущего дефекта.
+
+Сводка и ограничения:
+[проверочный/lifecycle проход](TYPE_COST_AUDIT_RU.md#lifecycle-2026-10-09).
+Для KR-048 недостаточно только запретить clear активного региона: второй repro
+вызывает clear вне placement, после region-returning factory. Приёмка требует
+reject/invalidation в caller либо controlled failure до invalid access в обоих
+вариантах; проверять также aliases/child, OOM и cleanup. Для KR-049 нужен stable
+norm/normalization (scaled arithmetic/hypot) или явно ограниченный и проверяемый
+домен; f32 overflow `length_sq` сам по себе не обязан считаться ошибкой.
 
 Подробности и варианты решения:
 [List snapshot reclamation audit](LIST_SNAPSHOT_RECLAMATION_AUDIT_RU.md).

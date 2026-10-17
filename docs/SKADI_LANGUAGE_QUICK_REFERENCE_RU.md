@@ -59,6 +59,7 @@ Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on e
 | Вещественные | `Float`, `f32`, `f64` | Stable | `Float`/`f32` используют 32 бита; `f64` явный и использует double math |
 | Логические | `Bool`, alias `bool`; `true`, `false` | Stable | Канонически `Bool` |
 | Символ | `Char`, alias `char`; `'a'`, `'\n'` | Stable | Только ASCII и поддержанные escapes |
+| Unicode scalar | `Symbol`; типизированный литерал `"🙂"`, явные symbol_* | Unicode CLI | [Symbol и Char](symbols.md) |
 | Текст/путь | `Text`, `Path`; `"hello"` | Stable | `Path` использует text representation |
 | Список | `Int List`, `[1, 2, 3]` | Stable | `List(T)` не является синтаксисом типа |
 | Пользовательские данные | `struct Name`, `{x = 1}` | Stable | Поддерживается field punning `{x, y}` |
@@ -361,3 +362,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 
 Подробности: [полная справка](language-reference.md) и
 [точный статус синтаксиса](syntax-status.md).
+
+Подробные правила: [передача аргументов](argument-passing.md),
+[изменение полей](data-access.md), [Symbol](symbols.md), [UTF-8-байты](text-bytes.md),
+[Path](paths.md), [значения Task/Channel](concurrency-payloads.md).

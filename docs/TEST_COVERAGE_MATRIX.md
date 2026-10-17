@@ -20,10 +20,20 @@ checkpoint, не заявление о полном прогоне всех те
 Наличие теста не означает полноту поведения. Отдельный
 [аудит поведения](behavior-audit.md) разделяет проверку синтаксиса,
 типов, lowering, результата, границ, времени жизни и сочетаний. Там же
-зафиксированы 47 классов: KR-001..KR-047 исправлены.
+зафиксированы 49 классов: KR-001..KR-049 исправлены последующими checkpoints.
 Два KR-042
 reproducers активны и проходят ASan/UBSan после scoped Text read protection.
 Это не означает полноту поиска других ошибок.
+
+`lifecycle_stress_audit` проверяет concurrent exact-once owned Message delivery,
+blocking/retry sends, worker-local region reuse, grow/child/clear и cancellation
+pending Text sends при O0/O2 на Native/ASan/TSan. Два ignored KR-048 tests
+сохраняют исторические repro hidden Memory.clear; после fix они явно зелёные,
+а обязательные active cases находятся в `memory_clear_effects`.
+`numeric_range_audit` — ignored KR-049 direction predicates для конечных
+Vec2/3/4 больших/малых масштабов; после stable norm fix repro зелёный, active
+coverage — `unicode_vector_sources`. Исходные красные runs не включались в
+counts успешных suites аудита. Результаты: `TYPE_COST_AUDIT_RU.md#lifecycle-2026-10-09`.
 
 `contextual_literal_contracts` закрепляет типизированные field/function/method
 и Canvas vector literals, original/formatted reproducer sources и O0/O2 native C.
@@ -319,6 +329,9 @@ CLI проверяет восстановление после cyclic/missing im
   - `tests/codegen_e2e.rs` запускает vector math и zero normalization через native C
   - `bench_16_vector_navigation.skd` входит в native showcase gate
 - experimental Canvas coverage
+  - `tests/canvas_text.rs`: bitmap text, scalar metrics, Cyrillic/Yo, explicit NUL,
+    clipped alpha pixel oracle, scale/UTF-8 failures, no draw allocations,
+    legacy/Unicode O0/O2, resource move/cleanup and Win32 example compilation
   - `tests/canvas_model.rs` проверяет constructors, палитру, drawing methods,
     resource/borrow negative rules и разделение headless/Window runtime
   - native headless scene закреплена deterministic framebuffer checksum

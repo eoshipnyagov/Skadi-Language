@@ -9,7 +9,7 @@
 
 ## 1. Основной pipeline
 
-Официальный пользовательский путь проходит через `skadi-cli`:
+Официальный пользовательский путь проходит через `skadi`:
 
 ```text
 Skadi project / Skadi.toml
@@ -131,7 +131,7 @@ runtime helpers. Реализованы:
 Содержит stage-aware форматирование `Lex`, `Parse`, `Semantic` diagnostics.
 Tooling stages добавляют собственные `SC-MOD`, `SC-CG`, `SC-CC` и runtime codes.
 
-## 4. `skadi-cli`
+## 4. `skadi`
 
 ### `actions.rs`
 

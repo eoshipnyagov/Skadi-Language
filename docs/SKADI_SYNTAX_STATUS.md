@@ -321,7 +321,8 @@
 ## Сознательно отложенное
 
 - Git/registry dependencies, transitive resolver, lock-файл и re-export
-- расширение Canvas: ordered events, text input, text/images, transforms и дополнительные backends
+- расширение Canvas: ordered events, text input, images, загружаемые fonts/shaping,
+  transforms и дополнительные backends; встроенные bitmap text/measure_text реализованы
 - systems additions track
 - более строгая модель ошибок индексации
 - async/background execution внутри TUI

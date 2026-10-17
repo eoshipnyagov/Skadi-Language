@@ -6,16 +6,48 @@ if temperature > 30 {
 } else {
     output("normal")
 }
+```
 
+## when / is: choose one branch
+
+`when` compares its subject for equality; it does not destructure an object with
+patterns. Commas allow several alternatives in one branch:
+
+```skadi
+new Int status = 2
 when status {
-    is 0 {
-        output("ok")
-    }
-    else {
-        output("unknown")
-    }
+    is 0 { output("idle") }
+    is 1, 2 { output("working") }
+    else { output("unknown") }
 }
 ```
+
+This prints `working`. The subject is evaluated once. Cases are tested in order;
+after a match, exactly that branch runs and later alternatives are not evaluated.
+There is no fallthrough, so no break is needed to finish a when.
+
+`else` runs when nothing matches. Without it, an unmatched when continues with
+the following statement. A result-bearing function must still have a valid
+return path. Inside a when, `break` and `continue` control an enclosing loop;
+they do not mean the next case.
+
+Labels/tags support short variants in their type context:
+
+```skadi
+tag State { Idle Working }
+new State state = State.Working
+when state {
+    is Idle { output("idle") }
+    is State.Working { output("working") }
+}
+```
+
+Short and qualified forms name a variant of the same type. Other nominal types
+and Int do not mix implicitly. See [labels/tags](tags-labels.en.md).
+Do not replace deliberate fallback/return paths with an assumption of universal
+exhaustiveness checking; see [CLI analysis](cli-reference.en.md).
+
+## Loops
 
 Canonical collection iteration:
 

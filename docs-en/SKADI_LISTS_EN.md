@@ -1,28 +1,9 @@
 # Lists
 
-## Readable Output
+See [argument passing](argument-passing.en.md) and [data access](data-access.en.md)
+for value parameters, view/edit, and constant.
 
-```skadi
-new Text List words = ["cat", "dog", "a\0b"]
-output(words) // ["cat", "dog", "a\0b"]
-output([[1, 2], [], [3]]) // [[1, 2], [], [3]]
-```
-
-`output` supports empty and nested Lists of numbers, Bool, Char, Symbol,
-Text, Path, Angle, Duration, ByteSize, and Vec2/3/4. Text and Path use double
-quotes; Char and Symbol use single quotes. Quotes, backslashes, NUL, and
-control characters are escaped. Text preserves UTF-8; Path displays raw path
-bytes without an implicit Text conversion. Top-level `output(Text)` remains unquoted.
-
-Printing an existing List or indexed row does not copy it or create an owning
-Text. Work is proportional to output size; scratch storage depends on nesting
-depth, not List length. Evaluating the argument keeps its ordinary cost: a
-literal or function may create a List. Output is not truncated. Unsupported
-element types, such as Time and structs, are rejected even in typed empty Lists.
-
-Argument order, one final newline, and the Int write-failure status are preserved.
-`to_text(List)` remains unsupported; it would be
-a separate allocating operation.
+See [error handling](error-handling.en.md) for `on error` syntax and recovery choices.
 
 A list is a mutable sequence of values of one type. Read
 [basics](language-basics.en.md) first; `pop` uses
@@ -62,6 +43,32 @@ iterate values as value {
     output(value)
 }
 ```
+
+## Readable Output
+
+```skadi
+new Text List words = ["cat", "dog", "a\0b"]
+output(words) // ["cat", "dog", "a\0b"]
+output([[1, 2], [], [3]]) // [[1, 2], [], [3]]
+```
+
+`output` supports empty and nested Lists of numbers, Bool, Char, Symbol,
+Text, Path, Angle, Duration, ByteSize, and Vec2/3/4. Text and Path use double
+quotes; Char and Symbol use single quotes. Quotes, backslashes, NUL, and
+control characters are escaped. Text preserves UTF-8; Path displays raw path
+bytes without an implicit Text conversion. Top-level `output(Text)` remains unquoted.
+
+Printing an existing List or indexed row does not copy it or create an owning
+Text. Work is proportional to output size; scratch storage depends on nesting
+depth, not List length. Evaluating the argument keeps its ordinary cost: a
+literal or function may create a List. Output is not truncated. Unsupported
+element types, such as Time and structs, are rejected even in typed empty Lists.
+
+Argument order, one final newline, and the Int write-failure status are preserved.
+ESP-IDF prepares arguments before locking output: a borrowed List cannot precede
+a later mutating argument in the same call. Use separate `output` calls rather
+than an implicit List snapshot. `to_text(List)` remains unsupported; it would be
+a separate allocating operation.
 
 ## Copying a list
 

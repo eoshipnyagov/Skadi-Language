@@ -1,131 +1,66 @@
-# Skadi Showcase Programs
+# Runnable Example Catalog
 
-This page collects 19 small showcase programs and several focused project
-examples for the current Skadi toolchain.
+Examples live in the Skadi source repository under `benchmarks/` and `examples/`.
+An installed CLI does not by itself provide that checkout. Obtain the repository
+and run the following commands from its root, containing `benchmarks` and `tools`.
+See the [first run](getting-started.en.md) for getting started with the CLI itself.
 
-They serve three roles:
+## First example: a struct with methods
 
-- validate that real programs still pass through the current `Skadi -> C -> executable` path;
-- act as a readable product-facing language showcase;
-- provide a fast smoke set after compiler and runtime changes.
+Desktop examples need `skadi` and a C compiler. From the repository root:
 
-## Included programs
-
-1. `bench_01_tree.skd`
-   Recursive directory walk with `fs.list`, `fs.join`, `fs.is_dir`, and `when`.
-2. `bench_02_read_stats.skd`
-   Reads a file and prints basic text statistics.
-3. `bench_03_find_count.skd`
-   Counts substring matches in file content.
-4. `bench_04_sum_ints.skd`
-   Fills an integer list and computes a sum.
-5. `bench_05_push_pop.skd`
-   Uses a list as a stack with `pop() on error`.
-6. `bench_06_struct_account.skd`
-   Minimal struct-and-method example with `my.field` and dot-call syntax.
-7. `bench_07_struct_list.skd`
-   Iterates over a `Struct List` and calls methods on list elements.
-8. `bench_08_path_list_helpers.skd`
-   Small path-list utility with `fs.list`, `fs.join`, and `fs.is_dir`.
-9. `bench_09_math_navigation.skd`
-   Compact math/navigation showcase including an explicit `f64` computation.
-10. `bench_10_v1_1_toolbox.skd`
-    Combined `v1.1` showcase for danger calls, lists, structs, `when`, and math.
-11. `bench_11_task_channel_pipeline.skd`
-    Executable `v1.2` concurrency showcase with `Task`, `Task(Float)`, a bounded
-    capacity-one `Channel(Reading)`, backpressure, and blocking send/receive.
-12. `bench_12_systems_pipeline.skd`
-    Combined `v1.2` systems showcase for fixed-capacity `Memory`, `place in`,
-    Task/Channel, thread-local runtime contexts, and safe region boundaries.
-13. `bench_13_time_budget.skd`
-    Monotonic time-budget showcase with `Time`, `Duration`, `now`, `elapsed`,
-    `us/ms/s`, scalar arithmetic, exact conversion, `sleep`, and `Task(Duration)`.
-14. `bench_14_byte_size_budget.skd`
-    Nominal `ByteSize` calculation through `tb`, scalar arithmetic, ratios,
-    exact conversion, a `ByteSize List`, and dynamic Memory integration.
-15. `bench_15_angle_navigation.skd`
-    Nominal `Angle` navigation with `deg/rad` literals, scalar arithmetic,
-    complete basic trigonometry, normalization, explicit conversion, and an
-    `Angle List`.
-16. `bench_16_vector_navigation.skd`
-    `Vec2/Vec3/Vec4` navigation with component access, vector/scalar arithmetic,
-    normalization, distance, length, and `Vec3` cross product.
-17. `bench_17_canvas_palette.skd`
-    Headless Canvas v0 scene with color helpers, shape primitives, alpha
-    blending, clipping, and a deterministic framebuffer checksum.
-18. `bench_18_bit_registers.skd`
-    Fixed-width control-register operations with radix literals, checked bit
-    indexes, a logical right shift of a signed bit pattern, explicit wrapping,
-    checked float/integer conversion through `on error`, and safe `f64`
-    widening.
-19. `bench_19_file_resource.skd`
-    Explicit owning `File` lifecycle with nominal modes, fallible open/read/
-    write/close, early close, and automatic scope cleanup.
-
-Focused native examples also cover:
-
-- `examples/canvas-input/` for Win32 frame input, keyboard and mouse button
-  transitions, and a small interactive Canvas scene;
-- `examples/memory/positive/06_extended_regions.skd` for grow/drop policies,
-  child regions, and static storage;
-- `examples/ownership/01_move_canvas_factory.skd` for resource factories and
-  explicit Canvas ownership transfer;
-- `examples/concurrency/03_cancel_blocked_channel.skd` for stopping a task that
-  is blocked on an empty channel;
-- `examples/concurrency/04_timed_channel.skd` for Duration-bounded
-  `send_for`/`receive_for` and `timed_out` handling;
-- `examples/concurrency/05_timed_task_wait.skd` for conditional Task-handle
-  consumption across success and timeout paths.
-- `examples/embedded-esp32-blink/` for the ESP-IDF vertical path: hardware
-  GPTimer, `on interrupt`, ISR-safe `try_send`, Task, GPIO, and serial output.
-  Structural and staging smoke does not require the SDK; hardware smoke does.
-- `examples/c-abi/` for a manifest project using `external fn`, a native C
-  source, fixed-width values, a by-value `external struct`, an opaque owning
-  `external resource`, and `view`/`edit Buffer(u8)` at the ABI boundary.
-- `examples/packages/` contains two minimal manifest projects: the application
-  declares a sibling dependency and imports `math_kit/src/answer.skd` through
-  the local package resolver.
-
-## Stable showcase fixtures
-
-The repository includes reproducible fixture data in `benchmarks/showcase-data/`:
-
-- `sample_weather.txt` is used by `bench_02_read_stats.skd` and `bench_03_find_count.skd`;
-- `tree_fixture/` is used by `bench_01_tree.skd` and `bench_08_path_list_helpers.skd`.
-
-These fixtures are shared by smoke scripts and e2e showcase tests.
-
-## Build and smoke scripts
-
-Windows / PowerShell:
-
-```powershell
-.\scripts\run_showcase.ps1 -Mode build
-.\scripts\run_showcase.ps1 -Mode smoke
-.\scripts\run_showcase.ps1 -Mode all
+```text
+skadi quick-run benchmarks/bench_06_struct_account.skd
 ```
 
-POSIX shell:
+Expected program output:
 
-```bash
-./scripts/run_showcase.sh build
-./scripts/run_showcase.sh smoke
-./scripts/run_showcase.sh all
+```text
+100
+125
+85
+Alice:
 ```
 
-## Coverage notes
+Open the source: Account stores a balance and owner; methods update the balance
+and `output` prints the results. This example needs no external input data.
 
-- compile-pipeline showcase tests cover `bench_01..19`;
-- native build tests cover `bench_01..19`;
-- runtime e2e coverage is split into:
-  - CLI-driven showcase subset `bench_01..05`,
-  - stable showcase subset `bench_06..09`,
-  - dedicated `bench_10` showcase e2e,
-  - native Task/Channel and combined systems coverage through `bench_11..12`,
-  - time, byte-size, angle, vector, Canvas, bit, and File coverage through `bench_13..19`.
+## Choose a topic
 
-See the [Concurrency Guide](concurrency.md) for Task/Channel lifecycle,
-multi-worker, cancellation, timed-wait patterns, and the experimental ESP-IDF
-backend.
+| Task | Example | Prerequisites |
+|---|---|---|
+| Structs and methods | `benchmarks/bench_06_struct_account.skd` | Basics |
+| Lists of structs | `benchmarks/bench_07_struct_list.skd` | Lists and structs |
+| List output, main, and Memory reuse | `examples/list-output/` | `output(List)`, `Memory.reset()`, and ordinary `clear()` |
+| Math | `benchmarks/bench_09_math_navigation.skd` | Numbers and angles |
+| Vectors | `benchmarks/bench_16_vector_navigation.skd` | Vectors |
+| Drawing without a window | `benchmarks/bench_17_canvas_palette.skd` | Canvas; inspect its checksum |
+| Transfer a Canvas | `examples/ownership/01_move_canvas_factory.skd` | Ownership |
+| Several workers | `examples/concurrency/01_five_workers.skd` | Tasks and channels |
+| Stop and timeouts | `examples/concurrency/03_cancel_blocked_channel.skd`, `04_timed_channel.skd`, `05_timed_task_wait.skd` in that folder | Stop and timeouts |
+| Window and keyboard/mouse input | `examples/canvas-input/` | Windows, Canvas |
+| Bitmap text and Cyrillic | `examples/canvas-text/` | Windows for the window; drawing also works headless |
+| Integrate C | `examples/c-abi/` | C ABI and native toolchain |
+| Local packages | `examples/packages/` | Modules; select the app according to its README |
+| ESP32 | `examples/embedded-esp32-blink/`, `examples/embedded-esp32-gpio/` | ESP-IDF; flashing requires hardware |
 
-Russian remains the primary source of truth for the full showcase documentation.
+## File or project
+
+Use `skadi quick-run path/to/file.skd` for a standalone file.
+For an example with its own `Skadi.toml`, change to its folder:
+
+```text
+cd examples/c-abi
+skadi check
+skadi run
+```
+
+ESP32 uses [embedded commands](embedded.en.md), rather than desktop `run`.
+File and directory examples need fixtures and arguments. See
+[suite maintenance](../internal/showcase-maintenance.en.md) for exact commands
+and the full list of 19 showcases.
+
+## Continue
+
+[Short examples](language-examples.en.md) demonstrate individual constructs.
+Use [reference topics](language-reference.en.md) for detailed rules.

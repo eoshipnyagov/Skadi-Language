@@ -1,5 +1,8 @@
 # Ownership and Resource Transfer
 
+See [arguments and results](argument-passing.en.md) for ordinary values and
+view/edit access. This page focuses on resources.
+
 Skadi separates ordinary values from owning resources.
 
 - Scalar and small value types are copied by value.

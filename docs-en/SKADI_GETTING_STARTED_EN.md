@@ -1,99 +1,105 @@
-# Quick Start
+# First Run with Skadi
 
-Skadi is a compiled systems language with readable syntax, explicit recovery
-and ownership boundaries, and predictable lowering to C.
+This page runs a single-file program, then creates a project. You need an installed
+`skadi` and a C compiler. Start with [installation](installation.en.md) if either is
+missing. An installed user does not need Rust or Cargo.
 
-## Language idea
+These commands refer to the new build from current sources. The published
+release has not been updated yet; use the source build described in
+[installation](installation.en.md) for this walkthrough.
 
-Skadi aims to combine:
+## 1. Check the environment
 
-- approachable application code;
-- visible cost of systems operations;
-- controlled memory without a hidden garbage collector;
-- message-passing-first concurrency;
-- one project workflow from source to a native binary.
+Open a terminal:
 
-The language does not collect features merely because other languages have
-them. Generics, decorators, pipelines, implicit async runtimes, and unrestricted
-operator overloading are outside the current model.
-
-## Install
-
-Release installers and archives cover Windows, Linux, and macOS. See
-[Installation](installation.en.md) for checksums, updates, and uninstall.
-
-```powershell
-skadi-cli --version
-skadi-cli doctor
+```text
+skadi --version
+skadi doctor
 ```
 
-Skadi emits C, so `build` and `run` need a supported C compiler. `check` does not.
+The first command reports the version; the second reports available build tools.
+If `skadi` is missing, reopen the terminal after installation and check PATH.
+If `doctor` cannot find a C compiler, finish its setup on the installation page.
 
-## First standalone file
+## 2. Create and run a file
 
-Small examples and utilities do not need a manifest:
+Create a text file named **`hello.skd`** in a folder of your choice:
 
-```powershell
-skadi-cli quick-run hello.skd
+```skadi
+output("Hello from Skadi")
 ```
 
-`quick-run` uses a temporary native build and removes its artifacts after
-execution. An installed user does not need Cargo. Put program arguments after
-`--`.
+Change to that folder in your terminal and run:
 
-## First project
+```text
+skadi quick-run hello.skd
+```
 
-From your working directory:
+Expected program output:
 
-```powershell
-skadi-cli new hello_skadi
+```text
+Hello from Skadi
+```
+
+`output(...)` prints text. Top-level statements run as the program; this example
+needs no `main` function. Source files use `.skd`. `quick-run` creates a temporary
+native build and needs no project manifest.
+
+## 3. Create a project
+
+Use a project for a program spread across several files:
+
+```text
+skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli run
 ```
+
+The main files are:
+
+```text
+hello_skadi/
+  Skadi.toml
+  src/
+    main.skd
+```
+
+`Skadi.toml` holds project settings; `src/main.skd` is the source entry file.
+Open the generated **`src/main.skd` and replace its contents**:
 
 ```skadi
 new Text greeting = "Hello from Skadi"
 output(greeting)
-
-new Angle quarter_turn = 90deg
-output("Quarter turn: ", rad_to_deg(quarter_turn), " degrees")
 ```
 
-## Everyday workflow
+Run these commands from `hello_skadi`:
 
-```powershell
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+```text
+skadi check
+skadi run
 ```
 
-Use `skadi-cli tui` for the interactive keyboard-first workflow. Regular CLI
-commands remain the automation and CI surface.
+`check` validates the code; `run` builds and executes it. The program prints
+`Hello from Skadi` again. Project commands read `Skadi.toml`.
 
-## Minimal language sample
+## 4. Change the program
 
-```skadi
-fn sum_positive(Int List values) returns Int {
-    new Int total = 0
+Change the quoted text, save the file, and run `skadi run` again.
+`new Text greeting` declares a text variable; `output(greeting)` prints its value.
+These statements need no trailing semicolons.
 
-    iterate values as value {
-        if value > 0 {
-            total = total + value
-        }
-    }
+## If something fails
 
-    return total
-}
+| Symptom | Check |
+|---|---|
+| `skadi` is not found | Installation, PATH, and a new terminal session |
+| `hello.skd` is not found | Current folder and the full filename |
+| A command requires a project | Run project commands beside `Skadi.toml`; use `quick-run` for one file |
+| `check` reports an error | The reported file and line; compare with the example |
+| `check` passes but the build fails | C compiler output and `skadi doctor` |
 
-new Int List samples = [3, -1, 8]
-output(sum_positive(samples))
-```
+## Next steps
 
-## Where to go next
-
-1. [CLI/TUI reference](cli-reference.en.md)
-2. [Complete quick language reference](language-quick-reference.en.md)
-3. [Topic-based language reference](language-reference.en.md)
-4. [Recommended practices](practices.en.md)
+- [Language basics](language-basics.en.md) — declarations, types, expressions, and scope.
+- [Everyday commands](cli-quick-start.en.md) — check, format, and run.
+- [Reference topics](language-reference.en.md) — choose a feature.
+- [Short examples](language-examples.en.md) — recipes after the basics.

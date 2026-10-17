@@ -37,19 +37,63 @@ plugins:
           build: true
           link: /en/
           nav_translations:
+            Передача аргументов: Argument Passing
+            Изменение данных: Data Access
+            Text: Text
+            Symbol и Char: Symbol and Char
+            Text и UTF-8-байты: Text and UTF-8 Bytes
+            Path и пути ОС: Path and OS Paths
+            Передача данных между задачами: Cross-Task Values
+            Статус текущей сборки: Current Build Status
+            Функции: Functions
+            "Обработка ошибок: on error": "Error Handling: on error"
+            Первый запуск: First Run
+            Повседневные команды: Everyday Commands
+            Темы справочника: Reference Topics
+            Объявления и выражения: Declarations and Expressions
+            Данные: Data
+            Обзор данных: Data Overview
+            Text и Path: Text and Path
+            Списки: Lists
+            Структуры и методы: Structs and Methods
+            Label и tag: Labels and Tags
+            Числовые типы и преобразования: Numeric Types and Conversions
+            "Memory: размещение": Memory Placement
+            Расширенная Memory: Advanced Memory
+            Задачи и wait: Tasks and Wait
+            Каналы и сообщения: Channels and Messages
+            Остановка и таймауты: Stop and Timeouts
+            Прерывания: Interrupts
+            Платформы и ограничения: Platforms and Limits
+            Словарь терминов: Glossary
+            Каталог примеров: Example Catalog
+            Стоимость struct: Struct Costs
+            Метаданные Text: Text Metadata
+            Хранение значений: Value Storage
+            Обслуживание showcase: Showcase Maintenance
             Главная: Home
             Пользовательские документы: User Docs
             Внутренние документы: Internal Docs
-            Старт: Start
+            Начало работы: Getting Started
+            Справочник языка: Language Reference
+            Числа и единицы: Numbers and Units
+            Ресурсы и выполнение: Resources and Execution
+            Платформы и интеграция: Platforms and Integration
+            Практика и примеры: Practice and Examples
+            Аудиты и проверка: Audits and Verification
+            Обзор документации: Documentation Review
+            Аудит поведения: Behavior Audit
+            Санитайзеры: Sanitizers
+            Стоимость типов: Type Costs
+            История освобождения снимков List: List Snapshot Reclamation History
+            Хранение List: List Storage
+            Временные кадры: Temporary Frames
+            Canvas и I/O: Canvas and I/O
+            Receiver и Channel: Receiver and Channel
             Инструменты: Tooling
-            Язык: Language
             Основы языка: Language Basics
-            Systems surface: Systems Surface
-            Платформы и будущее: Platforms and Future
-            Примеры и автоматизация: Examples and Automation
             Обзор: Overview
             Установка: Installation
-            Переход с v1.1 на v1.2: Migrating from v1.1 to v1.2
             Быстрый старт: Quick Start
             Быстрый старт CLI: CLI Quick Start
             Справочник CLI/TUI: CLI/TUI Reference
@@ -85,7 +129,7 @@ plugins:
             Исторический RFC CLI: Historical CLI RFC
             Контракты и стиль v1: v1 Contracts and Style
             Планы и блокеры: Plans and Blockers
-            Будущие треки: Future Tracks
+            Модели и направления: Models and Design Directions
             Техсправочник проекта: Project Tech Reference
             Границы Skadi -> C: Skadi -> C Scope
             Покрытие тестами: Test Coverage
@@ -117,6 +161,7 @@ plugins:
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - def_list
   - footnotes
   - tables
@@ -135,47 +180,82 @@ nav:
   - Главная: index.md
   - Пользовательские документы:
       - Обзор: user/index.md
-      - Старт:
-          - Быстрый старт: user/getting-started.md
+      - Начало работы:
           - Установка: user/installation.md
-          - Переход с v1.1 на v1.2: user/v1-2-migration.md
+          - Первый запуск: user/getting-started.md
       - Инструменты:
+          - Повседневные команды: user/cli-quick-start.md
           - Справочник CLI/TUI: user/cli-reference.md
-          - Быстрый старт CLI: user/cli-quick-start.md
-      - Язык:
+      - Справочник языка:
+          - Темы справочника: user/language-reference.md
           - Быстрая справка: user/language-quick-reference.md
-          - Полная справка: user/language-reference.md
           - Основы языка:
-              - Типы, литералы и выражения: user/language-basics.md
+              - Объявления и выражения: user/language-basics.md
               - Ветвления и циклы: user/control-flow.md
-              - Функции и ошибки: user/functions-errors.md
-              - Struct, Text и List: user/data-model.md
+              - Функции: user/functions-errors.md
+              - Передача аргументов: user/argument-passing.md
+              - Изменение данных: user/data-access.md
+              - "Обработка ошибок: on error": user/error-handling.md
               - Модули и видимость: user/modules.md
-              - C ABI и native C: user/c-abi.md
-              - Ввод, вывод и файлы: user/io-files.md
+          - Данные:
+              - Обзор данных: user/data-model.md
+              - Text: user/text-path.md
+              - Symbol и Char: user/symbols.md
+              - Text и UTF-8-байты: user/text-bytes.md
+              - Path и пути ОС: user/paths.md
+              - Списки: user/lists.md
+              - Структуры и методы: user/structs.md
+              - Label и tag: user/tags-labels.md
+          - Числа и единицы:
+              - Числовые типы и преобразования: user/numeric-types.md
               - Математика: user/math.md
-          - Systems surface:
-              - Управление памятью: user/memory.md
-              - Владение и передача ресурсов: user/ownership.md
-              - Многопоточность: user/concurrency.md
+              - Целые и биты: user/bits.md
               - Время и длительности: user/time-duration.md
               - Размеры памяти: user/byte-size.md
               - Углы: user/angle.md
               - Векторы: user/vectors.md
-              - Целые и биты: user/bits.md
-          - Практики и антипримеры: user/practices.md
+          - Ресурсы и выполнение:
+              - Владение и передача ресурсов: user/ownership.md
+              - Ввод, вывод и файлы: user/io-files.md
+              - "Memory: размещение": user/memory.md
+              - Расширенная Memory: user/memory-advanced.md
+          - Многопоточность:
+              - Задачи и wait: user/concurrency.md
+              - Каналы и сообщения: user/channels.md
+              - Передача данных между задачами: user/concurrency-payloads.md
+              - Остановка и таймауты: user/task-control.md
+              - Прерывания: user/interrupts.md
+              - Платформы и ограничения: user/concurrency-platforms.md
+          - Словарь терминов: user/glossary.md
           - Статус синтаксиса: user/syntax-status.md
-      - Платформы и будущее:
-          - Embedded: user/embedded.md
+          - Статус текущей сборки: user/unicode-rollout.md
+      - Платформы и интеграция:
+          - C ABI и native C: user/c-abi.md
           - Canvas и Visual Core: user/canvas.md
-      - Примеры и автоматизация:
+          - Embedded: user/embedded.md
+      - Практика и примеры:
+          - Практики и антипримеры: user/practices.md
           - Короткие примеры: user/language-examples.md
-          - Showcase-программы: user/showcases.md
+          - Каталог примеров: user/showcases.md
           - Skadi для AI и vibe coding: user/ai-guide.md
   - Внутренние документы:
       - Обзор: internal/index.md
-      - Текущий компилятор:
+      - Аудиты и проверка:
+          - Обзор документации: internal/documentation-review.md
           - Аудит документации: internal/internal-docs-audit.md
+          - Аудит поведения: internal/behavior-audit.md
+          - Санитайзеры: internal/sanitizer-audit.md
+          - Стоимость типов: internal/type-cost-audit.md
+          - История освобождения снимков List: internal/list-snapshot-reclamation.md
+          - Хранение List: internal/list-storage-cost.md
+          - Временные кадры: internal/temporary-frame-cost.md
+          - Canvas и I/O: internal/canvas-io-cost-fixes.md
+          - Receiver и Channel: internal/receiver-channel-fixes.md
+          - Стоимость struct: internal/struct-cost-report.md
+          - Метаданные Text: internal/text-metadata-cost.md
+          - Хранение значений: internal/value-storage.md
+          - Обслуживание showcase: internal/showcase-maintenance.md
+      - Текущий компилятор:
           - Обзор репозитория: internal/project-overview.md
           - Техсправочник проекта: internal/project-tech-reference.md
           - Служебная справка CLI: internal/cli-usage.md
@@ -205,7 +285,7 @@ nav:
           - План v1.2: internal/v1-2-plan.md
           - Блокеры v1: internal/v1-blockers.md
           - Backlog math/vector: internal/math-vector-backlog.md
-      - Будущие треки:
+      - Модели и направления:
           - Memory:
               - Draft: internal/memory-model-draft.md
               - MVP Contract: internal/memory-model-mvp.md
@@ -223,6 +303,7 @@ nav:
           - Visual Core:
               - Draft: internal/visual-core-draft.md
               - MVP Contract: internal/visual-core-mvp.md
+              - Platform Host Plan: internal/canvas-platform-host-plan.md
           - Systems Additions:
               - Draft: internal/systems-additions-draft.md
               - MVP Contract: internal/systems-additions-mvp.md

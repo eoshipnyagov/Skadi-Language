@@ -267,6 +267,11 @@ borrowed/temporary/field/list inputs. Оконный пример: `examples/can
 
 ## 8. Отложено
 
+Архитектурное направление следующего расширения: [платформенный host, задача
+Canvas и явная публикация кадров](internal/CANVAS_PLATFORM_HOST_PLAN_RU.md).
+План включает thread affinity, владение буферами, Android и embedded display
+adapters; он не добавляет реализованные методы или task-safe Canvas в v0.
+
 - ordered event stream, layout-aware text input, touchscreen и gamepad;
 - resize, scaling и DPI policy;
 - `Image`, загружаемые fonts, shaping и codecs;

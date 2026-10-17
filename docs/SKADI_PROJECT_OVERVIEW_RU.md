@@ -19,8 +19,8 @@
 - parser с покрытием core syntax;
 - semantic analysis с типовыми `SC-SEM-*` diagnostics;
 - C codegen;
-- `skadi-cli` как канонический пользовательский интерфейс;
-- полноэкранный `skadi-cli tui` как полноценный интерактивный путь работы;
+- `skadi` как канонический пользовательский интерфейс;
+- полноэкранный `skadi tui` как полноценный интерактивный путь работы;
 - formatter для текущего слоя `v1.1`;
 - math/core срез `v1.1`;
 - strict Memory MVP как experimental `v1.2` systems layer;
@@ -66,17 +66,17 @@
 
 Канонический путь:
 
-<pre><code class="language-bash">skadi-cli new hello_skadi
+<pre><code class="language-bash">skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run</code></pre>
+skadi check
+skadi format
+skadi build
+skadi run</code></pre>
 
 Интерактивный режим:
 
 ```bash
-skadi-cli tui
+skadi tui
 ```
 
 ## 6. HTML-справка
@@ -130,7 +130,7 @@ GitHub Pages.
 
 - Git/registry dependencies, transitive package resolver, lock-файл и re-exports
   поверх path-imports и готового local `[dependencies]` slice;
-- автоматическая reclamation по `allow drop` и полный lifetime calculus;
+- автоматическое вытеснение данных и полный lifetime calculus;
 - `select` и task groups поверх стабилизированных Channel/Task cancellation и
   timeout boundaries;
 - Canvas ordered events, text input/images, transforms и non-Windows presenters;

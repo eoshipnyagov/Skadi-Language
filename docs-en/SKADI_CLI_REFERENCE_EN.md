@@ -4,29 +4,36 @@ The current build uses the Unicode backend by default, including desktop debug
 and ESP-IDF codegen. [Backend status](../docs/SKADI_UNICODE_ROLLOUT_RU.md)
 describes target restrictions; there is no automatic byte-Text fallback.
 
-`skadi-cli` is the primary toolchain for the Skadi `v1.2` line.
+**The main command in the new build is `skadi`:**
+
+- `skadi check`, `skadi build`, `skadi run` — the regular CLI.
+- `skadi tui` — the primary interactive interface.
+- `skadi-cli` — a compatibility entry point for older scripts.
+
+This applies to the new build from current sources. The published release has
+not been updated yet; its commands and archive contents may differ from this guide.
 
 ## Essentials
 
 ```powershell
-skadi-cli new hello_skadi
+skadi new hello_skadi
 cd hello_skadi
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+skadi check
+skadi format
+skadi build
+skadi run
 ```
 
 For one-file experiments without a manifest:
 
 ```powershell
-skadi-cli quick-run hello.skd
-skadi-cli quick-run hello.skd -- first second
+skadi quick-run hello.skd
+skadi quick-run hello.skd -- first second
 ```
 
 ```powershell
-skadi-cli doctor
-skadi-cli tui
+skadi doctor
+skadi tui
 ```
 
 ## Commands
@@ -97,8 +104,8 @@ relative search directories. Arbitrary compiler flags are not accepted.
 ## Build and run
 
 ```powershell
-skadi-cli build --target host --cc clang
-skadi-cli run --target host --cc gcc
+skadi build --target host --cc clang
+skadi run --target host --cc gcc
 ```
 
 Failures identify their source: Skadi frontend, project configuration, C
@@ -111,8 +118,8 @@ and linker failures are reported as toolchain errors.
 `quick-run` is the short path for examples and small independent programs:
 
 ```powershell
-skadi-cli quick-run examples/hello.skd
-skadi-cli quick-run tools/inspect.skd -- input.txt --verbose
+skadi quick-run examples/hello.skd
+skadi quick-run tools/inspect.skd -- input.txt --verbose
 ```
 
 It does not look for `Skadi.toml`. Imports still resolve relative to the source
@@ -126,10 +133,10 @@ The experimental ESP32 workflow requires ESP-IDF 5.4+ for build and device
 commands:
 
 ```powershell
-skadi-cli embedded prepare
-skadi-cli embedded build
-skadi-cli embedded flash --port COM7 --monitor
-skadi-cli embedded monitor --port COM7
+skadi embedded prepare
+skadi embedded build
+skadi embedded flash --port COM7 --monitor
+skadi embedded monitor --port COM7
 ```
 
 `prepare` runs the frontend and stages an ESP-IDF project under
@@ -137,7 +144,7 @@ skadi-cli embedded monitor --port COM7
 require an activated environment with `idf.py` and `IDF_PATH`. `SKADI_IDF_PY`
 overrides the launcher.
 
-`skadi-cli build --target esp32-idf` uses the same path. Host `run` and `--cc`
+`skadi build --target esp32-idf` uses the same path. Host `run` and `--cc`
 are intentionally unavailable for firmware targets. See the
 [embedded status](embedded.en.md) for the exact support boundary.
 
@@ -154,14 +161,16 @@ manifest configuration, and help.
 | `Tab`, `Shift+Tab`, arrows, `j/k` | navigation |
 | `Enter`, `q` | activate, quit |
 
-Actions are currently synchronous. The TUI is not a source editor or showcase
+Long-running actions use background workers. The TUI is not a source editor or showcase
 browser. CLI commands remain canonical for scripts and CI.
 
 After a successful `check` or `build`, the compiler core supplies structured
 analysis facts to the TUI. The current workbench shows blocking and timed Channel
 operations, path-sensitive timed Task wait, task-entry and `on error` context, incomplete `when`, and source-order
 lifecycle chains for ownership, resources, Task, and Memory. These are
-explanatory facts, not a second class of hard compiler errors.
+explanatory facts, not a second class of hard compiler errors. SC-AN-401 suggests
+view for read-only List value parameters in ordinary functions. It does not
+automatically edit declarations/call sites or forbid intentional snapshots.
 
 ## Planned tooling
 
@@ -169,3 +178,43 @@ explanatory facts, not a second class of hard compiler errors.
 - richer per-command help;
 - package/dependency commands after a module/package design exists;
 - ESP32 hardware CI/HIL, GPIO interrupts, and manifest stack/priority/core controls.
+
+
+### Interactive workspace update
+
+TUI is an optional visual interface; ordinary CLI commands remain independent
+for terminal use, scripts and CI. Home suggests the next step. `:` / `Ctrl+P`
+opens searchable actions with explanations and CLI equivalents; `?` shows help.
+`u` views entry source, `a` opens a first-workflow guide, `v` opens Git, and `z`
+shows manifest/artifacts. `F6` refreshes project/source/Git. Arrow keys, PageUp,
+PageDown and Home scroll Source, Git and Help. Esc closes a dialog or returns home.
+
+The read-only Git overview shows the current branch, local branches, five recent
+commits, staged/unstaged/untracked paths, conflicts and upstream ahead/behind.
+Status covers the entire repository. Remote information is local and no fetch,
+commit, checkout, stage or push is performed. Git is optional; status refreshes
+in the background every ten seconds or with F6.
+
+Check/build/run/format/doctor and debug preparation run in background workers.
+Captured process output streams to Build/Run. Esc cancels; Ctrl+C cancels and a
+second Ctrl+C quits. Cancellation preserves files already written. The live log
+keeps 1000 lines; captured output is capped at 8 MiB per stream in TUI mode.
+Text input owns shortcut letters. Unsaved manifest changes offer Save/Discard/Cancel.
+Home, Source, Learn, Git, Build/Run, Doctor, Help and Bootstrap work from 60x20; existing detailed
+workspaces require 96x28. Mouse navigation is optional; keyboard operation is
+complete. NO_COLOR disables color accents.
+
+TUI programs receive EOF on stdin. Use `skadi quick-run` or `skadi debug` for
+interactive input. A source editor and showcase browser are not implemented.
+Full terminal compatibility remains to be verified on each supported platform.
+
+### TV-style virtual cursor
+
+Up/Down immediately switch tabs. Left/Right select enabled buttons in the
+current tab; Enter presses the selected button. Tab/Shift+Tab optionally move
+between buttons. The cursor is marked with > and underline, with a yellow
+background when color is enabled. No separate focus or menu step is required.
+PageUp/PageDown scroll content or move list selection; j/k also navigate lists.
+Use [ and ] to switch diagnostic/lifecycle panes. Lesson buttons change steps
+only when pressed with Enter. Palette, dialogs and text input retain their own
+navigation; during input Tab selects Confirm/Cancel controls.

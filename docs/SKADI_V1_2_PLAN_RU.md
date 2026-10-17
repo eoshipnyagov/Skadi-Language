@@ -1,6 +1,9 @@
 # Skadi v1.2 Plan (RU)
 
 Дата: 2026-09-30
+Уточнение 2026-10-14: неработающий `allow drop` удалён; старые checkpoints
+ниже сохраняют историю. Матрица ошибок, view-подсказки и учебный бюджет задач:
+[следующий UX sprint](internal/LANGUAGE_UX_SPRINT_RU.md).
 Статус: контрольная версия `v1.2.0-rc.4`; release hardening продолжается,
 документационный checkpoint завершён; Memory,
 ownership, Task/Channel, Time/Duration, ByteSize, Angle, Vector, Interrupt и
@@ -24,7 +27,7 @@ Time/Duration как выражаются интервалы и monotonic-вре
 
 `v1.2` наследует stable base из `v1.1`:
 
-- `skadi-cli` и `skadi-cli tui`;
+- `skadi` и `skadi tui`;
 - `check`, `build`, `run`, `quick-run`, `format`, `doctor`, `target list`;
 - parser / semantic / C codegen для текущего core surface;
 - diagnostics в форме `Lex`, `Parse`, `Semantic`, `Codegen`;
@@ -212,7 +215,7 @@ Acceptance:
 
 - platform Task ABI использует Win32 и pthread;
 - backend генерирует typed context и trampoline для каждого task entry;
-- void `run -> wait` работает в native e2e и через официальный `skadi-cli`;
+- void `run -> wait` работает в native e2e и через официальный `skadi`;
 - после Task-only slice `SC-CG-301` был сужен до Channel и удалён для текущего
   surface после Milestone 5.
 
@@ -273,7 +276,7 @@ Acceptance:
 
 Deliverables:
 
-- Memory и Task/Channel showcases через `skadi-cli check/build/run`;
+- Memory и Task/Channel showcases через `skadi check/build/run`;
 - синхронизация language reference, syntax status, coverage matrix и HTML docs;
 - Windows MinGW/MSVC и Linux GCC/Clang CI matrix;
 - sanitizer regression flow без отключения проверок;
@@ -459,7 +462,7 @@ vector slice до матриц или transform framework.
 2. первый source-order explain-chain ownership/resource/Task/Memory state
    реализован и показывается в TUI по общему subject;
 3. отдельный Lifecycle workspace, typed subject IDs, statement-anchor spans и
-   `skadi-cli analyze --json` реализованы; полные expression spans, path-sensitive
+   `skadi analyze --json` реализованы; полные expression spans, path-sensitive
    причины и scope cleanup остаются следующей итерацией;
 4. statement-level source mapping, `SK-STMT` markers, multi-file origins,
    `skadi.debug-map.v1`, opt-in probes, CLI breakpoint/step, loopback machine
@@ -629,13 +632,13 @@ Release evidence:
 
 Обязательный scope:
 
-- синхронизировать package/version identity в Cargo metadata, `skadi-cli`,
+- синхронизировать package/version identity в Cargo metadata, `skadi`,
   TUI, документации и generated site;
 - полностью обновить корневой `README.md` под фактический `v1.2`: статус,
   реализованные Memory/Task/Channel/Time/ByteSize/Angle/Vector slices,
   installation quick start, CLI/TUI workflow, ссылки на HTML-документацию и
   честные experimental/deferred границы;
-- сохранить `skadi-cli` как установленное имя команды на этом release cycle;
+- сохранить `skadi` как установленное имя команды на этом release cycle;
 - добавить `CHANGELOG.md` и краткую миграцию `v1.1 -> v1.2`;
 - собирать versioned release archives для Windows, Linux и macOS;
 - публиковать SHA-256 checksum manifest рядом с артефактами;
@@ -658,7 +661,7 @@ Release workflow определяет платформу по Rust target и п�
 - macOS Intel и Apple Silicon: отдельные binaries или один проверенный universal
   binary в `.tar.gz`.
 
-Каждый архив содержит `skadi-cli`, license/readme fragment и version metadata.
+Каждый архив содержит `skadi`, license/readme fragment и version metadata.
 Checksum проверяется installer-ом до распаковки. Замена существующей версии
 выполняется через временный файл и atomic rename, чтобы не оставлять частично
 установленный бинарник.
@@ -670,11 +673,11 @@ Checksum проверяется installer-ом до распаковки. Зам
 - определяет архитектуру и запрошенную версию;
 - скачивает release archive и checksum manifest;
 - по умолчанию устанавливает в
-  `%LOCALAPPDATA%\Programs\Skadi\bin\skadi-cli.exe`;
+  `%LOCALAPPDATA%\Programs\Skadi\bin\skadi.exe`;
 - идемпотентно добавляет этот каталог в пользовательский `PATH`, не требуя
   Administrator;
 - поддерживает явные `-Version`, `-InstallDir` и повторный запуск для обновления;
-- после установки запускает `skadi-cli --version` и `skadi-cli doctor`.
+- после установки запускает `skadi --version` и `skadi doctor`.
 
 `uninstall.ps1` удаляет только файлы, записанные installation manifest, и только
 добавленную installer-ом запись `PATH`. Пользовательские проекты и конфигурация
@@ -683,7 +686,7 @@ Checksum проверяется installer-ом до распаковки. Зам
 #### Linux installer
 
 `install.sh` определяет `uname -s`/`uname -m`, выбирает `musl` artifact и по
-умолчанию устанавливает `skadi-cli` в `~/.local/bin`. Это подходит для обычных
+умолчанию устанавливает `skadi` в `~/.local/bin`. Это подходит для обычных
 glibc-дистрибутивов, Alpine, WSL и других Linux-систем на поддержанной
 архитектуре.
 
@@ -721,7 +724,7 @@ Release acceptance:
 - checksum mismatch всегда останавливает установку;
 - повторная установка обновляет бинарник идемпотентно;
 - uninstall не удаляет пользовательские данные;
-- установленный `skadi-cli` проходит полный smoke flow на Windows, Linux и
+- установленный `skadi` проходит полный smoke flow на Windows, Linux и
   macOS;
 - корневой README и HTML-документация описывают именно опубликованную версию.
 

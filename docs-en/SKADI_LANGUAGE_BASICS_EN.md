@@ -1,90 +1,134 @@
-# Types, Literals, and Expressions
+# Language Basics
 
-Skadi source uses `.skd`. Newlines terminate most statements; semicolons are not
-required.
+Start with the [first run](getting-started.en.md) if you have not run a `.skd` file.
+This page explains common rules; specialized types have their own pages.
+
+## Source files and execution
+
+Source files use `.skd`. Without `main`, top-level statements execute in order:
+script mode. With `main`, it runs automatically once; top-level variables and
+executable statements are forbidden. The two modes cannot be mixed.
+Function bodies run when called, but the `main` entrypoint cannot be called
+explicitly. See [entrypoint](functions-errors.en.md#entrypoint) for an example
+and the permitted signature. Newlines terminate most statements; semicolons are not required.
 
 ```skadi
-// line comment
-/* block comment */
-new Int count = 42
-new Float ratio = 0.5
-new Bool ready = true
-new Char marker = '\n'
+// Line comment
 new Text title = "Skadi"
-new Int List values = [1, 2, 3]
+/* Block comment */
+output(title)
 ```
 
-Use explicit types for lists, structs, vectors, tasks, and channels. Scalar
-values can be inferred. `Int -> Float` is the supported widening conversion.
-Fixed-width integer variables do not convert implicitly; use the checked
-`as_i8..as_i64` or `as_u8..as_u64` family with `on error`. Float inputs must be
-finite, integral, and in range. `as_f32(...) on error` is checked narrowing;
-`as_f64(...)` is safe widening. A fitting integer literal can be written
-directly at the required fixed width.
-
-Checked conversions support declarations and assignments:
+## Variables and constants
 
 ```skadi
-new f64 source = 42.0
-new i64 number = as_i64(source) on error { return 1 }
-number = as_i64(source) on error { output("conversion failed") }
+new Int count = 10
+new Text name = "Ada"
+new ready = true
+count = count + 1
+constant Int limit = 100
 ```
 
-A fallible declaration needs an explicit type and a terminating return/return-error
-handler: the new binding exists only on success. Assignment preserves the old
-value on failure.
+`new Type name = value` creates a variable; `name = value` updates one.
+Scalar types can be inferred, as for `ready`. Lists, structs, vectors, tasks, and
+channels need explicit types. `constant` prevents reassignment and mutation through that name, including fields
+of permitted value structs. Direct constant Lists are not supported; use view
+for read-only function access to a List. An ordinary copy may be mutable. See [data access](data-access.en.md).
 
-`Int` follows the target profile and may be pinned through
-`[numeric] int = "target|i8|i16|i32|i64"` in `skadi.toml`; desktop targets
-currently default to `i32`. Use fixed-width types for ABI, FFI, protocols, and
-bit operations. `Float`/`f32` are 32-bit; explicit `f64` preserves double
-literal and math precision. Integer literals
-support `0b`, `0o`, `0x`, and `_` separators.
+## Basic types and literals
 
-The full `i64` and `u64` ranges are supported, including their endpoint literals:
+| Type | Example | Purpose |
+|---|---|---|
+| `Int` | `42` | Ordinary integers |
+| `Float` | `0.75` | Floating-point numbers |
+| `Bool` | `true`, `false` | Conditions |
+| `Char` | `'x'`, `'\n'` | ASCII character |
+| `Symbol` | `"🙂"` in Symbol context | One Unicode scalar |
+| `Text` | `"hello"` | Text |
+| `Path` | `"notes.txt"` | File path |
+
+Start with `Int` and `Float` for ordinary calculations. See
+[numeric types](numeric-types.en.md) for widths, conversions, and exact bounds.
+Prefer `Bool` and `Char`; `bool` and `char` are supported aliases.
+`fixed` and `const` are not alternatives to `constant`.
+
+## Expressions and operators
 
 ```skadi
-new i64 minimum = -9223372036854775808
-new u64 maximum = 18446744073709551615
-new u64 mask = 0xffff_ffff_ffff_ffff
-output(minimum, ": ", maximum)
+new Int total = (2 + 3) * 4
+new Int quotient = 17 div 2
+new Int remainder = 17 mod 2
+new Float squared = 3.0 ^ 2.0
+new Bool valid = total > 0 and total < 100
+output(total, ": ", valid)
 ```
 
-Use explicit fixed-width types for storage and arithmetic at these widths;
-ordinary `Int` does not widen automatically. Out-of-range target values are
-errors. The compiler's wider literal representation does not add an `i128`
-language type.
+`div` and `mod` perform integer division and remainder; `^` is exponentiation.
+Comparisons return `Bool`. Prefer `and`, `or`, `xor`, and `not`; symbolic
+`&&`, `||`, and `!` also work. Ordinary integer arithmetic checks overflow and
+zero divisors.
 
-Internal function names have a separate C namespace, so Skadi functions may
-be named `send`, `index`, or `malloc`. Valid Skadi names colliding with C
-keywords or runtime implementation names are escaped during C generation,
-without reserving additional Skadi words or editing the source. `external fn`
-names retain their C ABI spelling for linking to the native library.
+Precedence from highest to lowest:
 
-Ordinary integer arithmetic checks overflow and division by zero and reports
-runtime code `SC-RT-350`. Intentional overflow is explicit through
-`wrapping_add/sub/mul/neg` and is available only for fixed-width integers.
+| Group | Forms |
+|---|---|
+| Grouping and access | `(expr)`, call, field, index |
+| Unary operations | `-`, `not`, `!` |
+| Exponentiation | `^` |
+| Multiplication and division | `*`, `/`, `%`, `div`, `mod` |
+| Addition and subtraction | `+`, `-` |
+| Comparison | `==`, `!=`, `<`, `>`, `<=`, `>=` |
+| Logical AND | `and`, `&&` |
+| Logical OR and XOR | `or`, `xor`, `||` |
 
-Operators include `+ - * / % ^`, `div`, `mod`, comparisons, and
-`and/or/xor/not`. Symbolic `&&`, `||`, and `!` also work.
+Exponentiation groups right: `2 ^ 3 ^ 2` means `2 ^ (3 ^ 2)`.
+`-2 ^ 2` means `(-2) ^ 2`; negate the result with `-(2 ^ 2)`.
+Use parentheses explicitly for multiple comparisons.
+
+## Short-circuit evaluation
+
+`and` skips its right operand when the left is false. `or` skips it when the left
+is true. This matters for calls with side effects:
 
 ```skadi
-new Int second = values[1]
-new Char first = title[0]
-new Bool valid = count > 0 and ready
+fn probe() returns Bool {
+    output("probe")
+    return true
+}
+output(false and probe())
+output(true or probe())
+output(true and probe())
 ```
 
-Text indexing is byte-oriented and returns an ASCII `Char`. Out-of-range
-indexing is fail-soft. Immutable bindings use `constant`:
+Output is `false`, `true`, then `probe` and `true`. The first two probe calls do
+not run. `xor` needs both operands and is not such a guard. Do not apply this
+rule to arbitrary function arguments. See [lists](lists.en.md) and
+[loops](control-flow.en.md) for index and range evaluation guarantees.
+
+## Blocks and scope
+
+Braces group statements. A variable created inside a block is visible inside it.
+Declare a variable before the block to keep its result afterward:
 
 ```skadi
-constant Int max_retries = 3
+new Int total = 0
+if true {
+    new Int step = 2
+    total = total + step
+}
+output(total) // 2
 ```
 
-`fixed` and `const` are ordinary identifiers, not keyword aliases for
-`constant`.
+`step` is unavailable afterward. Declaring a nested variable with an already
+visible outer name is forbidden: Skadi does not allow shadowing.
+See [modules](modules.en.md) for visibility between files.
 
-Ordinary List declarations, assignments, and value parameters create independent
-copies, including Text/Path payload. Changing a copy does not change its source.
-Copies cost time and memory; view/edit access the original without copying,
-while return transfers the result owner. See [Memory](memory.md).
+## Data and next steps
+
+[Text/Path](text-path.en.md), [lists](lists.en.md), and [structs](structs.en.md)
+explain data creation, access, and copying. Continue with
+[control flow](control-flow.en.md), then [functions and errors](functions-errors.en.md).
+Read [ownership](ownership.en.md) for `view`, `edit`, and `move`.
+
+See the [quick reference](language-quick-reference.en.md) for tables and the
+[glossary](glossary.en.md) for unfamiliar terms.

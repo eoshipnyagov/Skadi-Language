@@ -25,7 +25,7 @@ Memory device_memory = memory.static(4kb)
   резервирует fixed-capacity участок в parent и не поддерживает `allow grow`.
 - `memory.static(size)` требует положительный literal вроде `4kb`, не использует
   heap для своего буфера и разрешена только на корневом уровне программы.
-- `clear()` parent-region также делает его child-regions недоступными.
+- `reset()` parent-region также делает его child-regions недоступными.
 
 Полный рабочий пример:
 `examples/memory/positive/06_extended_regions.skd`.

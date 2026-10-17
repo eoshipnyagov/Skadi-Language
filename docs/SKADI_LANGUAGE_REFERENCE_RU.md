@@ -1,45 +1,64 @@
-# Полная справка по языку
+# Темы справочника
 
-Справочник разделён по темам. Для одного экрана со всеми формами, типами,
-functions и builtins используйте [быструю справку](language-quick-reference.md).
+Для знакомства пройдите [первый запуск](getting-started.md), затем основы.
+Для поиска отдельной записи используйте [быструю справку](language-quick-reference.md).
+Эта страница — каталог подробных тем.
 
-## Основы
+## Основы языка
 
-- [Базовые типы, литералы и выражения](language-basics.md)
+- [Объявления, типы, выражения и область видимости](language-basics.md)
 - [Ветвления и циклы](control-flow.md)
-- [Функции, видимость и обработка ошибок](functions-errors.md)
-- [Struct, Text и List](data-model.md)
-- [Файлы, импорты и видимость](modules.md)
-- [C ABI и native C](c-abi.md)
-- [Ввод, вывод и файловая система](io-files.md)
+- [Функции](functions-errors.md)
+- [Передача аргументов и результатов](argument-passing.md)
+- [Изменение данных: constant, view, edit и поля](data-access.md)
+- [Обработка ошибок: on error](error-handling.md)
+- [Данные: обзор](data-model.md)
+- [Text](text-path.md)
+- [Symbol и Char](symbols.md)
+- [Text и UTF-8-байты](text-bytes.md)
+- [Path и пути ОС](paths.md)
+- [Списки](lists.md)
+- [Структуры и методы](structs.md)
+- [Label и tag](tags-labels.md)
+- [Модули, видимость и зависимости](modules.md)
+
+## Числа и единицы
+
+- [Числовые типы и преобразования](numeric-types.md)
 - [Математика](math.md)
+- [Целые и биты](bits.md)
+- [Время и длительности](time-duration.md)
+- [Размеры памяти](byte-size.md)
+- [Углы](angle.md)
+- [Векторы](vectors.md)
 
-## Systems surface `v1.2`
+## Ресурсы и выполнение
 
-- [Управление памятью](memory.md)
 - [Владение и передача ресурсов](ownership.md)
-- [Многопоточность: Task и Channel](concurrency.md)
-- [Time и Duration](time-duration.md)
-- [ByteSize](byte-size.md)
-- [Angle](angle.md)
-- [Vec2, Vec3 и Vec4](vectors.md)
-- [Платформенный Int и битовые операции](bits.md)
+- [Ввод, вывод и файлы](io-files.md)
+- [Memory: размещение и срок жизни](memory.md)
+- [Расширенная Memory](memory-advanced.md)
+- [Задачи и обязательный wait](concurrency.md)
+- [Каналы и сообщения](channels.md)
+- [Передача данных между задачами](concurrency-payloads.md)
+- [Остановка и таймауты](task-control.md)
+- [Прерывания](interrupts.md)
+- [Многопоточность: платформы и ограничения](concurrency-platforms.md)
 
-Эти возможности работают end-to-end, но пока имеют статус `Experimental`: их
-public API ещё не заморожен.
+## Платформы и интеграция
 
-## Практика и точный статус
-
-- [Как писать и чего избегать](practices.md)
-- [Статус каждой syntax surface](syntax-status.md)
-- [Короткие примеры](language-examples.md)
-- [Showcase-программы](showcases.md)
-
-## Платформы и будущее
-
-- [Embedded: платформенный статус](embedded.md)
+- [C ABI и native C](c-abi.md)
 - [Canvas и Visual Core](canvas.md)
-- [Что Skadi сознательно не поддерживает](../internal/v1-non-goals.md)
+- [Embedded](embedded.md)
 
-Future-примеры всегда помечены как некомпилируемые. Они не должны смешиваться с
-рабочей справкой текущего компилятора.
+## Практика и поиск
+
+- [Повседневные команды](cli-quick-start.md), [справочник CLI/TUI](cli-reference.md)
+- [Практики и антипримеры](practices.md)
+- [Короткие примеры](language-examples.md), [каталог запускаемых примеров](showcases.md)
+- [Статус синтаксиса](syntax-status.md), [словарь терминов](glossary.md)
+
+Возможности с пометкой Experimental имеют незамороженный API. Зарезервированные
+и будущие формы в таблицах не являются обещанием поддержки компилятором.
+
+Текущая поддержка backend и ограничения сборки: [статус текущей сборки](unicode-rollout.md).

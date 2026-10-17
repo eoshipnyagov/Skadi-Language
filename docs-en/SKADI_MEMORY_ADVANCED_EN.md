@@ -20,7 +20,7 @@ Memory device_memory = memory.static(4kb)
 - `memory.child` reserves fixed storage from the active parent region.
 - `memory.static` requires a positive `ByteSize` literal, does not grow, and is
   allowed only at program root.
-- clearing a parent also invalidates its child regions.
+- resetting a parent also invalidates its child regions.
 
 ## Indexed assignment failures
 

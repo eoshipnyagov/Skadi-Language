@@ -44,9 +44,9 @@ Generated C использует FreeRTOS и ESP-IDF напрямую, но ис
 
 ```powershell
 cd examples/embedded-esp32-blink
-skadi-cli embedded prepare
-skadi-cli embedded build
-skadi-cli embedded flash --port COM7 --monitor
+skadi embedded prepare
+skadi embedded build
+skadi embedded flash --port COM7 --monitor
 ```
 
 `prepare` не требует установленного SDK: команда проверяет Skadi-код и создаёт
@@ -56,11 +56,11 @@ skadi-cli embedded flash --port COM7 --monitor
 То же построение доступно общей командой:
 
 ```powershell
-skadi-cli build --target esp32-idf
+skadi build --target esp32-idf
 ```
 
 `--cc` для этого target не используется: C compiler, linker и chip configuration
-выбирает ESP-IDF. `skadi-cli run --target esp32-idf` намеренно запрещён, потому
+выбирает ESP-IDF. `skadi run --target esp32-idf` намеренно запрещён, потому
 что firmware нельзя исполнить как host process.
 
 ## Вертикальный сценарий
@@ -105,6 +105,18 @@ compiler заранее сформировать queue storage. `task_core` пр
 `"0"` или `"1"`; неподдерживаемая конкретной микросхемой affinity будет
 отклонена ESP-IDF при сборке/запуске.
 
+Статическое размещение относится к управляющим объектам: context/TCB/stack/
+completion Task и очереди Channel. Это не обещание отсутствия heap во всей
+программе: owned Text/List snapshots, Interrupt context и сервисы SDK могут
+выделять память. Статические Channel с Text/Path отклоняются с `SC-CG-303`.
+
+На каждое место создания в исходном коде приходится один статический слот.
+Повторное создание, пока предыдущий объект или его lease ещё жив, завершается
+ошибкой `SC-RT-301` для Task либо `SC-RT-311` для Channel, не затирая объект.
+После `wait`/полной очистки слот можно использовать снова; `close()` само по
+себе не освобождает Channel storage. Для нескольких одновременно живых объектов
+из одного места создания выбирайте `allocation = "dynamic"`.
+
 ## Текущая матрица
 
 | Платформа | Статус |
@@ -112,13 +124,14 @@ compiler заранее сформировать queue storage. `task_core` пр
 | Windows x64 | Release-tested desktop |
 | Linux x64 | Release-tested desktop |
 | macOS x64/arm64 | Release-tested desktop |
-| ESP32 / ESP-IDF | Experimental compiler/runtime/CLI slice; SDK build in CI, hardware smoke pending |
+| ESP32 / ESP-IDF | Experimental; SDK build in CI; локальные аппаратные прогоны на ESP32 ETH01 выполнены, полная HIL-матрица не закрыта |
 | Bare metal MCU | Future research |
 
 ## Ограничения первого slice
 
-- ESP-IDF SDK build входит в CI, но flash/monitor ещё должны быть проверены на
-  реальной ESP32-плате;
+- ESP-IDF SDK build входит в CI; локальные build/flash/monitor на ESP32 ETH01
+  проверены примерами embedded-esp32-pi-interrupt, embedded-esp32-modules и
+  embedded-esp32-uart-io. Это не полная аппаратная матрица всех функций;
 - static policy покрывает пользовательские Task и Channel, но Interrupt context
   и некоторые сервисы ESP-IDF пока могут использовать heap;
 - `Memory.static` не заменяет отдельный embedded allocator contract;

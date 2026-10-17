@@ -7,6 +7,9 @@ site and the RU/EN documentation flow.
 
 - Russian Markdown files in `docs/` are the primary source of truth.
 - English source pages live in `docs-en/`.
+- The user overview comes from `docs/SKADI_DOCS_USER_RU.md` and
+  `docs-en/SKADI_DOCS_USER_EN.md`; edit those sources rather than generated pages
+  or a second copy in Python.
 - If an English page is missing, the docs-site sync step generates a placeholder
   page instead of pretending the page is fully translated.
 
@@ -23,6 +26,26 @@ The docs site is generated from Markdown, not edited directly:
 1. source files are read from `docs/` and `docs-en/`;
 2. `scripts/sync_docs_site.py` assembles the docs tree into `.docs-build/`;
 3. `mkdocs build` or `mkdocs serve` produces the final HTML output in `site/`.
+
+`ROUTE_MAP` in the sync script maps source files to site URLs. Links using known
+source filenames are rewritten to site routes, retaining fragments after `#`.
+Navigation and translated section names live in `mkdocs.yml`. Add new documents
+to both routes and navigation. The textbook is maintained separately.
+
+## Verification
+
+`.github/workflows/docs-site.yml` already checks consistency, syncs sources,
+and runs a strict MkDocs build for documentation changes on push/pull request.
+That workflow has no deployment job.
+
+```sh
+python scripts/check_docs_consistency.py
+python scripts/sync_docs_site.py
+python -m mkdocs build --strict
+```
+
+Use separate build/site directories during concurrent work to avoid replacing
+someone else's preview.
 
 ## Translation policy
 

@@ -34,10 +34,10 @@ value = parse(source) on error {
 Единый рабочий цикл:
 
 ```powershell
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+skadi check
+skadi format
+skadi build
+skadi run
 ```
 
 ## Не стоит

@@ -1,38 +1,46 @@
-# CLI Quick Start
+# Everyday Commands
 
-Run one file without creating a project:
+A reminder for an existing project. Follow the [first-run guide](getting-started.en.md)
+for a complete initial example. Run project commands beside `Skadi.toml`.
 
-```powershell
-skadi-cli quick-run hello.skd
+## Check, format, and run
+
+```text
+skadi check
+skadi format
+skadi run
 ```
 
-This needs a host C compiler, but does not need Cargo or `Skadi.toml` after
-`skadi-cli` is installed.
+| Command | Use |
+|---|---|
+| `check` | Validate source without a C compiler |
+| `format` | Apply canonical formatting |
+| `format --check` | Check formatting without editing files |
+| `build` | Create the executable without running it |
+| `run` | Build and run the program |
+| `doctor` | Check build tools |
 
-For a regular project:
+For a standalone file, use `skadi quick-run file.skd`.
+Pass program arguments after `--`:
 
-```powershell
-skadi-cli doctor
-skadi-cli new hello_skadi
-cd hello_skadi
-skadi-cli check
-skadi-cli format
-skadi-cli build
-skadi-cli run
+```text
+skadi run -- first second
+skadi quick-run file.skd -- first second
 ```
 
-Use `skadi-cli init` for an existing directory and `skadi-cli tui` for the
-interactive workflow. Use `format --check` in CI.
+## Interactive workflow
 
-For a sibling local Skadi package, add a relative path to the project manifest:
-
-```toml
-[dependencies]
-physics = "../physics"
+```text
+skadi tui
 ```
 
-The package root must contain its own `Skadi.toml`; import a module with
-`import "physics/src/vector.skd"`.
+TUI is the terminal interface for project work. Open its help with `h`.
+See the [CLI/TUI reference](cli-reference.en.md) for commands, debug workspaces,
+and keyboard controls.
 
-See the [complete CLI/TUI reference](cli-reference.en.md) for targets, compiler
-selection, diagnostics, TUI keys, and planned commands.
+## Details
+
+- [Projects and Skadi.toml](cli-reference.en.md) — `new`, `init`, and configuration.
+- [Modules and dependencies](modules.en.md) — multiple files and local packages.
+- [CLI/TUI](cli-reference.en.md) — flags, targets, analysis, debugging, and source-based invocation.
+- [Installation](installation.en.md) — updates and environment setup.

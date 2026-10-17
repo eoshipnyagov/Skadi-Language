@@ -60,7 +60,7 @@ Draft описывает направление мысли, но не являе
 |---|---|---|---|
 | Project Tech Reference | Фактическая архитектура | Актуализирован | Должен меняться вместе с compiler/CLI/runtime |
 | Project Overview | Короткий обзор репозитория | Актуализирован | Не заменяет технический справочник |
-| CLI Usage | Служебная карта entrypoints | Актуализирован | Пользовательский вход — команда `skadi-cli`, не путь crate |
+| CLI Usage | Служебная карта entrypoints | Актуализирован | Пользовательский вход — команда `skadi`, не путь crate |
 | CLI RFC v0.1 | История проектирования CLI | Historical / implemented | Не использовать как текущую CLI specification |
 | Skadi -> C Scope | Контракт backend | Действующий | Проверять после каждого нового runtime slice |
 | Test Coverage Matrix | Карта доказательств | Действующая, ручная | Даты и перечень showcase легко устаревают |
@@ -88,7 +88,6 @@ regions и policy-driven bounded allocation.
 
 - `Memory name = memory(ByteSize)`;
 - segmented growth через `allow grow` без invalidation старых allocations;
-- `allow drop` как честный policy marker без automatic reclamation;
 - `memory.child(ByteSize)` внутри активного parent-region;
 - root-only `memory.static(<ByteSize literal>)`;
 - `place in name { ... } on error { ... }`;
@@ -99,7 +98,7 @@ regions и policy-driven bounded allocation.
 - explicit move в параметре, call site, binding и factory return.
 
 Пока нет полного lifetime calculus, first-class references, embedded allocator
-backend и автоматической стратегии reclamation для `allow drop`. `Memory`
+backend. `Memory`
 остаётся неперемещаемой region capability, а `Task` использует consume-through-
 `wait`.
 
@@ -236,7 +235,7 @@ backend и embedded display adapter.
 | `fixed` / `const` | Обычные identifiers | Не резервировать без контракта; неизменяемая форма — только `constant` |
 | `edit` / `view` | Реализованный borrow contract | Использовать для явной mutable/read-only передачи без владения |
 | `move` | Реализованный bounded ownership transfer | Использовать явно в signature, call site, binding и resource return |
-| `allow grow` / `allow drop` | Реализованы только как contextual Memory policies | Не превращать `allow` в общий modifier |
+| `allow grow` | Contextual Memory policy | Не превращать `allow` в общий modifier; allow drop удалён |
 | `on interrupt` | Host MVP и experimental ESP-IDF GPTimer/GPIO backend | Другие device IRQ sources остаются future |
 | `for (init; cond; update)` | Parse/format compatibility + hard rejection | Не использовать в новом коде |
 | `fn name(...) Type` | Legacy compatibility | Formatter переводит в `returns Type` |
@@ -276,7 +275,7 @@ backend и embedded display adapter.
 6. `Ring`/bounded `Pool` больше не являются ожидаемым milestone. Это research-
    кандидаты: они возвращаются в очередь только после нескольких реальных задач,
    где обычные `List`/`Channel`/`Memory` дают заметно худший и менее ясный код.
-   `allow drop` не обещает ни такую коллекцию, ни неявную потерю данных.
+   Неработающий `allow drop` удалён; это не обещает новую коллекцию взамен.
 7. Win32 Canvas Input snapshot, keyboard/mouse state и interactive showcase
    выполнены; bitmap text/measure_text также готовы. Ordered events, text input,
    images и следующие presentation
@@ -307,7 +306,7 @@ TUI:
    channel, call stack, scalar-locals и TUI Debug workspace готовы; nested
    locals и runtime views ресурсов впереди;
 5. общий engine для CLI, TUI, будущего LSP и CI — первый JSON-контракт
-   `skadi.analysis.v1` доступен через `skadi-cli analyze --json`.
+   `skadi.analysis.v1` доступен через `skadi analyze --json`.
 6. Локальный справочный AI-помощник — future research: retrieval по versioned
    docs и structured facts остаётся источником истины, а маленькая модель может
    только объяснять найденное; offline-first, без обязательной сети и без

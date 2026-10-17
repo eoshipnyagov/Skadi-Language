@@ -1,6 +1,6 @@
 # Functions, Visibility, and Errors
 
-## Entrypoint
+## Entrypoint {#entrypoint}
 
 Programs have two mutually exclusive modes:
 
@@ -28,6 +28,9 @@ into main, or remove main for script mode. `build.entry` and `quick-run` still
 select the input file. `on interrupt` registration currently requires top-level
 placement, so use script mode for that workflow.
 
+See [error handling: on error](error-handling.en.md) for fallback values,
+new declarations, `return error`, and checked I/O.
+
 ## Functions
 
 ```skadi
@@ -38,6 +41,30 @@ fn add(Int left, Int right) returns Int {
 
 Parameters are typed and `returns Type` is canonical. `local fn` stays inside
 the current file.
+
+## Calls and results
+
+A declaration does not execute the function. A call supplies positional arguments;
+`returns` specifies the result type:
+
+```skadi
+fn add(Int left, Int right) returns Int {
+    return left + right
+}
+new Int total = add(2, 3)
+output(total) // 5
+```
+
+`return value` exits the current function, not just the nearest if or loop.
+Account for every continuing result path. A function without `returns` provides
+no useful value and is called as a statement. At program top level, `return 1`
+sets a nonzero exit status.
+
+Ordinary parameters, `view`, `edit`, and `move` follow different rules. See
+[argument passing](argument-passing.en.md) for copies and updates to the original,
+and [data access](data-access.en.md) for `constant` and nested fields.
+
+## Errors at a glance
 
 ```skadi
 label ErrorCode {

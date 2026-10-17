@@ -1,15 +1,40 @@
 # Установка Skadi CLI
 
-Текущая контрольная версия: `v1.2.0-rc.4`.
+Версия исходников: `v1.2.0-rc.4`. Skadi пока не готов к production-использованию.
 
-Установщик размещает готовый `skadi-cli` в пользовательской директории,
-проверяет SHA-256 архива и сохраняет манифест установки. Rust и Cargo для
-обычной работы после установки не нужны.
+**Основная команда новой сборки — `skadi`:**
 
-!!! note
+- `skadi check`, `skadi build`, `skadi run` — обычный CLI.
+- `skadi tui` — основной интерактивный интерфейс.
+- `skadi-cli` — совместимый вход для старых скриптов.
+
+Это относится к новой сборке из текущих исходников. Опубликованный релиз ещё
+не обновлён; его команды и состав архива могут отличаться от этого руководства.
+
+Для нового интерфейса используйте сборку из исходников ниже. Установщики для
+Windows, Linux и macOS скачивают опубликованный архив; наличие новой команды
+в нём пока не гарантируется. Rust и Cargo нужны для сборки из исходников.
+
+!!! note "Перед первой сборкой"
     Skadi генерирует C-код, поэтому для `build` и `run` нужен внешний C-компилятор.
     Установщик намеренно не изменяет системный toolchain. Команда
-    `skadi-cli doctor` покажет, что найдено и чего не хватает.
+    `skadi doctor` покажет, что найдено и чего не хватает.
+
+## Новая сборка из исходников
+
+В корне исходного репозитория, с установленными Rust и Cargo:
+
+```text
+cargo build --release -p skadi-cli --bins
+cargo run -p skadi-cli --bin skadi -- --version
+```
+
+В `target/release/` появятся `skadi` и совместимый `skadi-cli` (на Windows —
+с расширением `.exe`). Добавьте эту папку в PATH или запускайте бинарник по пути.
+Имя Rust-пакета `skadi-cli` не меняет основную пользовательскую команду `skadi`.
+
+Ниже приведены способы получить опубликованный RC. Он ещё не обновлён под
+новую сборку; проверяйте фактические имена бинарников в установленном архиве.
 
 ## Windows
 
@@ -26,15 +51,15 @@ Invoke-WebRequest `
 По умолчанию бинарник устанавливается в:
 
 ```text
-%LOCALAPPDATA%\Programs\Skadi\bin\skadi-cli.exe
+%LOCALAPPDATA%\Programs\Skadi\bin\skadi.exe
 ```
 
 Установщик добавляет эту директорию в пользовательский `PATH`, не меняя
 системный `PATH`. Перезапустите терминал и проверьте окружение:
 
 ```powershell
-skadi-cli --version
-skadi-cli doctor
+skadi --version
+skadi doctor
 ```
 
 Для `build` и `run` подойдёт один из вариантов:
@@ -53,7 +78,7 @@ curl -fsSL \
 По умолчанию устанавливается статически собранный musl-бинарник:
 
 ```text
-~/.local/bin/skadi-cli
+~/.local/bin/skadi
 ```
 
 Поддерживаемые архитектуры: `x86_64` и `aarch64`. Для системной установки:
@@ -100,36 +125,13 @@ xcode-select --install
 
 RC-бинарники пока не подписаны Apple Developer ID и не notarized. Установщик
 не отключает Gatekeeper и не удаляет quarantine-атрибуты. Если корпоративная
-политика запрещает неподписанные CLI-инструменты, соберите `skadi-cli` из
+политика запрещает неподписанные CLI-инструменты, соберите `skadi` из
 исходников или дождитесь подписанного релиза.
 
-## Первый проект
+## После установки
 
-Проверить установленный toolchain на одном файле без Cargo и manifest:
-
-```bash
-printf 'output("Skadi is ready")\n' > hello.skd
-skadi-cli quick-run hello.skd
-```
-
-Для постоянной разработки создайте проект:
-
-В рабочей директории:
-
-```bash
-skadi-cli new hello_skadi
-cd hello_skadi
-skadi-cli check
-skadi-cli format --check
-skadi-cli build
-skadi-cli run
-```
-
-Интерактивный путь:
-
-```bash
-skadi-cli tui
-```
+Пройдите [первый запуск](getting-started.md): создайте файл, проверьте вывод
+и создайте проект. Для ежедневной работы есть [памятка команд](cli-quick-start.md).
 
 ## Явная версия и обновление
 
@@ -150,7 +152,7 @@ Windows:
 ```powershell
 .\install.ps1 `
   -Version 1.2.0-rc.4 `
-  -ArchivePath .\skadi-cli-v1.2.0-rc.4-x86_64-pc-windows-msvc.zip `
+  -ArchivePath .\skadi-v1.2.0-rc.4-x86_64-pc-windows-msvc.zip `
   -ChecksumPath .\SHA256SUMS
 ```
 
@@ -159,7 +161,7 @@ Linux/macOS:
 ```bash
 sh install.sh \
   --version 1.2.0-rc.4 \
-  --archive ./skadi-cli-v1.2.0-rc.4-x86_64-unknown-linux-musl.tar.gz \
+  --archive ./skadi-v1.2.0-rc.4-x86_64-unknown-linux-musl.tar.gz \
   --checksum-file ./SHA256SUMS
 ```
 
@@ -188,14 +190,3 @@ curl -fsSL \
 Удаление опирается на манифест и удаляет только бинарник и PATH-блок, созданные
 установщиком. Проекты, исходные файлы и пользовательская конфигурация
 сохраняются.
-
-## Установка из исходников
-
-Этот путь нужен разработчикам компилятора:
-
-```bash
-cargo build --release -p skadi-cli
-cargo run -p skadi-cli -- --version
-```
-
-Для обычной работы используйте готовый release archive и команду `skadi-cli`.
