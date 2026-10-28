@@ -191,7 +191,28 @@ fn parse_braced_block(
 ) -> Result<(Box<BlockStatement>, usize), String> {
     let block_end = find_block_end(tokens, open_brace_index)?;
     let statements = parse_statements_range(tokens, open_brace_index + 1, block_end)?;
-    Ok((Box::new(BlockStatement { statements }), block_end))
+    Ok((Box::new(BlockStatement { error_binding: None, statements }), block_end))
+}
+
+fn parse_error_header(tokens: &[Token], on_index: usize, code: &str) -> Result<(Option<String>, usize), String> {
+    let mut open = on_index + 2;
+    let binding = tokens.get(open).filter(|token| token.kind() == TokenKind::Identifier)
+        .map(|token| token.lexeme.clone());
+    if binding.is_some() { open += 1; }
+    if tokens.get(open).map(|token| token.lexeme.as_str()) != Some("{") {
+        let message = if binding.is_some() {
+            "on error binding expected '{'."
+        } else {
+            match code {
+                "SC-PARSE-234" => "fallible declaration expected '{' after 'on error'.",
+                "SC-PARSE-167" => "Memory declaration on error expected '{'.",
+                "SC-PARSE-174" => "place in trailing on error expected '{'.",
+                _ => "on error expected '{'.",
+            }
+        };
+        return Err(parse_err(code, message));
+    }
+    Ok((binding, open))
 }
 
 pub fn parse_control_keyword_statement(
@@ -501,6 +522,7 @@ fn parse_function_declaration_inner(
         name: function_name,
         params,
         body: BlockStatement {
+            error_binding: None,
             statements: inner_statements,
         }
         .into(),
@@ -599,6 +621,7 @@ pub fn parse_for_loop(
             legacy_parts: None,
             style: ForLoopStyle::ForIn,
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,
@@ -670,6 +693,7 @@ pub fn parse_for_loop(
             }),
             style: ForLoopStyle::LegacyCStyle,
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,
@@ -742,6 +766,7 @@ pub fn parse_iterate_loop(
             legacy_parts: None,
             style: ForLoopStyle::IterateAs,
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,
@@ -815,6 +840,7 @@ pub fn parse_when_statement(
             cases.push((
                 case_exprs,
                 Box::new(BlockStatement {
+                    error_binding: None,
                     statements: case_statements,
                 }),
             ));
@@ -829,6 +855,7 @@ pub fn parse_when_statement(
             let else_end = find_block_end(tokens, current_index)?;
             let else_statements = parse_statements_range(tokens, current_index + 1, else_end)?;
             else_block = Some(Box::new(BlockStatement {
+                error_binding: None,
                 statements: else_statements,
             }));
             current_index = else_end + 1;
@@ -882,6 +909,7 @@ pub fn parse_if_statement(tokens: &[Token], start_index: usize) -> ParseResult<S
             let (else_if_stmt, else_if_consumed) = parse_if_statement(tokens, consumed_to)?;
             consumed_to += else_if_consumed;
             else_block = Some(Box::new(BlockStatement {
+                error_binding: None,
                 statements: vec![else_if_stmt],
             }));
         } else {
@@ -892,6 +920,7 @@ pub fn parse_if_statement(tokens: &[Token], start_index: usize) -> ParseResult<S
             let else_statements = parse_statements_range(tokens, consumed_to + 1, else_end)?;
             consumed_to = else_end + 1;
             else_block = Some(Box::new(BlockStatement {
+                error_binding: None,
                 statements: else_statements,
             }));
         }
@@ -902,6 +931,7 @@ pub fn parse_if_statement(tokens: &[Token], start_index: usize) -> ParseResult<S
         Statement::IfStatement {
             condition: Box::new(condition),
             then_block: Box::new(BlockStatement {
+                error_binding: None,
                 statements: then_statements,
             }),
             else_block,
@@ -934,6 +964,7 @@ pub fn parse_while_statement(tokens: &[Token], start_index: usize) -> ParseResul
         Statement::WhileLoop {
             condition: Box::new(condition),
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,
@@ -962,6 +993,7 @@ pub fn parse_loop_statement(tokens: &[Token], start_index: usize) -> ParseResult
     Ok((
         Statement::LoopStatement {
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,
@@ -1294,12 +1326,10 @@ pub fn parse_identifier_led_statement(
                         "checked assignment requires '='.",
                     ));
                 }
-                let open = on_idx + 2;
-                if open >= tokens.len() || tokens[open].lexeme != "{" {
-                    return Err(parse_err("SC-PARSE-136", "on error expected '{'."));
-                }
+                let (error_binding, open) = parse_error_header(tokens, on_idx, "SC-PARSE-136")?;
                 let end = find_block_end(tokens, open)?;
                 let on_error = Box::new(BlockStatement {
+                    error_binding,
                     statements: parse_statements_range(tokens, open + 1, end)?,
                 });
                 let (call_name, args) = parse_call_expression(tokens, cursor + 1, on_idx)?;
@@ -1468,10 +1498,7 @@ pub fn parse_identifier_led_statement(
     }
 
     if let Some(on_idx) = on_idx {
-        let block_open = on_idx + 2;
-        if block_open >= tokens.len() || tokens[block_open].lexeme != "{" {
-            return Err(parse_err("SC-PARSE-136", "on error expected '{'."));
-        }
+        let (error_binding, block_open) = parse_error_header(tokens, on_idx, "SC-PARSE-136")?;
         let block_end = find_block_end(tokens, block_open)?;
         let on_error_statements = parse_statements_range(tokens, block_open + 1, block_end)?;
 
@@ -1488,6 +1515,7 @@ pub fn parse_identifier_led_statement(
                     call_name: "__task_wait_for".to_string(),
                     args: vec![Expression::VariableReference(task_name), timeout],
                     on_error: Box::new(BlockStatement {
+                        error_binding: error_binding.clone(),
                         statements: on_error_statements,
                     }),
                     loc,
@@ -1504,6 +1532,7 @@ pub fn parse_identifier_led_statement(
                     call_name: "__task_wait_for".to_string(),
                     args: vec![Expression::VariableReference(task_name), timeout],
                     on_error: Box::new(BlockStatement {
+                        error_binding: error_binding.clone(),
                         statements: on_error_statements,
                     }),
                     loc,
@@ -1528,6 +1557,7 @@ pub fn parse_identifier_led_statement(
                     target: tokens[start_index].lexeme.clone(),
                     list_name: tokens[start_index + 2].lexeme.clone(),
                     on_error: Box::new(BlockStatement {
+                        error_binding: error_binding.clone(),
                         statements: on_error_statements,
                     }),
                     loc,
@@ -1549,6 +1579,7 @@ pub fn parse_identifier_led_statement(
                         target,
                         list_name: list_name.to_string(),
                         on_error: Box::new(BlockStatement {
+                            error_binding: error_binding.clone(),
                             statements: on_error_statements,
                         }),
                         loc,
@@ -1562,6 +1593,7 @@ pub fn parse_identifier_led_statement(
                     call_name,
                     args,
                     on_error: Box::new(BlockStatement {
+                        error_binding: error_binding.clone(),
                         statements: on_error_statements,
                     }),
                     loc,
@@ -1576,6 +1608,7 @@ pub fn parse_identifier_led_statement(
                 call_name,
                 args,
                 on_error: Box::new(BlockStatement {
+                    error_binding: error_binding.clone(),
                     statements: on_error_statements,
                 }),
                 loc,
@@ -1829,16 +1862,10 @@ fn parse_variable_declaration(
     }
     let value = parse_expression_range(tokens, expr_start, cursor)?;
     let (on_error, consumed_end) = if let Some(on_index) = on_error_index {
-        let block_open = on_index + 2;
-        if tokens.get(block_open).map(|token| token.lexeme.as_str()) != Some("{") {
-            return Err(parse_err(
-                "SC-PARSE-234",
-                "fallible declaration expected '{' after 'on error'.",
-            ));
-        }
+        let (error_binding, block_open) = parse_error_header(tokens, on_index, "SC-PARSE-234")?;
         let block_end = find_block_end(tokens, block_open)?;
         let statements = parse_statements_range(tokens, block_open + 1, block_end)?;
-        (Some(Box::new(BlockStatement { statements })), block_end + 1)
+        (Some(Box::new(BlockStatement { error_binding, statements })), block_end + 1)
     } else {
         (None, cursor)
     };
@@ -2004,13 +2031,9 @@ pub fn parse_memory_declaration(tokens: &[Token], start_index: usize) -> ParseRe
         && tokens[consumed_end].kind() == TokenKind::KeywordOnError
         && tokens[consumed_end + 1].lexeme == "error"
     {
-        if tokens[consumed_end + 2].lexeme != "{" {
-            return Err(parse_err(
-                "SC-PARSE-167",
-                "Memory declaration on error expected '{'.",
-            ));
-        }
-        let (block, block_end) = parse_braced_block(tokens, consumed_end + 2)?;
+        let (error_binding, open) = parse_error_header(tokens, consumed_end, "SC-PARSE-167")?;
+        let (mut block, block_end) = parse_braced_block(tokens, open)?;
+        block.error_binding = error_binding;
         on_error = Some(block);
         consumed_end = block_end + 1;
     }
@@ -2081,13 +2104,9 @@ pub fn parse_place_in_statement(tokens: &[Token], start_index: usize) -> ParseRe
         && tokens[cursor].kind() == TokenKind::KeywordOnError
         && tokens[cursor + 1].lexeme == "error"
     {
-        if tokens[cursor + 2].lexeme != "{" {
-            return Err(parse_err(
-                "SC-PARSE-174",
-                "place in trailing on error expected '{'.",
-            ));
-        }
-        let (block, block_end) = parse_braced_block(tokens, cursor + 2)?;
+        let (error_binding, open) = parse_error_header(tokens, cursor, "SC-PARSE-174")?;
+        let (mut block, block_end) = parse_braced_block(tokens, open)?;
+        block.error_binding = error_binding;
         on_error = Some(block);
         cursor = block_end + 1;
     }
@@ -2461,6 +2480,7 @@ fn parse_struct_method(
             name,
             params,
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_stmts,
             }),
             returns,
@@ -2503,6 +2523,7 @@ pub fn parse_on_block_statement(tokens: &[Token], start_index: usize) -> ParseRe
             trigger,
             target,
             body: Box::new(BlockStatement {
+                error_binding: None,
                 statements: body_statements,
             }),
             loc,

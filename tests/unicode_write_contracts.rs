@@ -87,7 +87,7 @@ fn observe_files(c: &str, fail_close: bool) -> String {
     let call = "fclose(file)";
     assert!(c.contains(call));
     let c = c.replace(call, "sk_test_close(file)");
-    let open = "if (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);";
+    let open = "if (!file) sk_unicode_io_error(error,open_error);";
     assert!(c.contains(open));
     let c = c.replace(open, &format!("if (file) ++sk_test_files;\n{open}"));
     let prefix = "static FILE *sk_unicode_open_path_mode(";

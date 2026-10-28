@@ -6,6 +6,73 @@ Success skips the handler and continues execution. Failure runs the handler.
 Read [functions](functions-errors.en.md) first. This page describes the new build
 from current sources; the published release may have different rules.
 
+## Inspect a Failure
+
+Add a name immediately after `on error` to inspect the failure:
+
+```skadi
+new Text content = "previous"
+content = read("notes.txt") on error failure {
+    if failure.reason == ErrorReason.NotFound {
+        output("File not found")
+    } else {
+        output("Cannot read the file: ", failure)
+    }
+}
+```
+
+`failure` has type `ErrorInfo`. The binding and its fields are immutable and
+the name is visible only inside its handler. The name is chosen by the author;
+`failure` is not reserved. The unnamed `on error { ... }` form is unchanged.
+Use a different name for a nested handler; it cannot overwrite the outer snapshot.
+
+`failure.reason` has the standard nominal type `ErrorReason`. Compare it with
+if/when rather than parsing the text produced by `output(failure)`.
+
+| Reason | Meaning |
+|---|---|
+| `EndOfInput` | EOF before any data; an empty newline-terminated line is successful |
+| `NotFound`, `PermissionDenied` | A missing path or access denied by the OS |
+| `InvalidUtf8`, `InvalidPath` | Invalid UTF-8 or an invalid path, such as one containing NUL |
+| `InvalidValue` | A failed checked conversion or invalid checked-operation argument |
+| `EmptyList` | Pop from an empty List |
+| `OutOfMemory` | The available allocation budget cannot satisfy the operation |
+| `TimedOut`, `Closed`, `Stopped` | A timeout, closed channel, or stopped operation |
+| `UserError` | An explicit user-defined return error from a danger function |
+| `IoError` | Another external I/O failure, including an opaque C adapter status |
+
+Use typed `matches` for user errors:
+
+```skadi
+label ErrorCode {
+    Ok = 0
+    InvalidInput = 1
+}
+danger fn positive(Int raw) returns Int {
+    if raw <= 0 { return error InvalidInput }
+    return raw
+}
+new Int value = 10
+value = positive(-1) on error failure {
+    if failure.matches(ErrorCode.InvalidInput) {
+        output("Enter a positive number")
+    } else {
+        output(failure)
+    }
+}
+```
+
+A numerically equal OS/conversion/foreign status does not match a user ErrorCode.
+Capture, reason access, matches, and direct output use no Skadi allocator storage
+or temporary Text. Output retains its ordinary Int write-failure status.
+ErrorInfo can be copied or passed to an ordinary function as a small value;
+List/Task/Channel transport is outside this slice.
+
+Named handlers currently require the desktop Unicode backend; embedded and the
+historical reference backend are not supported. This form does not make bounds,
+overflow, or resource lifecycle violations recoverable. Existing timed_out,
+stopping, failed-assignment preservation, and non-transactional writes are unchanged.
+
 ## First example: retain a fallback
 
 Save this complete program as `errors.skd` and run `skadi quick-run errors.skd`:

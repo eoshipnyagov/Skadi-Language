@@ -27,7 +27,8 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
     if (!wide) return false;
     DWORD attributes = GetFileAttributesW(wide);
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
-        sk_unicode_memory_release(target->region,wide); return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+        DWORD failure = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_DIRECTORY;
+        sk_unicode_memory_release(target->region,wide); return sk_unicode_windows_io_error(error,failure);
     }
     size_t chars = wcslen(wide);
     if (chars > SIZE_MAX/sizeof(wchar_t)-3) { sk_unicode_memory_release(target->region,wide); return sk_unicode_text_error(error,SK_UNICODE_TEXT_SIZE_OVERFLOW,0); }
@@ -40,7 +41,7 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
     DWORD first_error = handle == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
     sk_unicode_memory_release(target->region,search); sk_unicode_memory_release(target->region,wide);
     if (handle == INVALID_HANDLE_VALUE) {
-        if (first_error != ERROR_FILE_NOT_FOUND) success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+        if (first_error != ERROR_FILE_NOT_FOUND) success = sk_unicode_windows_io_error(error,first_error);
     } else {
         do {
             if (!wcscmp(entry.cFileName,L".") || !wcscmp(entry.cFileName,L"..")) continue;
@@ -52,12 +53,12 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
             fresh.data[fresh.length++] = (SkUnicodePathArgument){data,bytes};
         } while (FindNextFileW(handle,&entry));
         DWORD last_error = GetLastError();
-        if (success && last_error != ERROR_NO_MORE_FILES) success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
-        if (!FindClose(handle) && success) success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+        if (success && last_error != ERROR_NO_MORE_FILES) success = sk_unicode_windows_io_error(error,last_error);
+        if (!FindClose(handle) && success) success = sk_unicode_windows_io_error(error,GetLastError());
     }
 #else
     DIR *dir = opendir((const char*)directory.data);
-    if (!dir) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    if (!dir) return sk_unicode_io_error(error,errno);
     struct dirent *entry; errno = 0;
     while ((entry = readdir(dir)) != NULL) {
         if (!strcmp(entry->d_name,".") || !strcmp(entry->d_name,"..")) continue;
@@ -65,8 +66,8 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
         if (!sk_unicode_path_list_push(&fresh,&value,error)) { success = false; break; }
         errno = 0;
     }
-    if (success && errno) success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
-    if (closedir(dir) != 0 && success) success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    if (success && errno) success = sk_unicode_io_error(error,errno);
+    if (closedir(dir) != 0 && success) success = sk_unicode_io_error(error,errno);
 #endif
     if (success) success = sk_unicode_path_list_take(target,&fresh,error);
     sk_unicode_path_list_drop(&fresh);

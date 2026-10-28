@@ -5,6 +5,7 @@ mod applied;
 mod control;
 mod debug;
 mod display;
+mod error_details;
 mod ranges;
 mod ffi;
 mod input;
@@ -24,6 +25,8 @@ use crate::ast_nodes::{
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Type {
+    ErrorInfo,
+    ErrorReason,
     Text,
     Path,
     TextList,
@@ -190,6 +193,8 @@ impl TaskValue {
 impl Type {
     pub(super) fn parse(name: Option<&str>) -> Result<Self, String> {
         match name {
+            Some("ErrorInfo") => Ok(Self::ErrorInfo),
+            Some("ErrorReason") => Ok(Self::ErrorReason),
             Some("Text") => Ok(Self::Text),
             Some("Path") => Ok(Self::Path),
             Some("Text List") => Ok(Self::TextList),
@@ -248,6 +253,8 @@ impl Type {
     }
     pub(super) fn c(self) -> String {
         match self {
+            Self::ErrorInfo => "SkUnicodeErrorInfo".into(),
+            Self::ErrorReason => "int32_t".into(),
             Self::Text => "SkUnicodeTextBinding".into(),
             Self::Path => "SkUnicodePathBinding".into(),
             Self::TextList => "SkUnicodeTextList".into(),
@@ -442,6 +449,7 @@ struct Lowerer {
     needs_math: bool,
     needs_applied: bool,
     needs_display: bool,
+    needs_error_details: bool,
     needs_list_output: bool,
     needs_range: bool,
     needs_bits: bool,
@@ -556,6 +564,7 @@ impl Lowerer {
                 continue;
             }
             let input_field = match (variable.ty, part) {
+                (Type::ErrorInfo, "reason") => Some(Type::ErrorReason),
                 (Type::Input, "mouse") => Some(Type::MouseInput),
                 (Type::MouseInput, "position" | "delta") => Some(Type::Vec2),
                 (Type::MouseInput, "wheel") => Some(Type::Float),
@@ -734,7 +743,7 @@ impl Lowerer {
         for recovery in self.recoveries.iter().rev().cloned().collect::<Vec<_>>() {
             self.write(if recovery.memory_only {
                 "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY) {"
-            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_TIMEOUT) {" });
+            } else { "if (sk_unicode_failure.kind == SK_UNICODE_FAILURE_MEMORY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_USER || sk_unicode_failure.kind == SK_UNICODE_FAILURE_SOURCE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_CHANNEL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VISUAL || sk_unicode_failure.kind == SK_UNICODE_FAILURE_TASK_TIMEOUT || sk_unicode_failure.kind == SK_UNICODE_FAILURE_VALUE || sk_unicode_failure.kind == SK_UNICODE_FAILURE_EMPTY || sk_unicode_failure.kind == SK_UNICODE_FAILURE_FOREIGN) {" });
             self.unwind_failure(recovery.depth);
             self.write(format!("goto {}; }}", recovery.label));
         }
@@ -785,6 +794,7 @@ impl Lowerer {
         self.end();
         self.recoveries.pop();
         self.write(format!("goto {done};\n{failed}:;"));
+        self.bind_error_snapshot(handler)?;
         self.write(
             "sk_mem_clear_failure(sk_mem_current()); sk_unicode_failure = (SkUnicodeFailure){0};",
         );
@@ -1306,6 +1316,10 @@ impl Lowerer {
                 }
             }
             Expression::MemberAccess { base, field } => {
+                if base == "ErrorReason" {
+                    let code = crate::error_reasons::index(field).ok_or_else(|| self.error("unknown ErrorReason variant"))?;
+                    return Ok(self.scalar(Type::ErrorReason, code.to_string()));
+                }
                 if let Some(value) = super::c::input_constant_value(base, field) {
                     return Ok(self.scalar(
                         if base == "Key" {
@@ -2061,6 +2075,10 @@ impl Lowerer {
                             },
                             value.code
                         )),
+                        Type::ErrorInfo => {
+                            self.needs_error_details = true;
+                            self.write(format!("if (!sk_error_output({})) {status} = 1;", value.code));
+                        }
                         Type::Angle | Type::Duration | Type::ByteSize | Type::Vec2 | Type::Vec3 | Type::Vec4 => self.output_display(&value, &status)?,
                         ty if self.element(ty).is_some() => self.output_list(&value, &status)?,
                         _ => return Err(self.error("output operand type")),
@@ -2075,6 +2093,7 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
+                if let Some(value) = self.error_method(name, args)? { return Ok(value); }
                 if let Some(value) = self.interrupt_call(name, args)? {
                     return Ok(value);
                 }
@@ -2691,14 +2710,15 @@ impl Lowerer {
                 if self.element(list.ty) != Some(target.ty) {
                     return Err(self.error("List pop target/source type"));
                 }
-                self.write(format!(
-                    "if (!{}(&({}), &({}), NULL)) {{",
-                    list.ty.helper("pop"),
-                    list.code,
-                    target.code
-                ));
-                self.block(&on_error.statements)?;
-                self.write("}");
+                self.recovery_attempt(statement, on_error, |lower| {
+                    let error = lower.id();
+                    lower.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                    lower.write(format!("if (!{}(&({}), &({}), &{error})) {{", list.ty.helper("pop"), list.code, target.code));
+                    lower.write(format!("sk_unicode_failure = (SkUnicodeFailure){{{error}.kind == SK_UNICODE_TEXT_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : {error}.kind == SK_UNICODE_TEXT_BOUNDS ? SK_UNICODE_FAILURE_EMPTY : SK_UNICODE_FAILURE_SOURCE, {error}.kind}};"));
+                    lower.propagate_failure();
+                    lower.write("}");
+                    Ok(())
+                })?;
                 return Ok(());
             }
             Statement::BlockStatement { statements, .. } => {
@@ -2745,11 +2765,12 @@ impl Lowerer {
                 }
                 self.write(format!("}} goto {done};\n{failed}:; sk_mem_clear_failure({}); sk_mem_set_active({restore});", memory.code));
                 if let Some(handler) = on_error {
+                    self.scopes.push(HashMap::new());
+                    self.bind_error_snapshot(handler)?;
                     self.write("sk_unicode_failure = (SkUnicodeFailure){0};");
                     // Returns/jumps from the handler must restore the enclosing failure state.
                     self.cleanup
                         .push(vec![format!("sk_unicode_failure = {previous};")]);
-                    self.scopes.push(HashMap::new());
                     self.block(&handler.statements)?;
                     self.scopes.pop();
                     self.cleanup.pop();
@@ -3303,6 +3324,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_math: false,
         needs_applied: false,
         needs_display: false,
+        needs_error_details: false,
         needs_list_output: false,
         needs_range: false,
         needs_bits: false,
@@ -3722,7 +3744,11 @@ pub(super) fn transpile_unicode_with_map(
             .output
             .push_str("\nvoid app_main(void) { (void)sk_unicode_application(); }\n");
     }
-    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL, SK_UNICODE_FAILURE_TASK_TIMEOUT, SK_UNICODE_FAILURE_TASK_FATAL, SK_UNICODE_FAILURE_TASK_WORKER } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL, SK_UNICODE_FAILURE_TASK_TIMEOUT, SK_UNICODE_FAILURE_TASK_FATAL, SK_UNICODE_FAILURE_TASK_WORKER, SK_UNICODE_FAILURE_VALUE, SK_UNICODE_FAILURE_EMPTY, SK_UNICODE_FAILURE_FOREIGN } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    prelude.push_str(error_details::DECLARATION);
+    if lower.needs_error_details {
+        prelude.push_str(&error_details::runtime(channels));
+    }
     if tasks {
         prelude.push_str(include_str!("unicode_tasks.c"));
     }

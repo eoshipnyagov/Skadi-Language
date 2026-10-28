@@ -1,6 +1,6 @@
 # UX ядра: ошибки, копии и учебные задачи
 
-Сверка 2026-10-14. Реализованные изменения и предложения разделены явно.
+Последнее согласование UX: 2026-10-28. Реализованные изменения и предложения разделены явно.
 Речь о понятном bounded языке, не о новом enterprise runtime.
 
 ## Сделано
@@ -77,8 +77,8 @@ Failed write не обещает rollback файла: open может его о�
 temporary file + replace, не автоматическая транзакция каждого write. Bounds,
 overflow и неверный resource lifecycle остаются ошибками программы; Math
 NaN/Infinity не переименовываются в I/O errors. Читаемые typed error details
-в handler и диагностика unchecked output — последующие вопросы, не часть
-текущего изменения индексной записи.
+в handler реализованы ниже как desktop Unicode slice.
+Диагностика unchecked output остаётся отдельным вопросом.
 
 Tests/unicode_write_contracts.rs закрепляет parser/formatter/lowering, exact-once
 arguments и lifetime path, nested recovery, OOM payload до открытия, short fwrite
@@ -86,6 +86,143 @@ arguments и lifetime path, nested recovery, OOM payload до открытия, 
 что handler уже не держит открытый дескриптор; short-write fixture содержит
 записанный префикс, подтверждая отсутствие rollback. CLI seam проверяет
 format/check/build/run/quick-run и frontend rejection старого status-style.
+
+### Причина ошибки в handler: реализовано для desktop Unicode
+
+Решение пользователя 2026-10-28: необязательное имя ошибки записывается сразу
+после `on error`, без `as`, скобок или нового ключевого слова:
+
+```text
+operation() on error failure {
+    output(failure)
+}
+```
+
+Реализовано 2026-10-28: parser/AST сохраняют необязательное имя, formatter
+выполняет round-trip, semantic проверяет scope/readonly, а Unicode lowering
+создаёт локальный снимок до очистки failure state. Обычная форма
+`on error { ... }` сохраняется без изменений. Historical reference и embedded
+получают явный отказ для именованного handler; их runtime не расширяется.
+
+#### Переменная ошибки
+
+- `failure` — произвольное имя переменной, не зарезервированное слово.
+  Допустимы другие имена, например `details` или `read_failure`.
+- Тип выводится как стандартный `ErrorInfo`; писать `new`, тип или `constant`
+  в заголовке handler не требуется.
+- Имя доступно только в своём handler. Binding и его поля неизменяемы;
+  вне handler, в попытке операции и на успешном пути этого имени нет.
+- Сохраняются обычные правила конфликта имён и запрета shadowing. Для вложенных
+  handler используются разные имена, а не особое исключение для ошибок.
+- Снимок относится к отказавшей попытке и не меняется из-за вызовов или вложенного
+  `on error`. Это не доступ к глобальной «последней ошибке».
+
+```text
+write(path, report) on error write_failure {
+    write("fallback.log", "report was not saved") on error log_failure {
+        output("Log failure: ", log_failure)
+        output("Original failure: ", write_failure)
+    }
+}
+```
+
+#### Реализованный API
+
+Концепция и запись приняты пользователем. Каталог и platform mapping закреплены
+целевыми semantic/native tests; публичный API:
+
+| Форма | Смысл |
+| --- | --- |
+| `failure.reason` | Стандартный nominal `tag ErrorReason`, пригодный для if/when |
+| `output(failure)` | Читаемое описание без промежуточного owning Text |
+| `failure.matches(ErrorCode.InvalidInput)` | Совпадение только с указанной пользовательской ошибкой |
+
+Реализованный каталог: `EndOfInput`, `NotFound`, `PermissionDenied`, `InvalidUtf8`,
+`InvalidPath`, `InvalidValue`, `EmptyList`, `OutOfMemory`, `TimedOut`, `Closed`,
+`Stopped`, `UserError`, а также `IoError` для внешнего I/O-отказа без более
+точной классификации. Не назначать этим вариантам публичные числовые коды.
+`InvalidValue` для checked conversion не превращает неверный индекс в
+восстанавливаемую ошибку. Пустой файл или введённая пустая строка — успех,
+а не `EndOfInput`.
+
+Текст описания не используется для управления программой и не является
+стабильным машинным идентификатором. Ветвление работает по `reason` и `matches`.
+Публичного универсального Int-поля `.code` не предлагается: пользовательские
+ErrorCode, категории runtime и коды ОС не должны случайно совпадать.
+Без пользовательского `label ErrorCode` обычный I/O-handler тоже допустим.
+
+```text
+new Text name = ""
+name = input("Name: ") on error failure {
+    if failure.reason == ErrorReason.EndOfInput {
+        output("Input ended")
+        return 0
+    }
+    output("Input failed: ", failure)
+    return 1
+}
+```
+
+```text
+// Здесь предполагаются danger fn parse_limit и label ErrorCode с InvalidInput.
+new Int limit = 10
+limit = parse_limit(source) on error failure {
+    if failure.matches(ErrorCode.InvalidInput) {
+        output("Enter a positive integer")
+    } else {
+        output("Cannot obtain limit: ", failure)
+    }
+}
+```
+
+`matches` проверяет категорию пользовательской ошибки и идентичность ErrorCode,
+а не только raw number. Системный отказ или OOM не совпадает с пользовательским
+вариантом, даже если внутренние коды равны. `return error InvalidInput` сохраняет
+нынешний явный способ сообщить или преобразовать пользовательскую ошибку.
+Новая форма автоматического проброса или `return error failure` не добавляется
+этим согласованием.
+
+#### Требования к реализации
+
+- Получение ErrorInfo не выделяет память и не зависит от живого placement:
+  обработчик OutOfMemory должен получить свои сведения без новой аллокации.
+- Снимок захватывается до очистки текущего failure state и сохраняется через
+  cleanup; cleanup не должен затереть исходную причину отказавшей операции.
+  В ErrorInfo нельзя удерживать указатель на региональный payload или временный
+  OS message buffer. Форматирование для output не создаёт owning Text.
+- Это не обещание успешного I/O: `output(failure)` сохраняет обычный Int-статус
+  ошибки записи. Выделяющий память `to_text(ErrorInfo)` не входит в первый slice.
+- Nested recovery и Task workers не используют общий изменяемый error object.
+  Поддержка ErrorInfo как payload List/struct/Task/Channel здесь не утверждается;
+  это отдельная матрица value transport, не условие чтения ошибки в handler.
+- Внутренние kind/code не открываются напрямую: recovery_attempt захватывает
+  ErrorInfo до очистки thread-local failure. Open сохраняет errno до освобождения
+  временного wide path; fs.list захватывает errno/GetLastError у отказавшего
+  вызова. Неизвестный статус остаётся IoError. Числовые checked conversions и
+  непрозрачные foreign statuses отделены от пользовательского return error.
+- Неизвестный внешний отказ классифицируется как IoError, не выдуманная
+  NotFound/PermissionDenied. Подробный platform mapping требует regression tests.
+- Имя после on error не расширяет множество recoverable операций. Bounds,
+  обычный integer overflow и invalid resource lifecycle остаются ошибками
+  программы; IEEE math и non-danger predicates не получают handler автоматически.
+- Сохраняются прежний destination при failed assignment, правила новой
+  переменной при failed declaration и отсутствие rollback внешней записи.
+- `timed_out` сохраняется. `stopping` остаётся запросом состояния задачи,
+  а не полем общего объекта ошибки. Embedded в этот спринт не входит.
+
+Acceptance: parser/formatter обеих форм; scope/read-only и
+negative tests; EOF/empty input, invalid UTF-8, failed open/write, empty pop,
+checked conversion и OOM; user ErrorCode с совпадающим raw number у другого
+класса; сохранность внешней ошибки при nested recovery; no-allocation probe
+для capture/output; default CLI smoke и пользовательская RU/EN справка после
+реализации. Полный compiler suite не нужен для каждого локального изменения.
+
+Evidence: tests/error_details.rs — parser/formatter, typing, nested recovery,
+source/Memory/Channel/Task причины, user/foreign numeric collision и операция
+output; allocation probe на 1/64/1024 повторениях при O0/O2. CLI integration:
+tools/skadi-cli/tests/error_details.rs; пример examples/error-details. Существующие
+recovery/File/filesystem/write tests сохраняют правила cleanup и destination.
+Пользовательская справка RU/EN и подсветка VS Code/docs обновлены.
 
 ## 2. View и игра-полигон
 

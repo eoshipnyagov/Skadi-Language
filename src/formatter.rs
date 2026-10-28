@@ -631,6 +631,10 @@ impl Formatter {
     }
 
     fn render_block(&mut self, block: &BlockStatement, indent: usize) -> Result<(), String> {
+        if let Some(name) = &block.error_binding {
+            self.out.push_str(name);
+            self.out.push(' ');
+        }
         self.out.push_str("{\n");
         self.render_statements(&block.statements, indent + 1, false)?;
         self.out.push('\n');

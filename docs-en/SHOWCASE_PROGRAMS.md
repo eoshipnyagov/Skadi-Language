@@ -32,6 +32,7 @@ and `output` prints the results. This example needs no external input data.
 | Structs and methods | `benchmarks/bench_06_struct_account.skd` | Basics |
 | Lists of structs | `benchmarks/bench_07_struct_list.skd` | Lists and structs |
 | List output, main, and Memory reuse | `examples/list-output/` | `output(List)`, `Memory.reset()`, and ordinary `clear()` |
+| Failure reasons and preserved values | `examples/error-details/` | Named handlers, ErrorInfo, and ErrorCode |
 | Math | `benchmarks/bench_09_math_navigation.skd` | Numbers and angles |
 | Vectors | `benchmarks/bench_16_vector_navigation.skd` | Vectors |
 | Drawing without a window | `benchmarks/bench_17_canvas_palette.skd` | Canvas; inspect its checksum |

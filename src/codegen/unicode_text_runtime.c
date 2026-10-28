@@ -2,6 +2,7 @@
    Handles have one owner: use clone/move, not raw C struct copies. Views borrow
    immutable storage. Allocator callbacks must outlive their allocations. */
 #include <string.h>
+#include <errno.h>
 
 typedef struct {
     void *context;
@@ -19,13 +20,19 @@ typedef enum {
     SK_UNICODE_TEXT_SIZE_OVERFLOW, SK_UNICODE_TEXT_ALLOCATOR_MISMATCH,
     SK_UNICODE_TEXT_BOUNDS, SK_UNICODE_TEXT_IO_ERROR,
     SK_UNICODE_TEXT_EOF, SK_UNICODE_TEXT_INVALID_PATH, SK_UNICODE_TEXT_EMPTY_SEPARATOR,
-    SK_UNICODE_TEXT_INVALID_SYMBOL
+    SK_UNICODE_TEXT_INVALID_SYMBOL, SK_UNICODE_TEXT_NOT_FOUND, SK_UNICODE_TEXT_PERMISSION_DENIED
 } SkUnicodeTextErrorKind;
 typedef struct { SkUnicodeTextErrorKind kind; size_t byte_offset; } SkUnicodeTextError;
 
 static bool sk_unicode_text_error(SkUnicodeTextError *error, SkUnicodeTextErrorKind kind, size_t offset) {
     if (error) *error = (SkUnicodeTextError){kind, offset};
     return false;
+}
+static bool sk_unicode_io_error(SkUnicodeTextError *error, int code) {
+    SkUnicodeTextErrorKind kind = SK_UNICODE_TEXT_IO_ERROR;
+    if (code == ENOENT || code == ENOTDIR) kind = SK_UNICODE_TEXT_NOT_FOUND;
+    else if (code == EACCES || code == EPERM) kind = SK_UNICODE_TEXT_PERMISSION_DENIED;
+    return sk_unicode_text_error(error,kind,0);
 }
 static const size_t *sk_unicode_text_offsets(const SkUnicodeTextBlock *block) {
     return (const size_t*)(block + 1);

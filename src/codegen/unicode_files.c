@@ -33,8 +33,9 @@ static bool sk_unicode_file_read_all(SkUnicodeFile *file, SkUnicodeTextBinding *
     if (!file->handle || (file->mode != FileMode_Read && file->mode != FileMode_ReadWrite))
         return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
     /* Public File.read_all rewinds on every call, unlike the native streaming helper. */
+    errno = 0;
     if (fseek(file->handle,0,SEEK_SET) != 0)
-        return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+        return sk_unicode_io_error(error,errno);
     return sk_unicode_read_all(file->handle,target,SIZE_MAX,error);
 }
 static bool sk_unicode_file_write(SkUnicodeFile *file, SkUnicodeTextArgument text,
@@ -42,12 +43,15 @@ static bool sk_unicode_file_write(SkUnicodeFile *file, SkUnicodeTextArgument tex
     if (!file->handle || (file->mode != FileMode_Write && file->mode != FileMode_Append && file->mode != FileMode_ReadWrite))
         return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
     if (!sk_unicode_write(file->handle,text,error)) return false;
-    if (fflush(file->handle) == EOF) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    errno = 0;
+    if (fflush(file->handle) == EOF) return sk_unicode_io_error(error,errno);
     return true;
 }
 static bool sk_unicode_file_close(SkUnicodeFile *file, SkUnicodeTextError *error) {
     FILE *handle = file->handle;
     file->handle = NULL;
-    if (!handle || fclose(handle) != 0) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    if (!handle) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    errno = 0;
+    if (fclose(handle) != 0) return sk_unicode_io_error(error,errno);
     return true;
 }

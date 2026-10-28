@@ -59,6 +59,7 @@ impl Lowerer {
                 | Type::Symbol
                 | Type::FileMode
                 | Type::Nominal(_)
+                | Type::ErrorReason
                 | Type::Key
                 | Type::MouseButton
         ) {
@@ -109,6 +110,9 @@ impl Lowerer {
                         .map(|(_, value)| super::super::unicode_nominals::literal(*value))
                         .ok_or_else(|| self.error("unknown nominal when variant"))?;
                     self.scalar(value.ty, code)
+                } else if let (Type::ErrorReason, Expression::VariableReference(variant)) = (value.ty, expression) {
+                    let code = crate::error_reasons::index(variant).ok_or_else(|| self.error("unknown ErrorReason variant"))?;
+                    self.scalar(Type::ErrorReason, code.to_string())
                 } else {
                     self.expression_as(expression, Some(value.ty))?
                 };

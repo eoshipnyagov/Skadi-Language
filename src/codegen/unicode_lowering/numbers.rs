@@ -398,7 +398,7 @@ impl Lowerer {
                 )
             };
             self.write(format!("if (!({valid})) {{"));
-            self.write("sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_USER, 1};");
+            self.write("sk_unicode_failure = (SkUnicodeFailure){SK_UNICODE_FAILURE_VALUE, 1};");
             self.propagate_failure();
             self.write("}");
             return Ok(Some(

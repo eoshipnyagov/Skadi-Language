@@ -175,7 +175,7 @@ impl Lowerer {
                 function.code,
                 arguments.join(",")
             ));
-            self.write(format!("if ({status} != 0) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_USER,{status}}};"));
+            self.write(format!("if ({status} != 0) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_FOREIGN,{status}}};"));
             self.propagate_failure();
             self.write("}");
         } else {

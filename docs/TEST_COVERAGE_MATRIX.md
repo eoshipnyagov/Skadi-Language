@@ -5,6 +5,18 @@
 
 Этот файл фиксирует покрытие тестами для элементов языка в текущем Rust-прототипе.
 
+## Причины ошибок: 2026-10-28
+
+`error_details` проверяет именованные handler: parser/formatter, scope и readonly,
+reason/when, user ErrorCode против совпадающих numeric/foreign statuses, nested
+recovery, сохранность destination, EOF/UTF-8/path/OS errors, empty pop против OOM,
+Memory create/place, Channel close/timeout и Task stop/timed wait. Capture/matches/
+output проверяются с allocator-abort probe на размерах 1/64/1024 при O0/O2.
+Две новые ErrorInfo/Reason формы подсвечиваются, имя failure не резервируется.
+CLI `error_details` проверяет format/check/build/run/quick-run и frontend rejection;
+`docs_current_examples` компилирует RU/EN примеры. Это targeted desktop checkpoint,
+не новая embedded acceptance и не полный compiler test pass.
+
 ## UX checkpoint: 2026-10-17
 
 | Контракт | Активные проверки |

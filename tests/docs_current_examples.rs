@@ -9,6 +9,8 @@ fn blocks(text: &str) -> impl Iterator<Item = &str> {
 #[test]
 fn io_function_list_and_memory_reference_examples_use_current_backend() {
     for (file, prefixes) in [
+        ("docs/SKADI_ERROR_HANDLING_RU.md", &["new Text content = \"previous\"", "label ErrorCode"][..]),
+        ("docs-en/SKADI_ERROR_HANDLING_EN.md", &["new Text content = \"previous\"", "label ErrorCode"][..]),
         ("docs/SKADI_CONTROL_FLOW_RU.md", &["iterate range(5)"][..]),
         ("docs-en/SKADI_CONTROL_FLOW_EN.md", &["iterate range(5)"][..]),
         (

@@ -1,5 +1,10 @@
 # Skadi: быстрая справка по языку
 
+`operation() on error failure { ... }` связывает неизменяемый ErrorInfo внутри
+handler. `failure.reason` — ErrorReason; `failure.matches(ErrorCode.X)` проверяет
+собственную ошибку, а `output(failure)` печатает описание без временного Text.
+Имя необязательно. Правила: [обработка ошибок](error-handling.md).
+
 Программа либо выполняет верхнеуровневый код без main, либо автоматически
 запускает main без соседних исполняемых инструкций и переменных. Явный вызов
 main запрещён: [точка входа](functions-errors.md).

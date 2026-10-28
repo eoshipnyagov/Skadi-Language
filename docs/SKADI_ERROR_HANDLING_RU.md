@@ -7,6 +7,74 @@
 Начните с [функций](functions-errors.md). Здесь описана новая сборка из текущих
 исходников; опубликованный релиз может иметь другие правила.
 
+## Получить причину отказа
+
+Добавьте произвольное имя после `on error`, если нужно разобрать ошибку:
+
+```skadi
+new Text content = "previous"
+content = read("notes.txt") on error failure {
+    if failure.reason == ErrorReason.NotFound {
+        output("Файл не найден")
+    } else {
+        output("Не удалось прочитать файл: ", failure)
+    }
+}
+```
+
+`failure` имеет тип `ErrorInfo`. Имя и его поля неизменяемы и доступны только
+в обработчике. Имя выбирает автор программы; слово `failure` не зарезервировано.
+Без имени прежняя запись `on error { ... }` работает как раньше.
+Вложенному обработчику дайте другое имя: его ошибка не меняет внешний снимок.
+
+`failure.reason` — значение стандартного nominal-типа `ErrorReason`. Сравнивайте
+его в if или when; не разбирайте текст, напечатанный `output(failure)`.
+
+| Причина | Значение |
+|---|---|
+| `EndOfInput` | EOF до получения данных; пустая строка с переводом строки не является ошибкой |
+| `NotFound`, `PermissionDenied` | Путь не найден или ОС отказала в доступе |
+| `InvalidUtf8`, `InvalidPath` | Неверный UTF-8 или недопустимый путь, например с NUL |
+| `InvalidValue` | Неуспешное checked-преобразование или недопустимый аргумент checked-операции |
+| `EmptyList` | Попытка pop из пустого списка |
+| `OutOfMemory` | Не удалось разместить данные в доступном бюджете |
+| `TimedOut`, `Closed`, `Stopped` | Таймаут, закрытый канал или остановленная операция |
+| `UserError` | Собственный `return error` из danger-функции |
+| `IoError` | Другой внешний I/O-отказ, включая непрозрачный статус C-адаптера |
+
+Собственные ошибки проверяйте типизированным `matches`:
+
+```skadi
+label ErrorCode {
+    Ok = 0
+    InvalidInput = 1
+}
+danger fn positive(Int raw) returns Int {
+    if raw <= 0 { return error InvalidInput }
+    return raw
+}
+new Int value = 10
+value = positive(-1) on error failure {
+    if failure.matches(ErrorCode.InvalidInput) {
+        output("Введите положительное число")
+    } else {
+        output(failure)
+    }
+}
+```
+
+Числовое совпадение системного статуса с ErrorCode не считается совпадением.
+Capture, reason, matches и прямой вывод не выделяют память через allocator Skadi
+и не создают Text. Вывод сохраняет обычный Int-статус ошибки записи.
+ErrorInfo можно передать обычной функции или скопировать как небольшое значение;
+передача через List/Task/Channel этим срезом не поддерживается.
+
+Эта форма доступна в desktop Unicode backend. Embedded и исторический reference
+backend пока не поддерживают именованные handler. Новая форма не расширяет
+множество перехватываемых операций: bounds, overflow и lifecycle violations
+остаются ошибками программы. `timed_out`, `stopping`, прежнее значение при failed
+assignment и отсутствие отката записи файла сохраняют свои контракты.
+
 ## Первый пример: выбрать запасное значение
 
 Сохраните полную программу в `errors.skd` и запустите `skadi quick-run errors.skd`:

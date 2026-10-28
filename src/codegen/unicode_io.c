@@ -3,6 +3,14 @@
 #include <windows.h>
 #include <io.h>
 #include <fcntl.h>
+static bool sk_unicode_windows_io_error(SkUnicodeTextError *error, DWORD code) {
+    SkUnicodeTextErrorKind kind = SK_UNICODE_TEXT_IO_ERROR;
+    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND || code == ERROR_DIRECTORY)
+        kind = SK_UNICODE_TEXT_NOT_FOUND;
+    else if (code == ERROR_ACCESS_DENIED || code == ERROR_PRIVILEGE_NOT_HELD)
+        kind = SK_UNICODE_TEXT_PERMISSION_DENIED;
+    return sk_unicode_text_error(error,kind,0);
+}
 static wchar_t *sk_unicode_widen_path(SkUnicodePathArgument path, SkMemoryRegion *region, SkUnicodeTextError *error) {
     if (path.bytes > INT_MAX) { sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); return NULL; }
     if (!path.bytes || memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
@@ -39,11 +47,13 @@ static FILE *sk_unicode_open_path_mode(SkUnicodePathArgument path, const char *m
     wchar_t wide_mode[4] = {0};
     for (size_t i = 0; mode[i] && i < 3; ++i) wide_mode[i] = (wchar_t)mode[i];
     FILE *file = _wfopen(wide,wide_mode);
+    int open_error = file ? 0 : errno;
     sk_unicode_memory_release(sk_mem_current(),wide);
 #else
     FILE *file = fopen((const char*)path.data,mode);
+    int open_error = file ? 0 : errno;
 #endif
-    if (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    if (!file) sk_unicode_io_error(error,open_error);
     return file;
 }
 static FILE *sk_unicode_open_path(SkUnicodePathArgument path, bool write, SkUnicodeTextError *error) {
@@ -54,7 +64,7 @@ static bool sk_unicode_read_path(SkUnicodePathArgument path, SkUnicodeTextBindin
     if (!file) return false;
     SkUnicodeTextBinding fresh = sk_unicode_binding_empty(target->region);
     bool success = sk_unicode_read_all(file,&fresh,SIZE_MAX,error);
-    if (fclose(file) != 0 && success) { sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); success = false; }
+    if (fclose(file) != 0 && success) { sk_unicode_io_error(error,errno); success = false; }
     if (success) success = sk_unicode_binding_take(target,&fresh,error);
     sk_unicode_binding_drop(&fresh);
     return success;
@@ -63,7 +73,7 @@ static bool sk_unicode_write_path(SkUnicodePathArgument path, SkUnicodeTextArgum
     FILE *file = sk_unicode_open_path(path,true,error);
     if (!file) return false;
     bool success = sk_unicode_write(file,text,error);
-    if (fclose(file) != 0 && success) { sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); success = false; }
+    if (fclose(file) != 0 && success) { sk_unicode_io_error(error,errno); success = false; }
     return success;
 }
 static bool sk_unicode_input_push(SkMemoryRegion *region, unsigned char **data,

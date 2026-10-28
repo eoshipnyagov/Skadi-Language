@@ -24,6 +24,12 @@ def docs_tokens(source: str) -> list[tuple[object, str]]:
 
 
 class SyntaxHighlightingTests(unittest.TestCase):
+    def test_named_error_handler_types_do_not_reserve_the_binding_name(self) -> None:
+        for name in ("ErrorInfo", "ErrorReason"):
+            self.assertIsNotNone(re.fullmatch(grammar_pattern("types"), name))
+            self.assertIn((Name.Builtin, name), docs_tokens(name))
+        self.assertIn((Name, "failure"), docs_tokens("on error failure { output(failure) }"))
+
     def test_memory_reset_is_distinct_from_ordinary_clear(self) -> None:
         special = grammar_pattern("member-call")
         self.assertIsNotNone(re.search(special, "scratch.reset()"))

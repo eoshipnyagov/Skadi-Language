@@ -1,5 +1,10 @@
 # Skadi Language Quick Reference
 
+`operation() on error failure { ... }` binds immutable ErrorInfo inside its
+handler. `failure.reason` is ErrorReason; `failure.matches(ErrorCode.X)` checks
+a user error, and `output(failure)` prints details without a temporary Text.
+The binding is optional; see [error handling](error-handling.en.md).
+
 Programs use either ordered top-level script statements without main, or an
 automatically invoked main without top-level executable statements or variables.
 Explicit main calls are forbidden; see [entrypoints](functions-errors.en.md#entrypoint).

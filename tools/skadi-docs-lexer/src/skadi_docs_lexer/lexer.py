@@ -86,6 +86,8 @@ class SkadiLexer(RegexLexer):
                         "Interrupt",
                         "File",
                         "FileMode",
+                        "ErrorInfo",
+                        "ErrorReason",
                         "List",
                         "Canvas",
                         "Window",

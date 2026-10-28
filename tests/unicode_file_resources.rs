@@ -8,13 +8,14 @@ fn generate(source: &str) -> String {
         .unwrap_or_else(|error| panic!("{error}\n{source}"))
 }
 fn checked(c: &str) -> String {
+    assert!(c.contains("if (!file) sk_unicode_io_error(error,open_error);"));
     // Count actual opened/closed streams, not just managed heap allocations.
     let c = c.replace(
         "static FILE *sk_unicode_open_path_mode(",
         "static int __sku_open_files;\nstatic int __sku_test_close(FILE *file) { --__sku_open_files; return fclose(file); }\n#define fclose __sku_test_close\nstatic FILE *sk_unicode_open_path_mode(",
     ).replace(
-        "if (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);",
-        "if (file) ++__sku_open_files;\nif (!file) sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);",
+        "if (!file) sk_unicode_io_error(error,open_error);",
+        "if (file) ++__sku_open_files;\nif (!file) sk_unicode_io_error(error,open_error);",
     );
     let c = support::check_heap_allocations_at_exit(&c).replace("if (sk_test_allocations)","if (sk_test_allocations || sk_temp_current || sk_text_readers || sk_mem_current() || __sku_unclean())");
     format!(
@@ -201,9 +202,10 @@ new File file = fs.open("data", FileMode.Read) on error { return 1 }
 file.close() on error { output("close failed") }
 output("finished")
 "#).replace(
-        "if (!handle || fclose(handle) != 0) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);",
+        "if (fclose(handle) != 0) return sk_unicode_io_error(error,errno);",
         "if (handle) fclose(handle);\nreturn sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);",
     );
+    assert!(c.contains("if (handle) fclose(handle);\nreturn sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);"));
     run_c(
         &checked(&c),
         &[("data", b"data")],
@@ -317,9 +319,10 @@ output(len(value))
         "unsigned char chunk[4096]; bool success = false;",
         "unsigned char chunk[4096]; bool success = false;\nstatic unsigned __sku_reads;",
     ).replace(
-        "if (ferror(file)) { sk_unicode_text_error(error, SK_UNICODE_TEXT_IO_ERROR, 0); break; }",
+        "if (ferror(file)) { sk_unicode_io_error(error, errno); break; }",
         "if (++__sku_reads == 2 || ferror(file)) { sk_unicode_text_error(error, SK_UNICODE_TEXT_IO_ERROR, 0); break; }",
     );
+    assert!(c.contains("if (++__sku_reads == 2 || ferror(file))"));
     run_c(
         &checked(&c),
         &[("data", &vec![b'a'; 5000])],

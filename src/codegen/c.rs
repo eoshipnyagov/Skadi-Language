@@ -1709,10 +1709,9 @@ pub(super) fn ensure_codegen_supported_for_backend(
     ) -> Result<(), String> {
         let mut int_names = inherited_ints.clone();
         for statement in statements {
-            if let Statement::IndexAssignment { prefix_indices, .. } = statement {
-                if !recursive_lists && !prefix_indices.is_empty() {
-                    return Err("[SC-CG-301] nested indexed assignment requires the Unicode backend.".to_string());
-                }
+            if let Statement::IndexAssignment { prefix_indices, .. } = statement
+                && !recursive_lists && !prefix_indices.is_empty() {
+                return Err("[SC-CG-301] nested indexed assignment requires the Unicode backend.".to_string());
             }
             match statement {
                 Statement::VarDecl { on_error: Some(handler), .. }

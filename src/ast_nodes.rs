@@ -312,12 +312,13 @@ impl Statement {
 /// Represents a sequence of statements executed together (function body, if/else block).
 #[derive(Debug, Clone)]
 pub struct BlockStatement {
+    pub error_binding: Option<String>,
     pub statements: Vec<Statement>,
 }
 
 impl From<Vec<Statement>> for Box<BlockStatement> {
     fn from(statements: Vec<Statement>) -> Self {
-        Box::new(BlockStatement { statements })
+        Box::new(BlockStatement { error_binding: None, statements })
     }
 }
 

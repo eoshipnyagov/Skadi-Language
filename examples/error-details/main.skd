@@ -1,0 +1,39 @@
+label ErrorCode {
+    Ok = 0
+    InvalidInput = 1
+}
+
+danger fn positive(Int value) returns Int {
+    if value <= 0 {
+        return error InvalidInput
+    }
+    return value
+}
+
+new Text content = "fallback"
+
+content = read("missing-error-details-example/notes.txt") on error failure {
+    if failure.reason == ErrorReason.NotFound {
+        output("Using the fallback: ", failure)
+    } else {
+        output(failure)
+    }
+}
+
+output(content)
+
+new Int limit = 10
+
+limit = positive(-1) on error failure {
+    output(failure)
+    output("Invalid input: ", failure.matches(ErrorCode.InvalidInput))
+}
+
+new i8 small = 7
+
+small = as_i8(1000) on error failure {
+    output(failure)
+    output("Not a user error: ", not failure.matches(ErrorCode.InvalidInput))
+}
+
+output("Preserved values: ", limit, ", ", small)

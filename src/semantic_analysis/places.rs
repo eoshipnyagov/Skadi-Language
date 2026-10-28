@@ -81,6 +81,7 @@ pub(super) fn field_type(
 ) -> Result<ValueType, String> {
     for (index, field) in fields.split('.').enumerate() {
         ty = match (&ty, field) {
+            (ValueType::ErrorInfo, "reason") => ValueType::ErrorReason,
             (ValueType::Window, "input") => ValueType::Input,
             (ValueType::Input, "mouse") => ValueType::MouseInput,
             (ValueType::MouseInput, "position" | "delta") => ValueType::Vec2,
@@ -132,6 +133,7 @@ pub(super) fn lookup(
     let mut ty = scope.get(parts.next()?)?.clone();
     for part in parts {
         ty = match ty {
+            ValueType::ErrorInfo if part == "reason" => ValueType::ErrorReason,
             ValueType::Struct(name) => structs.get(&name)?.fields.get(part)?.clone(),
             _ => return None,
         };

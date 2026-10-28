@@ -82,8 +82,10 @@ static bool sk_unicode_single_symbol(SkUnicodeTextArgument text, uint32_t *out, 
     return sk_utf8_at(&text.view, 0, out, NULL, error);
 }
 static bool sk_unicode_write(FILE *file, SkUnicodeTextArgument text, SkUnicodeTextError *error) {
-    if (!file || fwrite(text.view.data, 1, text.view.info.bytes, file) != text.view.info.bytes)
-        return sk_unicode_text_error(error, SK_UNICODE_TEXT_IO_ERROR, 0);
+    if (!file) return sk_unicode_text_error(error, SK_UNICODE_TEXT_IO_ERROR, 0);
+    errno = 0;
+    if (fwrite(text.view.data, 1, text.view.info.bytes, file) != text.view.info.bytes)
+        return sk_unicode_io_error(error, errno);
     if (error) *error = (SkUnicodeTextError){0};
     return true;
 }
@@ -97,8 +99,9 @@ static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t
     unsigned char *data = NULL; size_t length = 0, capacity = 0;
     unsigned char chunk[4096]; bool success = false;
     while (true) {
+        errno = 0;
         size_t count = fread(chunk, 1, sizeof(chunk), file);
-        if (ferror(file)) { sk_unicode_text_error(error, SK_UNICODE_TEXT_IO_ERROR, 0); break; }
+        if (ferror(file)) { sk_unicode_io_error(error, errno); break; }
         if (count > limit - length) { sk_unicode_text_error(error, SK_UNICODE_TEXT_LENGTH_LIMIT, 0); break; }
         if (count > capacity - length) {
             size_t wanted = length + count, grown = capacity ? capacity : (limit < sizeof(chunk) ? limit : sizeof(chunk));

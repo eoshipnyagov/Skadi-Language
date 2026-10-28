@@ -16,10 +16,13 @@ mod applied_math;
 mod ranges;
 mod display;
 mod entrypoint;
+mod error_details;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ValueType {
+    ErrorInfo,
+    ErrorReason,
     Int,
     I8,
     I16,
@@ -715,6 +718,7 @@ pub(crate) fn semantic_analyze_unicode_sources(program: &Program) -> Result<(), 
 
 fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
     entrypoint::validate(program)?;
+    error_details::validate_names(program)?;
     let mut functions: HashMap<String, FunctionSig> = HashMap::new();
     let mut labels: HashMap<String, Vec<LabelVariant>> = HashMap::new();
     let mut tags: HashMap<String, Vec<String>> = HashMap::new();
@@ -1430,6 +1434,8 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                 | "Window"
                 | "File"
                 | "FileMode"
+                | "ErrorInfo"
+                | "ErrorReason"
                 | "Interrupt"
                 | "Bool"
                 | "Char"
@@ -1985,6 +1991,8 @@ mod path_identity_tests {
 
 fn parse_primitive_type_name(name: &str) -> ValueType {
     match name {
+        "ErrorInfo" => ValueType::ErrorInfo,
+        "ErrorReason" => ValueType::ErrorReason,
         "Int" => ValueType::Int,
         "i8" => ValueType::I8,
         "i16" => ValueType::I16,
@@ -3209,6 +3217,7 @@ fn task_boundary_is_safe(
     visiting: &mut Vec<String>,
 ) -> bool {
     match ty {
+        ValueType::ErrorInfo | ValueType::ErrorReason => false,
         ValueType::Int
         | ValueType::I8
         | ValueType::I16
@@ -4818,6 +4827,9 @@ fn analyze_statement(
             for (case_exprs, block) in cases {
                 for expr in case_exprs {
                     let case_ty = match (&when_ty, expr) {
+                        (ValueType::ErrorReason, Expression::VariableReference(variant)) => {
+                            error_details::reason_type(variant)?
+                        }
                         (ValueType::Label(name), Expression::VariableReference(variant)) => {
                             if !memory_state
                                 .labels
@@ -6352,6 +6364,16 @@ fn analyze_block(
     fn_ctx: Option<FnContext>,
     in_loop: bool,
 ) -> Result<(), String> {
+    if let Some(name) = &block.error_binding {
+        if !unicode_sources::enabled() {
+            return Err(sem_err(SEM_INVALID_CONTEXT, "named 'on error' handlers require the Unicode backend.".into()));
+        }
+        if scope.contains_key(name) || name == "ErrorInfo" || name == "ErrorReason" {
+            return Err(sem_err(SEM_REDECLARATION, format!("error binding '{name}' conflicts with an existing name.")));
+        }
+        scope.insert(name.clone(), ValueType::ErrorInfo);
+        memory_state.constants.insert(name.clone());
+    }
     let existing_owners = memory_state
         .ownership
         .keys()
@@ -6368,6 +6390,10 @@ fn analyze_block(
         fn_ctx,
         in_loop,
     )?;
+    if let Some(name) = &block.error_binding {
+        scope.remove(name);
+        memory_state.constants.remove(name);
+    }
     ensure_external_resources_consumed(scope, memory_state, Some(&existing_owners))
 }
 
@@ -7358,6 +7384,7 @@ fn infer_expression_type(
             Ok(ty)
         }
         Expression::MemberAccess { base, field } => {
+            if base == "ErrorReason" { return error_details::reason_type(field); }
             if let Expression::MemberAccess { field, .. } = expr {
                 if base == "Color" && is_color_constant(field) {
                     return Ok(ValueType::Color);
@@ -7466,6 +7493,19 @@ fn infer_expression_type(
                 } else {
                     "Memory.reset() requires a standalone statement with no arguments.".into()
                 }));
+            }
+            if let Some((receiver, method)) = name.rsplit_once('.')
+                && method == "matches"
+                && places::lookup(receiver, scope, structs) == Some(ValueType::ErrorInfo)
+            {
+                if args.len() != 1 {
+                    return Err(sem_err(SEM_ARG_COUNT, format!("error method '{name}' expects 1 argument, got {}.", args.len())));
+                }
+                let ty = infer_expression_type(&args[0], scope, memory_state, functions, structs, fn_ctx)?;
+                if ty != ValueType::Label("ErrorCode".into()) {
+                    return Err(sem_err(SEM_ARG_TYPE, format!("error method '{name}' expects an ErrorCode, got {ty:?}.")));
+                }
+                return Ok(ValueType::Bool);
             }
             if let Some((receiver, method)) = name.rsplit_once('.')
                 && matches!(method, "key" | "button")
@@ -8301,6 +8341,7 @@ fn infer_expression_type(
                                 || (unicode_sources::enabled()
                                     && (matches!(ty, ValueType::Angle | ValueType::Duration | ValueType::ByteSize
                                         | ValueType::Vec2 | ValueType::Vec3 | ValueType::Vec4)
+                                        || ty == ValueType::ErrorInfo
                                         || display::printable_list(&ty))))
                             {
                                 return Err(sem_err(
@@ -9419,6 +9460,15 @@ fn infer_expression_type(
             } else {
                 ValueType::Unknown
             };
+            if matches!(lt, ValueType::ErrorInfo | ValueType::ErrorReason)
+                || matches!(rt, ValueType::ErrorInfo | ValueType::ErrorReason)
+            {
+                if lt == ValueType::ErrorReason && rt == ValueType::ErrorReason
+                    && matches!(op.as_str(), "==" | "!=") {
+                    return Ok(ValueType::Bool);
+                }
+                return Err(sem_err(SEM_TYPE_MISMATCH, "ErrorInfo must be inspected through 'reason' or 'matches'; ErrorReason supports only same-type equality.".into()));
+            }
             if lt == ValueType::Symbol || rt == ValueType::Symbol {
                 let Some(rhs) = right.as_deref() else {
                     return Err(sem_err(

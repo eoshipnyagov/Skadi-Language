@@ -32,6 +32,7 @@ Alice:
 | Структуры и методы | `benchmarks/bench_06_struct_account.skd` | Основы языка |
 | Списки структур | `benchmarks/bench_07_struct_list.skd` | Списки и структуры |
 | Вывод List, main и сброс Memory | `examples/list-output/` | `output(List)`, `Memory.reset()` и обычный `clear()` |
+| Причины ошибок и сохранение значений | `examples/error-details/` | `on error failure`, ErrorInfo и ErrorCode |
 | Математика | `benchmarks/bench_09_math_navigation.skd` | Числа и углы |
 | Векторы | `benchmarks/bench_16_vector_navigation.skd` | Векторы |
 | Рисовать без окна | `benchmarks/bench_17_canvas_palette.skd` | Canvas; результат проверяется checksum |
