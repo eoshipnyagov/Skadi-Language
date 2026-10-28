@@ -89,6 +89,17 @@ and require `on error`.
 `read_all` reads the whole file from the beginning and leaves the cursor at the
 end of the file.
 
+Each `read_all()` reads and validates the file again; it is not a cache. Keep the
+returned Text if you need to process it repeatedly. Reading takes O(b) work and
+storage in file bytes, including a growing scratch buffer alongside the final
+Text. This is not a streaming or zero-copy API.
+
+`write` and `File.write` use the existing Text bytes without an intermediate
+payload copy or UTF-8 revalidation. `File.write` flushes the C I/O buffer before
+returning success; this does not guarantee durable physical storage. Failure
+does not roll back bytes already written. Temporary read allocations in a
+`Memory` region retain their budget until `reset()` or the end of its lifetime.
+
 `File` has one owner. `read_all` and `write` mutate cursor state, so they require
 the owner or an `edit File` borrow; `view File` cannot call them. Only the owner
 may close the handle. An open handle is closed automatically at scope exit, and

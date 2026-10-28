@@ -100,7 +100,10 @@ static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t
     unsigned char chunk[4096]; bool success = false;
     while (true) {
         errno = 0;
-        size_t count = fread(chunk, 1, sizeof(chunk), file);
+        /* Reuse scratch space when available. At capacity, probe into the stack
+           chunk before growing so EOF/exact-limit reads need no extra allocation. */
+        unsigned char *input = capacity - length >= sizeof(chunk) ? data + length : chunk;
+        size_t count = fread(input, 1, sizeof(chunk), file);
         if (ferror(file)) { sk_unicode_io_error(error, errno); break; }
         if (count > limit - length) { sk_unicode_text_error(error, SK_UNICODE_TEXT_LENGTH_LIMIT, 0); break; }
         if (count > capacity - length) {
@@ -115,7 +118,7 @@ static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t
             sk_unicode_memory_release(target->region, data);
             data = fresh; capacity = grown;
         }
-        if (count) memcpy(data + length, chunk, count);
+        if (count && input == chunk) memcpy(data + length, chunk, count);
         length += count;
         if (feof(file)) {
             success = sk_unicode_binding_assign_utf8(target, data, length, limit, error);

@@ -5,6 +5,11 @@
 Внутренний документ разработки.
 Приоритет: убрать лишнюю работу, не ослабляя владение, lifetime, bounds и OOM safety.
 
+Документ накопительный. Проходы 7–9 октября описывают прежний byte Text backend,
+а не текущую Unicode-модель. В частности, старые оценки индексации Text нельзя
+переносить на UTF-8 Text. Актуальный desktop File/Path-проход:
+[checkpoint 28 октября](#file-path-2026-10-28).
+
 ## Методика
 
 Проверяются отдельно четыре источника расходов: повторные обходы, копирование/
@@ -33,7 +38,7 @@ process duration включает teardown, запуск процесса и ч�
 process duration относится к запуску с median internal interval, не является
 независимой медианой. Слишком короткие сценарии особенно чувствительны к overhead.
 
-## Статическая карта
+## Историческая статическая карта byte backend
 
 Обозначения: n — число элементов, b — объём payload, k — длина результата,
 h — число retained snapshots, c — число Memory chunks, t — активные temp records.
@@ -176,7 +181,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Следующий проход | Canvas/Window, File/Path, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions |
+| COST-07 | Unicode desktop File/Path slice проверен 2026-10-28; остальное отдельно | Canvas/Window, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions; File/Path checkpoint ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -604,3 +609,144 @@ ASAN_OPTIONS и выполнить `--test lifecycle_stress_audit -- --ignored -
 все возможные schedules, полное live-allocation timeline и все numerical domains.
 Сохраняются отдельные gaps, перечисленные в COST-07; этот проход не объявляет
 язык полностью безопасным или весь аудит завершённым.
+
+## Unicode File/Path checkpoint 2026-10-28 {#file-path-2026-10-28}
+
+Порядок: статический аудит → исходные counters/timings → небольшие исправления
+подтверждённых расходов → повторные измерения и проверки отказов. Только desktop
+Windows и POSIX; embedded и остальные части COST-07 этим не закрываются.
+
+### Статическая карта текущей реализации
+
+Обозначения: b — байты файла/Text; p — байты пути; e — число имён;
+s — сумма байтов имён. Это работа runtime, не обещание времени ответа ОС.
+
+| Операция | Необходимая работа | Результат аудита |
+|---|---|---|
+| `read`, `File.read_all` | O(b), чтение, проверка UTF-8 и построение owning Text; геометрический scratch | Устранена промежуточная копия блока, когда в scratch уже есть место. Число/размер аллокаций не изменены |
+| Повторный `File.read_all` | Новое чтение с начала файла | Контракт, не кеш: сохраняйте полученный Text для повторной обработки |
+| `write`, `File.write` | Запись известных байтов без копии payload/UTF-8 scan | Лишней работы с Text не обнаружено. `File.write` сохраняет flush как границу сообщения об ошибке; это не fsync и не транзакция |
+| `fs.open`, `fs.is_dir` | O(p) boundary validation; Windows UTF-8 → UTF-16; обращение к ОС | Удалён дублирующий NUL scan Windows-пути. Одна проверка сохраняется; POSIX не получает Unicode-конверсию |
+| `fs.join` | O(p_left+p_right), один независимый Path | По одному NUL scan и копии каждой части; одна аллокация результата. OS calls и Unicode scans отсутствуют |
+| `fs.list` | O(e+s), независимые имена и геометрический backing | На Windows два временных wide-буфера заменены одним с местом для суффикса. Удалены copy/wcslen каталога и повторный NUL scan; owning snapshot каждого имени сохранён |
+| Передача Path в query/I/O | Guard + сохранённая byte length | Измерения с заранее созданным Path не обнаружили payload copy/UTF-8 scan аргумента |
+
+Windows-конверсия всё ещё имеет query-size и conversion calls: размер UTF-16
+не равен числу UTF-8 байтов. Проверка NUL и кодировки на границе ОС необходима.
+Кеширование результатов `stat`/directory listing не вводится: файловая система
+может измениться. Отказ не подменяется частичным успешным результатом.
+
+### Счётчики до и после
+
+`tests/file_path_cost_contracts.rs` использует текущий checked Unicode backend
+и обычные source-программы. 24 сценария при O0/O2: чтение/запись через оба API,
+join, open/close, is_dir и list; размеры файлов 4 КиБ/64 КиБ/1 МиБ, части пути
+32/128/512 байт, 1/64/1024 повторов query/open, 0/16/128 имён каталога.
+Подготовка аргументов и вывод показателей вынесены за измеряемый интервал.
+
+`tests/support/file_path_probe.rs` считает запросы Unicode allocator (включая
+region context), сумму requested bytes, explicit memcpy, размеры диапазонов
+memchr, strlen/wcslen, UTF-8 measure и checkpoint traversal. Это **не peak RSS**,
+не все malloc libc/ОС и не физический трафик памяти. Для memchr учтён весь
+запрошенный диапазон; на валидных путях без NUL он просматривается полностью.
+Implicit struct/ABI copies не учитываются. Counters однопоточные, timing-программы
+собираются отдельно без instrumentation.
+
+| Чтение ASCII, оба API/ОС, O0/O2 | memcpy до, байт | memcpy после, байт | Изменение |
+|---|---:|---:|---:|
+| 4 КиБ | 8 192 | 8 192 | Без изменения: свободной capacity ещё нет |
+| 64 КиБ | 192 512 | 147 456 | −23,4% |
+| 1 МиБ | 3 141 632 | 2 129 920 | −32,2% |
+
+Аллокации чтения не выросли: `File.read_all` — 2/6/10, builtin `read` на Windows
+добавляет один временный wide-path buffer. Сумма requested bytes `File.read_all`
+на x86-64 — 8 249/192 569/3 141 689, до и после одинакова.
+Нулевой копии, меньшего peak heap или меньшего region budget это исправление
+**не обещает**: scratch growth и построение финального Text остаются.
+
+Windows, каталог с ASCII-именем длиной 11 и именами entries длиной 10:
+
+| Операция | До | После |
+|---|---:|---:|
+| `fs.is_dir`, 1024 повторения: NUL scan bytes | 22 528 | 11 264 |
+| `fs.open`, 1024 повторения: NUL scan bytes | 24 576 | 12 288 |
+| `fs.list`, пустой каталог: allocations / requested bytes | 2 / 52 | 1 / 28 |
+| `fs.list`, 16 имён: allocations / memcpy bytes | 21 / 214 | 20 / 192 |
+| `fs.list`, 128 имён: allocations / memcpy bytes | 136 / 2 006 | 135 / 1 984 |
+
+У всех вариантов записи explicit Text copy и UTF-8 scan равны нулю. `File.write`
+не выделяет Unicode storage; whole-file `write` на Windows выделяет только
+временный путь. `fs.join` остаётся одной аллокацией и копией каждого операнда
+один раз. POSIX fs.list/open/is_dir budgets не изменились.
+
+### Полные программы и границы вывода
+
+Среда: Windows x86-64, MinGW GCC 15.2.0; Linux x86-64 в WSL, GCC 11.4.0.
+По одному warm-up и медиане трёх запусков. Каждый read_batch читает суммарно
+16 МиБ файла выбранного размера. Workflow дополнительно пишет результат,
+получает 16 имён, выполняет join и is_dir. Наименьший файл означает больше
+системных вызовов, а не только другой размер буфера. Это тёплый файловый кеш,
+не замер холодного диска. Всего 6 сценариев на один процесс; process duration
+в CSV относится ко всему процессу, не отдельному внутреннему интервалу.
+
+Медианы O2, миллисекунды, до → после:
+
+| Сценарий / размер файла | Windows | WSL Linux |
+|---|---:|---:|
+| Read batch / 4 КиБ | 199,55 → 176,45 | 58,26 → 61,17 |
+| Read batch / 64 КиБ | 62,72 → 52,77 | 56,27 → 54,77 |
+| Read batch / 1 МиБ | 33,21 → 33,61 | 65,15 → 66,22 |
+| Workflow / 4 КиБ | 3 395,51 → 3 002,10 | 945,39 → 839,70 |
+| Workflow / 64 КиБ | 281,97 → 245,63 | 112,49 → 92,04 |
+| Workflow / 1 МиБ | 51,97 → 49,39 | 83,38 → 80,64 |
+
+Это наблюдения одного окружения, не доказательство универсального ускорения:
+соседние процессы/кеш/ОС вносят шум; часть read-only сценариев не ускорилась.
+Подтверждённый результат — меньше копий и повторных проходов, без ухудшения
+асимптотики и без новых аллокаций. Timing thresholds в CI не добавлены.
+
+### Гарантии и оставшиеся расходы
+
+Чтение сначала готовит отдельный результат. Невалидный UTF-8, I/O failure,
+ошибка закрытия, превышение profile limit и OOM не заменяют destination частично.
+До роста capacity по-прежнему читается пробный блок: EOF на границе capacity
+не требует новой аллокации. Win32/errno причина фиксируется до освобождения
+временных буферов. Все ветки сохраняют прежнее владение handles и cleanup.
+
+Дополнительные регрессии проверяют 14 размеров около границ 4/8/16/64 КиБ,
+UTF-8 с многобайтными символами и NUL, побайтовый write roundtrip, supplementary
+Unicode в пути, trailing separator и неизменность исходного Path. Существующие
+I/O/resource/filesystem/write/error-details suites проверяют partial read,
+allocation failures, region escape/reset, ограничения профиля и ErrorInfo.
+
+Итог targeted run: Windows — 65 содержательных тестов, Linux/WSL с
+ASan+UBSan и leak detection — 69; все зелёные, C cases выполняются при O0/O2.
+Разница включает POSIX-only проверки. Дополнительно в каждом запуске есть
+зарегистрированный timing-report test, который без report directory сразу
+возвращается (итоги Cargo: 66 и 70 passed соответственно). Timing-прогоны
+до/после выполнены отдельно без санитайзеров. Полный suite языка не запускался.
+
+Остаются намеренные расходы: финальный owning Text, промежуточный scratch,
+индекс Unicode для не-ASCII текста, снимки имён каталога. Bump-region allocations
+не возвращают бюджет при individual release: scratch и временные пути, выделенные
+в регионе, занимают его до `Memory.reset()`/выхода. Этот проход не меняет allocator
+или регионный контракт и не вводит GC/скрытый кеш.
+
+Raw evidence: `target/file-path-cost-audit/{windows,linux}-{before,after}/`:
+operations/timings CSV, source Skadi/C и compiler environment. Эти artifacts
+игнорируются Git; существенные числа сохранены выше.
+
+Повторение (значение report directory выбирайте новым, чтобы не затереть baseline):
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/file-path-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_FILE_PATH_REPORT_DIR = "target/file-path-cost-audit/local"
+cargo test --test file_path_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_FILE_PATH_REPORT_DIR
+```
+
+Обычный тестовый запуск без report directory выполняет budgets и correctness,
+но не долгие timing-прогоны. Для ASan/UBSan в WSL задайте
+`SKADI_AUDIT_SANITIZERS=address,undefined`, `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1`
+и `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; report directory не задавать.

@@ -11,18 +11,27 @@ static bool sk_unicode_windows_io_error(SkUnicodeTextError *error, DWORD code) {
         kind = SK_UNICODE_TEXT_PERMISSION_DENIED;
     return sk_unicode_text_error(error,kind,0);
 }
-static wchar_t *sk_unicode_widen_path(SkUnicodePathArgument path, SkMemoryRegion *region, SkUnicodeTextError *error) {
+/* Optional suffix space lets directory enumeration append its search pattern
+   without allocating/copying the converted directory a second time. */
+static wchar_t *sk_unicode_widen_path_extra(SkUnicodePathArgument path, SkMemoryRegion *region,
+                                            size_t extra, size_t *characters, SkUnicodeTextError *error) {
     if (path.bytes > INT_MAX) { sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); return NULL; }
     if (!path.bytes || memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
     int count = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)path.data,(int)path.bytes,NULL,0);
     if (count <= 0) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
-    if ((size_t)count > SIZE_MAX/sizeof(wchar_t)-1) { sk_unicode_text_error(error,SK_UNICODE_TEXT_SIZE_OVERFLOW,0); return NULL; }
-    wchar_t *wide = sk_unicode_memory_allocate(region,((size_t)count+1)*sizeof(*wide));
+    size_t maximum = SIZE_MAX/sizeof(wchar_t);
+    if ((size_t)count >= maximum || extra > maximum-(size_t)count-1) { sk_unicode_text_error(error,SK_UNICODE_TEXT_SIZE_OVERFLOW,0); return NULL; }
+    wchar_t *wide = sk_unicode_memory_allocate(region,((size_t)count+1+extra)*sizeof(*wide));
     if (!wide) { sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0); return NULL; }
     if (MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char*)path.data,(int)path.bytes,wide,count) != count) {
         sk_unicode_memory_release(region,wide); sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL;
     }
-    wide[count] = 0; return wide;
+    wide[count] = 0;
+    if (characters) *characters = (size_t)count;
+    return wide;
+}
+static wchar_t *sk_unicode_widen_path(SkUnicodePathArgument path, SkMemoryRegion *region, SkUnicodeTextError *error) {
+    return sk_unicode_widen_path_extra(path,region,0,NULL,error);
 }
 static unsigned char *sk_unicode_narrow_wide(const wchar_t *wide, SkMemoryRegion *region,
                                             size_t *bytes, SkUnicodeTextError *error) {
@@ -40,7 +49,6 @@ static unsigned char *sk_unicode_narrow_wide(const wchar_t *wide, SkMemoryRegion
 }
 #endif
 static FILE *sk_unicode_open_path_mode(SkUnicodePathArgument path, const char *mode, SkUnicodeTextError *error) {
-    if (memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
 #ifdef _WIN32
     wchar_t *wide = sk_unicode_widen_path(path,sk_mem_current(),error);
     if (!wide) return NULL;
@@ -50,6 +58,7 @@ static FILE *sk_unicode_open_path_mode(SkUnicodePathArgument path, const char *m
     int open_error = file ? 0 : errno;
     sk_unicode_memory_release(sk_mem_current(),wide);
 #else
+    if (memchr(path.data,0,path.bytes)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0); return NULL; }
     FILE *file = fopen((const char*)path.data,mode);
     int open_error = file ? 0 : errno;
 #endif
