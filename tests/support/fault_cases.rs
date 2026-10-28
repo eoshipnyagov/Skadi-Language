@@ -220,13 +220,14 @@ place in space {
             defect: None,
         },
         Case {
-            name: "region_growth_buffer_failure",
+            name: "region_second_growth_failure",
             source: r#"
 Memory space = memory(128b, allow grow)
 place in space {
     new Text first = concat("hel", "lo")
     audit_alloc(1)
     new Text large = concat("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz")
+    new Text larger = concat(large, large)
     output("unexpected")
 } on error { output("oom") }
 output(audit_hits())

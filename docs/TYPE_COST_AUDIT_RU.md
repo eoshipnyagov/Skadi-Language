@@ -8,7 +8,8 @@
 Документ накопительный. Проходы 7–9 октября описывают прежний byte Text backend,
 а не текущую Unicode-модель. В частности, старые оценки индексации Text нельзя
 переносить на UTF-8 Text. Актуальный desktop File/Path-проход:
-[checkpoint 28 октября](#file-path-2026-10-28).
+[File/Path checkpoint](#file-path-2026-10-28) и
+[Memory checkpoint](#memory-2026-10-28) от 28 октября.
 
 ## Методика
 
@@ -750,3 +751,152 @@ Remove-Item Env:SKADI_FILE_PATH_REPORT_DIR
 но не долгие timing-прогоны. Для ASan/UBSan в WSL задайте
 `SKADI_AUDIT_SANITIZERS=address,undefined`, `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1`
 и `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; report directory не задавать.
+
+## Unicode Memory checkpoint 2026-10-28 {#memory-2026-10-28}
+
+Статический аудит → исходные measurements → подтверждённые исправления →
+повторные measurements и safety checks. Измерения desktop Windows и WSL Linux;
+hardware/embedded execution и остальные части COST-07 этим не закрываются.
+
+### Статическая карта и подтверждённые расходы
+
+| Участок | Стоимость и вывод |
+|---|---|
+| Fixed/static allocation | Bump + header/alignment, O(1); нет host allocation при наличии места. Static занимает static storage, а не «нулевую память» |
+| Child | Резерв в parent через его allocator; parent может вырасти. Child reset/destroy не перематывает parent |
+| Dynamic init | Один malloc начального буфера; сами region metadata остаются scope-local |
+| Growth, до | Два host allocation на chunk: calloc metadata + malloc buffer. Повторное удвоение от `max(first.capacity, minimum)` может дать больший резерв, чем `max(2*current.capacity, minimum)` |
+| Growth, после | Один malloc для metadata + выровненного buffer; расчёт capacity O(1), без обхода chunks. Старые buffers не копируются/не перемещаются |
+| Text assignment/concat | Новый owning immutable Text. Повторный rebind расходует регион до reset; не объявлен дефектом allocator |
+| Text transfer region/heap | Одна независимая clone metadata/checkpoints/payload, без повторной UTF-8 проверки; необходима для lifetime |
+| Text List copy в одном регионе | Отдельный mutable backing, immutable payload reuse; новых копий payload не обнаружено |
+| List growth | Новый backing и копия старых слотов; old backing остаётся в bump budget. Geometric growth даёт линейную суммарную работу |
+| Reset/destroy | O(chunks), без обхода отдельных значений. Reset освобождает growth allocations, сохраняет first buffer и сбрасывает offset/failure |
+
+Объединённый growth allocation имеет выровненный prefix `SkMemoryGrowth`.
+На x86-64 это 48 байт вместо прежних 40 байт отдельного SkMemoryChunk; layout
+inline chunk/SkMemoryRegion не вырос. Две возможности отказа при создании
+одного growth-chunk сведены к одной. Fault suite теперь проверяет отказ первого
+и следующего growth allocation, а не больше не существующий «второй malloc
+одного chunk». Неудачный рост не публикует chunk и не портит старые данные.
+Overflow capacity+prefix отклоняется до malloc.
+
+### Методика и счётчики
+
+`tests/memory_cost_contracts.rs`, текущий checked Unicode backend, O0/O2:
+24 source-сценария — fixed/static/grow concat, regional Text List construction/copy,
+heap↔region и region↔region Text transfers при n=32/128/512, а также три цикла
+read/reset для файлов 4 КиБ/64 КиБ/1 МиБ. Подготовка аргументов, initial Memory
+и вывод counters находятся вне измерительного интервала.
+
+`tests/support/memory_probe.rs` считает malloc/calloc calls, requested bytes,
+peak дополнительных live host bytes, Unicode regional requests, bump increments,
+explicit memcpy, growth calls и старые growth-loop iterations. Все runtime
+host allocations/free отслеживаются и вне интервала; exit guard требует нулевой
+остаток. Выравнивание probe wrapper сохраняется через max_align_t.
+
+Peak — сумма одновременно живых **запрошенных** размеров инструментированных
+runtime host allocations сверх baseline, не RSS и не allocator internal overhead.
+Probe headers в цифры не входят. Системные/CRT allocations внутри библиотек
+не перехватываются. Bump increments включают header/alignment, но не unused tails
+chunks; это сумма потребления, не live пользовательские данные. Counters
+однопоточные. Перехватчик меняет стоимость malloc, поэтому timings снимаются
+другой, неинструментированной программой.
+
+Обе x86-64 среды дали одинаковые operation counters при O0/O2.
+
+| Growing concat: число значений | Host calls до → после | Requested/live peak bytes до → после | Growth loop steps до → после |
+|---|---:|---:|---:|
+| 32 | 8 → 5 | 3 970 → 4 208 | 10 → 0 |
+| 128 | 12 → 7 | 16 242 → 16 592 | 21 → 0 |
+| 512 | 16 → 9 | 65 090 → 65 840 | 36 → 0 |
+
+Компромисс: новая capacity sequence может использовать на один chunk больше.
+В этих небольших uniform-сценариях резерв вырос на 6,0%/2,2%/1,2%, хотя host
+calls стало меньше. Нет обещания, что каждый workload занимает меньше памяти
+или что суммарные calls уменьшаются ровно вдвое. Один host allocation на каждый
+новый chunk закреплён тестом.
+
+| Read/reset, три цикла | Host calls до → после | Peak extra live bytes до → после |
+|---|---:|---:|
+| 4 КиБ | 12 → 6 | 12 674 → 12 576 |
+| 64 КиБ | 24 → 18 | 349 024 → 262 368 |
+| 1 МиБ | 36 → 30 | 5 592 496 → 4 256 160 |
+
+Для 1 МиБ снижение пика — 23,9%. Суммарно requested за три цикла:
+16 777 488 → 12 768 480 байт. Bump consumption и копируемые bytes не изменились:
+буферы чтения всё ещё занимают регион до reset, исправлена избыточная capacity
+growth-chunks, а не lifetime allocator. Это не zero-copy и не возврат временных
+данных в процессе placement.
+
+Fixed/static concat не делают host allocations после инициализации. Для
+32/128/512 значений потребляется 3 583/14 335/57 343 bump bytes, хотя сам UTF-8
+payload каждого значения — 6 байт. Заголовки, metadata и alignment существенны
+для множества крошечных Text; их изменение требует отдельного обоснования.
+
+Самостоятельный перенос Text длиной 33/129/513 scalars делает соответственно
+69/277/1 093 байта explicit memcpy для checkpoints/payload/NUL ровно один раз;
+заголовок присваивается отдельно. Heap destination
+делает одно host allocation, заранее созданный fixed-region destination — ноль.
+Regional Text List на 32/128/512 слотов с одним текстом и отдельной копией List
+делает 6/8/10 региональных запросов; payload копируется только при первоначальном
+concat, остальные memcpy относятся к растущему backing.
+
+### Полная программа
+
+128 циклов build Text List → scope exit → reset, размер партии 64/512/4096.
+Один warm-up, медиана трёх запусков, отдельные internal/process intervals.
+Process time включает все шесть сценариев, запуск и teardown. Windows x86-64
+MinGW GCC 15.2.0; WSL Linux x86-64 GCC 11.4.0. Санитайзеры и probe выключены.
+
+O2, миллисекунды, до → после:
+
+| Сценарий / размер партии | Windows | WSL Linux |
+|---|---:|---:|
+| Fixed / 64 | 0,960 → 0,921 | 0,517 → 0,521 |
+| Grow / 64 | 1,099 → 1,085 | 0,605 → 0,579 |
+| Fixed / 512 | 7,218 → 7,086 | 4,052 → 4,121 |
+| Grow / 512 | 10,293 → 9,850 | 4,206 → 3,871 |
+| Fixed / 4096 | 58,458 → 55,147 | 32,363 → 32,006 |
+| Grow / 4096 | 71,825 → 65,186 | 32,591 → 31,189 |
+
+Fixed не получил нового алгоритма, но его времена тоже изменились: окружение
+шумит. Эти observations не доказывают универсальный процент ускорения и не
+являются CI thresholds. Достоверные выводы — устранение второго allocation
+на chunk и growth loop, уменьшение excess reservation в read/reset и явный
+компромисс для маленьких uniform allocations.
+
+### Safety и повторение
+
+Native regression проверяет alignment, двадцать живых буферов после многократного
+роста, сохранность active child, injected malloc failure, overflow rejection,
+reset/reuse и нулевой live остаток. Существующие Unicode Memory/region и reset
+effects suites проверяют copy lifetime, partial OOM, failed List reserve, stale
+values и active placements. Shared runtime используется обоими backend:
+legacy fault suite и emitted-C fingerprint обновлены под новую реализацию,
+не отключены. Full language suite не запускается на каждый cost checkpoint.
+
+Пять targeted suites (`fault_contracts`, `memory_clear_effects`,
+`memory_cost_contracts`, `unicode_memory_regions`, `unicode_text_memory`) зелёные
+на Windows и Linux/WSL с ASan/UBSan/leak detection: по 57 содержательных tests
+и одному отключённому без report directory timing-test (Cargo reports 58 passed).
+Отдельно зелёные shared runtime fingerprint и прежний geometric growth budget.
+Все native C случаи выполняются при O0/O2. Полный language suite не запускался.
+
+Evidence: `target/memory-cost-audit/{windows,linux}-{before,after}/` с CSV,
+Skadi/C source и compiler environment; safety logs рядом. Target artifacts
+игнорируются Git, существенные результаты сохранены здесь.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/memory-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_MEMORY_REPORT_DIR = "target/memory-cost-audit/local"
+cargo test --test memory_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_MEMORY_REPORT_DIR
+```
+
+Без report directory timing-test сразу возвращается; operation budgets и native
+safety test выполняются обычно. Для ASan/UBSan в WSL включить
+`SKADI_AUDIT_SANITIZERS=address,undefined`, leak detection и halt-on-error,
+а report directory не задавать. Embedded hardware, arbitrary concurrency
+schedules и performance больших nested aggregates остаются отдельной работой.

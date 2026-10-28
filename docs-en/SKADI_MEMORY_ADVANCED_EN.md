@@ -22,6 +22,24 @@ Memory device_memory = memory.static(4kb)
   allowed only at program root.
 - resetting a parent also invalidates its child regions.
 
+## Region costs
+
+Memory capacity is a buffer budget including allocation headers and alignment,
+not just user data. `allow grow` permits additional heap allocations; it is not
+an upper bound on total memory use. Growth never moves existing values or copies
+old chunks.
+
+Dropping a local value, replacing Text, or growing a List does not reclaim space
+from its bump region. Repeated temporary construction can exhaust fixed Memory
+even when few values are needed at once. Process batches, leave the placement,
+and call `reset()` explicitly after finishing with regional values. Reset frees
+growth chunks and retains the initial buffer for reuse. There is no hidden GC.
+
+A child reserves storage in its parent; resetting or destroying the child does
+not reclaim that reservation in the parent. Transferring Text to another region
+or the heap makes an independent lifetime-safe copy. A Text List copy in the
+same region has independent slots but may reuse immutable text payloads.
+
 ## Indexed assignment failures
 
 Text/Path indexed assignment snapshots the value. If allocation fails, the old

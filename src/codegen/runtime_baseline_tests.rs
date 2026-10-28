@@ -44,8 +44,8 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             emit_thread_local_support,
             (117, 6283845116930409541),
         ),
-        // Removed the unused allow_drop flag and initializer arguments.
-        ("memory", emit_memory_runtime, (11475, 7539952352130315102)),
+        // Aligned single-allocation growth chunks and direct geometric sizing.
+        ("memory", emit_memory_runtime, (11594, 9460610534426914137)),
         (
             "unicode_channels",
             emit_unicode_channel_runtime,

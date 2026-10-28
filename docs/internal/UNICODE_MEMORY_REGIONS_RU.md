@@ -33,9 +33,9 @@ scope-local владельцем; его destroy не освобождает sta
 
 ## Очистка и ошибки
 
-Child clear сбрасывает внутренние размещения, не возвращая резерв parent.
+Child `reset()` сбрасывает внутренние размещения, не возвращая резерв parent.
 Destroy child также не перематывает parent offset. Для повторного выделения
-резервов используется explicit parent.clear после выхода из placements. Размер
+резервов используется explicit `parent.reset()` после выхода из placements. Размер
 Memory означает полный buffer budget: allocation headers и alignment потребляют
 часть вместимости; два child по 4kb не гарантированно помещаются в parent 8kb.
 
@@ -43,7 +43,8 @@ Creation on error и placement on error используют существую�
 и cleanup flow. Неудачное резервирование child сохраняет ранее размещённые данные;
 продолжающийся обработчик снимает failure активного parent. Ошибка не является
 rollback ранее выполненных внешних эффектов или использованного arena space.
-Allow drop по-прежнему только хранит разрешение, не удаляет живые данные.
+Уточнение текущего ядра: экспериментальный `allow drop` удалён из языка;
+автоматического удаления живых данных или сбора мусора в регионе нет.
 
 Return, break и continue восстанавливают предыдущий активный allocator и
 уничтожают только metadata child. Существующие use-after-clear, active-parent

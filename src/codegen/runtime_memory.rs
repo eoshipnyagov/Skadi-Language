@@ -32,6 +32,13 @@ typedef struct SkMemoryChunk {
     struct SkMemoryChunk *next;
 } SkMemoryChunk;
 
+/* Growth metadata and buffer share one allocation; the union keeps the
+   following buffer aligned without enlarging every region's inline chunk. */
+typedef union {
+    SkMemoryChunk chunk;
+    SkMemoryAlignment alignment;
+} SkMemoryGrowth;
+
 typedef struct SkMemoryRegion {
     SkMemoryChunk first;
     SkMemoryChunk *current;
@@ -145,24 +152,15 @@ static void sk_mem_region_destroy(SkMemoryRegion *region) {
 
 static SkMemoryChunk* sk_mem_grow(SkMemoryRegion *region, size_t minimum) {
     if (!region || !region->allow_grow) return NULL;
-    size_t capacity = region->first.capacity;
-    if (capacity < minimum) capacity = minimum;
-    while (capacity < minimum || capacity < region->current->capacity * 2) {
-        if (capacity > SIZE_MAX / 2) {
-            capacity = minimum;
-            break;
-        }
-        capacity *= 2;
-    }
-    SkMemoryChunk *chunk = (SkMemoryChunk*)calloc(1, sizeof(*chunk));
+    size_t capacity = minimum;
+    size_t previous = region->current->capacity;
+    if (previous <= SIZE_MAX / 2 && capacity < previous * 2) capacity = previous * 2;
+    if (capacity > SIZE_MAX - sizeof(SkMemoryGrowth)) return NULL;
+    SkMemoryChunk *chunk = (SkMemoryChunk*)malloc(sizeof(SkMemoryGrowth) + capacity);
     if (!chunk) return NULL;
-    chunk->buffer = (unsigned char*)malloc(capacity);
-    if (!chunk->buffer) {
-        free(chunk);
-        return NULL;
-    }
-    chunk->capacity = capacity;
-    chunk->owns_buffer = true;
+    *chunk = (SkMemoryChunk){
+        (unsigned char*)chunk + sizeof(SkMemoryGrowth), capacity, 0, false, NULL
+    };
     region->current->next = chunk;
     region->current = chunk;
     return chunk;
