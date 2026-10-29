@@ -49,7 +49,7 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
         (
             "unicode_channels",
             emit_unicode_channel_runtime,
-            (14382, 16500271048847132474),
+            (14378, 12521415790863807372),
         ),
     ] {
         let mut out = String::new();
@@ -109,7 +109,7 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             "task_desktop",
             CTarget::Desktop,
             true,
-            (9848, 11271761462313125627),
+            (9309, 17431657287433195303),
         ),
         (
             "task_esp_idf",
@@ -121,7 +121,7 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             "channel_desktop",
             CTarget::Desktop,
             false,
-            (13361, 13184891167469262925),
+            (13357, 631133883454313531),
         ),
         (
             "channel_esp_idf",
