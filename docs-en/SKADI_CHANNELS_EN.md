@@ -186,20 +186,23 @@ Blocking/timed sends prepare a snapshot before publication, even if they later
 time out or encounter closure. `0ns` skips waiting for space/messages; it does
 not make the operation lock-free.
 
-Known frontend gap: a combined checked declaration using `receive_for` is
-rejected. Declare the destination first, then use checked assignment:
+Both `receive` and `receive_for` support a checked declaration:
 
 ```skadi
 Channel(Int) messages = channel(1)
 messages.send(42)
-new Int value = 0
-value = messages.receive_for(0ns) on error failure {
+new Int value = messages.receive_for(0ns) on error failure {
     output(failure)
+    return 1
 }
 output(value)
 messages.close()
 ```
 
-This is a tracked inconsistency, not an intended language restriction.
+A checked declaration requires an explicit type. Its handler must terminate
+with `return` or `return error`: the new binding does not exist on failure and
+is unavailable inside the handler. A `receive_for` handler can use `timed_out`.
+Use a separate declaration and checked assignment when recovery should continue
+with the previous value.
 
 See [stop and timeouts](task-control.en.md) for bounded waits.

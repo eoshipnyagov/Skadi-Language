@@ -1,6 +1,5 @@
-// Known frontend gap: combined checked Channel declaration is rejected.
-// Separate declaration and checked assignment work. Do not treat rejection
-// as the intended language contract.
+// Regression TC-FRONTEND-01: checked Channel declaration used to be rejected.
+// Expected output: 42. Covered by checked_channel_declarations tests.
 Channel(Int) queue = channel(1)
 queue.send(42)
 new Int value = queue.receive_for(0ns) on error { return 1 }

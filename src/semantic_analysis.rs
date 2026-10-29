@@ -9,6 +9,7 @@ use crate::builtins::{
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
 mod memory_effects;
+mod channels;
 mod places;
 mod regions;
 mod unicode_sources;
@@ -3699,7 +3700,17 @@ fn analyze_statement(
                             .to_string(),
                     ));
                 };
-                let builtin_result = if let Some(builtin) = builtin_from_name(call_name)
+                let channel_receive = if unicode_sources::enabled() {
+                    channels::checked_receive(
+                        stmt, call_name, args, scope, memory_state, functions, structs,
+                        fn_ctx.as_ref(),
+                    )?
+                } else {
+                    None
+                };
+                let builtin_result = if let Some((element, _)) = &channel_receive {
+                    Some(element.clone())
+                } else if let Some(builtin) = builtin_from_name(call_name)
                     && unicode_sources::result(builtin).is_some()
                 {
                     Some(unicode_sources::validate(
@@ -3802,7 +3813,10 @@ fn analyze_statement(
                         labels,
                         structs,
                         task_context_functions,
-                        fn_ctx.clone(),
+                        timed_error_context(
+                            fn_ctx.clone(),
+                            channel_receive.as_ref().is_some_and(|(_, timed)| *timed),
+                        ),
                         in_loop,
                     )?;
                     if !block_guarantees_termination(on_error) {
@@ -5410,41 +5424,11 @@ fn analyze_statement(
                     in_loop,
                 );
             }
-            if let Some((channel, method @ ("receive" | "receive_for"))) = call_name.split_once('.')
-                && let Some(element_ty) = memory_state.channels.get(channel).cloned()
+            if let Some((element_ty, timed)) = channels::checked_receive(
+                stmt, call_name, args, scope, memory_state, functions, structs,
+                fn_ctx.as_ref(),
+            )?
             {
-                require_owned_resource(memory_state, channel)?;
-                let expected_args = usize::from(method == "receive_for");
-                if args.len() != expected_args {
-                    return Err(err_at_code(
-                        stmt,
-                        SEM_CHANNEL_RULE,
-                        format!(
-                            "Channel.{method} expects {expected_args} argument(s), got {}.",
-                            args.len()
-                        ),
-                    ));
-                }
-                if method == "receive_for" {
-                    let timeout_ty = infer_expression_type(
-                        &args[0],
-                        scope,
-                        memory_state,
-                        functions,
-                        structs,
-                        fn_ctx.as_ref(),
-                    )?;
-                    if timeout_ty != ValueType::Duration {
-                        return Err(err_at_code(
-                            stmt,
-                            SEM_CHANNEL_RULE,
-                            format!(
-                                "Channel.receive_for expects Duration, got {:?}.",
-                                timeout_ty
-                            ),
-                        ));
-                    }
-                }
                 let target_ty = &resolved_target;
                 if !can_assign(target_ty, &element_ty) {
                     return Err(err_at_code(
@@ -5467,7 +5451,7 @@ fn analyze_statement(
                     labels,
                     structs,
                     task_context_functions,
-                    timed_error_context(fn_ctx, method == "receive_for"),
+                    timed_error_context(fn_ctx, timed),
                     in_loop,
                 );
             }

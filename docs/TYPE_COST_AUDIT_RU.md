@@ -1021,13 +1021,29 @@ ASan/UBSan с leak detection — по 54 содержательных tests, п�
 после sync setup с owning Text/List captures и Channel owner: Windows и WSL
 ASan/UBSan зелёные, worker не стартует, runtime allocations освобождаются.
 
-**TC-FRONTEND-01 (открыт; вне cost fixes).**
-`new Int value = queue.receive_for(0ns) on error { return 1 }` отвергается как
+**TC-FRONTEND-01 (закрыт 2026-10-29, отдельным frontend fix после cost pass).**
+Исходно `new Int value = queue.receive_for(0ns) on error { return 1 }` отвергалось как
 SC-SEM-030 «unknown function ... in fallible declaration». Раздельные declaration
 и assignment поддерживаются и используются в benchmark. Это несовпадение
 поверхностей, не запрет timeout для scalar payload. Tracked repro:
-`docs/repros/channel-scalar-receive-declaration.skd`. Исправление semantic rules
-в этот проход не включено; ограничение отмечено в RU/EN Channel reference.
+`docs/repros/channel-scalar-receive-declaration.skd` теперь является активной
+positive regression. Checked declaration и assignment используют общий validator
+receive/receive_for: receiver ownership, arity и Duration проверяются одинаково.
+Для receive_for handler получает timed context и ErrorInfo; существующие explicit
+type/terminating-handler и scope rules checked-деклараций сохранены. Поддержка
+включена в текущем Unicode backend, без расширения тестового legacy ABI.
+
+`tests/checked_channel_declarations.rs` проверяет исходный repro и formatter,
+scalar/Float/f64, borrowed receivers, Text/Path/List/struct ownership, regional
+copy/OOM, timeout/closed, typed user error propagation и отрицательные формы.
+Отдельный CLI regression покрывает format/check/build/run/quick-run и import.
+Runtime очереди и модель таймаутов не менялись этим frontend исправлением.
+
+Проверка fix: 79 distinct selected core tests зелёные Windows и WSL
+ASan/UBSan с leak detection (10 новых + соседние Channel/recovery/ErrorInfo/
+Memory effects suites). Дополнительно зелёные один official CLI regression,
+TSan worker regression, `cargo clippy --lib -- -D warnings` и strict HTML build.
+Полный language/CLI suite не запускался. Логи: `target/checked-channel-declarations*`.
 
 ### Evidence и границы
 

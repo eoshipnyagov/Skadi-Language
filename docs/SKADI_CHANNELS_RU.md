@@ -173,21 +173,24 @@ Text и поддержанных List создаёт независимый snap
 или закрытие канала не означают, что этой работы не было. `0ns` запрещает
 ожидание свободного места/сообщения, но не превращает операцию в lock-free API.
 
-Текущее ограничение frontend: объединённая checked-декларация результата
-`queue.receive_for(...)` отклоняется. Пока используйте раздельную форму:
+Результат `receive` и `receive_for` можно объявить сразу с обработчиком:
 
 ```skadi
 Channel(Int) messages = channel(1)
 messages.send(42)
-new Int value = 0
-value = messages.receive_for(0ns) on error failure {
+new Int value = messages.receive_for(0ns) on error failure {
     output(failure)
+    return 1
 }
 output(value)
 messages.close()
 ```
 
-Это зарегистрированный рассинхрон, а не намеренный запрет языка.
+У checked-декларации нужен явный тип. Handler должен завершать ветку через
+`return` или `return error`: новое значение при отказе не создано и внутри
+handler недоступно. У `receive_for` в handler также доступен `timed_out`.
+Если после ошибки нужно продолжить работу с прежним значением, используйте
+раздельные объявление и checked-присваивание.
 
 ## Ошибки и взаимные блокировки
 
