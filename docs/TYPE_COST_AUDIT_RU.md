@@ -12,6 +12,7 @@
 [Memory checkpoint](#memory-2026-10-28) от 28 октября. Следующий desktop slice:
 [Task/Channel checkpoint](#task-channel-2026-10-28). Большие вложенные структуры:
 [Unicode record checkpoint](#nested-records-2026-10-29).
+Вложенные List: [Unicode nested-list checkpoint](#nested-lists-2026-10-29).
 
 ## Методика
 
@@ -184,7 +185,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Unicode desktop File/Path, Memory, Task/Channel и bounded nested-record slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, новые формы больших aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record и nested-List slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, peak stack/carrier ABI и другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1210,3 +1211,153 @@ Remove-Item Env:SKADI_RECORD_REPORT_DIR
 dynamic List payloads или end-to-end игровой workload. Изменение carrier ABI,
 скрытые borrows и ослабление OOM/lifetime гарантий не входят в этот checkpoint.
 Embedded hardware и полный language suite не запускались.
+
+<a id="nested-lists-2026-10-29"></a>
+## Unicode nested List: 2026-10-29
+
+Порядок: статический анализ → исходные measurements → bounded fix → повторные
+measurements и safety checks. Следующий шаг после nested-record checkpoint;
+текущий Unicode backend, не исторические byte List numbers.
+
+### Статическая карта и исправление
+
+| Поверхность | Контракт / необходимая работа | Результат прохода |
+|---|---|---|
+| `matrix[i][j]`, `len(matrix[i])` | Непосредственное чтение и bounds checks по уровням | Без owning-копии строки и allocation |
+| `new Int List row = matrix[i]` | Самостоятельное изменяемое значение | Один snapshot строки, не всего matrix |
+| Value argument / whole List copy | Независимые изменяемые backing arrays всех скопированных контейнеров | Линейный обход содержимого, необходимые allocations сохранены |
+| `view` argument | Временный читающий доступ | Owning allocations/copy отсутствуют |
+| `values.push(named)`, `values[i] = named` | Сохранить живой named source самостоятельным | Одна необходимая копия элемента; внешние соседи не копируются |
+| Push/set из indexed value | Index expression уже готовит owning snapshot | Удалена вторая копия этого временного snapshot |
+| Push/set из fresh factory | Фабрика уже вернула owning result | Используется take при совместимом allocator; cross-region copy сохранена |
+| Outer growth | Geometric capacity и перенос carriers | Нельзя повторно копировать owned payload каждого элемента ради роста backing |
+| Pop | Передача элемента, освобождение прежнего target | Same-allocator без новых payload allocations/copies; cleanup старого target всё ещё имеет стоимость |
+| `iterate values as row` | Самостоятельное значение каждого aggregate item | Копия каждого row остаётся намеренной; скрытый borrow не вводился |
+
+Lowering ранее отправлял owning temporary в обычные `push`/`set`, которые
+снова создавали snapshot, хотя временное значение больше никому не нужно.
+Теперь aggregate push использует существующий `push_take`, а для индексной
+замены добавлен приватный `set_take`. Обычные живые bindings через take не
+передаются. Source syntax, mutable ownership, C carrier layout и регионы не менялись.
+
+`set_take` готовит replacement до drop старого slot. При разных allocators
+partial-copy failure сохраняет source и старый slot. Push принимает временный
+результат до reserve; если последующий growth откажет, принятый temporary
+освобождается, а List сохраняет прежние backing/length/elements. Это допустимо
+для compiler-owned temporary, не разрешение потреблять живой named source.
+Внешние эффекты RHS не откатываются, как и до этого прохода.
+
+### Методика и budgets
+
+`tests/nested_list_cost_contracts.rs`, `tests/support/nested_list_probe.rs`
+(повторно использует host/region tracking из `memory_probe.rs`). Матрица:
+180 source-сценариев при O0/O2, три формы — Int List List, Text List List и
+Row List с полями Text/Int List. Пары rows/width: 4/4, 16/4, 64/4, 4/64 и
+4/256; последний случай имеет 256-byte Text, остальные — 16-byte Text.
+12 операций: copy/value/view, извлечение элемента, named/index/factory push/set,
+pop, iterate. Push fixtures имеют свободный slot: outer growth не смешан
+со стоимостью snapshot. Growth safety проверяется отдельно.
+
+Counters: host allocation requests/bytes, peak additional live host bytes,
+regional requests/bump consumption, explicit memcpy, UTF-8 measure и aggregate
+helper calls. `carrier_growth_bytes` считает reserve memcpy в POD/aggregate
+helpers; Text List reserve входит в общий memcpy counter, не в этот частный
+счётчик. Wrapper headers сохраняют max_align_t alignment и исключены из объёма;
+runtime allocation headers включены. Peak — tracked requested bytes сверх
+исходного уровня, не RSS/stack/CRT internals. Все allocations отслеживаются
+и вне measured interval; exit guard требует нулевой остаток. Probe однопоточный.
+Initial fixtures и вывод counters вне интервала; cleanup локальных результатов
+операции внутри. Implicit C carrier copies не входят в explicit memcpy.
+
+Дополнительные cases: рекурсивный Node с Node List children глубины 1/4/16,
+копирование/value/view и scalar read/write через поле Grid.rows. Node copy/value
+делает ровно `2*depth+1` allocations для Text и непустых child arrays; view — 0.
+Прямая числовая запись и чтение Grid.rows не создают owning-копий. Это линейный
+тест цепочки, не доказательство ограниченного стека для произвольного дерева.
+
+Windows x86-64 / MinGW GCC 15.2.0 и WSL Linux x86-64 / GCC 11.4.0 дали одинаковые
+operation counts. Замена `values[0] = values[1]`, width=256, до → после:
+
+| Элемент | Host allocations | Explicit copied bytes | Peak extra host bytes |
+|---|---:|---:|---:|
+| Int List | 2 → 1 | 2 048 → 1 024 | 2 144 → 1 072 |
+| Text List | 2 → 1 | 0 → 0 | 4 192 → 2 096 |
+| Row с Text и Int List | 4 → 2 | 2 564 → 1 282 | 2 868 → 1 434 |
+
+Text List copies сохраняют независимый slot array, но могут разделять immutable
+UTF-8 blocks. Поэтому ноль memcpy здесь не означает нулевую работу: остаётся
+обход/retain/release slots. Вторая такая работа удалена вместе со вторым array.
+Новое разделение mutable Lists или новый GC/refcount layer не вводились.
+
+Factory replacement с width=256: Int List allocations 8 → 7, memcpy 2 032 →
+1 008, peak 2 144 → 1 632 bytes. Для Row allocations 10 → 8, memcpy 2 547 →
+1 265, peak 2 868 → 1 632. Text List factory 264 → 263 allocations, memcpy
+67 808 → 67 808: её исходное построение по-прежнему создаёт snapshots строк и
+расширяет backing; нельзя объявлять всю factory allocation-free. Полные value
+copies и iterate budgets не изменились. UTF-8 revalidation отсутствует во всех
+измеренных операциях. Exact allocation budgets закрепляют одну нужную копию
+indexed value вместо двух; `view` и same-allocator pop имеют ноль allocations/copy.
+
+### Uninstrumented измерения
+
+36 сценариев: три формы × width 4/64/256 × index/factory push/set. Каждый
+выполняется 1 000 раз; один warm-up и медиана трёх запусков при O0/O2.
+Три исходных элемента List и named value создаются до internal timer.
+Push включает парный pop, чтобы длина и capacity не росли между итерациями;
+cleanup последнего named результата происходит после timer. Process duration
+охватывает все 36 сценариев, setup, output и полный teardown. CSV сохраняет
+process duration запуска с median internal interval, не отдельную медиану.
+
+O2, width=256, миллисекунды, до → после:
+
+| 1 000 операций | Windows | WSL Linux |
+|---|---:|---:|
+| Int List indexed push + pop | 0,425 → 0,269 | 0,156 → 0,096 |
+| Text List indexed set | 4,616 → 2,731 | 4,371 → 2,532 |
+| Row indexed set | 0,330 → 0,191 | 0,275 → 0,137 |
+| Text List factory set | 24,794 → 22,123 | 19,326 → 15,182 |
+
+Process duration: около 110–113 → 91–94 ms Windows, 72–77 → 57–67 ms WSL.
+Ускорение не универсально: Windows Int List indexed set 0,232 → 0,292 ms,
+factory push 1,796 → 2,023 ms, хотя counters снизились. Короткие интервалы,
+allocator/compiler и шум окружения влияют на timing. Это не CI threshold;
+основное доказательство — удалённые allocations/copies/temporary live storage.
+
+### Safety, evidence и оставшиеся границы
+
+Cases фиксируют самостоятельность indexed/named sources, outer growth, запись
+через owning field path, порядок index/RHS, повторное разрешение live backing
+после RHS mutation, Unicode/NUL и cross-region factory после reset источника.
+Injected failure перебирает обе allocations Row cross-region set_take, проверяя
+старые storage pointers, source и live heap. Отдельно проверены bounds без
+потребления source и повторные reserve failures после принятия fresh heap row.
+
+Итоговая проверка: 78 distinct содержательных core tests зелёные Windows и WSL
+ASan/UBSan с leak detection. Opt-in timing-test без report directory возвращается
+сразу и не включён в эти 78 (обычный Cargo total — 79). ASan/UBSan negative
+control также зелёный. Отдельно зелёные три aggregate Task/Channel tests под
+TSan вместе с negative control. Проверены Clippy для library и нового test target,
+docs consistency и strict HTML build. Полный language/CLI suite не запускался.
+
+Raw source/C, CSV и environment:
+`target/nested-list-cost-audit/{windows,linux}-{before,after}/`.
+Значимые числа сохранены здесь; ignored target artifacts не входят в Git.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/nested-record-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_NESTED_LIST_REPORT_DIR = "target/nested-list-cost-audit/local"
+cargo test --test nested_list_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_NESTED_LIST_REPORT_DIR
+```
+
+Без report directory timings не выполняются; budgets и safety tests активны.
+Sanitizer-прогоны делать без report directory. Full language suite и embedded
+hardware не запускались. Peak stack, C carrier ABI, широкие рекурсивные деревья,
+реальные игровые workloads и оставшиеся Window/queue scenarios — отдельные проходы.
+
+Побочное статическое наблюдение: `Lexer::starts_with` в `src/lexer/core.rs`
+собирает весь оставшийся source в новый String для prefix check. Это кандидат
+на отдельный frontend cost pass, а не runtime List defect. Стенд разделён на
+небольшие source batches; время компиляции не включено в runtime measurements.
+Lexer этим изменением не исправлялся.

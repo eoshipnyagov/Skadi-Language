@@ -81,12 +81,22 @@ pub(super) fn declarations(elements: &[Type]) -> String {
             ty.helper("empty"),
             ty.helper("drop")
         ));
-        for op in ["reserve", "push", "push_take", "set", "pop", "copy", "take"] {
+        for op in [
+            "reserve",
+            "push",
+            "push_take",
+            "set",
+            "set_take",
+            "pop",
+            "copy",
+            "take",
+        ] {
             let args = match op {
                 "reserve" => "size_t".into(),
                 "push" => format!("const {e} *"),
                 "push_take" => format!("{e} *"),
                 "set" => format!("size_t, const {e} *"),
+                "set_take" => format!("size_t, {e} *"),
                 "pop" => format!("{e} *"),
                 "copy" => format!("const {c} *"),
                 "take" => format!("{c} *"),
@@ -155,6 +165,14 @@ static bool {p}set({c} *list, size_t index, const {e} *source, SkUnicodeTextErro
     if (index >= list->length) return sk_unicode_text_error(error,SK_UNICODE_TEXT_BOUNDS,0);
     {e} fresh = {empty}(list->region);
     if (!{copy}(&fresh,source{tail})) return false;
+    {drop}(&list->data[index]); list->data[index] = fresh;
+    return true;
+}}
+static bool {p}set_take({c} *list, size_t index, {e} *source, SkUnicodeTextError *error) {{
+    if (index >= list->length) return sk_unicode_text_error(error,SK_UNICODE_TEXT_BOUNDS,0);
+    /* Only a fresh owning temporary is passed here by source lowering. */
+    {e} fresh = {empty}(list->region);
+    if (!{take}(&fresh,source{tail})) return false;
     {drop}(&list->data[index]); list->data[index] = fresh;
     return true;
 }}

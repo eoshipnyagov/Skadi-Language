@@ -124,5 +124,17 @@ with SC-RT-351; `on error` does not catch them. Writes through view/constant are
 forbidden. Numeric writes neither copy rows nor allocate; composite replacements
 follow the ordinary value-copy rules and preserve the destination allocator.
 
+`matrix.push(matrix[i])` and `matrix[j] = matrix[i]` retain one independent row
+snapshot, not a copy of the whole matrix. A fresh function result can be adopted
+without another copy when allocators match. This does not move a live named value:
+`matrix.push(row)` keeps `row` independent. Different allocators still require a
+copy. Releasing the previous element and growing outer backing still have costs.
+
+`iterate matrix as row` provides an independent value for each row and can copy
+its contents. To read individual numbers without row snapshots, use `matrix[i][j]`;
+a read-only List parameter can use `view`. Copies have independent mutable
+containers, although the runtime may safely share immutable UTF-8 blocks inside
+heap Text Lists.
+
 See [internal storage notes](../internal/value-storage.en.md) for allocator
 restrictions, storage details, and copying costs.

@@ -3057,7 +3057,11 @@ impl Lowerer {
                 self.list_bounds(&target.code, &index.code, index.ty.numeric_unsigned());
                 self.require(format!(
                     "{}(&({}), (size_t){}, {}, NULL)",
-                    target.ty.helper("set"),
+                    target.ty.helper(if matches!(target.ty, Type::AggregateList(_)) && value.owned {
+                        "set_take"
+                    } else {
+                        "set"
+                    }),
                     target.code,
                     index.code,
                     target.ty.slot_source(&value.code)
@@ -3076,7 +3080,11 @@ impl Lowerer {
                 }
                 self.require(format!(
                     "{}(&({}), {}, NULL)",
-                    target.ty.helper("push"),
+                    target.ty.helper(if matches!(target.ty, Type::AggregateList(_)) && value.owned {
+                        "push_take"
+                    } else {
+                        "push"
+                    }),
                     target.code,
                     target.ty.slot_source(&value.code)
                 ));
