@@ -13,6 +13,7 @@
 [Task/Channel checkpoint](#task-channel-2026-10-28). Большие вложенные структуры:
 [Unicode record checkpoint](#nested-records-2026-10-29).
 Вложенные List: [Unicode nested-list checkpoint](#nested-lists-2026-10-29).
+Внутренние C-копии и стек: [record ABI checkpoint](#record-abi-2026-10-29).
 
 ## Методика
 
@@ -185,7 +186,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record и nested-List slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, peak stack/carrier ABI и другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record/List и private record ABI slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, helper-stack и другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1361,3 +1362,183 @@ hardware не запускались. Peak stack, C carrier ABI, широкие 
 на отдельный frontend cost pass, а не runtime List defect. Стенд разделён на
 небольшие source batches; время компиляции не включено в runtime measurements.
 Lexer этим изменением не исправлялся.
+
+<a id="record-abi-2026-10-29"></a>
+## Unicode record ABI и стек: 2026-10-29
+
+Baseline после nested List checkpoint: `849e759`. Desktop x86-64, Windows
+MinGW GCC 15.2.0 и WSL Linux GCC 11.4.0. Статический анализ → paired source/C
+captures → stack/timing measurements → bounded fix → повторные проверки.
+Это изменение **приватного** соглашения вызовов Skadi-функций, не source syntax
+и не native C ABI. Layout обычного record не изменён. `external struct`,
+`external fn`, scalar/Vector/List ABI и смысл view/edit/move этим не меняются.
+
+### Статический анализ
+
+Обычный record-параметр уже получал необходимый самостоятельный snapshot до
+вычисления последующих аргументов. Затем lowering перекладывал carrier в ещё
+одну C-переменную, обнулял прежнюю и передавал carrier по значению. На SysV это
+может дополнительно требовать stack argument copy; Win64 также сохраняет
+самостоятельность C by-value параметра через ABI-dependent caller storage.
+Эти дополнительные carriers не нужны для самостоятельности source значения.
+
+Return уже использовал out-pointer, но сначала готовил ещё один локальный
+record, а после cleanup копировал его в out-slot. Простое присваивание результата
+`empty()` в out-slot также могло создавать полный aggregate temporary при O0.
+Task adapter перекладывал record из owning envelope в локальный carrier перед
+обычным вызовом worker. Это те же лишние границы, не новые payload snapshots.
+
+### Исправленный private contract
+
+1. Caller по-прежнему готовит независимый snapshot каждого ordinary record
+   argument. До завершения подготовки **всех** аргументов cleanup принадлежит caller.
+2. После подготовки callee получает адрес этого приватного owning-slot, не
+   адрес пользовательского оригинала. Cleanup снимается с caller и становится
+   обязанностью callee на всех success/failure/return paths.
+3. Параметр остаётся ordinary value и может меняться независимо от оригинала.
+   Это не view/edit, не сохраняемая ссылка и не разделение mutable values.
+4. Record return готовится непосредственно в пустом caller-owned out-slot.
+   Приватный `init` меняет allocator metadata без повторного aggregate zero/copy;
+   copy/take сохраняет прежнюю политику allocator результата и failure cleanup.
+5. Task worker передаёт owning-slot уже подготовленного heap capture из envelope;
+   snapshots до запуска, worker cleanup, join и lifetime envelope не ослаблены.
+
+Private out-slot при входе пустой: synchronous call создаёт его через обычный
+temporary planner, Task result storage обнулён при создании envelope. Это не
+разрешение передавать живой произвольный C record в качестве out-параметра.
+Новый код не вводит malloc/envelope для синхронных вызовов и не выбирает скрытый
+borrow по размеру структуры. Обычная value-copy всё ещё имеет стоимость.
+
+### Измерение стека
+
+`tests/record_abi_cost_contracts.rs`: Packet с 8/64/256 Int-полями, отдельно
+POD-only и managed вариант с Text. Packet с 256 полями занимает 1 032 bytes,
+managed Packet — 1 056 bytes в этих x86-64 layouts. Generated C и assembly
+сохраняются вместе с GCC `-fstack-usage` reports и CSV.
+
+Stack build: O0/O2 **с** `-fno-inline -fno-optimize-sibling-calls`, чтобы сохранить
+видимые границы функций. Native helper сохраняет адрес volatile local как
+uintptr_t и измеряет максимальное расстояние от baseline до sample в Skadi callee.
+Sample берётся в user function, не на каждой инструкции/каждом runtime helper.
+Это не точный peak stack/RSS, не доказательство отсутствия stack overflow и не
+обещание такого же стека у обычной release-сборки с inlining/TCO. GCC frame bytes
+относятся к одной функции, не ко всей рекурсивной цепочке; `dynamic,bounded` не
+означает, что рекурсия ограничена этим числом.
+
+Рекурсивный сценарий: depth=16, начальный вызов плюс 16 рекурсивных, результат 17.
+Sampled call-chain stack distance, bytes, до → после:
+
+| Packet | Оптимизация | Windows | WSL Linux |
+|---|---|---:|---:|
+| POD | O0 | 77 536 → 42 176 | 91 408 → 38 640 |
+| POD | O2 | 73 712 → 38 080 | 72 896 → 37 808 |
+| Managed | O0 | 78 352 → 42 448 | 92 496 → 38 912 |
+| Managed | O2 | 74 528 → 38 352 | 73 712 → 38 080 |
+
+Для managed Packet, GCC frames, bytes:
+
+| Функция | Оптимизация | Windows | WSL Linux |
+|---|---|---:|---:|
+| Recursive worker | O0 | 4 608 → 2 496 | 5 440 → 2 288 |
+| Recursive worker | O2 | 4 384 → 2 256 | 4 336 → 2 240 |
+| Identity return | O0 | 1 488 → 432 | 1 472 → 416 |
+| Identity return | O2 | 1 504 → 448 | 1 472 → 416 |
+| Synthetic main | O0 | 13 008 → 9 952 | 13 232 → 9 136 |
+| Synthetic main | O2 | 23 024 → 18 768 | 28 336 → 19 952 |
+
+Большой local carrier в transactional `_copy`, return-by-value `_empty` и
+некоторые same-allocator `_take` temporaries остаются: например, WSL managed
+`_copy` O0/O2 — 1 104/1 120 bytes, `_empty` — 1 104/1 088. Они не входят в
+sample каждой инструкции, но видны в `.su`/assembly. Этот проход не объявляет
+все struct assignments устранёнными или helper-stack оптимальным. Подготовка
+снимка, producer storage и cross-region copy всё ещё могут требовать места.
+
+### Uninstrumented программы
+
+Отдельная time-сборка использует обычные O0/O2, без запрета inlining/TCO.
+Stack ticks удалены; sampling helpers для трёх начальных recursive scenarios
+заменены пустыми stubs. Пять measured интервалов: value read, view read,
+value argument + owning return, два value arguments, fresh factory argument.
+Каждый содержит 2 000 вызовов; один warm-up и медиана трёх запусков. Cleanup
+локальных результатов внутри loop включён, исходный Packet создаётся до timer.
+
+Первичный Windows timing совпал с соседними C/sanitizer builds и местами дал
+ухудшение времени при меньшем стеке. Поэтому сохранённые before/after C captures
+повторно скомпилированы и измерены **последовательно** после этих проверок, через
+replay mode. Ниже именно этот прогон; не только удачно выбранный отдельный sample.
+Compiler stack reports воспроизвелись. Timings всё равно зависят от окружения,
+optimizer и allocator: уменьшение carriers не является гарантией ускорения.
+
+O2, width=256, миллисекунды, до → после:
+
+| 2 000 вызовов | Windows | WSL Linux |
+|---|---:|---:|
+| POD value read | 0,082 → 0,046 | 0,347 → 0,136 |
+| POD two value arguments | 0,205 → 0,096 | 0,674 → 0,230 |
+| Managed value read | 0,409 → 0,355 | 0,606 → 0,425 |
+| Managed value + owning return | 0,778 → 0,609 | 1,403 → 1,016 |
+| Managed two value arguments | 0,870 → 0,651 | 1,341 → 0,766 |
+| Managed fresh factory argument | 0,813 → 0,747 | 1,334 → 0,872 |
+
+View path не менялся: Windows managed view 0,038 → 0,039 ms; WSL 0,017 →
+0,023 ms. Малые интервалы и fluctuation не доказывают изменение его сложности.
+Нет flaky timing thresholds. Основной regression target — private signature,
+необходимые allocations/copy и ownership, а stack evidence сохраняется отдельно.
+
+Process measurement охватывает setup, все пять интервалов, три recursive cases,
+stdout, teardown и launcher. В CSV это wall duration запуска с median внутренним
+интервалом, не отдельная process median. Launcher poll interval до 5 ms особенно
+заметен для коротких программ: Windows managed process остаётся около 14 ms,
+WSL в этих запусках около 5,6–10,9 → 5,6–5,9 ms. Это не измерение чистого CPU
+time child и не доказательство такого же end-to-end выигрыша у приложения.
+
+### Runtime budgets и safety
+
+Новые normal tests проверяют размеры 8/64/256 и private C signatures: ordinary
+record params идут через owning-slot pointer, view остаётся const pointer.
+Для managed Packet один named value argument по-прежнему делает одну Text
+allocation и копирует 7 payload bytes (`Я🙂` + NUL); POD — ноль heap requests.
+View — ноль owning allocations/copy. Counter не считает implicit C assignments;
+для них используются source/assembly и stack reports, не ложный memcpy counter.
+
+Изменение параметра не меняет original. Snapshot передаётся до позднейшей
+мутации original в следующем аргументе. Четыре injected failures при подготовке
+двух Row arguments не запускают callee и освобождают уже готовые поля. При
+полной подготовке body запускается и при user error сам освобождает оба slots;
+прежний assignment destination остаётся прежним. Отдельно проверяются view return,
+self-rebind через identity, producer в grow-region, перенос в heap и reset
+источника. Соседние suites покрывают методы, borrowed receivers, partial return
+OOM, recovery, recursive Lists, Task captures/results и native C compatibility.
+
+94 distinct содержательных core tests зелёные Windows и WSL ASan/UBSan с leak
+detection. Cargo totals включают ещё два opt-in report tests, возвращающихся
+без report directory; в эти 94 они не включены. ASan/UBSan negative control
+также зелёный. Дополнительно 23 debug/task-source tests зелёные Windows.
+TSan: три выбранных aggregate Task/Channel tests и negative control зелёные.
+Clippy для library/new test target, formatting и docs consistency проверены;
+полный language/CLI suite не запускался.
+
+### Evidence и повторение
+
+Raw artifacts:
+`target/record-abi-cost-audit/{windows,linux}-{before,after}/`:
+source Skadi, stack/time C, assembly, `.su`, frames/stack/timings CSV и compiler
+environment. Это ignored target data; основные stack numbers сохранены здесь.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/nested-record-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_ABI_REPORT_DIR = "target/record-abi-cost-audit/local"
+cargo test --test record_abi_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_ABI_REPORT_DIR
+```
+
+Без report directory stack/timing test сразу возвращается; signature/budget/
+ownership regressions остаются активны. Sanitizers запускать без report directory.
+Для повторной компиляции уже сохранённых C captures без текущего lowering можно
+добавить `SKADI_ABI_REPLAY=1`; Skadi fixture должен совпадать с сохранённым.
+При replay compiler reports и measurements обновляются, сами C captures сохраняются.
+
+Остаток: helper-stack/полные carrier moves, реальные вызовы из игровых workloads,
+platform-specific alignment и hard stack budgets на маленьких targets требуют
+отдельного прохода. Embedded hardware и полный language/CLI suite не запускались.

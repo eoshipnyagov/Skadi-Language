@@ -111,6 +111,11 @@ can avoid the owning copy with `view`; the compiler does not silently replace
 ordinary value parameters with borrows. A fresh owning result may be adopted
 without another payload copy, but incompatible allocators still require independent
 storage. Internal C struct/ABI copies are not ruled out by these optimizations.
+The compiler can pass an already prepared independent snapshot through a private
+owning slot, avoiding another full C carrier copy at the call boundary. This is
+not `view`: the callee does not receive the user's original, and necessary value
+preparation remains. Private calling details do not change native `external fn`
+or `external struct` contracts.
 `len(values)` and receiver methods
 are not ordinary value-parameter calls: `values.push(...)` changes its receiver.
 

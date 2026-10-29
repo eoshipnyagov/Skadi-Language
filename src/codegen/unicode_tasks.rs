@@ -62,7 +62,8 @@ impl Entry {
             arguments.push(match ty {
                 Type::Text => format!("sk_unicode_argument(context->arg_{index}.value)"),
                 Type::Path => format!("sk_unicode_path_argument(context->arg_{index})"),
-                Type::Record(_) | Type::TextList | Type::PathList | Type::PodList(_) | Type::AggregateList(_) | Type::NominalList(_) | Type::ExternalRecordList(_) => {
+                Type::Record(_) => format!("&context->arg_{index}"),
+                Type::TextList | Type::PathList | Type::PodList(_) | Type::AggregateList(_) | Type::NominalList(_) | Type::ExternalRecordList(_) => {
                     c.push_str(&format!("{} argument_{index} = context->arg_{index}; context->arg_{index} = {}(NULL);\n",ty.c(),ty.helper("empty")));
                     format!("argument_{index}")
                 }

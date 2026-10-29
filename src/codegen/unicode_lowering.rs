@@ -11,6 +11,7 @@ mod ffi;
 mod input;
 mod interrupts;
 mod memory;
+mod record_abi;
 mod record_construction;
 pub(super) mod numbers;
 mod text;
@@ -2147,12 +2148,16 @@ impl Lowerer {
                 }
                 // Caller owns snapshots until every argument has been evaluated.
                 for (ty, snapshot, argument) in transfers {
-                    self.write(format!(
-                        "{} {argument} = {snapshot}; {snapshot} = {}({});",
-                        ty.c(),
-                        ty.helper("empty"),
-                        ty.region(&snapshot)
-                    ));
+                    if matches!(ty, Type::Record(_)) {
+                        self.handoff_record_slot(ty, &snapshot, &argument);
+                    } else {
+                        self.write(format!(
+                            "{} {argument} = {snapshot}; {snapshot} = {}({});",
+                            ty.c(),
+                            ty.helper("empty"),
+                            ty.region(&snapshot)
+                        ));
+                    }
                 }
                 self.write("sk_unicode_failure = (SkUnicodeFailure){0};");
                 let call = format!("{}({})", function.code, lowered.join(","));
@@ -3095,6 +3100,13 @@ impl Lowerer {
                     if value.ty != self.result {
                         return Err(self.error("return type"));
                     }
+                    if matches!(self.result, Type::Record(_)) && !self.main {
+                        let movable = value.owned
+                            || matches!(expr.as_ref(), Expression::VariableReference(name) if self.variable(name).is_ok_and(|variable| !variable.external));
+                        self.return_record_slot(&value, movable);
+                        self.end();
+                        return Ok(());
+                    }
                     let result = self.id();
                     if self.result.owned() {
                         let movable = value.owned
@@ -3149,6 +3161,7 @@ impl Lowerer {
                 (Type::ChannelText | Type::Channel(_), BorrowMode::View) => {
                     format!("SkChannel *const *{name}")
                 }
+                (Type::Record(_), BorrowMode::Value) => format!("{} *{name}", ty.c()),
                 (_, BorrowMode::Value) => format!("{} {name}", ty.c()),
                 (_, BorrowMode::View) => format!("const {} *{name}", ty.c()),
                 (_, BorrowMode::EditMutable) => format!("{} *{name}", ty.c()),
@@ -3459,6 +3472,14 @@ pub(super) fn transpile_unicode_with_map(
                         .unwrap()
                         .push(format!("{}(&{local});", ty.helper("drop")));
                     local
+                } else if matches!(ty, Type::Record(_)) && param.borrow == BorrowMode::Value {
+                    let slot = format!("(*{code})");
+                    lower
+                        .cleanup
+                        .last_mut()
+                        .unwrap()
+                        .push(format!("{}(&{slot});", ty.helper("drop")));
+                    slot
                 } else if external
                     && !(ty.channel_payload().is_some() && param.borrow == BorrowMode::Value)
                 {
