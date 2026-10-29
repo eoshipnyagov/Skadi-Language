@@ -20,7 +20,9 @@ fn requested_sanitizers_detect_deliberate_native_errors() {
         ]
     } else {
         &[(
-            "#include <pthread.h>\nstatic volatile int value;\nstatic void *worker(void *unused) { (void)unused; value = 1; return 0; }\nint main(void) { pthread_t thread; if (pthread_create(&thread, 0, worker, 0)) return 2; value = 2; pthread_join(thread, 0); return 0; }\n",
+            // Synchronize startup, not the conflicting writes. Repeated accesses
+            // avoid a one-shot startup race being missed by the runtime.
+            "#include <pthread.h>\nstatic volatile int value;\nstatic pthread_barrier_t ready;\nstatic void *worker(void *unused) { (void)unused; pthread_barrier_wait(&ready); for (int i=0;i<10000;++i) value = 1; return 0; }\nint main(void) { pthread_t thread; if (pthread_barrier_init(&ready,0,2)) return 2; if (pthread_create(&thread, 0, worker, 0)) return 2; pthread_barrier_wait(&ready); for (int i=0;i<10000;++i) value = 2; pthread_join(thread, 0); pthread_barrier_destroy(&ready); return 0; }\n",
             "ThreadSanitizer: data race",
         )]
     };

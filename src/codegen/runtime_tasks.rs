@@ -253,6 +253,7 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("struct SkTask {\n");
     out.push_str("    SkPlatformThread thread;\n");
     out.push_str("    void *context;\n");
+    out.push_str("    SkTaskEntry entry;\n");
     out.push_str("    bool started;\n");
     out.push_str("    bool joined;\n");
     out.push_str("#if defined(_WIN32)\n");
@@ -272,10 +273,6 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("static bool sk_operation_timed_out(void) {\n");
     out.push_str("    return sk_operation_timed_out_state;\n");
     out.push_str("}\n\n");
-    out.push_str("typedef struct {\n");
-    out.push_str("    SkTask *task;\n");
-    out.push_str("    SkTaskEntry entry;\n");
-    out.push_str("} SkTaskLaunch;\n\n");
     out.push_str("static void sk_task_panic(const char *code, const char *message);\n\n");
     out.push_str("static void sk_task_mark_completed(SkTask *task) {\n");
     out.push_str("#if defined(_WIN32)\n");
@@ -293,10 +290,8 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("}\n\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("static DWORD WINAPI sk_task_platform_entry(LPVOID raw) {\n");
-    out.push_str("    SkTaskLaunch *launch = (SkTaskLaunch*)raw;\n");
-    out.push_str("    SkTask *task = launch->task;\n");
-    out.push_str("    SkTaskEntry entry = launch->entry;\n");
-    out.push_str("    free(launch);\n");
+    out.push_str("    SkTask *task = (SkTask*)raw;\n");
+    out.push_str("    SkTaskEntry entry = task->entry;\n");
     out.push_str("    sk_current_task = task;\n");
     out.push_str("    entry(task, task->context);\n");
     out.push_str("    sk_task_mark_completed(task);\n");
@@ -305,10 +300,8 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("}\n");
     out.push_str("#else\n");
     out.push_str("static void* sk_task_platform_entry(void *raw) {\n");
-    out.push_str("    SkTaskLaunch *launch = (SkTaskLaunch*)raw;\n");
-    out.push_str("    SkTask *task = launch->task;\n");
-    out.push_str("    SkTaskEntry entry = launch->entry;\n");
-    out.push_str("    free(launch);\n");
+    out.push_str("    SkTask *task = (SkTask*)raw;\n");
+    out.push_str("    SkTaskEntry entry = task->entry;\n");
     out.push_str("    sk_current_task = task;\n");
     out.push_str("    entry(task, task->context);\n");
     out.push_str("    sk_task_mark_completed(task);\n");
@@ -319,6 +312,7 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("static bool sk_task_start(SkTask *task, SkTaskEntry entry, void *context) {\n");
     out.push_str("    if (!task || !entry || !context) return false;\n");
     out.push_str("    task->context = context;\n");
+    out.push_str("    task->entry = entry;\n");
     out.push_str("    task->started = false;\n");
     out.push_str("    task->joined = false;\n");
     out.push_str("    task->wait_context = NULL;\n");
@@ -332,24 +326,13 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str("    if (pthread_mutex_init(&task->stop_mutex, NULL) != 0) return false;\n");
     out.push_str("    if (pthread_cond_init(&task->completed_cv, NULL) != 0) { pthread_mutex_destroy(&task->stop_mutex); return false; }\n");
     out.push_str("#endif\n");
-    out.push_str("    SkTaskLaunch *launch = (SkTaskLaunch*)malloc(sizeof(SkTaskLaunch));\n");
-    out.push_str("    if (!launch) {\n");
-    out.push_str("#if defined(_WIN32)\n");
-    out.push_str("        DeleteCriticalSection(&task->stop_lock);\n");
-    out.push_str("#else\n");
-    out.push_str("        pthread_cond_destroy(&task->completed_cv); pthread_mutex_destroy(&task->stop_mutex);\n");
-    out.push_str("#endif\n");
-    out.push_str("        return false;\n");
-    out.push_str("    }\n");
-    out.push_str("    launch->task = task;\n");
-    out.push_str("    launch->entry = entry;\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str(
-        "    task->thread = CreateThread(NULL, 0, sk_task_platform_entry, launch, 0, NULL);\n",
+        "    task->thread = CreateThread(NULL, 0, sk_task_platform_entry, task, 0, NULL);\n",
     );
-    out.push_str("    if (!task->thread) { free(launch); DeleteCriticalSection(&task->stop_lock); return false; }\n");
+    out.push_str("    if (!task->thread) { DeleteCriticalSection(&task->stop_lock); return false; }\n");
     out.push_str("#else\n");
-    out.push_str("    if (pthread_create(&task->thread, NULL, sk_task_platform_entry, launch) != 0) { free(launch); pthread_cond_destroy(&task->completed_cv); pthread_mutex_destroy(&task->stop_mutex); return false; }\n");
+    out.push_str("    if (pthread_create(&task->thread, NULL, sk_task_platform_entry, task) != 0) { pthread_cond_destroy(&task->completed_cv); pthread_mutex_destroy(&task->stop_mutex); return false; }\n");
     out.push_str("#endif\n");
     out.push_str("    task->started = true;\n");
     out.push_str("    return true;\n");

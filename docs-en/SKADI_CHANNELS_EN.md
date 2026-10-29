@@ -168,4 +168,38 @@ emits a coded runtime diagnostic and terminates the process. Recoverable
 `run ... on error` is not available yet.
 
 
+## Transfer costs
+
+`run` creates a native thread; repeatedly starting short tasks does not create a
+worker pool. For ongoing message processing, consider starting a worker once
+and feeding it through a Channel.
+
+Scalar messages do not allocate per message. Text and supported List payloads
+use independent snapshots, so payload size matters. Heap receive can adopt
+prepared storage; receiving into another Memory region requires a lifetime-safe
+copy.
+
+`try_send` with an existing managed value can reject a full, closed, or busy
+channel before allocating its snapshot. The argument expression is still
+evaluated: `try_send(concat(...))` does not promise allocation-free rejection.
+Blocking/timed sends prepare a snapshot before publication, even if they later
+time out or encounter closure. `0ns` skips waiting for space/messages; it does
+not make the operation lock-free.
+
+Known frontend gap: a combined checked declaration using `receive_for` is
+rejected. Declare the destination first, then use checked assignment:
+
+```skadi
+Channel(Int) messages = channel(1)
+messages.send(42)
+new Int value = 0
+value = messages.receive_for(0ns) on error failure {
+    output(failure)
+}
+output(value)
+messages.close()
+```
+
+This is a tracked inconsistency, not an intended language restriction.
+
 See [stop and timeouts](task-control.en.md) for bounded waits.

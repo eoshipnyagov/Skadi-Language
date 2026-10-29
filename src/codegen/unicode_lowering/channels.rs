@@ -116,7 +116,9 @@ impl Lowerer {
                 } else {
                     None
                 };
-                if method == "try_send" {
+                // Only managed payloads need a preflight before taking a snapshot.
+                let preflight = method == "try_send" && payload.managed();
+                if preflight {
                     self.write(format!(
                         "if (sk_channel_payload_can_try_send({})) {{",
                         channel.code
@@ -137,7 +139,9 @@ impl Lowerer {
                             result.code, channel.code
                         ));
                     }
-                    self.write("}");
+                    if preflight {
+                        self.write("}");
+                    }
                     return Ok(result);
                 }
                 if payload.managed() {

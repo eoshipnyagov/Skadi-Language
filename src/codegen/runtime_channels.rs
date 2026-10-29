@@ -368,7 +368,7 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    if (!channel || !value) sk_channel_panic(\"SC-RT-313\", \"invalid channel send state\");\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    ULONGLONG deadline = 0;\n");
-    out.push_str("    if (timeout_ns >= 0) { ULONGLONG millis = (ULONGLONG)(timeout_ns / 1000000LL) + (timeout_ns % 1000000LL != 0); deadline = GetTickCount64() + millis; }\n");
+    out.push_str("    if (timeout_ns > 0) { ULONGLONG millis = (ULONGLONG)(timeout_ns / 1000000LL) + (timeout_ns % 1000000LL != 0); deadline = GetTickCount64() + millis; }\n");
     out.push_str("    EnterCriticalSection(&channel->lock);\n");
     out.push_str("    while (channel->count == channel->capacity && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
@@ -382,7 +382,7 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    }\n");
     out.push_str("#else\n");
     out.push_str("    struct timespec deadline = {0};\n");
-    out.push_str("    if (timeout_ns >= 0) deadline = sk_channel_deadline(timeout_ns);\n");
+    out.push_str("    if (timeout_ns > 0) deadline = sk_channel_deadline(timeout_ns);\n");
     out.push_str("    if (pthread_mutex_lock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel send lock failed\");\n");
     out.push_str("    while (channel->count == channel->capacity && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
@@ -418,7 +418,7 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    if (!channel || !out_value) sk_channel_panic(\"SC-RT-313\", \"invalid channel receive state\");\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    ULONGLONG deadline = 0;\n");
-    out.push_str("    if (timeout_ns >= 0) { ULONGLONG millis = (ULONGLONG)(timeout_ns / 1000000LL) + (timeout_ns % 1000000LL != 0); deadline = GetTickCount64() + millis; }\n");
+    out.push_str("    if (timeout_ns > 0) { ULONGLONG millis = (ULONGLONG)(timeout_ns / 1000000LL) + (timeout_ns % 1000000LL != 0); deadline = GetTickCount64() + millis; }\n");
     out.push_str("    EnterCriticalSection(&channel->lock);\n");
     out.push_str("    while (channel->count == 0 && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
@@ -432,7 +432,7 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    }\n");
     out.push_str("#else\n");
     out.push_str("    struct timespec deadline = {0};\n");
-    out.push_str("    if (timeout_ns >= 0) deadline = sk_channel_deadline(timeout_ns);\n");
+    out.push_str("    if (timeout_ns > 0) deadline = sk_channel_deadline(timeout_ns);\n");
     out.push_str("    if (pthread_mutex_lock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel receive lock failed\");\n");
     out.push_str("    while (channel->count == 0 && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");

@@ -9,7 +9,8 @@
 а не текущую Unicode-модель. В частности, старые оценки индексации Text нельзя
 переносить на UTF-8 Text. Актуальный desktop File/Path-проход:
 [File/Path checkpoint](#file-path-2026-10-28) и
-[Memory checkpoint](#memory-2026-10-28) от 28 октября.
+[Memory checkpoint](#memory-2026-10-28) от 28 октября. Следующий desktop slice:
+[Task/Channel checkpoint](#task-channel-2026-10-28).
 
 ## Методика
 
@@ -900,3 +901,157 @@ safety test выполняются обычно. Для ASan/UBSan в WSL вкл
 `SKADI_AUDIT_SANITIZERS=address,undefined`, leak detection и halt-on-error,
 а report directory не задавать. Embedded hardware, arbitrary concurrency
 schedules и performance больших nested aggregates остаются отдельной работой.
+
+## Desktop Task/Channel checkpoint 2026-10-28 {#task-channel-2026-10-28}
+
+Memory checkpoint закоммичен отдельно как `b3d3298`. Ниже — следующий проход:
+статический анализ → исходные замеры → исправления подтверждённых расходов →
+повторные замеры, ownership/failure/cancellation проверки и санитайзеры.
+Без worker pool, скрытой очереди Task, нового scheduler или изменения snapshots.
+
+### Статическая карта
+
+| Операция | Необходимая работа | Подтверждённое лишнее / результат |
+|---|---|---|
+| Task launch | Owning envelope, captures, native thread, synchronization state | Desktop выделял отдельный 16-byte SkTaskLaunch для task/entry. Entry теперь хранится в уже существующем SkTask; одна allocation/free пара удалена |
+| Text capture | O(bytes + checkpoints), independent heap clone | Один payload allocation, без UTF-8 revalidation; сохранено |
+| List capture | O(elements + нужные managed payloads), independent mutable backing | Named Int List копируется один раз; fresh storage может передаваться. Existing payload suites проверяют compound ownership |
+| Wait | Native join, распространение failure, получение результата | Same-allocator owning result может быть принят без копии; региональный результат копируется. Join не заменяется detach |
+| Scalar queue send/receive | Lock, два memcpy payload через кольцевой buffer, notification | Steady-state host allocations и Unicode scans отсутствуют |
+| Scalar try_send | Один try-lock и попытка публикации | Удалён preflight try-lock, не защищавший snapshot: у POD его нет |
+| Managed try_send | Evaluate argument, preflight, snapshot, публикация | Preflight сохранён; full/closed/busy reject existing payload не копирует. Race после preflight может потребовать snapshot/drop |
+| Blocking/timed managed send | Prepare owning snapshot, wait/publication, cleanup при отказе | Подготовка перед timeout/closed — текущий контракт; не «оптимизирована» ценой смены порядка эффектов |
+| Queue timeout 0ns | Проверка queue state под lock, немедленный status при отсутствии места/данных | Удалено построение deadline и чтение часов. Positive timeout и budget до lock acquisition не сдвинуты |
+| Channel create/destroy | Два calloc, sync primitives; очистка unread owning messages | Отдельного constructor benchmark в этом проходе нет; не заявляем его оптимальным или allocation-free |
+
+Desktop entry/context публикуются до CreateThread/pthread_create, остаются по
+стабильному адресу до join. Удаление launch allocation не меняет ownership.
+SkTask вырос на один указатель (8 байт x86-64): он остаётся до завершения Task,
+тогда как прежний launch-object освобождался в начале worker. Общая сумма
+requested bytes в измеренных envelope уменьшилась на 8 байт/Task; steady-state
+envelope стал на 8 байт больше. OS thread stacks/TCB и CRT internals не измерены.
+ESP task launch implementation не менялась.
+
+### Измерения операций
+
+`tests/concurrency_cost_contracts.rs` и `tests/support/concurrency_probe.rs`:
+30 source-сценариев при O0/O2, n=32/128/512. Task captures scalar/Text/Int List,
+scalar try-send/receive, zero-timeout send/receive, Text/List snapshots и
+full/closed/zero-timeout full reject. На payload размер выполняется 8 Task или
+8 успешных managed message pairs; число scalar/reject повторений равно n.
+
+Counters atomic, включая host allocation/free/live peak, memcpy, UTF-8 measure,
+preflight/raw operations, clock API calls и launch attempts. Begin/end вызываются
+controller после join предыдущих workers; сами snapshots counters не используются
+конкурентно. Exit guard проверяет нулевой остаток runtime host allocations.
+Peak — дополнительные live requested bytes сверх исходных значений, не RSS,
+не все OS allocations, не thread stack reservation. Probe сохраняет max_align_t
+alignment; его tracking headers исключены из отчёта. Timings без instrumentation.
+
+Windows x86-64 MinGW GCC 15.2.0 и WSL Linux GCC 11.4.0 дали одинаковые counts
+в этих сценариях; envelope requested bytes/peak отличаются по platform layout.
+Ниже requested bytes и peak для Windows, n=512:
+
+| Восемь Task | Host allocations до → после | Requested bytes до → после | Peak extra bytes до → после |
+|---|---:|---:|---:|
+| Scalar | 16 → 8 | 1 216 → 1 152 | 152 → 144 |
+| Text, 512 Unicode scalars | 24 → 16 | 10 888 → 10 824 | 1 361 → 1 353 |
+| Int List, 512 элементов | 24 → 16 | 18 240 → 18 176 | 2 280 → 2 272 |
+
+Размеры 32/128/512 не меняют число capture/envelope allocations; requested
+storage и payload copy bytes растут линейно. UTF-8 revalidation bytes во всех
+измеренных операциях равны нулю.
+
+| Queue, 512 попыток или 8 managed pairs | До | После |
+|---|---:|---:|
+| Scalar try-send preflight calls | 512 | 0 |
+| Scalar raw try-send calls | 512 | 512 |
+| Zero-timeout scalar pair clock API calls | 1 024 | 0 |
+| Text send_for(0ns), full queue, clock API calls | 512 | 0 |
+| Existing Text full/closed try_send allocations/copy bytes | 0 / 0 | 0 / 0 |
+| Text successful pairs, payload allocations | 8 | 8 |
+| Int List successful pairs, backing allocations | 8 | 8 |
+
+Full queue send_for(0ns) с Text по-прежнему создаёт 512 snapshots и освобождает
+их при отказе; maximum одновременно живого snapshot один, не 512. Для n=512
+это 606 720 requested bytes суммарно и 1 185 peak extra bytes. Threshold/GC не
+добавлены, ошибка не становится скрытым изменением порядка вычисления аргумента.
+
+### Полные программы
+
+Четыре сценария, n=64/512/4096, O0/O2, warm-up + медиана трёх запусков:
+native run/wait n раз; 32*n scalar try-send/receive pairs; 32*n zero-timeout pairs;
+producer Task и caller-consumer с channel capacity 16 и n сообщений.
+Process duration включает все 12 сценариев и teardown; internal duration
+снимается отдельно. Это не одинаковое число сообщений во всех сценариях.
+
+O2, n=4096, миллисекунды, до → после:
+
+| Сценарий | Windows | WSL Linux |
+|---|---:|---:|
+| 4096 Task run/wait | 417,717 → 412,067 | 370,447 → 348,964 |
+| 131072 scalar try pairs | 5,523 → 4,087 | 4,819 → 3,474 |
+| 131072 scalar zero-timeout pairs | 4,618 → 4,304 | 9,504 → 4,256 |
+| 4096 сообщений producer/consumer | 0,546 → 0,541 | 15,000 → 14,658 |
+
+Это наблюдения одного окружения, не универсальная гарантия ускорения. Для
+маленьких сценариев scheduler noise особенно заметен; native thread creation
+остаётся намного дороже удалённого malloc. Queues не объявляются lock-free,
+fairness и latency не выводятся из этих throughput measurements.
+
+### Regression coverage и обнаруженный frontend gap
+
+Дополнительный stress запускает пять producers на одном канале capacity 1:
+проверяются все 320 сообщений, порядок/отсутствие дублей внутри каждого producer,
+сумма и cleanup leases/allocations. Это safety
+coverage, не сравнительный MPSC benchmark. Другой regression фиксирует
+однократное вычисление scalar try_send argument, full/closed/drain status,
+zero-timeout receive/send и ErrorReason. Существующие source suites покрывают
+partial captures, envelope/native creation failures, timeout/retry/stop, blocked
+send cancellation, failed publication race, region receive, compound snapshots
+и отдельные Text/List value semantics.
+
+Финальная сверка 2026-10-29: пять targeted suites зелёные на Windows и WSL
+ASan/UBSan с leak detection — по 54 содержательных tests, плюс возвращающийся
+без report directory timing-test (Cargo reports 55 passed). Отдельный TSan
+прогон новых budgets и safety cases зелёный, включая пять producers, вместе
+с отрицательным контролем. Shared emitted-runtime fingerprints обновлены и
+проверены; ESP runtime fingerprints при этом не изменялись этим проходом.
+Отдельный regression после этого прогона проверяет отказ native thread creation
+после sync setup с owning Text/List captures и Channel owner: Windows и WSL
+ASan/UBSan зелёные, worker не стартует, runtime allocations освобождаются.
+
+**TC-FRONTEND-01 (открыт; вне cost fixes).**
+`new Int value = queue.receive_for(0ns) on error { return 1 }` отвергается как
+SC-SEM-030 «unknown function ... in fallible declaration». Раздельные declaration
+и assignment поддерживаются и используются в benchmark. Это несовпадение
+поверхностей, не запрет timeout для scalar payload. Tracked repro:
+`docs/repros/channel-scalar-receive-declaration.skd`. Исправление semantic rules
+в этот проход не включено; ограничение отмечено в RU/EN Channel reference.
+
+### Evidence и границы
+
+Raw CSV, generated Skadi/C и environment:
+`target/concurrency-cost-audit/{windows,linux}-{before,after}/`.
+Логи targeted tests и sanitizers рядом. Значимые результаты сохранены здесь;
+target artifacts игнорируются Git.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/concurrency-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_CONCURRENCY_REPORT_DIR = "target/concurrency-cost-audit/local"
+cargo test --test concurrency_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_CONCURRENCY_REPORT_DIR
+```
+
+Без report directory timing-test сразу возвращается, budgets и safety tests
+выполняются. ASan/UBSan и TSan запускать в WSL раздельно, без report directory,
+с соответствующим `SKADI_AUDIT_SANITIZERS` и halt-on-error. TSan negative control
+теперь использует startup barrier и повторные намеренно несинхронизированные
+записи: прежняя one-shot гонка один раз не была обнаружена. Контроль не отключён
+и по-прежнему требует настоящий `ThreadSanitizer: data race` report.
+
+Остаются отдельные измерения constructor/large queue capacity, timed positive
+contention, sustained MPSC/MPMC throughput, Task return-heavy workloads и больших
+nested managed records. Embedded hardware не проверялся; full language suite
+не запускался. Этот desktop slice не закрывает весь COST-07.

@@ -16,10 +16,10 @@ fn e2e_task_and_channel_startup_faults_are_coded_without_starting_worker() {
             false,
         ),
         (
-            "task_launch",
-            "fn worker() { output(\"unexpected worker\") }\naudit_alloc(1)\nTask task = run worker()\nwait task\n",
+            "task_context_with_capture",
+            "fn worker(Text text) { output(\"unexpected worker\") }\nnew Text value=\"capture\"\naudit_alloc(0)\nTask task = run worker(value)\nwait task\n",
             "SC-RT-301",
-            "native task creation failed",
+            "task context allocation failed",
             false,
         ),
         (
@@ -70,8 +70,8 @@ static void audit_startup_verify(void) {
             if native_failure {
                 // Cross-platform seam avoids mocking the machine's global
                 // CreateThread/pthread_create, and never launches a thread.
-                let windows = "CreateThread(NULL, 0, sk_task_platform_entry, launch, 0, NULL)";
-                let posix = "pthread_create(&task->thread, NULL, sk_task_platform_entry, launch)";
+                let windows = "CreateThread(NULL, 0, sk_task_platform_entry, task, 0, NULL)";
+                let posix = "pthread_create(&task->thread, NULL, sk_task_platform_entry, task)";
                 assert!(c.contains(windows) && c.contains(posix));
                 c = c
                     .replace(windows, "(++audit_fault_hits, (HANDLE)NULL)")
