@@ -10,7 +10,8 @@
 переносить на UTF-8 Text. Актуальный desktop File/Path-проход:
 [File/Path checkpoint](#file-path-2026-10-28) и
 [Memory checkpoint](#memory-2026-10-28) от 28 октября. Следующий desktop slice:
-[Task/Channel checkpoint](#task-channel-2026-10-28).
+[Task/Channel checkpoint](#task-channel-2026-10-28). Большие вложенные структуры:
+[Unicode record checkpoint](#nested-records-2026-10-29).
 
 ## Методика
 
@@ -183,7 +184,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Unicode desktop File/Path slice проверен 2026-10-28; остальное отдельно | Canvas/Window, Task throughput, large/deep structs, larger inputs | Dedicated budgets + whole-program timings, без flaky timing assertions; File/Path checkpoint ниже |
+| COST-07 | Unicode desktop File/Path, Memory, Task/Channel и bounded nested-record slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, новые формы больших aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1068,6 +1069,144 @@ Remove-Item Env:SKADI_CONCURRENCY_REPORT_DIR
 и по-прежнему требует настоящий `ThreadSanitizer: data race` report.
 
 Остаются отдельные измерения constructor/large queue capacity, timed positive
-contention, sustained MPSC/MPMC throughput, Task return-heavy workloads и больших
-nested managed records. Embedded hardware не проверялся; full language suite
-не запускался. Этот desktop slice не закрывает весь COST-07.
+contention, sustained MPSC/MPMC throughput и Task return-heavy workloads. Большие
+nested managed records рассмотрены следующим отдельным checkpoint. Embedded
+hardware не проверялся; full language suite не запускался. Этот desktop slice
+не закрывает весь COST-07.
+
+<a id="nested-records-2026-10-29"></a>
+## Unicode nested records: 2026-10-29
+
+Статический аудит → paired measurements → исправление подтверждённых расходов.
+Текущий Unicode backend, не исторические byte backend numbers из
+[struct report от 9 октября](STRUCT_COST_REPORT_RU.md). Syntax, public C carrier
+layout и самостоятельность значений не менялись; GC/refcount для struct не добавлены.
+
+### Подтверждённая лишняя работа
+
+Вложенный record хранился inline. Его `empty` сначала обнулял root целиком, затем
+повторно создавал пустые дочерние records. Публичный transactional `copy` делал
+это снова на каждом уровне, хотя внешний fresh результат уже готов и владеет
+cleanup. На цепочке глубины d рекурсивный `empty` имел квадратичный номинальный
+объём обнуления inline поддеревьев. Поскольку `copy` повторял `empty` на каждом
+уровне, суммарный nominal volume в этой форме рос кубически; helper calls и
+cleanup — квадратично. Это оценка generated C до optimizer, не физических записей
+памяти или времени исполнения. Для вложенных literals добавлялись временные
+owners и `take` каждого поддерева. POD-only records также проходили рекурсивный
+cleanup без освобождаемого payload.
+
+Теперь root обнуляется один раз, приватный `init` только устанавливает allocator
+metadata по managed полям. Приватный `copy_fields` заполняет уже подготовленный
+fresh record; одна внешняя транзакция освобождает частичный результат при отказе
+и заменяет target только при успехе. POD-only copy — carrier assignment, drop —
+пустая операция. Вложенные literals сразу заполняют свои поля в свежем root,
+без промежуточных owners. Порядок вычисления полей не изменён.
+
+Необходимые payload snapshots сохранены. Обычный параметр по значению не стал
+скрытым borrow; named argument снимает свой снимок до вычисления последующих
+аргументов. `view` использует прежний pointer ABI без owning-копии. Fresh results
+могут передаваться без payload-copy при совместимом allocator; переход между
+регионами по-прежнему требует независимого хранения. Это не обещание отсутствия
+implicit C struct/ABI copies или constant-time передачи большого carrier.
+
+### Operation budgets
+
+`tests/nested_record_cost_contracts.rs` и `tests/support/record_probe.rs`:
+114 source-сценариев при O0/O2. Цепочки глубины 1/4/16 с Text и Int на каждом
+уровне, payload 16/256/4096 bytes; POD-only цепочки; широкие records с 4/16/64
+дочерними Text-bearing records. Операции: copy, value/view argument, owned return,
+factory, fresh factory argument, edit одного leaf, cross-region copy.
+Fixtures создаются до measured interval, результаты операций проверяются.
+
+Counters измеряют Unicode allocation requests (heap **или** регион), requested
+bytes, explicit memcpy bytes, UTF-8 measure bytes и вызовы record helpers.
+`empty_object_bytes` — сумма `sizeof(record)` при входах в `empty`: номинальный
+объём aggregate zero-initializations в generated C. Это **не** измеренные физические
+записи памяти, не peak stack и не implicit carrier copies; optimizer может
+устранить часть работы. Probe однопоточный; concurrent workloads им не измеряются.
+Exit guard отдельно проверяет отсутствие оставшихся tracked heap allocations.
+
+Windows x86-64 / MinGW GCC 15.2.0 и WSL Linux x86-64 / GCC 11.4.0 дали одинаковые
+counts в этой матрице. Копия цепочки с 256-byte Text в каждом узле, до → после:
+
+| Глубина | `empty` calls | Номинальные empty bytes | `drop` calls | Public `copy` calls | Payload allocations |
+|---|---:|---:|---:|---:|---:|
+| 1 | 2 → 2 | 80 → 80 | 1 → 1 | 1 → 1 | 1 → 1 |
+| 4 | 14 → 2 | 1 200 → 320 | 10 → 4 | 4 → 1 | 4 → 4 |
+| 16 | 152 → 2 | 38 080 → 1 280 | 136 → 16 | 16 → 1 | 16 → 16 |
+
+Для глубины 16 по-прежнему нужны 5 008 requested bytes и 4 112 explicit copied
+bytes, без UTF-8 revalidation. После исправления дополнительно видны 32 `init`
+и 16 `copy_fields`: прежние обходы не «исчезли из счётчика», а заменены двумя
+линейными initialization passes и одним fill pass. Для value argument nominal
+empty volume снизился с 43 520 до 1 920 bytes, для factory — с 87 040 до 3 840.
+Factory `take` calls: 17 → 2. Во всех размерах `view` имеет нулевые owning/helper
+counters; изменение leaf делает одну payload allocation независимо от depth/width.
+Factory использует статические Text literals: ноль allocations здесь не является
+обещанием для constructors с динамическими строками.
+
+### Uninstrumented программы
+
+Один warm-up и медиана трёх запусков, O0/O2. Каждая из 15 операций-сценариев
+(depth 1/4/16 × copy/value/view/echo/factory) выполняется 2 000 раз с payload
+256 bytes/поле. Internal timer включает loop и cleanup локальных результатов;
+начальный fixture создаётся до timer. Process duration включает все 15 сценариев,
+их setup, output и teardown. В CSV это process duration запуска с median internal
+interval, а не отдельная медиана process duration.
+
+O2, depth 16, миллисекунды, до → после:
+
+| 2 000 операций | Windows | WSL Linux |
+|---|---:|---:|
+| Copy | 7,627 → 2,613 | 8,971 → 1,426 |
+| Value argument | 8,237 → 2,755 | 10,274 → 1,810 |
+| Value argument + owning return | 11,098 → 3,259 | 15,463 → 2,662 |
+| Factory с вложенными literals | 11,459 → 0,649 | 17,205 → 1,111 |
+
+Process duration этих O2 запусков: примерно 51,6 → 23,7–24,6 ms Windows и
+56,4–56,6 → 10,6 ms WSL. Это один synthetic workload, не универсальный speedup.
+Для depth 1 заметного ускорения нет: Windows copy 0,376 → 0,390 ms. `view` loop
+занимает около 0,004–0,005 ms для depth 16, но optimizer может сворачивать
+неизменные чтения; из этого нельзя вывести нулевую стоимость произвольной функции.
+CI фиксирует operation budgets, не wall-clock thresholds.
+
+### Безопасность и воспроизведение
+
+Отдельные cases перебирают отказ каждой из 16 payload allocations при deep copy:
+старый target и source не меняются, частичный heap результат освобождается.
+Проверяются self-copy, embedded NUL/Unicode metadata, fixed-region OOM,
+grow-region copy → независимый heap результат → reset региона.
+В bump-регионе неудачные allocations не возвращают budget поэлементно: cleanup
+сохраняет lifetime, reclaim происходит при `reset`, как и раньше.
+
+Constructor regression проверяет прежний порядок эффектов, RHS aliases старого
+значения и восемь точек allocation failure: подготовка четырёх Text и их перенос
+между allocators. Ещё один regression фиксирует value snapshot до последующего
+mutating argument, независимость полей и owning return. Соседние suites проверяют
+List/record composition, методы/borrows, recovery, регионы и Task/Channel snapshots.
+
+Проверка: 91 distinct содержательный core test зелёный и на Windows, и на WSL
+ASan/UBSan с leak detection; отдельно зелёный sanitizer negative control. Один
+opt-in timing-test без report directory возвращается сразу и не включён в эти 91.
+TSan: три выбранных aggregate Task/Channel tests и отрицательный контроль зелёные.
+Library Clippy и strict HTML build также зелёные. Эти проверки не заменяют полный
+language/CLI suite; последний в этом проходе не запускался.
+
+Raw CSV, Skadi/C и environment:
+`target/nested-record-cost-audit/{windows,linux}-{before,after}/`.
+Значимые результаты сохранены здесь; ignored target artifacts не входят в Git.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/nested-record-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_RECORD_REPORT_DIR = "target/nested-record-cost-audit/local"
+cargo test --test nested_record_cost_contracts -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_RECORD_REPORT_DIR
+```
+
+Без report directory timings не запускаются; operation budgets и safety cases
+остаются активны. Sanitizer-прогоны выполнять без report directory.
+Фикс не измеряет peak stack, крупные рекурсивные графы через Lists, heterogeneous
+dynamic List payloads или end-to-end игровой workload. Изменение carrier ABI,
+скрытые borrows и ослабление OOM/lifetime гарантий не входят в этот checkpoint.
+Embedded hardware и полный language suite не запускались.

@@ -1,8 +1,12 @@
 # Стоимость struct: subtree replacement и Task adoption
 
-Дата: 2026-10-09. COST-05 для текущего struct lowering.
+Дата: 2026-10-09. Исторический COST-05 для прежнего byte backend.
 Baseline compiler: `bd7bf3f`; Windows x86-64 / MinGW GCC 15.2.0.
 Протокол владения и source syntax не изменены.
+
+Текущий Unicode backend и большие вложенные records проверены отдельно:
+[checkpoint от 29 октября](TYPE_COST_AUDIT_RU.md#nested-records-2026-10-29).
+Числа этого отчёта не следует переносить на новую реализацию Text/struct.
 
 ## Что изменено
 

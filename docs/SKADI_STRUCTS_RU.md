@@ -54,6 +54,23 @@ new Int current = counter.bump(2)
 вложенного struct готовит и заменяет только это поддерево; остальные поля родителя
 не копируются. При OOM старое поддерево остаётся действительным.
 
+Для чтения большой структуры явно выбирайте `view`, если самостоятельный снимок
+не нужен. Параметр по значению копирует поддержанные owning поля; его стоимость
+зависит от объёма данных, а не только от числа полей в сигнатуре.
+
+```skadi
+struct Report { Text title Int List samples }
+fn sample_count(view Report report) returns Int {
+    return len(report.samples)
+}
+new Report report = {title = "Measurements", samples = [10, 20, 30]}
+output(sample_count(view report)) // 3, без копии report и samples
+```
+
+Вложенный literal создаётся сразу в свежей структуре, без отдельной owning-копии
+каждого промежуточного поддерева. Это не отменяет копирование живых значений,
+использованных в его полях, и не гарантирует отсутствие C ABI carrier copies.
+
 ## Краткая запись полей
 
 Field punning сокращает literal, когда имя переменной совпадает с полем:

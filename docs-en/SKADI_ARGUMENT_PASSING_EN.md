@@ -103,7 +103,15 @@ see [ownership](ownership.en.md) for complete examples and branching rules.
 ## Costs and boundaries
 
 Large lists and composite values may cost time and memory to copy. Use `view`
-to read an original and `edit` to change it. `len(values)` and receiver methods
+to read an original and `edit` to change it.
+When passing a live struct by value, its snapshot is prepared before evaluating
+later arguments; subsequent mutation of the original does not change that snapshot.
+This is necessary work when an independent value is intended. A read-only function
+can avoid the owning copy with `view`; the compiler does not silently replace
+ordinary value parameters with borrows. A fresh owning result may be adopted
+without another payload copy, but incompatible allocators still require independent
+storage. Internal C struct/ABI copies are not ruled out by these optimizations.
+`len(values)` and receiver methods
 are not ordinary value-parameter calls: `values.push(...)` changes its receiver.
 
 A synchronous borrow ends with its call. `run` and Channel follow separate

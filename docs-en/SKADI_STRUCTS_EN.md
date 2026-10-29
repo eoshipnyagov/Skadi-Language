@@ -54,6 +54,23 @@ without another copy when allocators match. Assigning a nested struct prepares
 and replaces only that subtree, without copying unrelated parent fields.
 If preparation fails due to OOM, the old subtree remains valid.
 
+Choose `view` explicitly when reading a large struct without needing an independent
+snapshot. A value parameter copies supported owning fields; its cost depends on
+the data volume, not just the number of fields visible in the signature.
+
+```skadi
+struct Report { Text title Int List samples }
+fn sample_count(view Report report) returns Int {
+    return len(report.samples)
+}
+new Report report = {title = "Measurements", samples = [10, 20, 30]}
+output(sample_count(view report)) // 3, without copying report or samples
+```
+
+Nested literals are constructed directly in the fresh struct, without a separate
+owning copy of each intermediate subtree. Existing live values used in fields
+still need their required copies; this does not promise zero C ABI carrier copies.
+
 ## Field shorthand
 
 When variables have the same names as fields, field punning shortens the literal:

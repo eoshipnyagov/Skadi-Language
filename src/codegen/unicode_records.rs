@@ -152,6 +152,11 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
         let ty = Type::Record(*id);
         let c = ty.c();
         out.push_str(&format!("static {c} {}(SkMemoryRegion *);\nstatic void {}({c} *);\nstatic bool {}({c} *, const {c} *);\nstatic bool {}({c} *, {c} *);\n",ty.helper("empty"),ty.helper("drop"),ty.helper("copy"),ty.helper("take")));
+        out.push_str(&format!(
+            "static void {}({c} *, SkMemoryRegion *);\nstatic bool {}({c} *, const {c} *);\n",
+            ty.helper("init"),
+            ty.helper("copy_fields")
+        ));
     }
     let mut resources = vec![false; records.len()];
     for id in order {
@@ -177,33 +182,59 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
             "static {c} {}(SkMemoryRegion *region) {{\n{c} value = {{0}};\n",
             ty.helper("empty")
         ));
-        out.push_str(if resources[id] {
-            "value.__sku_region = region;\n"
+        out.push_str(&if resources[id] {
+            format!("{}(&value,region);\n", ty.helper("init"))
         } else {
-            "value.__sku_region = NULL;\n"
+            "(void)region;\n".into()
         });
+        out.push_str(&format!(
+            "return value;\n}}\nstatic void {}({c} *value, SkMemoryRegion *region) {{\n",
+            ty.helper("init")
+        ));
+        if resources[id] {
+            out.push_str("value->__sku_region = region;\n");
+        } else {
+            out.push_str("(void)value; (void)region;\n");
+        }
+        // Managed field carriers are zero-empty except for allocator identity.
+        // The caller has zeroed the entire inline record, including children.
         for (field, ty) in fields {
-            if ty.managed() {
-                out.push_str(&format!(
-                    "value.{field} = {}(value.__sku_region);\n",
-                    ty.helper("empty")
-                ));
+            if let Type::Record(child) = ty {
+                if resources[*child] {
+                    out.push_str(&format!("{}(&value->{field},region);\n", ty.helper("init")));
+                }
+            } else if ty.managed() {
+                out.push_str(&format!("value->{field}.region = region;\n"));
             }
         }
         out.push_str(&format!(
-            "return value;\n}}\nstatic void {}({c} *value) {{\n",
+            "}}\nstatic void {}({c} *value) {{\n",
             ty.helper("drop")
         ));
+        if !resources[id] {
+            out.push_str("(void)value;\n");
+        }
         for (field, ty) in fields.iter().rev() {
-            if ty.managed() {
+            if ty.managed() && !matches!(ty,Type::Record(child) if !resources[*child]) {
                 out.push_str(&format!("{}(&value->{field});\n", ty.helper("drop")));
             }
         }
-        out.push_str(&format!("}}\nstatic bool {}({c} *target, const {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n{c} fresh = {}(target->__sku_region);\n",ty.helper("copy"),ty.helper("empty")));
+        // Fill only a fresh, already initialized record. The outer copy owns
+        // cleanup of all partially prepared fields and commits exactly once.
+        out.push_str(&format!(
+            "}}\nstatic bool {}({c} *fresh, const {c} *source) {{\n",
+            ty.helper("copy_fields")
+        ));
+        if !resources[id] {
+            out.push_str("*fresh = *source;\n");
+        }
         for (field, ty) in fields {
+            if !resources[id] {
+                break;
+            }
             let call = match ty {
                 Type::Text => Some(format!(
-                    "{}(&fresh.{field}, source->{field}.value, NULL)",
+                    "{}(&fresh->{field}, source->{field}.value, NULL)",
                     ty.helper("copy")
                 )),
                 Type::TextList
@@ -211,31 +242,36 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
                 | Type::Path
                 | Type::PodList(_)
                 | Type::AggregateList(_) => Some(format!(
-                    "{}(&fresh.{field}, &source->{field}, NULL)",
+                    "{}(&fresh->{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
-                Type::Record(_) => Some(format!(
-                    "{}(&fresh.{field}, &source->{field})",
-                    ty.helper("copy")
+                Type::Record(child) if resources[*child] => Some(format!(
+                    "{}(&fresh->{field}, &source->{field})",
+                    ty.helper("copy_fields")
                 )),
                 Type::NominalList(_) => Some(format!(
-                    "{}(&fresh.{field}, &source->{field}, NULL)",
+                    "{}(&fresh->{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
                 Type::ExternalRecordList(_) => Some(format!(
-                    "{}(&fresh.{field}, &source->{field}, NULL)",
+                    "{}(&fresh->{field}, &source->{field}, NULL)",
                     ty.helper("copy")
                 )),
                 _ => None,
             };
             if let Some(call) = call {
-                out.push_str(&format!(
-                    "if (!({call})) {{ {}(&fresh); return false; }}\n",
-                    Type::Record(id).helper("drop")
-                ));
+                out.push_str(&format!("if (!({call})) return false;\n"));
             } else {
-                out.push_str(&format!("fresh.{field} = source->{field};\n"));
+                out.push_str(&format!("fresh->{field} = source->{field};\n"));
             }
+        }
+        out.push_str(&format!("return true;\n}}\nstatic bool {}({c} *target, const {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n",ty.helper("copy")));
+        if resources[id] {
+            out.push_str(&format!("{c} fresh = {}(target->__sku_region);\nif (!{}(&fresh,source)) {{ {}(&fresh); return false; }}\n",ty.helper("empty"),ty.helper("copy_fields"),ty.helper("drop")));
+        } else {
+            out.push_str("*target = *source; return true;\n}\n");
+            out.push_str(&format!("static bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n*target = *source; *source = {}(NULL); return true;\n}}\n",ty.helper("take"),ty.helper("empty")));
+            continue;
         }
         out.push_str(&format!("{}(target); *target = fresh; return true;\n}}\nstatic bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\nif (target->__sku_region == source->__sku_region) {{ {}(target); *target = *source; *source = {}(source->__sku_region); return true; }}\nif (!{}(target, source)) return false;\n{}(source); *source = {}(source->__sku_region); return true;\n}}\n",ty.helper("drop"),ty.helper("take"),ty.helper("drop"),ty.helper("empty"),ty.helper("copy"),ty.helper("drop"),ty.helper("empty")));
     }
