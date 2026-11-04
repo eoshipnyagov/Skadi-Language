@@ -145,7 +145,7 @@ impl Lowerer {
                     return Ok(result);
                 }
                 if payload.managed() {
-                    self.assign_managed(&snapshot, &value, value.owned);
+                    self.assign_fresh(&snapshot, &value, value.owned);
                 }
                 let timeout = if method == "send_for" {
                     self.channel_timeout(&args[1])?

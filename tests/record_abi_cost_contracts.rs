@@ -1,4 +1,6 @@
 //! Private record ABI: compiler stack reports and uninstrumented program timings.
+#[path = "support/record_carrier_report.rs"]
+mod carriers;
 #[path = "support/record_probe.rs"]
 mod probe;
 mod support;
@@ -106,14 +108,20 @@ fn report_record_stack_and_programs() {
     assert!(support::audit_sanitizer_mode().is_none());
     let cc = support::compiler().expect("record ABI report requires compiler");
     let replay = std::env::var_os("SKADI_ABI_REPLAY").is_some();
+    let helper_samples = std::env::var_os("SKADI_ABI_SAMPLE_HELPERS").is_some();
     std::fs::create_dir_all(&root).unwrap();
     let mut stack_csv = "shape,width,optimization,depth,result,sampled_stack_distance\n".to_owned();
     let mut frames_csv = "shape,width,optimization,function,frame_bytes,qualifier\n".to_owned();
     let mut time_csv = "shape,width,optimization,operation,internal_ns,process_ns\n".to_owned();
+    let mut helper_csv = "shape,width,optimization,operation,sampled_stack_distance\n".to_owned();
+    let mut unprobed_csv = "shape,width,optimization,function,frame_bytes,qualifier\n".to_owned();
     for managed in [false, true] {
         let shape = if managed { "managed" } else { "pod" };
         for width in [8, 64, 256] {
-            let source = fixture(managed, width);
+            let mut source = fixture(managed, width);
+            if helper_samples {
+                source = format!("external fn carrier_report()\n{source}\ncarrier_report()\n");
+            }
             let stem = format!("{shape}_{width}");
             let (stack, plain) = if replay {
                 assert_eq!(
@@ -128,9 +136,19 @@ fn report_record_stack_and_programs() {
             } else {
                 let generated = generate(&source);
                 std::fs::write(root.join(format!("{stem}.skd")), source).unwrap();
-                let stack = format!("{generated}\n{STACK}");
+                let extra = if helper_samples {
+                    carriers::workloads(&generated, managed)
+                } else {
+                    String::new()
+                };
+                let stack_source = if helper_samples {
+                    carriers::sample_helpers(&generated)
+                } else {
+                    generated.clone()
+                };
+                let stack = format!("{stack_source}\n{STACK}\n{extra}");
                 // Keep stack sampling out of the timed production-code build.
-                let plain = format!("{}{STUBS}", generated.replace("sp_tick();", ""));
+                let plain = format!("{}{STUBS}\n{extra}", generated.replace("sp_tick();", ""));
                 std::fs::write(root.join(format!("{stem}_stack.c")), &stack).unwrap();
                 std::fs::write(root.join(format!("{stem}_time.c")), &plain).unwrap();
                 (stack, plain)
@@ -162,6 +180,10 @@ fn report_record_stack_and_programs() {
                     )
                     .unwrap();
                 }
+                for line in stdout.lines().filter(|l| l.starts_with("helper_stack,")) {
+                    let p: Vec<_> = line.split(',').collect();
+                    writeln!(helper_csv, "{shape},{width},{opt},{},{}", p[1], p[2]).unwrap();
+                }
                 let mut found = false;
                 for file in std::fs::read_dir(&ws.0).unwrap() {
                     let path = file.unwrap().path();
@@ -175,6 +197,7 @@ fn report_record_stack_and_programs() {
                                 if name.starts_with("__sku_")
                                     || name == "main"
                                     || name.starts_with("sk_unicode_record_")
+                                    || name.starts_with("carrier_")
                                 {
                                     writeln!(
                                         frames_csv,
@@ -202,8 +225,37 @@ fn report_record_stack_and_programs() {
                     "{}",
                     String::from_utf8_lossy(&out.stderr)
                 );
+                if helper_samples {
+                    // Keep sampler effects separate from compiler-reported helper frames.
+                    support::build(&cc, &plain, &ws.0, &flags).unwrap();
+                    for file in std::fs::read_dir(&ws.0).unwrap() {
+                        let path = file.unwrap().path();
+                        if path.extension().is_some_and(|e| e == "su") {
+                            let report = std::fs::read_to_string(path).unwrap();
+                            std::fs::write(root.join(format!("{stem}_unprobed_{opt}.su")), &report)
+                                .unwrap();
+                            for line in report.lines() {
+                                let p: Vec<_> = line.split('\t').collect();
+                                if p.len() == 3 {
+                                    let name = p[0].rsplit(':').next().unwrap();
+                                    if name.starts_with("sk_unicode_record_")
+                                        || name.starts_with("carrier_")
+                                    {
+                                        writeln!(
+                                            unprobed_csv,
+                                            "{shape},{width},{opt},{name},{},\"{}\"",
+                                            p[1], p[2]
+                                        )
+                                        .unwrap();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 let exe = support::build(&cc, &plain, &ws.0, &[opt]).unwrap();
-                let mut rows = vec![Vec::new(); 5];
+                let count = if helper_samples { 9 } else { 5 };
+                let mut rows = vec![Vec::new(); count];
                 for run in 0..4 {
                     let begin = std::time::Instant::now();
                     let out = support::execute(&exe, &ws.0, &[], "");
@@ -215,7 +267,7 @@ fn report_record_stack_and_programs() {
                     );
                     let stdout = String::from_utf8(out.stdout).unwrap();
                     let times: Vec<_> = stdout.lines().filter(|l| l.starts_with("time,")).collect();
-                    assert_eq!(times.len(), 5);
+                    assert_eq!(times.len(), count);
                     for (i, line) in times.iter().enumerate() {
                         let p: Vec<_> = line.split(',').collect();
                         if run > 0 {
@@ -234,11 +286,15 @@ fn report_record_stack_and_programs() {
     std::fs::write(root.join("stack.csv"), stack_csv).unwrap();
     std::fs::write(root.join("frames.csv"), frames_csv).unwrap();
     std::fs::write(root.join("timings.csv"), time_csv).unwrap();
+    if helper_samples {
+        std::fs::write(root.join("helper-stack.csv"), helper_csv).unwrap();
+        std::fs::write(root.join("unprobed-frames.csv"), unprobed_csv).unwrap();
+    }
     let version = std::process::Command::new(cc)
         .arg("--version")
         .output()
         .unwrap();
-    std::fs::write(root.join("environment.txt"),format!("os={} arch={} replay={}\n{}\nstack: O0/O2, fno-inline, fno-optimize-sibling-calls; timings: natural O0/O2, warmup=1 median=3\n2000 calls per time interval; process includes all 5 intervals and 3 recursive samples\n",std::env::consts::OS,std::env::consts::ARCH,replay,String::from_utf8_lossy(&version.stdout))).unwrap();
+    std::fs::write(root.join("environment.txt"),format!("os={} arch={} replay={} helper_samples={}\n{}\nstack: O0/O2, fno-inline, fno-optimize-sibling-calls; timings: natural O0/O2, warmup=1 median=3\n2000 operations per interval (take: 2000 round trips); process includes all intervals and 3 recursive samples\n",std::env::consts::OS,std::env::consts::ARCH,replay,helper_samples,String::from_utf8_lossy(&version.stdout))).unwrap();
 }
 
 fn run_c(c: &str, expected: &[&str]) {
@@ -296,6 +352,11 @@ output(capture(original,later(edit original)),"|",original.f000)
                 literal(managed, width)
             );
             let c = generate(&source);
+            let user = &c[c.find("bool __sku_0(").unwrap()..];
+            assert!(
+                !user.contains("sk_unicode_record_0_empty("),
+                "hot initialization must not return a full carrier"
+            );
             for line in c.lines().filter(|line| line.starts_with("bool __sku_")) {
                 let params = line.split_once('(').unwrap().1.split(')').next().unwrap();
                 for param in params.split(',').map(str::trim) {
@@ -307,8 +368,12 @@ output(capture(original,later(edit original)),"|",original.f000)
                     }
                 }
             }
-            let expected = if managed { "2|1|7" } else { "2|0|0" };
-            run_c(&probe::instrument(&c), &[expected, "2|0|0", "1|7", "1|99"]);
+            let expected = if managed {
+                format!("2|1|{}", 7 + width * 4)
+            } else {
+                "2|0|0".into()
+            };
+            run_c(&probe::instrument(&c), &[&expected, "2|0|0", "1|7", "1|99"]);
         }
     }
 }

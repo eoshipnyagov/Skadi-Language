@@ -182,7 +182,7 @@ fn depth_width_and_payload_operation_budgets() {
         assert_eq!(stdout.lines().count(), 114, "{stdout}");
         for line in stdout.lines() {
             let p: Vec<_> = line.split(',').collect();
-            assert_eq!(p.len(), 16, "{line}");
+            assert_eq!(p.len(), 5 + probe::METRICS.len(), "{line}");
             let n: u64 = p[1].parse().unwrap();
             let payload: u64 = p[2].parse().unwrap();
             let result: u64 = p[4].parse().unwrap();
@@ -214,7 +214,7 @@ fn depth_width_and_payload_operation_budgets() {
             assert!(m[6] <= 8 * nodes, "linear drop traversal: {line}");
             assert!(m[9] <= 8 * nodes, "linear region initialization: {line}");
             if matches!(p[3], "copy" | "value" | "echo" | "region_copy") {
-                assert_eq!(m[7], 1, "one outer transaction: {line}");
+                assert_eq!(m[7] + m[12], 1, "one outer public/fresh copy: {line}");
                 assert_eq!(
                     m[10],
                     if p[0] == "P" { 0 } else { nodes },
@@ -228,10 +228,14 @@ fn depth_width_and_payload_operation_budgets() {
             }
             if p[3] == "factory" {
                 assert!(
-                    m[8] <= 2,
+                    m[8] + m[13] <= 2,
                     "nested literals need no intermediate takes: {line}"
                 );
             }
+            assert!(
+                m[11] <= 8 * nodes,
+                "linear in-place reset traversal: {line}"
+            );
             if p[3] == "view" {
                 assert_eq!(
                     m.iter().sum::<u64>(),

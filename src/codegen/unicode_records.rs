@@ -2,6 +2,76 @@
 use super::unicode_lowering::{Record, Type};
 use crate::ast_nodes::{BorrowMode, FunctionParam, Program, Statement};
 
+fn reset_fields(
+    out: &mut String,
+    prefix: &str,
+    c: &str,
+    fields: &[(String, Type)],
+    records: &[Record],
+) {
+    let integer_zero = |ty: &Type| {
+        matches!(
+            ty,
+            Type::Int
+                | Type::Fixed(_)
+                | Type::Bool
+                | Type::Char
+                | Type::Symbol
+                | Type::Nominal(_)
+                | Type::ErrorReason
+                | Type::FileMode
+                | Type::Time
+                | Type::Duration
+                | Type::ByteSize
+                | Type::Key
+                | Type::MouseButton
+        )
+    };
+    let mut index = 0;
+    while index < fields.len() {
+        let (field, ty) = &fields[index];
+        let end = index
+            + fields[index..]
+                .iter()
+                .take_while(|(_, ty)| integer_zero(ty))
+                .count();
+        if end - index >= 4 {
+            // All-bits-zero represents integer zero, not necessarily pointer/float zero.
+            let last = &fields[end - 1].0;
+            out.push_str(&format!("memset(&{prefix}{field},0,offsetof({c},{last})+sizeof({prefix}{last})-offsetof({c},{field}));\n"));
+            index = end;
+        } else {
+            reset_field(out, &format!("{prefix}{field}"), *ty, records);
+            index += 1;
+        }
+    }
+}
+
+fn reset_field(out: &mut String, place: &str, ty: Type, records: &[Record]) {
+    match ty {
+        Type::Record(_) => out.push_str(&format!("{}(&{place},region);\n",ty.helper("reset"))),
+        Type::ExternalRecord(id) => {
+            reset_fields(out,&format!("{place}."),&ty.c(),&records[id].fields,records);
+        }
+        Type::Text => out.push_str(&format!("{place}.value.block = NULL; {place}.region = region; {place}.borrowed = false;\n")),
+        Type::Path => out.push_str(&format!("{place}.data = NULL; {place}.bytes = 0; {place}.region = region; {place}.borrowed = false;\n")),
+        ty if ty.managed() => out.push_str(&format!("{place}.data = NULL; {place}.length = 0; {place}.capacity = 0; {place}.region = region;\n")),
+        Type::Vec2 | Type::Vec3 | Type::Vec4 | Type::Color | Type::Rect | Type::ErrorInfo => {
+            let fields:&[&str] = match ty {
+                Type::Vec2 => &["x","y"], Type::Vec3 => &["x","y","z"], Type::Vec4 => &["x","y","z","w"],
+                Type::Color => &["r","g","b","a"], Type::Rect => &["x","y","width","height"],
+                _ => &["reason","user_code"],
+            };
+            for field in fields { out.push_str(&format!("{place}.{field} = 0;\n")); }
+        }
+        Type::Input | Type::MouseInput | Type::ButtonState => {
+            // A bounded builtin snapshot, scoped so repeated fields can reuse its scratch.
+            out.push_str(&format!("{{ {place} = ({}){{0}}; }}\n",ty.c()));
+        }
+        _ => out.push_str(&format!("{place} = ({})0;\n",ty.c())),
+    }
+}
+
 pub(super) fn collect(
     program: &Program,
     nominals: &[super::unicode_nominals::Nominal],
@@ -157,6 +227,7 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
             ty.helper("init"),
             ty.helper("copy_fields")
         ));
+        out.push_str(&format!("static void {}({c} *, SkMemoryRegion *);\nstatic bool {}({c} *, const {c} *);\nstatic bool {}({c} *, {c} *);\n",ty.helper("reset"),ty.helper("copy_fresh"),ty.helper("take_fresh")));
     }
     let mut resources = vec![false; records.len()];
     for id in order {
@@ -179,16 +250,15 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
             _ => false,
         });
         out.push_str(&format!(
-            "static {c} {}(SkMemoryRegion *region) {{\n{c} value = {{0}};\n",
+            "static {c} {}(SkMemoryRegion *region) {{\n{c} value;\n",
             ty.helper("empty")
         ));
-        out.push_str(&if resources[id] {
-            format!("{}(&value,region);\n", ty.helper("init"))
-        } else {
-            "(void)region;\n".into()
-        });
+        out.push_str(&format!("{}(&value,region);\n", ty.helper("reset")));
+        out.push_str(&format!("return value;\n}}\nstatic void {}({c} *value, SkMemoryRegion *region) {{\n(void)region;\nvalue->__sku_region = {};\n",ty.helper("reset"),if resources[id] {"region"}else{"NULL"}));
+        // Field stores preserve C zero semantics without a record-sized compound literal.
+        reset_fields(&mut out, "value->", &c, fields, records);
         out.push_str(&format!(
-            "return value;\n}}\nstatic void {}({c} *value, SkMemoryRegion *region) {{\n",
+            "}}\nstatic void {}({c} *value, SkMemoryRegion *region) {{\n",
             ty.helper("init")
         ));
         if resources[id] {
@@ -228,9 +298,30 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
         if !resources[id] {
             out.push_str("*fresh = *source;\n");
         }
-        for (field, ty) in fields {
+        let mut copied_until = 0;
+        for (index, (field, ty)) in fields.iter().enumerate() {
             if !resources[id] {
                 break;
+            }
+            if index < copied_until {
+                continue;
+            }
+            let is_pod = |ty: &Type| match ty {
+                Type::Record(child) => !resources[*child],
+                ty => !ty.managed() && !ty.linear(),
+            };
+            let end = index
+                + fields[index..]
+                    .iter()
+                    .take_while(|(_, ty)| is_pod(ty))
+                    .count();
+            if end - index >= 4 {
+                // Only disjoint fresh storage is filled here. Bulk POD runs
+                // avoid large SLP register spills on Win64.
+                let last = &fields[end - 1].0;
+                out.push_str(&format!("memcpy(&fresh->{field},&source->{field},offsetof({c},{last})+sizeof(fresh->{last})-offsetof({c},{field}));\n"));
+                copied_until = end;
+                continue;
             }
             let call = match ty {
                 Type::Text => Some(format!(
@@ -265,15 +356,27 @@ pub(super) fn emit(records: &[Record], lists: &[Type]) -> Result<String, String>
                 out.push_str(&format!("fresh->{field} = source->{field};\n"));
             }
         }
-        out.push_str(&format!("return true;\n}}\nstatic bool {}({c} *target, const {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n",ty.helper("copy")));
+        let fresh_fill = if resources[id] {
+            format!(
+                "if (!{}(target,source)) {{ {}(target); {}(target,target->__sku_region); return false; }}\n",
+                ty.helper("copy_fields"),
+                ty.helper("drop"),
+                ty.helper("reset")
+            )
+        } else {
+            "*target = *source;\n".into()
+        };
+        out.push_str(&format!("return true;\n}}\nstatic bool {}({c} *target, const {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n{fresh_fill}return true;\n}}\n",ty.helper("copy_fresh")));
+        out.push_str(&format!("static bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\nif (target->__sku_region == source->__sku_region) {{ *target = *source; {}(source,source->__sku_region); return true; }}\nif (!{}(target,source)) return false;\n{}(source); {}(source,source->__sku_region); return true;\n}}\n",ty.helper("take_fresh"),ty.helper("reset"),ty.helper("copy_fresh"),ty.helper("drop"),ty.helper("reset")));
+        out.push_str(&format!("static bool {}({c} *target, const {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n",ty.helper("copy")));
         if resources[id] {
-            out.push_str(&format!("{c} fresh = {}(target->__sku_region);\nif (!{}(&fresh,source)) {{ {}(&fresh); return false; }}\n",ty.helper("empty"),ty.helper("copy_fields"),ty.helper("drop")));
+            out.push_str(&format!("{c} fresh; {}(&fresh,target->__sku_region);\nif (!{}(&fresh,source)) {{ {}(&fresh); return false; }}\n",ty.helper("reset"),ty.helper("copy_fields"),ty.helper("drop")));
         } else {
             out.push_str("*target = *source; return true;\n}\n");
-            out.push_str(&format!("static bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n*target = *source; *source = {}(NULL); return true;\n}}\n",ty.helper("take"),ty.helper("empty")));
+            out.push_str(&format!("static bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\n*target = *source; {}(source,NULL); return true;\n}}\n",ty.helper("take"),ty.helper("reset")));
             continue;
         }
-        out.push_str(&format!("{}(target); *target = fresh; return true;\n}}\nstatic bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\nif (target->__sku_region == source->__sku_region) {{ {}(target); *target = *source; *source = {}(source->__sku_region); return true; }}\nif (!{}(target, source)) return false;\n{}(source); *source = {}(source->__sku_region); return true;\n}}\n",ty.helper("drop"),ty.helper("take"),ty.helper("drop"),ty.helper("empty"),ty.helper("copy"),ty.helper("drop"),ty.helper("empty")));
+        out.push_str(&format!("{}(target); *target = fresh; return true;\n}}\nstatic bool {}({c} *target, {c} *source) {{\nif (sk_mem_failed(target->__sku_region)) return false;\nif (target == source) return true;\nif (target->__sku_region == source->__sku_region) {{ {}(target); *target = *source; {}(source,source->__sku_region); return true; }}\nif (!{}(target, source)) return false;\n{}(source); {}(source,source->__sku_region); return true;\n}}\n",ty.helper("drop"),ty.helper("take"),ty.helper("drop"),ty.helper("reset"),ty.helper("copy"),ty.helper("drop"),ty.helper("reset")));
     }
     out.push_str(&super::unicode_aggregate_lists::emit(lists));
     Ok(out)

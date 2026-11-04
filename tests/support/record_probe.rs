@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 pub const DECLARATIONS: &str =
     "external fn rp_begin()\nexternal fn rp_end()\nexternal fn rp_read(i32 index) returns i64\n";
-pub const METRICS: [&str; 11] = [
+pub const METRICS: [&str; 14] = [
     "allocation_requests",
     "requested_bytes",
     "memcpy_bytes",
@@ -13,6 +13,9 @@ pub const METRICS: [&str; 11] = [
     "take_calls",
     "init_calls",
     "fill_calls",
+    "reset_calls",
+    "fresh_copy_calls",
+    "fresh_take_calls",
 ];
 
 fn hook(c: String, seam: &str, body: &str) -> String {
@@ -26,7 +29,7 @@ fn hook(c: String, seam: &str, body: &str) -> String {
 pub fn instrument(c: &str) -> String {
     let helpers = r#"
 static bool rp_active;
-static int64_t rp_values[11], rp_snapshot[11];
+static int64_t rp_values[14], rp_snapshot[14];
 static size_t rp_budget=SIZE_MAX;
 void rp_begin(void) { memset(rp_values,0,sizeof(rp_values)); rp_active=true; }
 void rp_end(void) { rp_active=false; memcpy(rp_snapshot,rp_values,sizeof(rp_values)); }
@@ -67,6 +70,12 @@ static void *rp_memcpy(void *d,const void *s,size_t n) { rp_tick(2,n); return me
                 Some(9)
             } else if line.contains("_copy_fields(") {
                 Some(10)
+            } else if line.contains("_reset(") {
+                Some(11)
+            } else if line.contains("_copy_fresh(") {
+                Some(12)
+            } else if line.contains("_take_fresh(") {
+                Some(13)
             } else {
                 None
             };

@@ -14,6 +14,7 @@
 [Unicode record checkpoint](#nested-records-2026-10-29).
 Вложенные List: [Unicode nested-list checkpoint](#nested-lists-2026-10-29).
 Внутренние C-копии и стек: [record ABI checkpoint](#record-abi-2026-10-29).
+Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 
 ## Методика
 
@@ -181,12 +182,12 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | ID | Приоритет | Работа | Приёмка |
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
-| COST-02 | Закрыт для текущего planner | Frames для owned results/read guards, capacity по реальным типам | Scalar/query frames = 0, KR-042/COST-04 cleanup и unwind сохранены |
+| COST-02 | Исторический byte planner закрыт; Unicode reservations отдельно | Frames для owned results/read guards, capacity по реальным типам | Byte scalar/query frames = 0; Unicode begin_nodes ещё резервирует entries по AST-size |
 | COST-03 | Known-input slice закрыт; opaque producers отдельно | Internal parameters, container reads/iteration, concat/join/slice reuse metadata | Zero query scans; exact-result cache только при proof, binary/NUL fallback и KR-042 сохранены |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record/List и private record ABI slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, helper-stack и другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record/List, private ABI и helper-carrier slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1542,3 +1543,229 @@ ownership regressions остаются активны. Sanitizers запуска
 Остаток: helper-stack/полные carrier moves, реальные вызовы из игровых workloads,
 platform-specific alignment и hard stack budgets на маленьких targets требуют
 отдельного прохода. Embedded hardware и полный language/CLI suite не запускались.
+
+<a id="record-carriers-2026-10-29"></a>
+## Record helper carriers: 2026-10-29
+
+Baseline: `68267f7`, предыдущий private ABI checkpoint. Desktop x86-64,
+Windows MinGW GCC 15.2.0 и WSL GCC 11.4.0. Статический анализ → baseline
+captures/measurements → исправления → повторные measurements и safety.
+Source syntax и native C ABI не менялись; новые helper names приватные.
+
+### Необходимые и лишние carriers
+
+У live-target `copy` остаётся локальная транзакция: старое значение должно
+сохраниться при OOM, а source может находиться внутри принадлежащих target данных.
+Уничтожить target до подготовки результата нельзя. Но та же транзакция лишняя,
+если caller уже подготовил пустой slot с корректным allocator и cleanup.
+
+`empty()` возвращал полный C record; очистка moved-from source через присваивание
+этого результата могла создавать ещё один record-sized temporary. Проверен и
+вариант `*value = (Record){0}`: при O0 он тоже имеет большой scratch. Простая
+замена записи не является решением.
+
+- Новый приватный `reset` обнуляет типизированные поля на месте и восстанавливает
+  canonical empty state/allocator identity. Он **не освобождает** живые payloads:
+  допустим для uninitialized/dropped/moved-from storage. C typed stores не требуют
+  предположения, что все pointer/float representations равны raw zero.
+- Skadi declarations/temporaries и record elements в List/Channel инициализируются
+  на месте. Возвращающий record по значению `empty` сохранён для совместимости
+  внутренних C probes, но в проверенных hot source paths не вызывается.
+- `copy_fresh`/`take_fresh` заполняют доказанно пустой slot без второй локальной
+  транзакции. При partial-copy failure поля освобождаются, slot возвращается
+  в canonical empty state. Неудачный cross-region take не потребляет source.
+- Эти пути используются в новых bindings, indexed snapshots, constructor fields,
+  value-arguments/returns, iteration и подготовке Task/Channel captures. Live
+  assignment, receive в существующий target и финальный pop в возможного
+  ancestor-owner сохраняют обычный transactional copy/take.
+- В `take` source очищается на месте. Same-allocator transfer по-прежнему
+  копирует carrier и обнуляет source: он не объявлен O(1) по размеру inline record.
+  Cross-region transfer по-прежнему требует payload copies.
+
+### Win64 SLP spills
+
+GCC 15.2 при O2 превращал длинный ряд присваиваний Int-полей в широкий набор
+vector loads, сохраняя часть registers на стеке. Для Packet с Text и 256 Int
+`copy_fields` получал около 1 KB frame без явного C record local. В assembly
+видны XMM saves и spills.
+
+Последовательности от четырёх POD-полей теперь копируются одним `memcpy`,
+с границами через `offsetof`/`sizeof`. Это допустимо только в private fresh fill:
+source и destination не перекрываются. Managed поля остаются отдельными owning
+операциями; public copy сначала готовит отдельную транзакцию. Layout не менялся.
+Alias regression проверяет source внутри `target.children`.
+
+Обнуление сотен полей отдельными stores тоже проверено замерами: при O0 такой
+промежуточный вариант ухудшал время take. Поэтому серии от четырёх целочисленных
+полей reset обнуляет одним `memset` с границами через `offsetof`/`sizeof`.
+Для целых all-bits-zero гарантированно означает ноль; указатели и float-поля
+в эти серии не входят и получают типизированные значения. Это не замена всего
+record на raw-zero representation и не ослабление allocator identity.
+
+Это не новая payload-copy: тот же перенос POD-данных прежде состоял из implicit
+C assignments. Explicit memcpy counter теперь видит и эти bytes. Например,
+managed Packet value argument по-прежнему выделяет один Text block и копирует
+7 UTF-8 bytes, но общий counter дополнительно показывает `4*width` POD bytes
+в default-Int fixtures. Исторические UTF-only numbers не означают, что прежний
+compiler не копировал числовые поля.
+
+### Методика
+
+Расширен `tests/record_abi_cost_contracts.rs`, workloads вынесены в
+`tests/support/record_carrier_report.rs`. POD и Text-bearing Packet с 8/64/256
+Int-полями, recursion depth 1/4/16, прежние value/view/return/factory сценарии.
+Дополнительно по 2 000 операций: live copy; fresh copy с cleanup/reset результата;
+reset пустого carrier. Take — 2 000 round trips, то есть 4 000 moves.
+Native managed fixture содержит Text "ab"; setup вне timer.
+
+Stack build: O0/O2 с `-fno-inline -fno-optimize-sibling-calls`. Entry ticks
+добавлены ко всем emitted record helpers, не только к user functions.
+`helper-stack.csv` — максимум наблюдённого смещения от baseline внутри native
+driver, без его заранее выделенного frame. Libc/allocator и неотмеченные
+инструкции этим не измеряются: это **не** полный peak stack.
+`frames.csv`/assembly относятся к sampled build; `unprobed-frames.csv` и
+отдельные `.su` получены без entry probes. Sampler может менять register allocation;
+эти виды evidence не смешиваются.
+
+Time build — обычные O0/O2 без stack probes/no-inline flags. Warm-up и медиана
+трёх запусков. Launcher wall duration включает setup, stdout, cleanup и polling
+до 5 ms, не только child CPU time. Process duration в строке соответствует
+запуску с median внутренним интервалом. Timing не является CI threshold.
+
+### Стек: до и после
+
+Managed Packet с Text и 256 Int, bytes. В ячейках baseline → final.
+Это sampled helper paths, а не сумма всех frame bytes и не полный peak процесса.
+
+| Платформа / flags | Live copy | Fresh copy + cleanup | Take | Reset/empty |
+| --- | ---: | ---: | ---: | ---: |
+| Windows O0 | 2272 → 1168 | 2288 → 112 | 2288 → 112 | 2288 → 112 |
+| Windows O2 | 2288 → 1200 | 2288 → 128 | 2288 → 112 | 2288 → 96 |
+| WSL O0 | 2256 → 1152 | 2272 → 80 | 2272 → 80 | 2272 → 80 |
+| WSL O2 | 2256 → 1152 | 2256 → 80 | 2256 → 80 | 2240 → 48 |
+
+У live copy остаётся одна необходимая транзакция размером с record, но больше
+нет второго большого empty temporary. Scratch fresh/take/reset на flat fields
+больше не растёт пропорционально width.
+
+Unprobed `.su`, тот же Packet, bytes одного frame:
+
+| Платформа / flags | Copy fields, до → после | Public take, до → после | Новый reset | Новый copy_fresh |
+| --- | ---: | ---: | ---: | ---: |
+| Windows O0 | 48 → 48 | 1120 → 48 | 48 | 48 |
+| Windows O2 | 992 → 80 | 64 → 64 | 48 | 48 |
+| WSL O0 | 32 → 32 | 1120 → 32 | 32 | 32 |
+| WSL O2 | 32 → 32 | 64 → 48 | 8 | 32 |
+
+Собственный frame take при O2 мог быть маленьким и раньше: большой расход
+находился ниже, в вызванном empty. Поэтому смотреть только `take.su` было бы
+ошибкой. Control `*value=(Record){0}` при O0 имеет frame 1104 bytes на Windows
+и 1088 на WSL; новый reset соответственно 48 и 32. Compatibility empty после
+правки всё ещё имеет большой frame, но выведен из проверенных source hot paths.
+
+### Время: до и после
+
+Тот же managed Packet 256. Внутренние интервалы, микросекунды, медиана трёх
+запусков; округление до целых, кроме почти удалённого baseline reset.
+Copy/fresh/reset — по 2 000 операций, take — 4 000 moves.
+
+| Платформа / flags | Live copy | Fresh copy + cleanup | Take | Reset пустого |
+| --- | ---: | ---: | ---: | ---: |
+| Windows O0 | 627 → 307 | 821 → 279 | 212 → 115 | 69 → 24 |
+| Windows O2 | 248 → 195 | 274 → 166 | 157 → 80 | 0,1 → 20 |
+| WSL O0 | 629 → 252 | 814 → 223 | 486 → 190 | 164 → 29 |
+| WSL O2 | 241 → 228 | 379 → 183 | 338 → 286 | 117 → 78 |
+
+Чистое повторное обнуление уже пустого объекта — вырожденный microbenchmark.
+Windows O2 практически удалял старый цикл, а после правки оставляет reset;
+это локальное ухудшение не скрывается. Перенос живых значений и fresh fill
+измеряются отдельно. Ни уменьшение stack, ни один быстрый timing не означают
+универсального ускорения всех программ.
+
+Source workloads, тоже по 2 000 итераций, микросекунды:
+
+| Платформа / flags | Value-read | View-read | Identity return | Два value args | Factory |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows O0 | 944 → 536 | 200 → 214 | 1447 → 848 | 1647 → 971 | 1656 → 1455 |
+| Windows O2 | 338 → 208 | 28 → 28 | 580 → 340 | 725 → 391 | 730 → 569 |
+| WSL O0 | 813 → 388 | 74 → 97 | 1559 → 705 | 1637 → 531 | 1516 → 1084 |
+| WSL O2 | 393 → 197 | 18 → 17 | 988 → 582 | 792 → 383 | 817 → 668 |
+
+View — контроль без owning payload-copy; этот путь не ускоряется данной
+правкой, небольшие изменения его времени не интерпретируются как выигрыш.
+Шум scheduler/cache и короткие интервалы не позволяют делать строгие выводы
+по каждому проценту.
+
+Полный launcher wall time O2 для этих процессов: Windows около 13–14 ms
+как до, так и после; WSL около 5,5–5,9 ms. Улучшения внутренних интервалов не
+превращаются в сопоставимое сокращение process duration из-за launch/poll floor.
+O0: Windows примерно 19–20 → 14–20 ms, WSL примерно 10,7 → 5,7 ms.
+Это контроль целого workload, не обещание latency для пользовательской программы.
+Все размеры 8/64/256 и POD варианты сохранены в CSV; числа выше относятся
+только к явно указанному Text-bearing Packet 256.
+
+### Regression contracts
+
+`tests/record_carrier_cost_contracts.rs` проверяет relative GCC frame budgets
+для width 8 → 256 при O0/O2. Scratch reset/copy_fields/copy_fresh/take_fresh/take
+не должен расти на record-sized величину. У managed public copy, наоборот,
+проверяется сохранение большой локальной транзакции.
+
+Injected failures перебирают три payload allocations Row: target возвращается
+в empty state, включая POD-поля, source pointers/values и live heap сохраняются.
+Проверяются fixed-region OOM/sticky failure, same/cross-region take, heap result
+после reset региона, self-copy/take и source внутри target-owned Node List.
+Есть failed copy после подготовки POD run.
+
+Reset проверяется на poisoned storage с вложенным Text-bearing record, Path,
+списками, nominal List, external struct, Vec2/3/4, Color/Rect, Angle/Duration/
+ByteSize, Bool/Char/Symbol. Copy проверяет mixed POD span с разными alignments.
+Padding representation не становится языковым контрактом.
+
+`record_probe` дополнен reset/fresh-copy/fresh-take counters. Старый
+`empty_object_bytes` считает только compatibility empty helper, не все C
+initializers или physical writes. Budgets фиксируют одну public **или** fresh
+подготовку, необходимые allocations и линейный fill/reset traversal.
+Zero counter не означает «объект не обнулялся».
+
+### Проверки
+
+За проход выполнен 101 содержательный core test на Windows и под WSL
+ASan/UBSan с leak detection; opt-in report tests без report directory в это
+число не входят. После последней оптимизации целочисленного reset повторены
+46 содержательных тестов на обеих платформах и sanitizer negative control.
+Дополнительно прошли 23 native debug/task-source tests на Windows;
+TSan проверил три aggregate Task/Channel сценария и negative control.
+Проверены clippy (`-D warnings`), formatting собственных небольших модулей
+и whitespace diff. Полный language/CLI suite не запускался.
+
+### Evidence и границы
+
+Artifacts: `target/record-carrier-cost-audit/{windows,linux}-{before,after}/`.
+Skadi/C captures, assembly, sampled/unprobed `.su`, stack/frame/timing CSV и
+environment. Target artifacts игнорируются Git.
+
+```powershell
+$env:CARGO_TARGET_DIR = "target/nested-record-cost-dev"
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_ABI_SAMPLE_HELPERS = "1"
+$env:SKADI_ABI_REPORT_DIR = "target/record-carrier-cost-audit/local"
+cargo test --test record_abi_cost_contracts report_record_stack_and_programs -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_ABI_REPORT_DIR
+Remove-Item Env:SKADI_ABI_SAMPLE_HELPERS
+```
+
+Replay captures: `SKADI_ABI_REPLAY=1` с тем же helper-sampling flag. Normal
+budget/safety tests не требуют report directory; sanitizers запускаются без него.
+
+Остались carrier storage, обязательные payload copies, canonical source zeroing
+и транзакция live-target copy. Compatibility empty wrapper всё ещё возвращает
+record по значению: ручной вызов из C не объявлен дешёвым. Builtin Input/Mouse/
+Button snapshots внутри полей имеют отдельные scoped zero initializers;
+performance таких layouts не покрыта flat-Int budgets.
+
+Вне slice — Unicode temporary-frame reservations: `begin_nodes` берёт capacity
+из AST-size. У wide constructor это может резервировать намного больше entries,
+чем нужно для reader guards. Это кандидат COST-02, не повод объявлять весь стек
+оптимальным после helper fixes. Embedded hardware и full language/CLI suite
+не запускались.

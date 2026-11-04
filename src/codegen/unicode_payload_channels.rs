@@ -30,7 +30,6 @@ pub(super) fn emit(payloads: &[Type]) -> String {
         let suffix = suffix(*ty);
         let prefix = format!("sk_unicode_message_{suffix}");
         let (initial, finish, receive, drop) = if ty.managed() {
-            let empty = format!("{}(NULL)", ty.helper("empty"));
             let extra = if matches!(ty, Type::Record(_)) {
                 ""
             } else {
@@ -41,10 +40,10 @@ pub(super) fn emit(payloads: &[Type]) -> String {
                 ty.helper("drop")
             ));
             (
-                empty.clone(),
+                ty.declare_empty("incoming", "NULL"),
                 format!(
-                    "if (status != SK_CHANNEL_OK) {}(value); *value = {empty};",
-                    ty.helper("drop")
+                    "if (status != SK_CHANNEL_OK) {{ {}(value); }}\n    {}",
+                    ty.helper("drop"),ty.reset_empty("*value","NULL")
                 ),
                 format!(
                     "bool moved = {}(out,&incoming{extra}); {}(&incoming); return moved ? SK_CHANNEL_OK : SK_CHANNEL_NO_MEMORY;",
@@ -55,7 +54,7 @@ pub(super) fn emit(payloads: &[Type]) -> String {
             )
         } else {
             (
-                format!("({c}){{0}}"),
+                format!("{c} incoming = ({c}){{0}};"),
                 String::new(),
                 "*out = incoming; return SK_CHANNEL_OK;".into(),
                 "NULL".into(),
@@ -76,7 +75,7 @@ static bool {prefix}_try_send(SkChannel *channel, {c} *value) {{
     return status == SK_CHANNEL_OK;
 }}
 static int64_t {prefix}_receive(SkChannel *channel, {c} *out, int64_t timeout) {{
-    {c} incoming = {initial};
+    {initial}
     SkChannelStatus status = sk_channel_receive_raw(channel,&incoming,timeout);
     if (status != SK_CHANNEL_OK) return status;
     {receive}

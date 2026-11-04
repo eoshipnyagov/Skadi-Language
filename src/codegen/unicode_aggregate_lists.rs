@@ -118,10 +118,28 @@ pub(super) fn emit(elements: &[Type]) -> String {
         let c = ty.c();
         let e = element.c();
         let p = ty.helper("");
-        let empty = element.helper("empty");
         let drop = element.helper("drop");
-        let copy = element.helper("copy");
+        let copy = element.helper(if matches!(element, Type::Record(_)) {
+            "copy_fresh"
+        } else {
+            "copy"
+        });
         let take = element.helper("take");
+        let take_fresh = element.helper(if matches!(element, Type::Record(_)) {
+            "take_fresh"
+        } else {
+            "take"
+        });
+        let fresh_init = element.declare_empty("fresh", "list->region");
+        let pop_init = element.declare_empty(
+            "fresh",
+            if matches!(element, Type::Record(_)) {
+                "target->__sku_region"
+            } else {
+                "target->region"
+            },
+        );
+        let slot_init = element.reset_empty("fresh.data[i]", "fresh.region");
         let tail = if matches!(element, Type::Record(_)) {
             ""
         } else {
@@ -155,7 +173,7 @@ static bool {p}reserve({c} *list, size_t wanted, SkUnicodeTextError *error) {{
 }}
 static bool {p}push({c} *list, const {e} *source, SkUnicodeTextError *error) {{
     if (list->length >= sk_unicode_profile_limit(SIZE_MAX)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0);
-    {e} fresh = {empty}(list->region);
+    {fresh_init}
     if (!{copy}(&fresh,source{tail})) return false;
     if (!{p}reserve(list,list->length+1,error)) {{ {drop}(&fresh); return false; }}
     list->data[list->length++] = fresh;
@@ -163,7 +181,7 @@ static bool {p}push({c} *list, const {e} *source, SkUnicodeTextError *error) {{
 }}
 static bool {p}set({c} *list, size_t index, const {e} *source, SkUnicodeTextError *error) {{
     if (index >= list->length) return sk_unicode_text_error(error,SK_UNICODE_TEXT_BOUNDS,0);
-    {e} fresh = {empty}(list->region);
+    {fresh_init}
     if (!{copy}(&fresh,source{tail})) return false;
     {drop}(&list->data[index]); list->data[index] = fresh;
     return true;
@@ -171,15 +189,15 @@ static bool {p}set({c} *list, size_t index, const {e} *source, SkUnicodeTextErro
 static bool {p}set_take({c} *list, size_t index, {e} *source, SkUnicodeTextError *error) {{
     if (index >= list->length) return sk_unicode_text_error(error,SK_UNICODE_TEXT_BOUNDS,0);
     /* Only a fresh owning temporary is passed here by source lowering. */
-    {e} fresh = {empty}(list->region);
-    if (!{take}(&fresh,source{tail})) return false;
+    {fresh_init}
+    if (!{take_fresh}(&fresh,source{tail})) return false;
     {drop}(&list->data[index]); list->data[index] = fresh;
     return true;
 }}
 static bool {p}push_take({c} *list, {e} *source, SkUnicodeTextError *error) {{
     if (list->length >= sk_unicode_profile_limit(SIZE_MAX)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0);
-    {e} fresh = {empty}(list->region);
-    if (!{take}(&fresh,source{tail})) return false;
+    {fresh_init}
+    if (!{take_fresh}(&fresh,source{tail})) return false;
     if (!{p}reserve(list,list->length+1,error)) {{ {drop}(&fresh); return false; }}
     list->data[list->length++] = fresh;
     return true;
@@ -187,8 +205,8 @@ static bool {p}push_take({c} *list, {e} *source, SkUnicodeTextError *error) {{
 static bool {p}pop({c} *list, {e} *target, SkUnicodeTextError *error) {{
     if (!list->length) return sk_unicode_text_error(error,SK_UNICODE_TEXT_BOUNDS,0);
     /* The destination can own this list, e.g. tree = tree.children.pop(). */
-    {e} fresh = {empty}({target_region});
-    if (!{take}(&fresh,&list->data[list->length-1]{tail})) {{ {drop}(&fresh); return false; }}
+    {pop_init}
+    if (!{take_fresh}(&fresh,&list->data[list->length-1]{tail})) {{ {drop}(&fresh); return false; }}
     --list->length;
     bool success = {take}(target,&fresh{tail});
     {drop}(&fresh);
@@ -199,7 +217,7 @@ static bool {p}copy({c} *target, const {c} *source, SkUnicodeTextError *error) {
     {c} fresh = {p}empty(target->region);
     if (!{p}reserve(&fresh,source->length,error)) return false;
     for (size_t i = 0; i < source->length; ++i) {{
-        fresh.data[i] = {empty}(fresh.region);
+        {slot_init}
         if (!{copy}(&fresh.data[i],&source->data[i]{tail})) {{
             {drop}(&fresh.data[i]); {p}drop(&fresh); return false;
         }}
@@ -217,7 +235,7 @@ static bool {p}take({c} *target, {c} *source, SkUnicodeTextError *error) {{
     if (!{p}copy(target,source,error)) return false;
     {p}drop(source); return true;
 }}
-"#, target_region = if matches!(element,Type::Record(_)) { "target->__sku_region" } else { "target->region" }));
+"#));
     }
     out
 }

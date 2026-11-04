@@ -116,6 +116,10 @@ owning slot, avoiding another full C carrier copy at the call boundary. This is
 not `view`: the callee does not receive the user's original, and necessary value
 preparation remains. Private calling details do not change native `external fn`
 or `external struct` contracts.
+For a new empty value, the compiler can prepare the result directly in its slot
+without another full temporary record. Replacing a live value may still require
+a transactional snapshot for OOM and alias safety. These optimizations do not
+remove data copies needed for independent values.
 `len(values)` and receiver methods
 are not ordinary value-parameter calls: `values.push(...)` changes its receiver.
 

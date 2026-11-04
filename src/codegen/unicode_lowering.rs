@@ -13,6 +13,7 @@ mod interrupts;
 mod memory;
 mod record_abi;
 mod record_construction;
+mod record_storage;
 pub(super) mod numbers;
 mod text;
 mod units;
@@ -368,7 +369,7 @@ impl Type {
     fn owned(self) -> bool {
         self.managed() || self.linear() || matches!(self, Self::Task(_))
     }
-    fn linear(self) -> bool {
+    pub(super) fn linear(self) -> bool {
         matches!(
             self,
             Self::File
@@ -627,11 +628,7 @@ impl Lowerer {
             self.pod_lists.push(element);
         }
         let name = self.id();
-        self.write(format!(
-            "{} {name} = {}({region});",
-            ty.c(),
-            ty.helper("empty")
-        ));
+        self.write(ty.declare_empty(&name, region));
         self.temps.push(format!("{}(&{name});", ty.helper("drop")));
         name
     }
@@ -887,12 +884,7 @@ impl Lowerer {
                 task.code
             ));
             if ty.managed() {
-                self.write(format!(
-                    "*({}*)({})->result = {}(NULL);",
-                    ty.c(),
-                    task.code,
-                    ty.helper("empty")
-                ));
+                self.write(ty.reset_empty(&format!("*({}*)({})->result",ty.c(),task.code), "NULL"));
             }
             result
         };
@@ -948,10 +940,7 @@ impl Lowerer {
     }
     fn empty_result(&mut self) {
         if self.result.owned() {
-            self.write(format!(
-                "*__sku_out = {}(sk_mem_current());",
-                self.result.helper("empty")
-            ));
+            self.write(self.result.reset_empty("*__sku_out", "sk_mem_current()"));
         } else if self.result != Type::Unit {
             self.write(format!("*__sku_out = ({}){{0}};", self.result.c()));
         }
@@ -1228,7 +1217,7 @@ impl Lowerer {
                     let target = format!("{context}->arg_{index}");
                     if ty.managed() {
                         // A task owns an independent heap capture, never a caller frame's borrow.
-                        self.assign_managed(&target, &value, value.owned);
+                        self.assign_fresh(&target, &value, value.owned);
                     } else if ty.channel_payload().is_some() {
                         self.require(format!("sk_channel_retain({})", value.code));
                         self.write(format!("{target} = {};", value.code));
@@ -1513,7 +1502,7 @@ impl Lowerer {
                         owned: false,
                         literal: false,
                     };
-                    self.assign_managed(&result, &value, false);
+                    self.assign_fresh(&result, &value, false);
                     return Ok(Value {
                         ty: element,
                         code: result,
@@ -2127,7 +2116,7 @@ impl Lowerer {
                             self.argument(&value)
                         } else if ty.managed() {
                             let snapshot = self.temporary_type(ty, "sk_mem_current()");
-                            self.assign_managed(&snapshot, &value, value.owned);
+                            self.assign_fresh(&snapshot, &value, value.owned);
                             let argument = self.id();
                             transfers.push((ty, snapshot, argument.clone()));
                             argument
@@ -2612,11 +2601,7 @@ impl Lowerer {
                     .unwrap()
                     .push(format!("sk_temp_end(&{frame});"));
                 if matches!(collection.ty, Type::AggregateList(_)) {
-                    self.write(format!(
-                        "{} {local} = {}(sk_mem_current());",
-                        element.c(),
-                        element.helper("empty")
-                    ));
+                    self.write(element.declare_empty(&local,"sk_mem_current()"));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -2627,7 +2612,7 @@ impl Lowerer {
                         owned: false,
                         literal: false,
                     };
-                    self.assign_managed(&local, &value, false);
+                    self.assign_fresh(&local, &value, false);
                 } else if matches!(
                     collection.ty,
                     Type::PodList(_) | Type::NominalList(_) | Type::ExternalRecordList(_)
@@ -2812,11 +2797,7 @@ impl Lowerer {
                 let ty = self.parse_type(Some(declared_type))?;
                 let local = self.id();
                 if ty.owned() {
-                    self.write(format!(
-                        "{} {local} = {}(sk_mem_current());",
-                        ty.c(),
-                        ty.helper("empty")
-                    ));
+                    self.write(ty.declare_empty(&local,"sk_mem_current()"));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -2831,12 +2812,7 @@ impl Lowerer {
                     }
                     lower.write(format!("{local} = {};", value.code));
                     if ty.owned() {
-                        lower.write(format!(
-                            "{} = {}({});",
-                            value.code,
-                            ty.helper("empty"),
-                            ty.region(&value.code)
-                        ));
+                        lower.write(ty.reset_empty(&value.code,&ty.region(&value.code)));
                     }
                     Ok(())
                 })?;
@@ -2956,11 +2932,7 @@ impl Lowerer {
                     } else {
                         "sk_mem_current()".into()
                     };
-                    self.write(format!(
-                        "{} {local} = {}({region});",
-                        ty.c(),
-                        ty.helper("empty")
-                    ));
+                    self.write(ty.declare_empty(&local,&region));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -2974,7 +2946,7 @@ impl Lowerer {
                             ty.region(&value.code)
                         ));
                     } else {
-                        self.assign_managed(&local, &value, value.owned);
+                        self.assign_fresh(&local, &value, value.owned);
                     }
                 } else {
                     self.write(format!("{} {local} = {};", ty.c(), value.code));

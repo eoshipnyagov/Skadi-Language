@@ -22,7 +22,7 @@ impl Lowerer {
             value.ty.helper("init"),
             value.ty.region(&value.code)
         ));
-        self.assign_managed("(*__sku_out)", value, movable);
+        self.assign_fresh("(*__sku_out)", value, movable);
         self.cleanup_all();
         self.write("return true;");
     }

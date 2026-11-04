@@ -38,7 +38,7 @@ impl Lowerer {
                     ty.region(&value.code)
                 ));
             } else if ty.managed() {
-                self.assign_managed(&target, &value, value.owned);
+                self.assign_fresh(&target, &value, value.owned);
             } else {
                 self.write(format!("{target} = {};", value.code));
             }
