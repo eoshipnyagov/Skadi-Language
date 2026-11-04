@@ -17,6 +17,7 @@
 Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Резерв стека: [Unicode temporary guards](#unicode-guards-2026-11-04).
 Передача кадра: [Win32 Window.present](#win32-present-2026-11-04).
+Очереди под нагрузкой: [desktop Channel MPSC/MPMC](#channel-contention-2026-11-04).
 
 ## Методика
 
@@ -189,7 +190,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers и Win32 presentation проверены отдельными проходами | Sustained queue contention, aggregates в реальном workload | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation и desktop queue contention проверены отдельными проходами | Aggregates в реальном workload; другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1946,3 +1947,117 @@ Remove-Item Env:SKADI_PRESENT_REPORT_DIR
 
 `SKADI_PRESENT_REPLAY=1` пересобирает сохранённый `capture.c` без изменения
 его lowering. Timing не является CI threshold.
+
+<a id="channel-contention-2026-11-04"></a>
+## Desktop Channel MPSC/MPMC: 2026-11-04
+
+Baseline `72f30e5`. У desktop ring queue одна блокировка, отдельные
+`not_empty`/`not_full` и один сигнал на успешную операцию. Broadcast
+используется для `close` и отмены, а не в обычном send/receive. Нативные
+wait loops проверяют predicate под mutex, отслеживают Task cancellation
+и сохраняют deadline, вычисленный перед захватом lock.
+
+Baseline probe обнаружил регулярные вызовы `WakeConditionVariable` /
+`pthread_cond_signal` при отсутствии зарегистрированного ожидания на
+противоположной стороне. При capacity 1 почти все сигналы необходимы;
+при очереди с запасом свободных слотов заметная доля вызовов лишняя.
+Пробная замена `(index + 1) % capacity` на compare-and-wrap в отдельном
+capture не дала устойчивого выигрыша, в том числе в serial-контроле.
+Она не входит в production diff.
+
+Под существующим mutex ведутся два счётчика: receive waiters и send
+waiters. Регистрация счётчика происходит перед condvar wait, decrement
+после повторного захвата lock и до выхода по cancellation/timeout.
+Нулевой счётчик доказывает, что сигнал не нужен. Положительный
+счётчик может включать уже разбуженный поток, ожидающий mutex, поэтому
+мы не называем каждый сохранённый сигнал фактическим OS wakeup.
+Сигнал сохраняется для каждого нового ресурса при наличии waiter,
+не только на переходе empty→nonempty или full→nonfull. `close` и
+cancel по-прежнему broadcast. Не менялись deadlines, payload ownership,
+условия `try_send`, fairness, API и ESP runtime. Цена: два `size_t` на
+desktop queue и обновление счётчика только при реальном wait; новых
+аллокаций или блокировок нет.
+
+### Методика
+
+`tests/channel_contention_cost_contracts.rs` компилирует сгенерированный
+Unicode C, в котором native workers стартуют через `sk_task_start` с
+реальным Task wait/cancel context. Windows MinGW GCC 15.2.0 и WSL GCC
+11.4.0, x86-64, O2. Матрица: 1×1, MPSC 4×1, MPMC 4×4 с capacity
+1/7/64/256, отдельно `Int` с положительным таймаутом и `Text` 64 байта.
+4 000 сообщений на producer. Один прогрев, пять измерений; время от
+разрешения работы после общего барьера до join/drain. Queue/thread
+setup, проверка результата и сортировка latency samples вне интервала.
+Проверяются все уникальные scalar ID, точное число полученных сообщений,
+длина и контрольные байты Text. Send latency берётся на каждом 64-м вызове;
+Text включает owning snapshot. Serial-контроль: 300 000 send/receive
+пар с чередованием `try_send` и `send_for(..., 0ns)`, capacity 7, без ожиданий.
+
+Счётчики сняты отдельным C build: ожидание учитывается под тем же lock,
+отдельно записаны обычные и лишние вызовы notification. Timing build не
+содержит этих probes. Показатели времени зависят от scheduler и не
+используются как CI thresholds; Win32 и WSL напрямую не сравниваются.
+
+### Результаты
+
+Повторный парный прогон: baseline воспроизведён из сохранённого C, final
+сгенерирован отдельно. Ниже медианы времени партии (мс) и отдельно
+медианы sampled send p95 по прогонам (мкс), до → после:
+
+| Сценарий | Windows, мс | WSL, мс | Windows send p95, мкс | WSL send p95, мкс |
+| --- | ---: | ---: | ---: | ---: |
+| Serial, 300 000 пар | 8,67 → 8,54 | 7,66 → 6,13 | — | — |
+| 1×1 Int, cap 64 | 0,55 → 0,34 | 3,72 → 3,58 | 0,70 → 0,60 | 0,08 → 0,06 |
+| 4×1 Int, cap 64 | 4,79 → 5,14 | 70,22 → 72,26 | 12,20 → 13,80 | 110,48 → 111,05 |
+| 4×4 Int, cap 1 | 167,68 → 170,35 | 940,35 → 895,80 | 51,00 → 54,20 | 285,96 → 294,91 |
+| 4×4 Int, cap 7 | 10,57 → 12,15 | 210,63 → 211,71 | 23,50 → 26,20 | 308,75 → 320,22 |
+| 4×4 Int, cap 64 | 5,38 → 5,50 | 33,46 → 32,13 | 16,40 → 16,90 | 31,99 → 35,43 |
+| 4×4 Int, cap 256 | 4,15 → 4,53 | 10,79 → 9,38 | 15,90 → 20,90 | 1,22 → 1,07 |
+| 4×4 Int, cap 64, timeout 2s | 5,74 → 5,67 | 31,68 → 32,07 | 19,10 → 15,80 | 33,95 → 12,06 |
+| 4×4 Text, cap 64 | 11,29 → 10,93 | 33,12 → 31,47 | 10,10 → 10,10 | 35,95 → 27,24 |
+
+В 4×4 Int cap 64 baseline вызывал по 16 000 уведомлений о данных
+и месте. Медианы заведомо лишних вызовов по направлениям: Windows
+8 033 / 8 822, WSL 3 001 / 3 755. После правки оба счётчика лишних
+вызовов равны нулю во всех пробах, при полной доставке. Для cap 1
+лишних вызовов изначально мало: Windows 0 / 2, WSL 97 / 87. В serial
+контроле ровно 600 000 обычных сигналов → 0. Сигналы и waits в разных
+прогонах нельзя сопоставлять как точное число OS wakeups.
+
+Оптимизация убирает доказанно лишние API-вызовы, но не обещает роста
+MPMC throughput. В частности, Windows cap 7 в повторном замере стал
+медленнее, а в первом проходе различие было минимальным (10,73 мс
+до и после). Эффект последовательного WSL-контроля воспроизвёлся;
+под нагрузкой доминируют ожидания и scheduler, и часть p95 растёт.
+Раздельный modulo experiment для serial: Windows 8,68 → 8,75 мс,
+WSL 7,26 → 7,18 мс на первой паре. Его убрали.
+
+### Проверки и повторение
+
+Новый regression contract: 4×4 с cap 1, cap 7 (не степень двойки)
+и managed Text; уникальные ID, drain и close. Отдельно
+на каждой стороне паркуются четыре участника, один отменяется,
+один успешно передаёт/получает, оставшиеся двое завершаются по close.
+Нулевые и положительные timeout не меняют очередь или получатель
+на отказе и не оставляют зарегистрированных waiters. Serial budget
+фиксирует ноль лишних notification calls без временного порога.
+
+Windows и WSL: по 89 адресных тестов (без двух opt-in reports, запущенных
+отдельно для замеров). WSL suite включал ASan/UBSan с leak detection
+для поддерживающих его C fixtures и negative control; legacy
+task_model_runtime компилируется отдельно без инструментирования.
+Новый MPMC/cancel/close contract и negative control прошли TSan.
+Полный language/CLI suite не запускался.
+
+Артефакты: `target/channel-contention-audit/{windows,linux}-{before,wrap,notify,after}/`.
+`timing.c`/`probe.c`, compiler version и CSV сохраняются отдельно.
+
+~~~powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_CHANNEL_REPORT_DIR = "target/channel-contention-audit/local"
+cargo test --test channel_contention_cost_contracts report_native_channel_contention -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_CHANNEL_REPORT_DIR
+~~~
+
+`SKADI_CHANNEL_REPLAY=1` пересобирает выбранные C captures без нового
+lowering. Для sanitizers запускать contract без report directory.

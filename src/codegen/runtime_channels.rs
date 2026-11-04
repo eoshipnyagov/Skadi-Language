@@ -285,6 +285,8 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    size_t head;\n");
     out.push_str("    size_t tail;\n");
     out.push_str("    size_t count;\n");
+    // Count a condition wait from before unlock until the waiter reacquires the same lock.
+    out.push_str("    size_t waiting_receivers, waiting_senders;\n");
     out.push_str("    bool closed;\n");
     out.push_str("#if defined(_WIN32)\n");
     out.push_str("    CRITICAL_SECTION lock;\n");
@@ -374,8 +376,10 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("        if (timeout_ns == 0) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (!sk_task_register_wait(channel, sk_channel_wake_waiters)) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        DWORD wait_ms = timeout_ns < 0 ? INFINITE : sk_channel_remaining_millis(deadline);\n");
+    out.push_str("        ++channel->waiting_senders;\n");
     out.push_str("        BOOL woke = SleepConditionVariableCS(&channel->not_full, &channel->lock, wait_ms);\n");
     out.push_str("        DWORD wait_error = woke ? ERROR_SUCCESS : GetLastError();\n");
+    out.push_str("        --channel->waiting_senders;\n");
     out.push_str("        if (!sk_task_finish_wait(channel)) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        if (!woke && wait_error != ERROR_TIMEOUT) sk_channel_panic(\"SC-RT-313\", \"channel send wait failed\");\n");
     out.push_str("        if (!woke && wait_error == ERROR_TIMEOUT && sk_channel_remaining_millis(deadline) == 0 && channel->count == channel->capacity && !channel->closed) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
@@ -387,7 +391,9 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    while (channel->count == channel->capacity && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (!sk_task_register_wait(channel, sk_channel_wake_waiters)) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
+    out.push_str("        ++channel->waiting_senders;\n");
     out.push_str("        int wait_result = timeout_ns < 0 ? pthread_cond_wait(&channel->not_full, &channel->lock) : pthread_cond_timedwait(&channel->not_full, &channel->lock, &deadline);\n");
+    out.push_str("        --channel->waiting_senders;\n");
     out.push_str("        if (!sk_task_finish_wait(channel)) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        if (wait_result == ETIMEDOUT && channel->count == channel->capacity && !channel->closed) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (wait_result != 0 && wait_result != ETIMEDOUT) sk_channel_panic(\"SC-RT-313\", \"channel send wait failed\");\n");
@@ -405,10 +411,10 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    channel->tail = (channel->tail + 1) % channel->capacity;\n");
     out.push_str("    channel->count += 1;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    WakeConditionVariable(&channel->not_empty);\n");
+    out.push_str("    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n");
     out.push_str("    LeaveCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
-    out.push_str("    if (pthread_cond_signal(&channel->not_empty) != 0 || pthread_mutex_unlock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel send notification failed\");\n");
+    out.push_str("    if ((channel->waiting_receivers && pthread_cond_signal(&channel->not_empty) != 0) || pthread_mutex_unlock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel send notification failed\");\n");
     out.push_str("#endif\n");
     out.push_str("    return SK_CHANNEL_OK;\n");
     out.push_str("}\n\n");
@@ -424,8 +430,10 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("        if (timeout_ns == 0) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (!sk_task_register_wait(channel, sk_channel_wake_waiters)) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        DWORD wait_ms = timeout_ns < 0 ? INFINITE : sk_channel_remaining_millis(deadline);\n");
+    out.push_str("        ++channel->waiting_receivers;\n");
     out.push_str("        BOOL woke = SleepConditionVariableCS(&channel->not_empty, &channel->lock, wait_ms);\n");
     out.push_str("        DWORD wait_error = woke ? ERROR_SUCCESS : GetLastError();\n");
+    out.push_str("        --channel->waiting_receivers;\n");
     out.push_str("        if (!sk_task_finish_wait(channel)) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        if (!woke && wait_error != ERROR_TIMEOUT) sk_channel_panic(\"SC-RT-313\", \"channel receive wait failed\");\n");
     out.push_str("        if (!woke && wait_error == ERROR_TIMEOUT && sk_channel_remaining_millis(deadline) == 0 && channel->count == 0 && !channel->closed) { LeaveCriticalSection(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
@@ -437,7 +445,9 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    while (channel->count == 0 && !channel->closed) {\n");
     out.push_str("        if (timeout_ns == 0) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (!sk_task_register_wait(channel, sk_channel_wake_waiters)) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
+    out.push_str("        ++channel->waiting_receivers;\n");
     out.push_str("        int wait_result = timeout_ns < 0 ? pthread_cond_wait(&channel->not_empty, &channel->lock) : pthread_cond_timedwait(&channel->not_empty, &channel->lock, &deadline);\n");
+    out.push_str("        --channel->waiting_receivers;\n");
     out.push_str("        if (!sk_task_finish_wait(channel)) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_CANCELLED; }\n");
     out.push_str("        if (wait_result == ETIMEDOUT && channel->count == 0 && !channel->closed) { pthread_mutex_unlock(&channel->lock); return SK_CHANNEL_TIMED_OUT; }\n");
     out.push_str("        if (wait_result != 0 && wait_result != ETIMEDOUT) sk_channel_panic(\"SC-RT-313\", \"channel receive wait failed\");\n");
@@ -455,10 +465,10 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    channel->head = (channel->head + 1) % channel->capacity;\n");
     out.push_str("    channel->count -= 1;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    WakeConditionVariable(&channel->not_full);\n");
+    out.push_str("    if (channel->waiting_senders) WakeConditionVariable(&channel->not_full);\n");
     out.push_str("    LeaveCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
-    out.push_str("    if (pthread_cond_signal(&channel->not_full) != 0 || pthread_mutex_unlock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel receive notification failed\");\n");
+    out.push_str("    if ((channel->waiting_senders && pthread_cond_signal(&channel->not_full) != 0) || pthread_mutex_unlock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel receive notification failed\");\n");
     out.push_str("#endif\n");
     out.push_str("    return SK_CHANNEL_OK;\n");
     out.push_str("}\n\n");
@@ -501,10 +511,10 @@ static bool sk_channel_payload_can_try_send(SkChannel *channel) {
     out.push_str("    channel->tail = (channel->tail + 1) % channel->capacity;\n");
     out.push_str("    channel->count += 1;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    WakeConditionVariable(&channel->not_empty);\n");
+    out.push_str("    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n");
     out.push_str("    LeaveCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
-    out.push_str("    pthread_cond_signal(&channel->not_empty);\n");
+    out.push_str("    if (channel->waiting_receivers) pthread_cond_signal(&channel->not_empty);\n");
     out.push_str("    pthread_mutex_unlock(&channel->lock);\n");
     out.push_str("#endif\n");
     out.push_str("    return true;\n");

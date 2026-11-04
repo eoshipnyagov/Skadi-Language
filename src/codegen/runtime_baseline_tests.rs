@@ -49,7 +49,7 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
         (
             "unicode_channels",
             emit_unicode_channel_runtime,
-            (14378, 12521415790863807372),
+            (14909, 7446726954517097663),
         ),
     ] {
         let mut out = String::new();
@@ -66,9 +66,9 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
         check(name, out, expected);
     }
     for (name, window, expected) in [
-        ("canvas", false, (15285, 17192325414106071394)),
-        // Const observation, UTF-8 titles and thread-local registration; frame policy is unchanged.
-        ("canvas_window", true, (24131, 448890748033160861)),
+        // Optional Win32 damage tracking; headless builds compile out the bookkeeping.
+        ("canvas", false, (17312, 13597799554250150080)),
+        ("canvas_window", true, (27597, 12546334669014510229)),
     ] {
         let mut out = String::new();
         emit_visual_runtime(&mut out, window);
@@ -121,7 +121,7 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             "channel_desktop",
             CTarget::Desktop,
             false,
-            (13357, 631133883454313531),
+            (13888, 469325525742691058),
         ),
         (
             "channel_esp_idf",
