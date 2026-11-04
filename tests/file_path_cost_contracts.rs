@@ -188,7 +188,7 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                     );
                     assert_eq!(
                         m[0],
-                        growths + 2 + u64::from(cfg!(windows) && parts[0] == "read"),
+                        growths + 2,
                         "EOF must not allocate extra scratch: {line}"
                     );
                     assert!(m[1] <= 4 * n + 256, "linear requested storage: {line}");
@@ -203,8 +203,8 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                     );
                     assert_eq!(
                         m[0],
-                        u64::from(cfg!(windows) && parts[0] == "write"),
-                        "only OS path conversion may allocate: {line}"
+                        0,
+                        "short path conversion and write need no allocation: {line}"
                     );
                 }
                 "join" => {
@@ -214,7 +214,7 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                     assert_eq!(m[6], 0, "Path is not Text: {line}");
                 }
                 "is_dir" | "open" => {
-                    assert_eq!(m[0], if cfg!(windows) { n } else { 0 }, "{line}");
+                    assert_eq!(m[0], 0, "{line}");
                     assert_eq!(
                         m[3],
                         n * if parts[0] == "is_dir" { 11 } else { 12 },
@@ -226,8 +226,8 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                     let backing_growths = if n == 0 { 0 } else { n.ilog2() as u64 - 1 };
                     assert_eq!(
                         m[0],
-                        n + backing_growths + u64::from(cfg!(windows)),
-                        "one OS path buffer: {line}"
+                        n + backing_growths,
+                        "only the resulting entries and backing: {line}"
                     );
                     assert_eq!(
                         m[3],

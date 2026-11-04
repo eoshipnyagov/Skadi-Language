@@ -374,7 +374,7 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
             let expected_failures = if operation == "sk_unicode_arguments" {
                 3 + if cfg!(windows) { 2 } else { 0 }
             } else {
-                4 + usize::from(cfg!(windows))
+                4
             };
             assert!(success, "{operation} never committed");
             assert_eq!(failures, expected_failures, "every allocation in {operation}");

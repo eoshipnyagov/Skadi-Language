@@ -380,7 +380,7 @@ fn file_and_input_allocation_failures_are_caught_without_committing_targets() {
             "",
             vec![("source.bin", b"payload".as_slice())],
             "payload",
-            1 + usize::from(cfg!(windows)),
+            1,
         ),
         (
             "new Text value = \"old\"\nvalue = input(\"\") on error { output(\"caught\") }\noutput(value)",

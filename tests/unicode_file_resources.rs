@@ -300,7 +300,7 @@ output(value)
             }
         }
         assert!(
-            success && failed == 1 + usize::from(cfg!(windows)),
+            success && failed == 1,
             "missing allocation-failure coverage"
         );
     }

@@ -21,6 +21,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Игровой срез: [копирование Cart/Route](#game-aggregates-2026-11-04).
 Внешние данные: [границы Text и Path](#text-path-boundaries-2026-11-05).
 Временные буферы ввода: [расход Memory до reset](#memory-io-scratch-2026-11-05).
+Windows: [временные UTF-16 пути](#windows-path-scratch-2026-11-05).
 
 ## Методика
 
@@ -190,7 +191,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Избыточный AST-based резерв закрыт для byte и Unicode | В Unicode slots только для emitted Text/Path guards; C owned temporaries очищаются отдельно | [Unicode temporary guards](#unicode-guards-2026-11-04) |
 | COST-03 | Known-input slice закрыт; desktop-границы проверены отдельным проходом | Internal metadata reuse; прямое создание слотов `args()`, копирование готового Path без повторного NUL-поиска | Zero query scans; одна первичная UTF-8 проверка; Text → OS проверки, binary/NUL и KR-042 сохранены |
-| COST-04 | Heap закрыт; короткий I/O в регионе оптимизирован | Slots освобождают heap через KR-042; короткие read/input не выделяют отдельный scratch в регионе | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
+| COST-04 | Heap закрыт; короткий I/O и типовые Win32 пути в регионе оптимизированы | Slots освобождают heap через KR-042; короткие read/input и помещающиеся UTF-16 пути не выделяют отдельный scratch в регионе | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
 | COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation, queue contention и headless игровой срез проверены отдельными проходами | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
@@ -2277,3 +2278,55 @@ Unicode CRLF input без reset. OOM-инъекция проходит оста�
 Повторение: `cargo test --test memory_io_scratch_contracts -- --nocapture --test-threads=1`.
 С `SKADI_MEMORY_SCRATCH_REPORT` сохраняются Skadi/C и CSV, запускаются
 замеры. Снимки прохода: `target/memory-io/{windows,linux}-{before,after}/`.
+
+<a id="windows-path-scratch-2026-11-05"></a>
+## Временные UTF-16 пути на Windows: 2026-11-05
+
+В Unicode backend `fs.open`, `read`/`write`, `fs.is_dir` и `fs.list`
+передают путь Win32/CRT синхронно. Раньше общий конвертер всегда запрашивал
+размер UTF-16, выделял точный буфер и затем конвертировал. Heap scratch
+освобождался после вызова; region scratch занимал место до reset.
+`fs.list` уже дописывал поисковый суффикс в тот же буфер.
+
+Теперь вызывающая функция держит 128 единиц UTF-16 на стеке. Если длина
+UTF-8 в байтах гарантирует вместимость с NUL (и двумя символами под
+суффикс для `fs.list`), делаем одну строгую конвертацию. Иначе
+[MultiByteToWideChar](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar)
+по-прежнему запрашивает точное число единиц UTF-16; выделение нужно,
+только если результат не помещается. Это не новый лимит пути.
+Внешние NUL и невалидный UTF-8 по-прежнему отклоняются. Аллокатор
+длинного пути и захват ошибок ОС до освобождения буфера не изменились.
+Имена результатов `fs.list` владеют собственными UTF-8 данными.
+POSIX, обратная конвертация argv и старый C backend не менялись.
+
+32 цикла `is_dir → open/close → list` в одном fixed Memory без reset;
+Win64 MinGW GCC, O0 и O2. В каталоге один файл `x`, путь к нему на два
+байта длиннее имени каталога. Счётчики выделений включают необходимые
+64 выделения для результатов перечисления. Host fallback отсутствует.
+
+| Имя каталога | Запросы размера | Конверсии с записью | Выделения в регионе | Bump, байт |
+| --- | ---: | ---: | ---: | ---: |
+| ASCII, 32 байта | 96 → 0 | 96 → 96 | 160 → 64 | 17 920 → 5 632 |
+| ASCII, 125 байт | 96 → 0 | 96 → 96 | 160 → 64 | 34 816 → 5 632 |
+| ASCII, 130 байт | 96 → 96 | 96 → 96 | 160 → 160 | 36 352 → 36 352 |
+| 79 кириллических букв и emoji | 96 → 96 | 96 → 96 | 160 → 64 | 27 136 → 5 632 |
+
+Дополнительная граница 126 байт: `is_dir` ещё помещается по верхней
+оценке, `open` и `list` выделяют scratch, включая место для NUL и
+суффикса. Нативный тест также выполняет 32 открытия короткого пути
+в 64-байтном регионе, затем проверяет OOM длинного пути в том же
+регионе и отказ на непрозрачном Path с невалидным UTF-8.
+
+Парный replay неинструментированных O2 captures: 256 циклов, один
+прогрев, медианы семи измерений с чередованием порядка before/after.
+ASCII 32: 14,52 → 14,10 мс; ASCII 125: 14,83 → 15,25 мс;
+ASCII 130: 27,13 → 25,56 мс; многобайтный путь: 25,98 → 23,75 мс.
+Это цикл с вызовами ОС, а не микробенчмарк конвертера. Даже контроль
+длинного пути меняется по времени без изменения числа выделений;
+устойчивого ускорения не заявляем. На коротком timed fixture
+GCC `-fstack-usage`: кадр с inline вызывающими функциями
+1296 → 1552 байта; кадр конвертера 128 → 128 байт.
+
+Повторение: `cargo test --test windows_path_scratch_contracts -- --nocapture --test-threads=1`.
+С `SKADI_WIN_PATH_REPORT` тест пишет C captures, CSV и замеры;
+артефакты прохода в `target/win-path-audit/{before,after}/`.

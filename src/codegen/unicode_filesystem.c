@@ -7,10 +7,12 @@
 static bool sk_unicode_fs_is_dir(SkUnicodePathArgument path, SkUnicodeTextError *error) {
     if (error) *error = (SkUnicodeTextError){0};
 #ifdef _WIN32
-    wchar_t *wide = sk_unicode_widen_path(path,sk_mem_current(),error);
+    SkMemoryRegion *region = sk_mem_current();
+    wchar_t local[SK_WIN_PATH_LOCAL];
+    wchar_t *wide = sk_unicode_widen_path(path,region,local,0,NULL,error);
     if (!wide) return false;
     DWORD attributes = GetFileAttributesW(wide);
-    sk_unicode_memory_release(sk_mem_current(),wide);
+    sk_unicode_release_wide_path(region,wide,local);
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
     if (memchr(path.data,0,path.bytes)) return sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0);
@@ -23,18 +25,19 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
     SkUnicodePathList fresh = sk_unicode_path_list_empty(target->region); bool success = true;
 #ifdef _WIN32
     size_t chars = 0;
-    wchar_t *wide = sk_unicode_widen_path_extra(directory,target->region,2,&chars,error);
+    wchar_t local[SK_WIN_PATH_LOCAL];
+    wchar_t *wide = sk_unicode_widen_path(directory,target->region,local,2,&chars,error);
     if (!wide) return false;
     DWORD attributes = GetFileAttributesW(wide);
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
         DWORD failure = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_DIRECTORY;
-        sk_unicode_memory_release(target->region,wide); return sk_unicode_windows_io_error(error,failure);
+        sk_unicode_release_wide_path(target->region,wide,local); return sk_unicode_windows_io_error(error,failure);
     }
     size_t at = chars; if (at && wide[at-1] != L'/' && wide[at-1] != L'\\') wide[at++] = L'\\';
     wide[at++] = L'*'; wide[at] = 0;
     WIN32_FIND_DATAW entry; HANDLE handle = FindFirstFileW(wide,&entry);
     DWORD first_error = handle == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
-    sk_unicode_memory_release(target->region,wide);
+    sk_unicode_release_wide_path(target->region,wide,local);
     if (handle == INVALID_HANDLE_VALUE) {
         if (first_error != ERROR_FILE_NOT_FOUND) success = sk_unicode_windows_io_error(error,first_error);
     } else {
