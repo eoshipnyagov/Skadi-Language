@@ -35,12 +35,27 @@ fn run(report: bool) {
         let ascii = "a".repeat(n);
         let multibyte = "Ж🚀".repeat(n / 2);
         let args = [ascii.as_str(), multibyte.as_str(), "", "🚀"];
-        let repeat = if report { 1024 } else { 1 };
-        for (name, action, expected) in [("args", ARGS, 2 * n + 1), ("paths", PATHS, n + 1)] {
-            let setup = if name == "paths" {
-                format!("new Path List original = [\"{path}\", \"z\"]")
+        let cases = [
+            ("args", ARGS, 2 * n + 1),
+            ("args_region", ARGS, 2 * n + 1),
+            ("paths", PATHS, n + 1),
+        ];
+        for (name, action, expected) in cases {
+            let regional = name == "args_region";
+            let repeat = match (report, regional) {
+                (true, true) => 128,
+                (true, false) => 1024,
+                (false, _) => 1,
+            };
+            let setup = match name {
+                "paths" => format!("new Path List original = [\"{path}\", \"z\"]"),
+                "args_region" => "Memory arena = memory(4mb)".to_owned(),
+                _ => String::new(),
+            };
+            let action = if regional {
+                format!("place in arena {{\n{action}\n}} on error {{ return 6 }}")
             } else {
-                String::new()
+                action.to_owned()
             };
             let (prefix, begin, end, output) = if report {
                 (
@@ -107,10 +122,12 @@ fn run(report: bool) {
                             stdout.lines().map(|line| line.parse().unwrap()).collect();
                         assert_eq!(metrics.len(), probe::METRICS.len());
                         let bytes = 4 * n + 4;
-                        if name == "args" {
+                        if name != "paths" {
                             // One List backing and one slot per nonempty value.
-                            // Windows additionally converts all four UTF-16 arguments.
-                            assert_eq!(metrics[0], if cfg!(windows) { 8 } else { 4 });
+                            // Windows only allocates conversion scratch beyond 256 UTF-8 bytes.
+                            let scratch = usize::from(cfg!(windows))
+                                * (usize::from(n > 256) + usize::from(3 * n > 256));
+                            assert_eq!(metrics[0], 4 + scratch);
                             assert_eq!(metrics[2], bytes, "copy each UTF-8 payload once");
                             assert_eq!(metrics[4], if cfg!(windows) { 0 } else { bytes });
                             assert_eq!(metrics[5], if cfg!(windows) { 5 * n / 2 + 2 } else { 0 });

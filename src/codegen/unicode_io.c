@@ -46,17 +46,20 @@ static wchar_t *sk_unicode_widen_path(SkUnicodePathArgument path, SkMemoryRegion
     if (characters) *characters = (size_t)count;
     return wide;
 }
+/* A caller that needs an owned result passes NULL and zero capacity. */
 static unsigned char *sk_unicode_narrow_wide(const wchar_t *wide, SkMemoryRegion *region,
+                                            unsigned char *local, size_t capacity,
                                             size_t *bytes, SkUnicodeTextError *error) {
     size_t chars = wcslen(wide);
     if (chars > INT_MAX) { sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); return NULL; }
     int count = chars ? WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,(int)chars,NULL,0,NULL,NULL) : 0;
     if (chars && count <= 0) { sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_UTF8,0); return NULL; }
     if ((size_t)count > sk_unicode_profile_limit(SIZE_MAX)) { sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); return NULL; }
-    unsigned char *data = sk_unicode_memory_allocate(region,(size_t)count+1);
+    unsigned char *data = (size_t)count < capacity ? local : sk_unicode_memory_allocate(region,(size_t)count+1);
     if (!data) { sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0); return NULL; }
     if (chars && WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,(int)chars,(char*)data,count,NULL,NULL) != count) {
-        sk_unicode_memory_release(region,data); sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_UTF8,0); return NULL;
+        if (data != local) sk_unicode_memory_release(region,data);
+        sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_UTF8,0); return NULL;
     }
     data[count] = 0; *bytes = (size_t)count; return data;
 }

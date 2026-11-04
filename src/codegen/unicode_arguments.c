@@ -37,6 +37,7 @@ static bool sk_unicode_arguments(SkUnicodeTextList *target, SkUnicodeTextError *
 #ifdef _WIN32
     int argc = 0; wchar_t **argv = CommandLineToArgvW(GetCommandLineW(),&argc);
     if (!argv) return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0);
+    unsigned char local[256 + 1];
 #else
     int argc = sk_unicode_process_argc; char **argv = sk_unicode_process_argv;
 #endif
@@ -45,10 +46,11 @@ static bool sk_unicode_arguments(SkUnicodeTextList *target, SkUnicodeTextError *
     for (int i = 1; success && i < argc; ++i) {
         SkUnicodeText value;
 #ifdef _WIN32
-        size_t length = 0; unsigned char *bytes = sk_unicode_narrow_wide(argv[i],target->region,&length,error);
+        size_t length = 0;
+        unsigned char *bytes = sk_unicode_narrow_wide(argv[i],target->region,local,sizeof(local),&length,error);
         if (!bytes) { success = false; break; }
         success = sk_unicode_argument_store(target->region,bytes,length,&value,error);
-        sk_unicode_memory_release(target->region,bytes);
+        if (bytes != local) sk_unicode_memory_release(target->region,bytes);
 #else
         if (!argv[i]) { success = sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); break; }
         size_t length = strlen(argv[i]);

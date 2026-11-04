@@ -304,25 +304,43 @@ output(values[0], "|", len(values))
 }
 
 #[test]
+#[cfg(windows)]
+fn args_scratch_boundary_uses_utf8_bytes_and_preserves_region_budget() {
+    let source = r#"
+Memory arena = memory(512b)
+place in arena {
+    new Text List values = args() on error { output("exhausted")
+        return 0 }
+    output(len(values), "|", len(values[0]), "|", values[0][len(values[0]) - 1])
+} on error { output("exhausted") }
+"#;
+    let exact = format!("{}🙂", "Я".repeat(126));
+    let over = format!("{exact}x");
+    run(source, &[&exact], |_| {}, &["1|127|🙂"]);
+    run(source, &[&over], |_| {}, &["exhausted"]);
+}
+
+#[test]
 fn directory_and_arguments_unwind_every_partial_allocation_failure() {
-    for (source, operation, success_line) in [
+    let args_source = "new Text List values = [\"old\"]\nvalues = args() on error { output(\"caught\") }\noutput(len(values), \"|\", values[len(values) - 1])";
+    let long = "Я".repeat(129);
+    let long_line = format!("2|{long}");
+    for (source, operation, payload, success_line) in [
         (
             "new Path List values = [\"old\"]\nvalues = fs.list(\"data\") on error { output(\"caught\") }\noutput(len(values), \"|\", values[0])",
             "sk_unicode_fs_list",
+            "payload",
             None,
         ),
         (
-            "new Text List values = [\"old\"]\nvalues = args() on error { output(\"caught\") }\noutput(len(values), \"|\", values[1])",
+            args_source,
             "sk_unicode_arguments",
+            "payload",
             Some("2|payload"),
         ),
+        (args_source, "sk_unicode_arguments", long.as_str(), Some(long_line.as_str())),
     ] {
-        let source = if operation == "sk_unicode_arguments" {
-            source.replace("values[1]", "values[len(values) - 1]")
-        } else {
-            source.into()
-        };
-        let mut c = generate(&source).replace(
+        let mut c = generate(source).replace(
             "static void *sk_unicode_memory_allocate(void *context, size_t bytes) {",
             "static size_t __sku_budget = SIZE_MAX, __sku_requested;\nstatic void *sk_unicode_memory_allocate(void *context, size_t bytes) {",
         ).replace(
@@ -352,7 +370,7 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
             let mut failures = 0;
             for budget in 0..64 {
                 let budget = budget.to_string();
-                let output = support::execute(&exe, &workspace.0, &[&budget, "payload"], "");
+                let output = support::execute(&exe, &workspace.0, &[&budget, payload], "");
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 if stdout.lines().next().is_some_and(|line| {
                     line.starts_with(if success_line.is_some() { "2|" } else { "3|" })
@@ -372,7 +390,7 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
                 support::assert_lines(&output, &["caught", "1|old"]);
             }
             let expected_failures = if operation == "sk_unicode_arguments" {
-                3 + if cfg!(windows) { 2 } else { 0 }
+                3 + usize::from(cfg!(windows) && payload.len() > 256)
             } else {
                 4
             };

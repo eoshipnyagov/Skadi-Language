@@ -44,7 +44,7 @@ static bool sk_unicode_fs_list(SkUnicodePathArgument directory, SkUnicodePathLis
         do {
             if (!wcscmp(entry.cFileName,L".") || !wcscmp(entry.cFileName,L"..")) continue;
             size_t bytes = 0;
-            unsigned char *data = sk_unicode_narrow_wide(entry.cFileName,target->region,&bytes,error);
+            unsigned char *data = sk_unicode_narrow_wide(entry.cFileName,target->region,NULL,0,&bytes,error);
             if (!data) { success = false; break; }
             if (fresh.length >= sk_unicode_profile_limit(SIZE_MAX)) { sk_unicode_memory_release(target->region,data); success = sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0); break; }
             if (!sk_unicode_path_list_reserve(&fresh,fresh.length+1,error)) { sk_unicode_memory_release(target->region,data); success = false; break; }
