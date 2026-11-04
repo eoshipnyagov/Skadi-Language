@@ -8,6 +8,7 @@ mod display;
 mod error_details;
 mod ranges;
 mod ffi;
+mod guards;
 mod input;
 mod interrupts;
 mod memory;
@@ -468,6 +469,7 @@ struct Lowerer {
     loop_depths: Vec<usize>,
     temps: Vec<String>,
     frame: Option<String>,
+    guard_counts: HashMap<String, usize>,
     result: Type,
     main: bool,
     line: u32,
@@ -808,11 +810,13 @@ impl Lowerer {
     }
     fn argument(&mut self, value: &Value) -> String {
         let name = self.id();
-        if value.ty == Type::Path {
-            self.write(format!("SkUnicodePathArgument {name} = sk_unicode_path_guard(sk_unicode_path_argument({}));", value.code));
+        let guard = self.guard_read(value.ty, &value.code);
+        let argument_type = if value.ty == Type::Path {
+            "SkUnicodePathArgument"
         } else {
-            self.write(format!("SkUnicodeTextArgument {name} = sk_unicode_argument_guard(sk_unicode_argument(({}).value));", value.code));
-        }
+            "SkUnicodeTextArgument"
+        };
+        self.write(format!("{argument_type} {name} = {guard};"));
         name
     }
     fn os_path(&mut self, value: &Value) -> Result<String, String> {
@@ -2217,7 +2221,7 @@ impl Lowerer {
                     }
                     cleanup.extend(parent_temps.iter().cloned());
                     self.cleanup.push(cleanup);
-                    self.begin_nodes(expression_nodes(right));
+                    self.begin_frame();
                     let value = self.expression(right)?;
                     if value.ty != Type::Bool && !value.ty.integer() {
                         return Err(self.error("non-Bool logical operand"));
@@ -2387,19 +2391,7 @@ impl Lowerer {
     fn begin(&mut self, statement: &Statement) {
         self.line = statement.location().line;
         self.col = statement.location().column;
-        self.begin_nodes(statement_nodes(statement));
-    }
-    fn begin_nodes(&mut self, nodes: usize) {
-        if self.interrupt_context {
-            self.frame = None;
-            self.temps.clear();
-            return;
-        }
-        let frame = self.id();
-        let entries = self.id();
-        self.write(format!("SkTempFrame {frame}; SkTempEntry {entries}[{}]; sk_temp_begin(&{frame}, {entries}, {});", nodes*2+4, nodes*2+4));
-        self.frame = Some(frame);
-        self.temps.clear();
+        self.begin_frame();
     }
     fn end(&mut self) {
         for action in self.temps.iter().rev().cloned().collect::<Vec<_>>() {
@@ -2535,12 +2527,7 @@ impl Lowerer {
                     let local = self.id();
                     self.write(format!("SkUnicodeTextIterator {iterator} = {{{argument}.view,0}}; uint32_t {local};"));
                     // Keep the snapshot guard and producer alive across every loop exit.
-                    if let Some(frame) = self.frame.take() {
-                        self.cleanup
-                            .last_mut()
-                            .unwrap()
-                            .push(format!("sk_temp_end(&{frame});"));
-                    }
+                    self.defer_frame();
                     self.cleanup.last_mut().unwrap().append(&mut self.temps);
                     self.write(format!(
                         "while (sk_unicode_next(&{iterator}, &{local}, NULL)) {{"
@@ -2593,13 +2580,7 @@ impl Lowerer {
                 self.loop_depths.push(self.cleanup.len());
                 self.scopes.push(HashMap::new());
                 self.cleanup.push(Vec::new());
-                let frame = self.id();
                 let local = self.id();
-                self.write(format!("SkTempFrame {frame}; SkTempEntry {frame}_entries[1]; sk_temp_begin(&{frame}, {frame}_entries, 1);"));
-                self.cleanup
-                    .last_mut()
-                    .unwrap()
-                    .push(format!("sk_temp_end(&{frame});"));
                 if matches!(collection.ty, Type::AggregateList(_)) {
                     self.write(element.declare_empty(&local,"sk_mem_current()"));
                     self.cleanup
@@ -2626,20 +2607,17 @@ impl Lowerer {
                 } else {
                     self.write(format!("SkUnicodePathBinding {local} = {{({collection_code}).data[{index}].data,({collection_code}).data[{index}].bytes,sk_mem_current(),true}};"));
                 }
+                if matches!(element, Type::Text | Type::Path) {
+                    self.begin_frame();
+                    let guard = self.guard_read(element, &local);
+                    self.write(format!("(void){guard};"));
+                    self.defer_frame();
+                }
                 if element.managed() && !matches!(collection.ty, Type::AggregateList(_)) {
                     self.cleanup
                         .last_mut()
                         .unwrap()
                         .push(format!("{}(&{local});", element.helper("drop")));
-                }
-                if element == Type::Text {
-                    self.write(format!(
-                        "(void)sk_unicode_argument_guard(sk_unicode_argument({local}.value));"
-                    ));
-                } else if element == Type::Path {
-                    self.write(format!(
-                        "(void)sk_unicode_path_guard(sk_unicode_path_argument({local}));"
-                    ));
                 }
                 self.bind(
                     item,
@@ -3181,47 +3159,6 @@ fn expression_is_readonly(expression: &Expression) -> bool {
     }
 }
 
-fn expression_nodes(expression: &Expression) -> usize {
-    1 + match expression {
-        Expression::Call { args, .. } | Expression::ListLiteral(args) => {
-            args.iter().map(expression_nodes).sum()
-        }
-        Expression::BinaryOp { left, right, .. } => {
-            expression_nodes(left) + right.as_deref().map(expression_nodes).unwrap_or(0)
-        }
-        Expression::Index { base, index } => expression_nodes(base) + expression_nodes(index),
-        Expression::StructConstruction { fields } => {
-            fields.values().map(|value| expression_nodes(value)).sum()
-        }
-        _ => 0,
-    }
-}
-fn statement_nodes(statement: &Statement) -> usize {
-    match statement {
-        Statement::VarDecl { value, .. }
-        | Statement::Assignment { value, .. }
-        | Statement::FieldAssignment { value, .. }
-        | Statement::ListPush { value, .. } => expression_nodes(value),
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().map(expression_nodes).sum::<usize>() + expression_nodes(index) + expression_nodes(value)
-        }
-        Statement::ExpressionStatement { expr, .. } => expression_nodes(expr),
-        Statement::ReturnStatement { value, .. } => {
-            value.as_deref().map(expression_nodes).unwrap_or(0)
-        }
-        Statement::IfStatement { condition, .. } | Statement::WhileLoop { condition, .. } => {
-            expression_nodes(condition)
-        }
-        Statement::ForLoop { condition, .. } => {
-            condition.as_deref().map(expression_nodes).unwrap_or(0)
-        }
-        Statement::DangerAssignOnError { args, .. } | Statement::DangerCallOnError { args, .. } => {
-            1 + args.iter().map(expression_nodes).sum::<usize>()
-        }
-        _ => 0,
-    }
-}
-
 /// Shared Unicode lowering; the historical entry name is retained for carrier tests.
 pub fn transpile_unicode_carrier_slice(
     program: &Program,
@@ -3307,6 +3244,7 @@ pub(super) fn transpile_unicode_with_map(
         loop_depths: Vec::new(),
         temps: Vec::new(),
         frame: None,
+        guard_counts: HashMap::new(),
         result: Type::Unit,
         main: false,
         line: 1,
@@ -3729,9 +3667,10 @@ pub(super) fn transpile_unicode_with_map(
     }
     let payload_code = super::unicode_payload_channels::emit(&lower.channel_payloads);
     let record_code = super::unicode_records::emit(&lower.records, &lower.aggregate_lists)?;
+    let output = guards::finalize(&lower.output, &lower.guard_counts);
     let c_code = format!(
         "{prelude}\n{record_code}\n{payload_code}\n{}\n{}\n{}",
-        lower.literals, lower.interrupt_code, lower.output
+        lower.literals, lower.interrupt_code, output
     );
     let markers = c_code
         .lines()

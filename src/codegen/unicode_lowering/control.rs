@@ -81,15 +81,10 @@ impl Lowerer {
         self.write("{");
         self.scopes.push(HashMap::new());
         self.cleanup.push(Vec::new());
-        self.begin_nodes(expression_nodes(when_expression));
+        self.begin_frame();
         let value = self.expression(when_expression)?;
         let subject = matches!(value.ty, Type::Text | Type::Path).then(|| self.argument(&value));
-        if let Some(frame) = self.frame.take() {
-            self.cleanup
-                .last_mut()
-                .unwrap()
-                .push(format!("sk_temp_end(&{frame});"));
-        }
+        self.defer_frame();
         self.cleanup.last_mut().unwrap().append(&mut self.temps);
         let matched = self.id();
         self.write(format!("bool {matched} = false;"));
@@ -99,7 +94,7 @@ impl Lowerer {
             self.write(format!("bool {selected} = false;"));
             for expression in expressions {
                 self.write(format!("if (!{selected}) {{"));
-                self.begin_nodes(expression_nodes(expression));
+                self.begin_frame();
                 let right = if let (Type::Nominal(id), Expression::VariableReference(variant)) =
                     (value.ty, expression)
                 {

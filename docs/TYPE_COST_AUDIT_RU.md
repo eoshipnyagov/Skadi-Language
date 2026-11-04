@@ -15,6 +15,7 @@
 Вложенные List: [Unicode nested-list checkpoint](#nested-lists-2026-10-29).
 Внутренние C-копии и стек: [record ABI checkpoint](#record-abi-2026-10-29).
 Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
+Резерв стека: [Unicode temporary guards](#unicode-guards-2026-11-04).
 
 ## Методика
 
@@ -182,7 +183,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | ID | Приоритет | Работа | Приёмка |
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
-| COST-02 | Исторический byte planner закрыт; Unicode reservations отдельно | Frames для owned results/read guards, capacity по реальным типам | Byte scalar/query frames = 0; Unicode begin_nodes ещё резервирует entries по AST-size |
+| COST-02 | Избыточный AST-based резерв закрыт для byte и Unicode | В Unicode slots только для emitted Text/Path guards; C owned temporaries очищаются отдельно | [Unicode temporary guards](#unicode-guards-2026-11-04) |
 | COST-03 | Known-input slice закрыт; opaque producers отдельно | Internal parameters, container reads/iteration, concat/join/slice reuse metadata | Zero query scans; exact-result cache только при proof, binary/NUL fallback и KR-042 сохранены |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
@@ -1764,8 +1765,99 @@ record по значению: ручной вызов из C не объявле
 Button snapshots внутри полей имеют отдельные scoped zero initializers;
 performance таких layouts не покрыта flat-Int budgets.
 
-Вне slice — Unicode temporary-frame reservations: `begin_nodes` берёт capacity
-из AST-size. У wide constructor это может резервировать намного больше entries,
-чем нужно для reader guards. Это кандидат COST-02, не повод объявлять весь стек
-оптимальным после helper fixes. Embedded hardware и full language/CLI suite
-не запускались.
+В этом checkpoint ещё оставался AST-based резерв Unicode temporary frames.
+Он разобран в [следующем проходе](#unicode-guards-2026-11-04). Embedded hardware
+и полный language/CLI suite не запускались.
+
+<a id="unicode-guards-2026-11-04"></a>
+## Unicode temporary guards: 2026-11-04
+
+Baseline: `a712aab`, после устранения лишних record helper carriers.
+Unicode owned temporaries имеют свои C locals и cleanup actions; они не занимают
+`SkTempEntry`. В generated code Text guard регистрирует не больше одной записи
+(retained List slot или reader блока), Path guard тоже не больше одной записи.
+Пустое значение может вовсе не зарегистрироваться.
+
+Старый `begin_nodes` резервировал `2 * nodes + 4` entries на выражение,
+даже при арифметике, копировании структур и чтении `len(Text)` без guards.
+Отдельный односотовый кадр создавался на каждой итерации любого List, хотя
+защита заимствованного элемента нужна только для Text/Path. В широком
+конструкторе с 256 Int-полями и `caption = concat(...)` бюджет был 524
+записи при двух местах регистрации. На x86-64 запись занимает 24 байта:
+12 576 байт резерва массива вместо 48.
+
+Lowering теперь считает места регистрации в текущем кадре при генерации
+guard-вызова. Бюджет разрешается после lowering, поскольку cleanup для
+ошибки может быть сгенерирован раньше первого guard этого же выражения.
+Кадры с нулём регистраций удаляются вместе со всеми их cleanup-вызовами.
+Отдельные кадры RHS short-circuit, subject/cases в `when` и защищённых
+итераторов сохраняют прежнее время жизни и LIFO cleanup. Для scalar и
+aggregate List iteration guard-кадр больше не создаётся; Text/Path List
+по-прежнему удерживают текущий элемент. Нет heap fallback, новых
+аллокаций, изменения runtime ABI или ослабления OOM/alias safety.
+
+Бюджет является верхней границей по сгенерированным guard sites, а не
+замером runtime live count. Этот проход не устраняет сами C carriers,
+локальные поля конструктора или сумму кадров разных statements внутри
+одной C-функции. Shared byte runtime и его planner не менялись.
+
+### Парные замеры
+
+Один и тот же record ABI fixture до и после, POD и managed Packet с 8/64/256
+Int-полями. Windows MinGW GCC 15.2.0 и WSL GCC 11.4.0, x86-64. Стек измерен
+отдельно от времени: `-fstack-usage -fno-inline -fno-optimize-sibling-calls`,
+с probes в source functions; для времени обычные O0/O2 без probes.
+
+Managed Packet 256, байты до → после:
+
+| Платформа / flags | Frame конструктора | Frame view-read | Frame main | Наблюдаемая рекурсия depth 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Windows O0 | 15296 → 2768 | 512 → 64 | 9952 → 7728 | 42448 → 20960 |
+| Windows O2 | 14288 → 1760 | 512 → 48 | 18784 → 12384 | 38352 → 19584 |
+| WSL O0 | 15216 → 2688 | 512 → 48 | 9136 → 6672 | 38912 → 20688 |
+| WSL O2 | 14192 → 1664 | 496 → 32 | 19952 → 12416 | 38080 → 19312 |
+
+`Frame` здесь означает отчёт компилятора для отдельной C-функции. Последняя
+колонка получена измерением расстояния между stack probes, не включает уже
+выделенный frame вызывающей функции и не является полным peak процесса.
+На O0 у конструктора исчезло ровно 12 528 байт, как и предсказывает разница
+между массивами на 524 и 2 записи. Остались реальные данные и C locals.
+
+Время тех же программ, 2 000 итераций на сценарий, микросекунды, медиана
+трёх запусков после прогрева:
+
+| Платформа / flags | Value-read | View-read | Identity return | Два value args | Factory |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Windows O0 | 520 → 348 | 205 → 36 | 795 → 541 | 834 → 648 | 1414 → 1253 |
+| Windows O2 | 218 → 199 | 27 → 6 | 365 → 316 | 416 → 402 | 536 → 533 |
+| WSL O0 | 308 → 242 | 75 → 22 | 662 → 538 | 515 → 485 | 1046 → 948 |
+| WSL O2 | 219 → 141 | 24 → 5 | 700 → 485 | 343 → 279 | 682 → 618 |
+
+View-read изолирует исчезновение пустых frames без owning payload-copy.
+Остальные интервалы включают обязательную работу со значениями, поэтому
+выигрыш меньше. Process wall time для целого fixture почти не изменился:
+около 12–14 ms Windows и 5,5–5,9 ms WSL, с запуском процесса и polling.
+Короткие интервалы не являются CI threshold или прогнозом для любого workload.
+
+Артефакты: `target/unicode-guard-audit/{windows,linux}-{before,after}/`
+(Skadi/C captures, assembly, .su и CSV). Для повторения на соответствующей
+ревизии запустить без `SKADI_ABI_SAMPLE_HELPERS`:
+
+~~~powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_ABI_REPORT_DIR = "target/unicode-guard-audit/local"
+cargo test --test record_abi_cost_contracts report_record_stack_and_programs -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_ABI_REPORT_DIR
+~~~
+
+`SKADI_ABI_REPLAY=1` повторно компилирует сохранённый C из выбранного
+каталога, не заменяя его генерацией текущего компилятора.
+
+### Regression contracts
+
+`unicode_guard_contracts` фиксирует ноль кадров для scalar/owned-only
+операций, два слота для managed constructor при ширине 8 и 256, а также
+поведение вложенных readers при rebinding, short-circuit, OOM до первого
+guard и после удержания аргумента, `when` и Path List iteration.
+O0/O2 проверяют результат и отсутствие живых heap blocks, frames,
+readers и placement при выходе.
