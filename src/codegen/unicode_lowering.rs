@@ -2112,7 +2112,7 @@ impl Lowerer {
                         }
                         lowered.push(format!("&({})", variable.code));
                     } else if param.borrow == BorrowMode::Value {
-                        let value = self.expression_as(arg, Some(ty))?;
+                        let value = self.expression_for_fresh_record_slot(arg, Some(ty))?;
                         if value.ty != ty {
                             return Err(self.error("value argument type"));
                         }
@@ -2885,7 +2885,7 @@ impl Lowerer {
                     .as_deref()
                     .map(|name| self.parse_type(Some(name)))
                     .transpose()?;
-                let value = self.expression_as(value, expected)?;
+                let value = self.expression_for_fresh_record_slot(value, expected)?;
                 let ty = expected.unwrap_or(value.ty);
                 if ty != value.ty || ty == Type::Unit {
                     return Err(self.error("declaration type"));

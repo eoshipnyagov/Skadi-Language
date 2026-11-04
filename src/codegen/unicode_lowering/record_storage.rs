@@ -21,6 +21,21 @@ impl Type {
     }
 }
 impl Lowerer {
+    pub(super) fn expression_for_fresh_record_slot(
+        &mut self,
+        expression: &Expression,
+        expected: Option<Type>,
+    ) -> Result<Value, String> {
+        if matches!(expected, Some(Type::Record(_)))
+            && matches!(expression, Expression::Index { .. })
+        {
+            // The caller copies into its fresh slot immediately, before any
+            // later argument or statement can mutate the indexed backing.
+            return self.expression_read(expression);
+        }
+        self.expression_as(expression, expected)
+    }
+
     // The caller must prove the target is empty and owns cleanup on failure.
     // Live assignments must keep using the transactional assign_managed path.
     pub(super) fn assign_fresh(&mut self, target: &str, value: &Value, take: bool) {

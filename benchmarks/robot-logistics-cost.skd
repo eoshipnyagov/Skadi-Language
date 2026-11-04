@@ -1,0 +1,83 @@
+// A deterministic headless slice of Robot Logistics, not the full game.
+struct Route {
+    Int List cells
+    Int cursor
+}
+
+struct Cart {
+    Int id
+    Text name
+    Route route
+    Vec2 position
+    Int cargo
+    Int delivered
+}
+
+fn make_fleet(Int count, Int route_length) returns Cart List {
+    new Int List cells = []
+    iterate range(route_length) as cell {
+        cells.push((cell * 3) mod 97)
+    }
+    new Cart List fleet = []
+    new Float x = 0.0
+    new Float y = 0.0
+    iterate range(count) as id {
+        new Vec2 position = {x = x, y = y}
+        new Cart cart = {id = id, name = "cart", route = {cells = cells, cursor = 0}, position = position, cargo = id mod 5 + 1, delivered = 0}
+        fleet.push(cart)
+        x = x + 4.0
+        if x >= 128.0 {
+            x = 0.0
+            y = y + 4.0
+        }
+    }
+    return fleet
+}
+
+fn advance(Cart cart) returns Cart {
+    cart.route.cursor = (cart.route.cursor + 1) mod len(cart.route.cells)
+    if cart.route.cursor == 0 {
+        cart.delivered = cart.delivered + cart.cargo
+    }
+    cart.position.x = cart.position.x + 1.0
+    if cart.position.x >= 128.0 {
+        cart.position.x = 0.0
+    }
+    return cart
+}
+
+fn tick(edit Cart List fleet) {
+    iterate range(len(fleet)) as i {
+        fleet[i] = advance(fleet[i])
+    }
+}
+
+fn draw(view Cart List fleet, edit Canvas frame) returns Int {
+    frame.clear(Color.black)
+    new Int score = 0
+    iterate range(len(fleet)) as i {
+        new Cart cart = fleet[i]
+        new Int waypoint = cart.route.cells[cart.route.cursor]
+        score = score + cart.id + cart.delivered + len(cart.name) + waypoint
+        frame.pixel(cart.position, Color.green)
+    }
+    return score
+}
+
+fn scenario(Int count, Int route_length, Int steps) {
+    new Cart List fleet = make_fleet(count, route_length)
+    Canvas frame = canvas(128, 64)
+    new Int score = 0
+    new Time started = now()
+    // audit: begin
+    iterate range(steps) as step {
+        tick(edit fleet)
+        score = draw(view fleet, edit frame)
+    }
+    // audit: end
+    new Duration spent = elapsed(started)
+    output("elapsed,", as_nanoseconds(spent))
+    output("scene,", score, ",", frame.checksum())
+}
+
+scenario(96, 32, 160)

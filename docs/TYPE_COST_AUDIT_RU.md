@@ -18,6 +18,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Резерв стека: [Unicode temporary guards](#unicode-guards-2026-11-04).
 Передача кадра: [Win32 Window.present](#win32-present-2026-11-04).
 Очереди под нагрузкой: [desktop Channel MPSC/MPMC](#channel-contention-2026-11-04).
+Игровой срез: [копирование Cart/Route](#game-aggregates-2026-11-04).
 
 ## Методика
 
@@ -190,7 +191,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation и desktop queue contention проверены отдельными проходами | Aggregates в реальном workload; другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation, queue contention и headless игровой срез проверены отдельными проходами | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -2061,3 +2062,99 @@ Remove-Item Env:SKADI_CHANNEL_REPORT_DIR
 
 `SKADI_CHANNEL_REPLAY=1` пересобирает выбранные C captures без нового
 lowering. Для sanitizers запускать contract без report directory.
+
+<a id="game-aggregates-2026-11-04"></a>
+## Агрегаты на игровом срезе: 2026-11-04
+
+Baseline lowering: `861ab2a`. «Робоколония» в этой рабочей копии ещё
+на стадии дизайна. `benchmarks/robot-logistics-cost.skd` — отдельный
+исполняемый headless-срез, не реализация полной игры. Он моделирует
+фиксированный шаг доставки: тележка хранит Text-имя, вложенный Route
+с Int List и курсором, позицию и счётчик доставок. Tick обновляет
+тележки в порядке ID; draw читает состояние и рисует позиции в Canvas.
+Отсутствуют GUI, sleep и внешние зависимости. Файл можно запустить
+из корня репозитория обычным `skadi quick-run benchmarks/robot-logistics-cost.skd`.
+Проверенный итог default-сценария: `scene,6374,1580555971`.
+
+### Статический анализ и изменение
+
+`fleet[i] = advance(fleet[i])` и `new Cart cart = fleet[i]` в draw
+требуют самостоятельного значения. Baseline делал его в промежуточном
+record slot, затем переносил целый carrier в уже известный конечный
+slot и сбрасывал источник. Эта вторая подготовка не нужна. Необходимая
+глубокая копия имени и вложенного List остаётся.
+
+Unicode lowering теперь читает checked indexed place сразу в fresh
+slot обычного value-аргумента или явно типизированного объявления
+record. Borrow не покидает подготовку значения: snapshot готов
+до вычисления следующего аргумента. OOM cleanup по-прежнему владеет
+частично подготовленным значением, текущий allocator и bounds checks
+не меняются. Live assignment, Task/Channel, untyped declarations и
+другие выражения не получают новых правил. Return и write-back в
+List сохраняют свою подготовку; не считаем их доказанно лишними.
+
+### Счётчики
+
+96 тележек × 160 тиков, маршрут из 32 Int. Windows и WSL дали
+одинаковые значения. Setup флота, вычисление checksum и вывод
+не входят в счётчики:
+
+| Операция | До | После |
+| --- | ---: | ---: |
+| Fresh record copies | 30 720 | 30 720 |
+| Fresh record takes | 61 440 | 30 720 |
+| Reset, включая вложенный Route | 122 880 | 61 440 |
+| Drop, включая вложенные поля | 184 320 | 122 880 |
+| Запросы выделения памяти | 61 440 | 61 440 |
+| Запрошено байт | 5 806 080 | 5 806 080 |
+| Явный memcpy, байт | 4 085 760 | 4 085 760 |
+
+Итого удалены два carrier transfers на тележку/тик. C assignments
+не входят в `memcpy_bytes`, и счётчики helper calls не выдают число
+физических байтов, записанных после оптимизаций C-компилятора.
+Аллокации и payload copy остаются прежними. В частности, draw
+всё ещё создаёт независимую локальную тележку: не подменяем её
+скрытым alias на List.
+
+### Время и проверка результата
+
+Повторный последовательный replay сохранённых C captures. Windows
+MinGW GCC 15.2.0 и WSL GCC 11.4.0, x86-64, O2. Один warm-up,
+пять измерений на размер, медианы в мс. Внутренний интервал включает
+160 тиков с draw, но не setup флота, checksum и вывод. Process wall
+включает запуск, setup, cleanup и polling. Timing build не содержит
+probes; счётчики получены в отдельном build.
+
+| Тележки / длина маршрута | Windows цикл | WSL цикл | Windows процесс | WSL процесс |
+| --- | ---: | ---: | ---: | ---: |
+| 24 / 32 | 1,65 → 1,64 | 0,98 → 0,89 | 12,03 → 12,98 | 5,62 → 5,60 |
+| 96 / 4 | 5,62 → 5,40 | 4,03 → 4,01 | 13,02 → 12,93 | 5,56 → 5,50 |
+| 96 / 32 | 5,68 → 5,69 | 2,95 → 2,57 | 12,52 → 13,03 | 5,51 → 5,51 |
+| 96 / 128 | 5,86 → 5,72 | 3,15 → 2,63 | 12,99 → 13,00 | 5,60 → 5,61 |
+| 240 / 32 | 13,42 → 13,20 | 6,78 → 5,80 | 23,97 → 24,05 | 10,63 → 10,78 |
+
+Ускорение внутреннего цикла WSL наблюдалось на нескольких размерах.
+На Windows разница мала, а в process wall time стабильного выигрыша
+нет. Числа не являются прогнозом для полноценной игры или порогом CI.
+Каждый прогон сверяет итоговый score и checksum кадра с независимой
+Rust-моделью, а не просто сравнивает baseline с final.
+
+Новые контракты O0/O2 закрепляют бюджет copy/take/reset и содержимое
+сцены. Дополнительно проверяются однократная оценка индекса,
+замена всего List следующим аргументом, независимая копия из вложенного
+List, OOM при копировании и OOM при вычислении следующего аргумента
+после готового snapshot. Проверяются heap, reader и placement cleanup.
+
+Артефакты: `target/game-aggregate-audit/{windows,linux}-{before,after}/`.
+Там сохранены исходные Skadi fixtures, отдельные timing/probe C captures,
+compiler version и CSV.
+
+~~~powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_GAME_COST_DIR = "target/game-aggregate-audit/local"
+cargo test --test game_aggregate_cost_contracts report_game_aggregate_cost -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_GAME_COST_DIR
+~~~
+
+`SKADI_GAME_COST_REPLAY=1` проверяет совпадение Skadi fixture и
+пересобирает сохранённый C. Для sanitizers не задавать report directory.
