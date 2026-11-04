@@ -20,6 +20,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Очереди под нагрузкой: [desktop Channel MPSC/MPMC](#channel-contention-2026-11-04).
 Игровой срез: [копирование Cart/Route](#game-aggregates-2026-11-04).
 Внешние данные: [границы Text и Path](#text-path-boundaries-2026-11-05).
+Временные буферы ввода: [расход Memory до reset](#memory-io-scratch-2026-11-05).
 
 ## Методика
 
@@ -189,7 +190,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Избыточный AST-based резерв закрыт для byte и Unicode | В Unicode slots только для emitted Text/Path guards; C owned temporaries очищаются отдельно | [Unicode temporary guards](#unicode-guards-2026-11-04) |
 | COST-03 | Known-input slice закрыт; desktop-границы проверены отдельным проходом | Internal metadata reuse; прямое создание слотов `args()`, копирование готового Path без повторного NUL-поиска | Zero query scans; одна первичная UTF-8 проверка; Text → OS проверки, binary/NUL и KR-042 сохранены |
-| COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
+| COST-04 | Heap закрыт; короткий I/O в регионе оптимизирован | Slots освобождают heap через KR-042; короткие read/input не выделяют отдельный scratch в регионе | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
 | COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation, queue contention и headless игровой срез проверены отдельными проходами | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
@@ -2215,3 +2216,64 @@ commit, отклонение NUL перед файловой операцией 
 Для повторения: `cargo test --test text_path_boundary_cost_contracts -- --nocapture --test-threads=1`.
 С `SKADI_BOUNDARY_REPORT_DIR` тест сохраняет CSV и исходные Skadi/C captures
 и запускает замеры времени. Для ASan/UBSan переменную каталога не задавать.
+
+<a id="memory-io-scratch-2026-11-05"></a>
+## Временные I/O-буферы в Memory: 2026-11-05
+
+Проверяли, какие буферы не становятся частью результата, но расходуют регион
+до `Memory.reset()`. Обычные самостоятельные значения, старый backing List после
+роста и резервы child-region не считаются временным scratch: их время жизни и
+гарантии аллокатора не менялись.
+
+- Короткие `read` и `File.read_all`: если первая порция уже достигла EOF,
+  валидируем и копируем данные прямо из существующего 4 КиБ стекового
+  буфера в финальный Text. До этого создавался второй 4 КиБ буфер, даже
+  если в файле было несколько байт. Ошибка чтения и лимит проверяются
+  до создания Text. При ровно 4096 байтах EOF ещё не известен;
+  проверенный streaming path сохраняется.
+- Desktop `input`: первые 256 байт (или меньше по Int-профилю) лежат в
+  локальном буфере. Длинная строка переходит на прежний геометрический рост
+  в аллокаторе назначения. Стековый указатель не публикуется в Text и не
+  передаётся в release. ESP-IDF не получает дополнительный буфер на стеке.
+- Временные UTF-16 пути для Win32, конвертация argv и scratch больших
+  входов остаются отдельными кандидатами. Не добавляли общий rewind,
+  скрытый heap fallback или автоосвобождение пользовательских значений.
+
+16 операций в одном fixed Memory без reset; Windows и WSL, O0/O2, x86-64.
+Открытие File вынесено до счётчиков. `bump` включает header и выравнивание.
+Во всех строках ноль host allocations во время измеряемой серии.
+
+| Сценарий, байт на операцию | Region requests | Bump, байт | Явный memcpy, байт |
+| --- | ---: | ---: | ---: |
+| File.read_all, 64 | 32 → 16 | 69 113 → 2 809 | 2 048 → 1 024 |
+| File.read_all, 1024 | 32 → 16 | 84 473 → 18 169 | 32 768 → 16 384 |
+| File.read_all, 4095 | 32 → 16 | 133 624 → 67 320 | 131 040 → 65 520 |
+| File.read_all, 4096 | 32 → 32 | 133 625 → 133 625 | 131 072 → 131 072 |
+| input, 256 | 32 → 16 | 10 745 → 5 881 | 4 096 → 4 096 |
+| input, 257 | 48 → 32 | 19 706 → 14 842 | 8 208 → 8 208 |
+| input, 1024 | 64 → 48 | 49 145 → 44 281 | 28 672 → 28 672 |
+
+Неинструментированный O2, 128 операций, один прогрев и пять измерений,
+медианы внутреннего интервала в мс. Измерения по отдельным запускам:
+
+| Сценарий | Windows | WSL |
+| --- | ---: | ---: |
+| File.read_all, 64 | 0,619 → 0,556 | 0,412 → 0,196 |
+| File.read_all, 1024 | 1,087 → 1,093 | 0,770 → 0,537 |
+| File.read_all, 4095 | 2,524 → 2,590 | 1,963 → 1,762 |
+| input, 64 | 0,341 → 0,322 | 0,112 → 0,098 |
+| input, 256 | 0,794 → 0,797 | 0,300 → 0,289 |
+| input, 1024 | 2,629 → 2,760 | 1,538 → 1,593 |
+
+Результат по времени не универсален. Подтверждённый выигрыш — ёмкость
+региона. GCC O2 `-fstack-usage` для timed entry с inline input на 64 байтах:
+Windows 896 → 1120 байт, WSL 800 → 1072. Это кадр скомпилированной
+функции, не полная глубина стека. Для read уже существовал стековый буфер:
+тот же кадр не вырос (Windows 4928 → 4912, WSL 4944 → 4912).
+
+Тест с 1 КиБ Memory проверяет короткие чтения, отказы на невалидном UTF-8 и
+Unicode CRLF input без reset. OOM-инъекция проходит оставшиеся allocations
+по очереди; EOF, лимиты, содержимое и прежний результат при отказе сохранены.
+Повторение: `cargo test --test memory_io_scratch_contracts -- --nocapture --test-threads=1`.
+С `SKADI_MEMORY_SCRATCH_REPORT` сохраняются Skadi/C и CSV, запускаются
+замеры. Снимки прохода: `target/memory-io/{windows,linux}-{before,after}/`.

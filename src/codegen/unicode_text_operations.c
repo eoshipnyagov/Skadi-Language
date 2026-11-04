@@ -115,6 +115,9 @@ static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t
         size_t count = fread(input, 1, sizeof(chunk), file);
         if (ferror(file)) { sk_unicode_io_error(error, errno); break; }
         if (count > limit - length) { sk_unicode_text_error(error, SK_UNICODE_TEXT_LENGTH_LIMIT, 0); break; }
+        /* A complete first block can be validated and copied straight into Text. */
+        if (!capacity && feof(file))
+            return sk_unicode_binding_assign_utf8(target, chunk, count, limit, error);
         if (count > capacity - length) {
             size_t wanted = length + count, grown = capacity ? capacity : (limit < sizeof(chunk) ? limit : sizeof(chunk));
             while (grown < wanted) {

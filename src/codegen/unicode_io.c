@@ -87,14 +87,15 @@ static bool sk_unicode_write_path(SkUnicodePathArgument path, SkUnicodeTextArgum
 }
 static bool sk_unicode_input_push(SkMemoryRegion *region, unsigned char **data,
                                   size_t *length, size_t *capacity, size_t limit,
-                                  unsigned char value, SkUnicodeTextError *error) {
+                                  unsigned char *local, unsigned char value, SkUnicodeTextError *error) {
     if (*length == limit) return sk_unicode_text_error(error,SK_UNICODE_TEXT_LENGTH_LIMIT,0);
     if (*length == *capacity) {
         size_t grown = *capacity ? (*capacity > limit/2 ? limit : *capacity*2) : (limit < 256 ? limit : 256);
         unsigned char *fresh = sk_unicode_memory_allocate(region,grown);
         if (!fresh) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);
         if (*length) memcpy(fresh,*data,*length);
-        sk_unicode_memory_release(region,*data); *data = fresh; *capacity = grown;
+        if (*data != local) sk_unicode_memory_release(region,*data);
+        *data = fresh; *capacity = grown;
     }
     (*data)[(*length)++] = value;
     return true;
@@ -111,11 +112,17 @@ static bool sk_unicode_input(SkUnicodeTextArgument prompt, SkUnicodeTextBinding 
     if (previous_cp && !SetConsoleCP(CP_UTF8)) { _setmode(_fileno(stdin),previous_mode); return sk_unicode_text_error(error,SK_UNICODE_TEXT_IO_ERROR,0); }
 #endif
     size_t limit = sk_unicode_profile_limit(SIZE_MAX), length = 0, capacity = 0;
-    unsigned char *data = NULL; bool success = false, pending_cr = false;
+    unsigned char *local = NULL;
+#ifndef ESP_PLATFORM
+    unsigned char initial[256];
+    local = initial;
+    capacity = limit < sizeof(initial) ? limit : sizeof(initial);
+#endif
+    unsigned char *data = local; bool success = false, pending_cr = false;
     while (true) {
         int cp = fgetc(stdin);
         if (pending_cr && cp != '\n') {
-            if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,'\r',error)) break;
+            if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,local,'\r',error)) break;
             pending_cr = false;
         }
         if (cp == EOF) {
@@ -128,9 +135,9 @@ static bool sk_unicode_input(SkUnicodeTextArgument prompt, SkUnicodeTextBinding 
             success = sk_unicode_binding_assign_utf8(target,data,length,limit,error); break;
         }
         if (cp == '\r') { pending_cr = true; continue; }
-        if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,(unsigned char)cp,error)) break;
+        if (!sk_unicode_input_push(target->region,&data,&length,&capacity,limit,local,(unsigned char)cp,error)) break;
     }
-    sk_unicode_memory_release(target->region,data);
+    if (data != local) sk_unicode_memory_release(target->region,data);
 #ifdef _WIN32
     if (previous_cp) SetConsoleCP(previous_cp);
     _setmode(_fileno(stdin),previous_mode);

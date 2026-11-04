@@ -372,18 +372,29 @@ output(sum)
 
 #[test]
 fn file_and_input_allocation_failures_are_caught_without_committing_targets() {
-    for (source, stdin, fixtures, expected) in [
+    let long_input = "x".repeat(257);
+    let long_line = format!("{long_input}\n");
+    for (source, stdin, fixtures, expected, allocations) in [
         (
             "new Text value = \"old\"\nvalue = read(\"source.bin\") on error { output(\"caught\") }\noutput(value)",
             "",
             vec![("source.bin", b"payload".as_slice())],
             "payload",
+            1 + usize::from(cfg!(windows)),
         ),
         (
             "new Text value = \"old\"\nvalue = input(\"\") on error { output(\"caught\") }\noutput(value)",
             "payload\n",
             vec![],
             "payload",
+            1,
+        ),
+        (
+            "new Text value = \"old\"\nvalue = input(\"\") on error { output(\"caught\") }\noutput(value)",
+            long_line.as_str(),
+            vec![],
+            long_input.as_str(),
+            2,
         ),
     ] {
         let c = generate(source).replace(
@@ -424,7 +435,7 @@ fn file_and_input_allocation_failures_are_caught_without_committing_targets() {
                 support::assert_lines(&output, &["caught", "old"]);
             }
             assert!(
-                success && failures >= 2,
+                success && failures == allocations,
                 "missing source allocation coverage"
             );
         }

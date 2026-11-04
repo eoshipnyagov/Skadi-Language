@@ -148,7 +148,7 @@ file = tmpfile(); CHECK(file != NULL);
 CHECK(fwrite("a\x80", 1, 2, file) == 2); rewind(file);
 CHECK(!sk_unicode_read_all(file, &loaded, SIZE_MAX, &error));
 CHECK(error.kind == SK_UNICODE_TEXT_INVALID_UTF8 && error.byte_offset == 1 && loaded.value.block == old);
-rewind(file); sk_test_unicode_budget = 1;
+rewind(file); sk_test_unicode_budget = 0;
 CHECK(!sk_unicode_read_all(file, &loaded, SIZE_MAX, &error));
 CHECK(error.kind == SK_UNICODE_TEXT_INVALID_UTF8 && loaded.value.block == old);
 sk_test_unicode_budget = SIZE_MAX; CHECK(fclose(file) == 0);
