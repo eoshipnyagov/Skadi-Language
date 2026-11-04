@@ -2,7 +2,6 @@
    Handles have one owner: use clone/move, not raw C struct copies. Views borrow
    immutable storage. Allocator callbacks must outlive their allocations. */
 #include <string.h>
-#include <errno.h>
 
 typedef struct {
     void *context;
@@ -27,12 +26,6 @@ typedef struct { SkUnicodeTextErrorKind kind; size_t byte_offset; } SkUnicodeTex
 static bool sk_unicode_text_error(SkUnicodeTextError *error, SkUnicodeTextErrorKind kind, size_t offset) {
     if (error) *error = (SkUnicodeTextError){kind, offset};
     return false;
-}
-static bool sk_unicode_io_error(SkUnicodeTextError *error, int code) {
-    SkUnicodeTextErrorKind kind = SK_UNICODE_TEXT_IO_ERROR;
-    if (code == ENOENT || code == ENOTDIR) kind = SK_UNICODE_TEXT_NOT_FOUND;
-    else if (code == EACCES || code == EPERM) kind = SK_UNICODE_TEXT_PERMISSION_DENIED;
-    return sk_unicode_text_error(error,kind,0);
 }
 static const size_t *sk_unicode_text_offsets(const SkUnicodeTextBlock *block) {
     return (const size_t*)(block + 1);
@@ -75,15 +68,31 @@ static void sk_unicode_text_commit(SkUnicodeText *target, SkUnicodeTextBlock *fr
     target->block = fresh;
     sk_unicode_text_drop(&previous);
 }
+static bool sk_unicode_text_measure(const unsigned char *bytes, size_t length, size_t max_bytes,
+                                    SkUtf8Info *info, SkUnicodeTextError *error) {
+    SkUtf8Error utf8_error;
+    if (!sk_utf8_measure(bytes, length, max_bytes, info, &utf8_error))
+        return sk_unicode_text_error(error, utf8_error.kind == SK_UTF8_LENGTH_LIMIT ? SK_UNICODE_TEXT_LENGTH_LIMIT : SK_UNICODE_TEXT_INVALID_UTF8, utf8_error.byte_offset);
+    return true;
+}
+static bool sk_unicode_text_fill_validated(SkUnicodeTextBlock *block, const unsigned char *bytes,
+                                           SkUtf8Info info, SkUnicodeTextError *error) {
+    block->info = info;
+    unsigned char *data = (unsigned char*)sk_unicode_text_data(block);
+    memcpy(data, bytes, info.bytes); data[info.bytes] = 0;
+    SkUtf8View view; SkUtf8Error utf8_error;
+    if (!sk_utf8_bind_validated(data, info, (size_t*)(block + 1), info.checkpoints, &view, &utf8_error))
+        return sk_unicode_text_error(error, SK_UNICODE_TEXT_INVALID_UTF8, utf8_error.byte_offset);
+    return true;
+}
 /* One allocation contains header, native-sized checkpoints and UTF-8 payload.
    Caller supplies the destination allocator, including for empty bindings. */
 static bool sk_unicode_text_assign_utf8(SkUnicodeText *target, const unsigned char *bytes,
                                        size_t length, size_t max_bytes,
                                        SkUnicodeAllocator allocator, SkUnicodeTextError *error) {
     if (!sk_unicode_text_allocator(target, allocator, error)) return false;
-    SkUtf8Info info; SkUtf8Error utf8_error;
-    if (!sk_utf8_measure(bytes, length, max_bytes, &info, &utf8_error))
-        return sk_unicode_text_error(error, utf8_error.kind == SK_UTF8_LENGTH_LIMIT ? SK_UNICODE_TEXT_LENGTH_LIMIT : SK_UNICODE_TEXT_INVALID_UTF8, utf8_error.byte_offset);
+    SkUtf8Info info;
+    if (!sk_unicode_text_measure(bytes, length, max_bytes, &info, error)) return false;
     if (!length) {
         sk_unicode_text_commit(target, NULL);
         if (error) *error = (SkUnicodeTextError){0};
@@ -93,13 +102,10 @@ static bool sk_unicode_text_assign_utf8(SkUnicodeText *target, const unsigned ch
     if (!sk_unicode_text_size(info, &total, error)) return false;
     SkUnicodeTextBlock *block = allocator.allocate(allocator.context, total);
     if (!block) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
-    block->info = info; block->allocator = allocator;
-    unsigned char *data = (unsigned char*)(block + 1) + info.checkpoints * sizeof(size_t);
-    memcpy(data, bytes, length); data[length] = 0;
-    SkUtf8View view;
-    if (!sk_utf8_bind_validated(data, info, (size_t*)(block + 1), info.checkpoints, &view, &utf8_error)) {
+    block->allocator = allocator;
+    if (!sk_unicode_text_fill_validated(block, bytes, info, error)) {
         allocator.release(allocator.context, block);
-        return sk_unicode_text_error(error, SK_UNICODE_TEXT_INVALID_UTF8, utf8_error.byte_offset);
+        return false;
     }
     sk_unicode_text_commit(target, block);
     if (error) *error = (SkUnicodeTextError){0};

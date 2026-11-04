@@ -74,6 +74,28 @@ output(first[0], "|", second[0])
 }
 
 #[test]
+fn args_snapshot_copied_out_of_a_region_survives_reset() {
+    run(
+        r#"
+fn collect(Memory arena) returns Text List {
+    place in arena {
+        new Text List values = args() on error { return [] }
+        return values
+    }
+}
+Memory arena = memory(8kb)
+new Text List regional = collect(arena)
+new Text List saved = regional
+arena.reset()
+output(len(saved), "|", len(saved[0]), "|", saved[0][64], "|", len(saved[1]))
+"#,
+        &[&format!("{}🙂", "Я".repeat(64)), ""],
+        |_| {},
+        &["2|65|🙂|0"],
+    );
+}
+
+#[test]
 fn directory_names_are_path_entries_and_joined_paths_open_the_right_files() {
     run(
         r#"
@@ -349,10 +371,13 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
                 failures += 1;
                 support::assert_lines(&output, &["caught", "1|old"]);
             }
-            assert!(
-                success && failures >= 4,
-                "missing partial-failure coverage: {failures}"
-            );
+            let expected_failures = if operation == "sk_unicode_arguments" {
+                3 + if cfg!(windows) { 2 } else { 0 }
+            } else {
+                4 + usize::from(cfg!(windows))
+            };
+            assert!(success, "{operation} never committed");
+            assert_eq!(failures, expected_failures, "every allocation in {operation}");
         }
     }
 }

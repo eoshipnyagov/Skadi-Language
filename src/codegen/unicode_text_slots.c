@@ -55,6 +55,20 @@ static void sk_unicode_slot_reader_drop(SkTempEntry *entry) {
     entry->drop = NULL;
     sk_unicode_slot_release(slot, &slot->block);
 }
+static SkUnicodeTextSlot *sk_unicode_slot_allocate(size_t block_size, SkUnicodeTextError *error) {
+    if (block_size > SIZE_MAX - offsetof(SkUnicodeTextSlot, block)) {
+        sk_unicode_text_error(error, SK_UNICODE_TEXT_SIZE_OVERFLOW, 0);
+        return NULL;
+    }
+    SkUnicodeTextSlot *slot = sk_unicode_memory_allocate(NULL, offsetof(SkUnicodeTextSlot, block) + block_size);
+    if (!slot) {
+        sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
+        return NULL;
+    }
+    sk_unicode_slot_init(slot);
+    slot->block.allocator = (SkUnicodeAllocator){slot, NULL, sk_unicode_slot_release};
+    return slot;
+}
 static bool sk_unicode_list_store(SkMemoryRegion *region, SkUnicodeText source,
                                   SkUnicodeText *out, SkUnicodeTextError *error) {
     if (sk_mem_failed(region)) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
@@ -89,13 +103,9 @@ static bool sk_unicode_list_store(SkMemoryRegion *region, SkUnicodeText source,
         *out = fresh;
         return true;
     }
-    if (size > SIZE_MAX - offsetof(SkUnicodeTextSlot, block))
-        return sk_unicode_text_error(error, SK_UNICODE_TEXT_SIZE_OVERFLOW, 0);
-    SkUnicodeTextSlot *slot = sk_unicode_memory_allocate(NULL, offsetof(SkUnicodeTextSlot, block) + size);
-    if (!slot) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
-    sk_unicode_slot_init(slot);
+    SkUnicodeTextSlot *slot = sk_unicode_slot_allocate(size, error);
+    if (!slot) return false;
     slot->block.info = source.block->info;
-    slot->block.allocator = (SkUnicodeAllocator){slot, NULL, sk_unicode_slot_release};
     memcpy(&slot->block + 1, source.block + 1, size - sizeof(SkUnicodeTextBlock));
     *out = (SkUnicodeText){&slot->block};
     if (error) *error = (SkUnicodeTextError){0};

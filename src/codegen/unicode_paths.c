@@ -1,4 +1,6 @@
-/* Opaque OS-path bytes. No UTF-8/scalar metadata or implicit Text conversion. */
+/* Opaque OS-path bytes. Nonempty bindings are NUL-terminated and have no
+   interior NUL: literals, directory names and checked joins establish this.
+   OS arguments can also come directly from Text, so those consumers must check. */
 typedef struct { const unsigned char *data; size_t bytes; SkMemoryRegion *region; bool borrowed; } SkUnicodePathBinding;
 typedef struct { const unsigned char *data; size_t bytes; } SkUnicodePathArgument;
 static SkUnicodePathBinding sk_unicode_path_empty(SkMemoryRegion *region) {
@@ -28,7 +30,7 @@ static bool sk_unicode_path_copy(SkUnicodePathBinding *target, const SkUnicodePa
     if (target == source) return true;
     unsigned char *data = NULL;
     if (source->bytes) {
-        if (source->bytes >= SIZE_MAX || memchr(source->data,0,source->bytes))
+        if (source->bytes >= SIZE_MAX)
             return sk_unicode_text_error(error,SK_UNICODE_TEXT_INVALID_PATH,0);
         data = sk_unicode_memory_allocate(target->region,source->bytes + 1);
         if (!data) return sk_unicode_text_error(error,SK_UNICODE_TEXT_NO_MEMORY,0);

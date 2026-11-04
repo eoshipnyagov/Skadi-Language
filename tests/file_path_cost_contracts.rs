@@ -231,8 +231,8 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                     );
                     assert_eq!(
                         m[3],
-                        11 + if cfg!(windows) { 0 } else { 10 * n },
-                        "no repeated directory path scan: {line}"
+                        11,
+                        "scan the OS argument, not the NUL-terminated names from readdir: {line}"
                     );
                     assert_eq!(
                         m[5],

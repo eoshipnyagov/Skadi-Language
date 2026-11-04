@@ -19,6 +19,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Передача кадра: [Win32 Window.present](#win32-present-2026-11-04).
 Очереди под нагрузкой: [desktop Channel MPSC/MPMC](#channel-contention-2026-11-04).
 Игровой срез: [копирование Cart/Route](#game-aggregates-2026-11-04).
+Внешние данные: [границы Text и Path](#text-path-boundaries-2026-11-05).
 
 ## Методика
 
@@ -187,7 +188,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 |---|---|---|---|
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Избыточный AST-based резерв закрыт для byte и Unicode | В Unicode slots только для emitted Text/Path guards; C owned temporaries очищаются отдельно | [Unicode temporary guards](#unicode-guards-2026-11-04) |
-| COST-03 | Known-input slice закрыт; opaque producers отдельно | Internal parameters, container reads/iteration, concat/join/slice reuse metadata | Zero query scans; exact-result cache только при proof, binary/NUL fallback и KR-042 сохранены |
+| COST-03 | Known-input slice закрыт; desktop-границы проверены отдельным проходом | Internal metadata reuse; прямое создание слотов `args()`, копирование готового Path без повторного NUL-поиска | Zero query scans; одна первичная UTF-8 проверка; Text → OS проверки, binary/NUL и KR-042 сохранены |
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
@@ -2158,3 +2159,59 @@ Remove-Item Env:SKADI_GAME_COST_DIR
 
 `SKADI_GAME_COST_REPLAY=1` проверяет совпадение Skadi fixture и
 пересобирает сохранённый C. Для sanitizers не задавать report directory.
+
+<a id="text-path-boundaries-2026-11-05"></a>
+## Desktop-границы Text и Path: 2026-11-05
+
+### Статический проход
+
+| Граница | Необходимая работа | Что проверили или изменили |
+| --- | --- | --- |
+| `args()` | POSIX: определить длину C-строки; Windows: строго преобразовать UTF-16 в UTF-8. Построить независимый снимок каждого аргумента | На heap раньше создавался обычный Text, затем отдельный List slot с копией payload и индекса. Теперь Text строится сразу в конечном слоте; в регионе используется прежний формат блока |
+| `read`, `File.read_all`, `input`, `text_from_utf8` | Проверить внешние байты, посчитать скаляры, сохранить Text. Для длинного не-ASCII нужен индекс контрольных точек | Длины уже известны от чтения или List; повторного strlen нет. Построение индекса остаётся отдельным проходом; его стоимость не скрываем и не меняем алгоритм в этом checkpoint |
+| Готовый `Path`, копирование и POSIX `fs.list` | Сохранить непрозрачные байты и независимое владение | Убрали NUL-поиск перед копией. Typed-литералы проверены при компиляции, имена ОС уже NUL-terminated, `fs.join` проверяет оба входа. Path не переносится через поддерживаемый C ABI |
+| Аргумент для ОС и `fs.join` | Допускается обычный Text с вложенным NUL; Windows требует UTF-16 и проверяет UTF-8 | Проверки на границах сохранены. POSIX-имя не становится Text и может содержать невалидный UTF-8 |
+
+Windows-конвертация argv по-прежнему использует промежуточный UTF-8 буфер.
+При проверке можно рассмотреть отдельно расход на sizing/fill и checkpoint
+construction, но текущие замеры не дают основания менять формат Text, добавлять
+кеши или убирать проверки внешнего входа. Разбор `input` и стратегия scratch
+для чтения также не менялись.
+
+### Счётчики и время
+
+Для `args()`: четыре аргумента (ASCII и Unicode по n скаляров, пустой
+и один emoji). Для Path: копия списка двух путей по n и 1 байту.
+Значения на одну операцию, n=2048, одинаковые при O0/O2:
+
+| Операция | Windows | WSL |
+| --- | ---: | ---: |
+| args: запросы выделения памяти | 11 → 8 | 7 → 4 |
+| args: запрошено байт | 25 486 → 16 871 | 17 286 → 8 671 |
+| args: явный memcpy, байт | 16 643 → 8 196 | 16 643 → 8 196 |
+| args: байты, поданные на UTF-8 measure / checkpoint pass | 8 196 / 6 144, без изменений | 8 196 / 6 144, без изменений |
+| Path List: NUL-поиск (длина диапазонов memchr) | 2 049 → 0 | 2 049 → 0 |
+| Path List: выделения / скопировано байт | 3 / 2 049, без изменений | 3 / 2 049, без изменений |
+
+Для POSIX `fs.list` на 128 именах по 10 байт диапазон NUL-поиска
+сокращается с 1 291 до 11 байт (проверка входного каталога). Количество
+аллокаций и поиск длины имени не меняются.
+
+Неинструментированный O2, 1024 повторения, один прогрев и пять измерений,
+медианы внутреннего цикла (мс). Замеры по отдельным запускам, не CI threshold:
+
+| n | args Windows | args WSL | Path copy Windows | Path copy WSL |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 3,46 → 3,18 | 0,76 → 0,77 | 0,61 → 0,55 | 0,17 → 0,21 |
+| 256 | 10,53 → 11,22 | 3,86 → 3,70 | 0,91 → 0,75 | 0,17 → 0,16 |
+| 2048 | 73,40 → 76,01 | 25,93 → 28,89 | 0,94 → 1,17 | 0,24 → 0,22 |
+
+Устойчивого выигрыша по времени не видно. Подтверждённый результат —
+меньше выделений, копий и сканирований, а не обещание ускорения программы.
+Тесты проверяют бюджеты, Unicode-индекс, пустой аргумент, независимость
+снимков, перенос из региона, отказ на malformed input/OOM без частичного
+commit, отклонение NUL перед файловой операцией и непрозрачные POSIX-имена.
+
+Для повторения: `cargo test --test text_path_boundary_cost_contracts -- --nocapture --test-threads=1`.
+С `SKADI_BOUNDARY_REPORT_DIR` тест сохраняет CSV и исходные Skadi/C captures
+и запускает замеры времени. Для ASan/UBSan переменную каталога не задавать.

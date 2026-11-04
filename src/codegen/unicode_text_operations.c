@@ -1,4 +1,13 @@
 /* Operations over validated immutable carriers, not legacy C-string wrappers. */
+#include <errno.h>
+
+static bool sk_unicode_io_error(SkUnicodeTextError *error, int code) {
+    SkUnicodeTextErrorKind kind = SK_UNICODE_TEXT_IO_ERROR;
+    if (code == ENOENT || code == ENOTDIR) kind = SK_UNICODE_TEXT_NOT_FOUND;
+    else if (code == EACCES || code == EPERM) kind = SK_UNICODE_TEXT_PERMISSION_DENIED;
+    return sk_unicode_text_error(error,kind,0);
+}
+
 static bool sk_unicode_binding_from_views(SkUnicodeTextBinding *target, const SkUtf8View *parts,
                                           size_t count, size_t limit, SkUnicodeTextError *error) {
     if (sk_mem_failed(target->region)) return sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0);
