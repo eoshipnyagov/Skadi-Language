@@ -190,6 +190,11 @@ dimensions must match when calling `present`.
 not block the presentation loop, otherwise the operating system will correctly
 mark the window as unresponsive.
 
+Win32 can submit only the changed Canvas area or skip pixel transfer when the
+frame is unchanged. Keep calling `present()`: it still processes events and
+restores the frame when the window needs repainting. `clear()` marks the entire
+frame as changed.
+
 ## Keyboard and mouse input
 
 On Win32, `Window` collects input while pumping window messages. No explicit

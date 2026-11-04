@@ -16,6 +16,7 @@
 Внутренние C-копии и стек: [record ABI checkpoint](#record-abi-2026-10-29).
 Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Резерв стека: [Unicode temporary guards](#unicode-guards-2026-11-04).
+Передача кадра: [Win32 Window.present](#win32-present-2026-11-04).
 
 ## Методика
 
@@ -74,7 +75,7 @@ h — число retained snapshots, c — число Memory chunks, t — ак�
 | Vec2/3/4 | Fixed-size O(1), без dynamic payload | Размерность фиксирована; scalar arithmetic/helper overhead измерять отдельно |
 | Path/fs.list/args | Text costs; один snapshot на имя/аргумент | Промежуточный dup удалён; syscall/libc overhead вне счётчиков |
 | File | System I/O + O(bytes) read/write, Text result allocation | Нельзя путать syscall latency и асимптотику; path conversion на Windows тоже работа |
-| Canvas/Window | Pixel O(1), clear/checksum/present O(area); fills ограничены viewport, line — major axis viewport, large circle — O((width+height) log radius) | COST-08 реализован; bounds и KR-044/045 guards сохранены. Window presentation отдельно не измерялся |
+| Canvas/Window | Pixel O(1), clear/checksum O(area); fills ограничены viewport, line — major axis viewport, large circle — O((width+height) log radius) | COST-08 реализован; Win32 present без изменений не передаёт пиксели, а при локальной правке передаёт ограниченную полосу строк |
 | Temp bookkeeping | forget O(t) по frame chain; frames для owned results/read guards | Pure scalar/query frames закрыты COST-02; Text argument всё ещё требует reader record |
 
 ## Исходные наблюдения до оптимизации List
@@ -188,7 +189,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; region отдельно | Slots владеют snapshots; последний slot освобождает heap через KR-042 guards | Bounded live/peak heap, shared slots/pop/partial OOM; регионный budget прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Unicode desktop File/Path, Memory, Task/Channel, nested-record/List, private ABI и helper-carrier slices проверены 2026-10-28/29; остальное отдельно | Window presentation, sustained queue contention, другие формы aggregates | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers и Win32 presentation проверены отдельными проходами | Sustained queue contention, aggregates в реальном workload | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -1861,3 +1862,87 @@ Remove-Item Env:SKADI_ABI_REPORT_DIR
 guard и после удержания аргумента, `when` и Path List iteration.
 O0/O2 проверяют результат и отсутствие живых heap blocks, frames,
 readers и placement при выходе.
+
+<a id="win32-present-2026-11-04"></a>
+## Win32 Window.present: 2026-11-04
+
+Baseline `3699ebd`. `Window.present(edit canvas)` выкачивал сообщения Win32,
+получал DC и вызывал `StretchDIBits` на весь top-down 32-bit DIB даже без
+рисования. При движении небольшого спрайта затраты GDI зависели от размера
+кадра, а не от изменённой области. Отдельного snapshot пикселей в Skadi
+до исправления не было; добавлять такой snapshot ради diff не нужно.
+
+Теперь Win32 Canvas с оконным runtime накапливает один консервативный
+прямоугольник: один update на примитив или glyph, без дополнительного
+прохода по буферу и проверок внутри пиксельных циклов. `clear` помечает
+весь кадр. Это bounds потенциальных изменений, не сравнение цветов.
+Программы без оконного runtime и non-Win32 targets не включают этот bookkeeping.
+
+Present пропускает DC/blit для той же пары Window/Canvas без повреждений.
+При небольшой правке передаёт прямоугольник из полосы строк с исходным
+stride: нет упаковки, аллокации или копирования в staging buffer.
+Например, 17×16 запрошенных пикселей на 1280×720 используют полосу
+1280×16×4 = 81 920 байт вместо 3 686 400. Это размер переданного GDI
+представления, а не измерение bytes copied драйвером или композитором.
+
+Window и Canvas проверяют пару с обеих сторон. Идентификаторы адресов
+не разыменовываются; новые endpoints начинают без пары. При смене Canvas
+или Window отправляется полный кадр; один Canvas не хранит отдельную
+историю для каждого Window. При Win32 paint/resize/position/display change
+следующий явный present восстанавливает полный кадр. Окно не удерживает
+borrow на пиксели после вызова и не начинает перерисовку самостоятельно.
+Неуспешная передача не сбрасывает повреждения. Пропуск blit не пропускает
+обработку сообщений, close status или публикацию следующего input snapshot.
+Контракты Win32: [update region](https://learn.microsoft.com/en-us/windows/win32/gdi/the-update-region),
+[StretchDIBits](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchdibits).
+
+### Парные замеры
+
+Windows desktop x86-64, MinGW GCC 15.2.0, O2. Три размера клиентской
+области; реальные Win32 окна без активации. 16 кадров прогрева, 5 запусков
+по 160 кадров на сценарий; медиана среднего времени на кадр.
+`QueryPerformanceCounter` отдельно меряет draw, весь present, pump, GDI
+и последующий `GdiFlush`. Ни возврат из GDI, ни flush не измеряют scan-out.
+До и после последовательно повторно собраны сохранённые C captures.
+
+| Размер | Статичный present, мкс | Спрайт 16×16, мкс | Полный clear + present: только present, мкс |
+| --- | ---: | ---: | ---: |
+| 320×240 | 253 → 0,08 | 87 → 29 | 83 → 98 |
+| 800×600 | 454 → 0,07 | 444 → 22 | 305 → 325 |
+| 1280×720 | 761 → 0,08 | 760 → 33 | 538 → 537 |
+
+Статичный сценарий: 160 blits → 0 после прогрева на каждом размере.
+Спрайт движется на один пиксель; 160 blits сохраняются, запрашиваемая
+область каждого уменьшается с полного кадра до 17×16. При 1280×720
+в медианном прогоне спрайта draw ≈0,81 → 0,45 мкс, pump ≈0,10 → 0,06
+мкс, GDI ≈752 → 14 мкс. На таких малых интервалах QPC и sampling
+заметны; из draw/pump не делаем вывода об ускорении.
+Полный redraw по-прежнему отправляет весь кадр; выигрыша не обещаем.
+Разброс времени полного present зависит от GDI/desktop, особенно на
+320×240; счётчики не показывают дополнительного blit или объёма DIB.
+
+`tests/window_present_cost_contracts.rs` отдельно проверяет bounds и
+stride, отсутствие blit для статичного кадра, clipping, прозрачный no-op,
+retry после неуспеха, move Canvas, смену пары, invalidation и input/close
+без передачи пикселей. Опциональный native report проверяет реальные
+пиксели маленького кадра и восстановление после `InvalidateRect`.
+
+Windows: 49 адресных тестов прошли (без opt-in report), включая Unicode
+Win32 input и новые bounds/lifecycle contracts; native report прошёл отдельно.
+Два legacy `canvas_model` теста падают при компиляции из-за отсутствующего
+`SK_THREAD_LOCAL`; оба падения воспроизведены на чистом `3699ebd`. Legacy
+генератор не менялся. WSL: 29 headless/Unicode тестов под ASan/UBSan с leak
+detection и sanitizer negative control прошли. Полный suite не запускался.
+
+Артефакты: `target/window-present-audit/{before,after,after-verified}/`.
+Запускать с доступной desktop-сессией Windows:
+
+~~~powershell
+$env:SKADI_REQUIRE_NATIVE_TESTS = "1"
+$env:SKADI_PRESENT_REPORT_DIR = "target/window-present-audit/local"
+cargo test --test window_present_cost_contracts report_native_window_present_cost -- --nocapture --test-threads=1
+Remove-Item Env:SKADI_PRESENT_REPORT_DIR
+~~~
+
+`SKADI_PRESENT_REPLAY=1` пересобирает сохранённый `capture.c` без изменения
+его lowering. Timing не является CI threshold.

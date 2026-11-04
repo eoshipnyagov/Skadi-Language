@@ -1,6 +1,9 @@
 //! Shared software Canvas, input snapshots and desktop window presenter runtime.
 
 pub(super) fn emit_visual_runtime(out: &mut String, needs_window_runtime: bool) {
+    if needs_window_runtime {
+        out.push_str("#if defined(_WIN32)\n#define SK_WIN32_CANVAS_DAMAGE\n#endif\n");
+    }
     out.push_str(
         r##"typedef struct { uint8_t r; uint8_t g; uint8_t b; uint8_t a; } SkColor;
 typedef struct { float x; float y; float width; float height; } SkRect;
@@ -26,10 +29,18 @@ static SkButtonState sk_mouse_button(const SkMouseInput *mouse, int64_t button) 
     return mouse && button >= 0 && button < 3 ? mouse->buttons[button] : empty;
 }
 
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+typedef struct { int64_t left, top, right, bottom; } SkCanvasDamage;
+#endif
+
 typedef struct {
     int64_t width;
     int64_t height;
     uint32_t *pixels;
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+    SkCanvasDamage damage;
+    uintptr_t presented_window;
+#endif
 } SkCanvas;
 
 static void sk_visual_panic(const char *message) {
@@ -124,7 +135,7 @@ static SkCanvas sk_canvas_create(int64_t width, int64_t height) {
         || (uint64_t)height > SIZE_MAX / ((size_t)width * sizeof(uint32_t))) {
         sk_visual_panic("canvas dimensions must be positive and fit addressable memory");
     }
-    SkCanvas canvas = {width, height, NULL};
+    SkCanvas canvas = {.width = width, .height = height};
     canvas.pixels = (uint32_t*)calloc((size_t)width * (size_t)height, sizeof(uint32_t));
     if (!canvas.pixels) sk_visual_panic("canvas framebuffer allocation failed");
     return canvas;
@@ -133,9 +144,7 @@ static SkCanvas sk_canvas_create(int64_t width, int64_t height) {
 static void sk_canvas_destroy(SkCanvas *canvas) {
     if (!canvas) return;
     free(canvas->pixels);
-    canvas->pixels = NULL;
-    canvas->width = 0;
-    canvas->height = 0;
+    *canvas = (SkCanvas){0};
 }
 
 static SkCanvas sk_canvas_move(SkCanvas *source) {
@@ -144,11 +153,39 @@ static SkCanvas sk_canvas_move(SkCanvas *source) {
         return empty;
     }
     SkCanvas result = *source;
-    source->width = 0;
-    source->height = 0;
-    source->pixels = NULL;
+    *source = (SkCanvas){0};
     return result;
 }
+
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+/* Conservative half-open bounds. Call once per shape, not in its pixel loop. */
+static void sk_canvas_damage(SkCanvas *canvas, int64_t left, int64_t top,
+                             int64_t right, int64_t bottom, SkColor color) {
+    if (!color.a || !canvas || !canvas->pixels) return;
+    SkCanvasDamage *area = &canvas->damage;
+    if (!left && !top && right == canvas->width && bottom == canvas->height) {
+        *area = (SkCanvasDamage){left, top, right, bottom};
+        return;
+    }
+    if (!area->left && !area->top && area->right == canvas->width &&
+        area->bottom == canvas->height) return;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > canvas->width) right = canvas->width;
+    if (bottom > canvas->height) bottom = canvas->height;
+    if (left >= right || top >= bottom) return;
+    if (area->right == 0) {
+        *area = (SkCanvasDamage){left, top, right, bottom};
+    } else {
+        if (left < area->left) area->left = left;
+        if (top < area->top) area->top = top;
+        if (right > area->right) area->right = right;
+        if (bottom > area->bottom) area->bottom = bottom;
+    }
+}
+#else
+#define sk_canvas_damage(...) ((void)0)
+#endif
 
 static void sk_canvas_blend_pixel(SkCanvas *canvas, int64_t x, int64_t y, SkColor source) {
     if (!canvas || !canvas->pixels || x < 0 || y < 0 || x >= canvas->width || y >= canvas->height) return;
@@ -175,11 +212,16 @@ static int64_t sk_canvas_clear(SkCanvas *canvas, SkColor color) {
     uint32_t packed = sk_color_pack(color);
     size_t count = (size_t)canvas->width * (size_t)canvas->height;
     for (size_t index = 0; index < count; ++index) canvas->pixels[index] = packed;
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+    canvas->damage = (SkCanvasDamage){0, 0, canvas->width, canvas->height};
+#endif
     return 0;
 }
 
 static int64_t sk_canvas_pixel(SkCanvas *canvas, Vec2 position, SkColor color) {
-    sk_canvas_blend_pixel(canvas, sk_visual_round(position.x), sk_visual_round(position.y), color);
+    int64_t x = sk_visual_round(position.x), y = sk_visual_round(position.y);
+    sk_canvas_damage(canvas, x, y, x + 1, y + 1, color);
+    sk_canvas_blend_pixel(canvas, x, y, color);
     return 0;
 }
 
@@ -193,6 +235,8 @@ static int64_t sk_canvas_line(SkCanvas *canvas, Vec2 from, Vec2 to, SkColor colo
     if ((x0 < 0 && x1 < 0) || (y0 < 0 && y1 < 0)
         || (x0 >= canvas->width && x1 >= canvas->width)
         || (y0 >= canvas->height && y1 >= canvas->height)) return 0;
+    sk_canvas_damage(canvas, x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1,
+                     (x0 > x1 ? x0 : x1) + 1, (y0 > y1 ? y0 : y1) + 1, color);
     bool horizontal = dx >= dy;
     int64_t major = horizontal ? dx : dy, minor = horizontal ? dy : dx;
     int64_t origin = horizontal ? x0 : y0, direction = horizontal ? sx : sy;
@@ -227,6 +271,7 @@ static int64_t sk_canvas_fill_rect(SkCanvas *canvas, SkRect area, SkColor color)
     if (right >= canvas->width) right = canvas->width - 1;
     if (bottom >= canvas->height) bottom = canvas->height - 1;
     if (right < left || bottom < top) return 0;
+    sk_canvas_damage(canvas, left, top, right + 1, bottom + 1, color);
     for (int64_t y = top; y <= bottom; ++y)
         for (int64_t x = left; x <= right; ++x)
             sk_canvas_blend_pixel(canvas, x, y, color);
@@ -240,6 +285,7 @@ static int64_t sk_canvas_rect(SkCanvas *canvas, SkRect area, SkColor color) {
     int64_t right = sk_visual_round(area.x + area.width) - 1;
     int64_t bottom = sk_visual_round(area.y + area.height) - 1;
     if (right < left || bottom < top) return 0;
+    sk_canvas_damage(canvas, left, top, right + 1, bottom + 1, color);
     int64_t start_x = left < 0 ? 0 : left;
     int64_t end_x = right >= canvas->width ? canvas->width - 1 : right;
     if ((top >= 0 && top < canvas->height) || (bottom >= 0 && bottom < canvas->height))
@@ -287,6 +333,7 @@ static int64_t sk_canvas_circle(SkCanvas *canvas, Vec2 center, float radius, SkC
     int64_t cx = sk_visual_round(center.x), cy = sk_visual_round(center.y);
     int64_t x = sk_visual_round(radius), y = 0, error = 1 - x;
     if (cx + x < 0 || cy + x < 0 || cx - x >= canvas->width || cy - x >= canvas->height) return 0;
+    sk_canvas_damage(canvas, cx - x, cy - x, cx + x + 1, cy + x + 1, color);
     if (x > canvas->width && x > canvas->height) {
         int64_t starts[4] = {-cx, cx - (canvas->width - 1), -cy, cy - (canvas->height - 1)};
         int64_t ends[4] = {canvas->width - 1 - cx, cx, canvas->height - 1 - cy, cy};
@@ -330,6 +377,7 @@ static int64_t sk_canvas_fill_circle(SkCanvas *canvas, Vec2 center, float radius
     int64_t right = cx + r >= canvas->width ? canvas->width - 1 - cx : r;
     int64_t top = cy - r < 0 ? -cy : -r;
     int64_t bottom = cy + r >= canvas->height ? canvas->height - 1 - cy : r;
+    sk_canvas_damage(canvas, cx + left, cy + top, cx + right + 1, cy + bottom + 1, color);
     for (int64_t y = top; y <= bottom; ++y) {
         int64_t row_squared = radius_squared - y * y;
         for (int64_t x = left; x <= right; ++x)
@@ -370,6 +418,8 @@ static SkInt sk_canvas_checksum(const SkCanvas *canvas) {
 #if defined(_WIN32)
     HWND hwnd;
     BITMAPINFO bitmap;
+    uintptr_t presented_pixels;
+    bool needs_repaint;
 #endif
 } SkWindowState;
 typedef struct { SkWindowState *state; } SkWindow;
@@ -425,6 +475,10 @@ static LRESULT CALLBACK sk_window_proc(HWND hwnd, UINT message, WPARAM wparam, L
         if (state) { state->open = false; state->hwnd = NULL; }
         return 0;
     }
+    // The next explicit present can repair the surface without retaining a Canvas borrow.
+    if (state && (message == WM_PAINT || message == WM_SIZE ||
+                  message == WM_WINDOWPOSCHANGED || message == WM_DISPLAYCHANGE))
+        state->needs_repaint = true;
     if (state && message == WM_KILLFOCUS) {
         for (int key = 0; key < 256; key++) sk_window_button(&state->pending.keys[key], false);
         for (int button = 0; button < 3; button++) sk_window_button(&state->pending.mouse.buttons[button], false);
@@ -518,7 +572,7 @@ static SkWindow sk_window_open(const char *title, int64_t width, int64_t height)
     return (SkWindow){state};
 }
 
-static int64_t sk_window_present(SkWindow *window, const SkCanvas *canvas) {
+static int64_t sk_window_present(SkWindow *window, SkCanvas *canvas) {
     if (!window || !window->state || !canvas || !canvas->pixels) sk_visual_panic("present requires live Window and Canvas");
     SkWindowState *state = window->state;
     if (state->width != canvas->width || state->height != canvas->height)
@@ -526,14 +580,33 @@ static int64_t sk_window_present(SkWindow *window, const SkCanvas *canvas) {
 #if defined(_WIN32)
     sk_window_pump();
     if (!state->open || !state->hwnd) return 1;
-    HDC dc = GetDC(state->hwnd);
-    if (!dc) sk_visual_panic("Win32 device context acquisition failed");
-    StretchDIBits(
-        dc, 0, 0, (int)state->width, (int)state->height,
-        0, 0, (int)canvas->width, (int)canvas->height,
-        canvas->pixels, &state->bitmap, DIB_RGB_COLORS, SRCCOPY
-    );
-    ReleaseDC(state->hwnd, dc);
+    // Both ends must agree: the Canvas has one damage history, not one per Window.
+    uintptr_t window_id = (uintptr_t)state, pixels_id = (uintptr_t)canvas->pixels;
+    bool same_pair = canvas->presented_window == window_id && state->presented_pixels == pixels_id;
+    SkCanvasDamage area = canvas->damage;
+    if (!same_pair || state->needs_repaint)
+        area = (SkCanvasDamage){0, 0, canvas->width, canvas->height};
+    if (area.right > area.left) {
+        HDC dc = GetDC(state->hwnd);
+        if (!dc) sk_visual_panic("Win32 device context acquisition failed");
+        int width = (int)(area.right - area.left), height = (int)(area.bottom - area.top);
+        BITMAPINFO band = state->bitmap;
+        // Keep the original row stride; expose only the changed scanline band to GDI.
+        band.bmiHeader.biHeight = -height;
+        const uint32_t *pixels = canvas->pixels + (size_t)area.top * (size_t)canvas->width;
+        int lines = StretchDIBits(
+            dc, (int)area.left, (int)area.top, width, height,
+            (int)area.left, 0, width, height,
+            pixels, &band, DIB_RGB_COLORS, SRCCOPY
+        );
+        ReleaseDC(state->hwnd, dc);
+        if (lines > 0) {
+            state->presented_pixels = pixels_id;
+            state->needs_repaint = false;
+            canvas->presented_window = window_id;
+            canvas->damage = (SkCanvasDamage){0};
+        }
+    }
 #endif
     state->needs_snapshot = true;
     return 0;

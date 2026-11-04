@@ -182,6 +182,7 @@ typedef struct { const unsigned char *data; size_t bytes; } SkCanvasTextView;
 static void sk_canvas_draw_glyph(SkCanvas *canvas, int64_t x, int64_t y,
                                  const uint8_t *rows, SkColor color, int64_t scale) {
     if (x >= canvas->width || y >= canvas->height || x + 5*scale <= 0 || y + 7*scale <= 0) return;
+    sk_canvas_damage(canvas, x, y, x + 5*scale, y + 7*scale, color);
     for (int row = 0; row < 7; ++row) {
         int64_t top = y + row*scale, bottom = top + scale;
         if (top < 0) top = 0;
