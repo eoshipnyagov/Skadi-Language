@@ -1,0 +1,5 @@
+fn inspect() returns Char {
+    new Text text = concat("a", "b")
+    return text[0]
+}
+output(inspect())

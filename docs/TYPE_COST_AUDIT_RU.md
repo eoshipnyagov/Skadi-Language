@@ -24,6 +24,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Windows: [временные UTF-16 пути](#windows-path-scratch-2026-11-05).
 Windows argv: [временные UTF-8 буферы](#windows-argv-scratch-2026-11-05).
 Большие чтения: [рост scratch в Memory](#large-region-read-2026-11-05).
+Прикладной checkpoint: [анализатор логов на Unicode Text](#log-analyzer-2026-11-06).
 
 ## Методика
 
@@ -196,7 +197,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-04 | Heap закрыт; регионный scratch уменьшен | Короткий I/O и типовые Windows пути/argv не выделяют отдельный scratch в регионе; большой read расширяет последний буфер в текущем блоке | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
-| COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation, queue contention и headless игровой срез проверены отдельными проходами | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
+| COST-07 | Desktop-проходы дополнены прикладным Unicode log-analyzer checkpoint | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + stage/whole-program timings, независимый oracle; без flaky timing assertions |
 | COST-08 | Закрыт для Canvas rasterization | Clipping до raster loops, bounded line/circle traversal, checked geometry | Pixel coverage/alpha сравниваются с reference; operation budgets не зависят от requested extent |
 
 Все COST IDs — performance backlog, не замена KR correctness registry. Первый
@@ -2440,3 +2441,107 @@ Text остаётся доступен, кириллица пересекает 
   копирование скрытым borrow.
 - Платформенные хвосты: present вне Win32 при наличии другого backend;
   полный ESP-IDF Channel под нагрузкой, отдельно от desktop замеров.
+
+<a id="log-analyzer-2026-11-06"></a>
+## Завершающий прикладной checkpoint: анализатор логов, 2026-11-06
+
+Стенд benchmarks/log-analyzer обновлён под Unicode Text, не оптимизирован
+ради результата: Char заменён на Symbol для индексации, добавлен checked
+args, размер файла проверяется через byte_len. Сохранены ASCII-контракт,
+4096-символьные блоки с копированием (для ASCII это 4096 байт), таблица
+из 4096 источников, агрегация и исходная сортировка вставками. Не заменяли
+value-параметры на view и не обходили рантайм через C.
+
+Skadi.toml явно задаёт Int=i32. Официальный CLI build проверен; run.py
+теперь тоже вызывает CLI вместо старого byte-driver. Скрипт audit.py
+экспортирует тот же Unicode lowering через tests/log_analyzer_cost_contracts.rs
+и отдельно собирает ordinary, timing и probe C. Таймеры и счётчики
+не смешиваются в одном исполняемом файле.
+
+### Стадии и независимая проверка
+
+args → read → setup → parse → collect → sort → output → cleanup.
+read включает открытие/закрытие и подготовку передачи входа в analyze;
+parse включает агрегацию. Cleanup измеряется после печати до возврата
+из функции; список/строка и все runtime host allocations освобождаются.
+
+На каждой платформе ordinary build прошёл 156 проверок Python oracle:
+диапазоны, переполнения, EOF, границы блока, ошибки CLI, детерминированные
+случайные записи и валидные Unicode-символы вне ASCII-алфавита логов.
+Каждый timing/probe и парный before/after запуск также сверяет полный
+отчёт по независимому oracle. Замеры: 1000/10000/100000 записей,
+профили repeated/unique/mixed.
+
+Probe считает runtime host calls, requested/live/peak bytes, явные
+memcpy/memmove, strlen, UTF-8 measure/decoder, record helper calls,
+temp frames и reader guards. Не считаются внутренние выделения
+Windows/libc и физические C struct copies после оптимизатора.
+Стенд использует heap: результаты регионных оптимизаций чтения
+не выдаются за измеренные этим workload.
+
+### Подтверждённая лишняя работа и исправление
+
+Text[index] безусловно ставил reader guard даже при буквальном индексе
+или простой переменной, которые не могут изменить владельца до получения
+Symbol. Lowering теперь извлекает scalar без такого guard только для этих
+двух форм. Выражения с вызовами/эффектами сохраняют прежнюю защиту.
+Порядок вычисления, bounds checks и Text value/ownership semantics прежние.
+
+| Профиль | Размер входа, байт | Frames/guards стадии parse, до → после | Heap calls parse | Memcpy parse |
+| --- | ---: | ---: | ---: | ---: |
+| unique, 1000 | 17 524 | 17 529 → 5 | 5 | 17 524 |
+| unique, 10000 | 185 047 | 185 093 → 46 | 46 | 185 047 |
+| unique, 100000 | 1 950 986 | 1 951 463 → 477 | 477 | 1 950 986 |
+| mixed, 100000 | 2 594 736 | 2 595 370 → 634 | 634 | 2 594 736 |
+
+Оставшиеся guards защищают slice исходной строки. Число выделений,
+payload copies, UTF-8 measure и decoder calls в parse не менялись.
+На ASCII parse не вызывает strlen, UTF-8 validation или decoder.
+
+### Парные замеры
+
+O2 без probes, один прогрев и семь измерений, порядок before/after
+чередуется. Финальные серии Windows и WSL запускались отдельно.
+Медианы стадии parse, мс:
+
+| Профиль, 100000 записей | Windows | WSL |
+| --- | ---: | ---: |
+| repeated | 106,62 → 35,06 | 60,34 → 32,33 |
+| unique | 121,75 → 41,96 | 68,11 → 37,80 |
+| mixed | 153,22 → 50,40 | 84,97 → 44,47 |
+
+Сумма setup/parse/collect/sort в каждом sample, медианы:
+unique Windows 253,13 → 171,91 мс; WSL 168,68 → 138,68 мс.
+Это вычислительные стадии, не весь процесс. Файловое чтение в WSL
+использует Windows mount и не сравнивается с Windows как оценка C runtime.
+Raw CSV содержит ordinary wall/kernel times и все стадии, включая I/O.
+
+### Что не исправляли
+
+- Блочный slice делает одну самостоятельную копию каждого блока:
+  это выбранный алгоритм стенда, а не скрытый повторный обход.
+- При unique/100000 сортировка делает около 11,8 млн record copy helper
+  calls, но не выделяет память и не сканирует Text. Стоимость соответствует
+  insertion sort и value-параметрам; не подменяли их другой семантикой.
+- Вход проверяется как UTF-8 один раз при чтении, метаданные используются
+  дальше. Подтверждённого повторного strlen или validation в parse нет.
+- По probe live_end после cleanup равен нулю во всех измеренных случаях.
+
+94 целевых core tests зелёные на Windows и WSL; WSL запускается с
+ASan/UBSan и leak detection. Проверены обычные и effectful Text indices,
+замена всей строки/списка во время вычисления индекса, bounds/recovery,
+регионы, вложенные агрегаты и carrier lifetime. Полный language/CLI suite
+не запускался; Clippy и docs consistency проверяются отдельно.
+
+Артефакты: target/log-analyzer-audit/{windows,linux}-{before,after}/.
+Там C captures, исходные входы, SHA-256, compiler metadata, counters,
+ordinary/stage timings и paired.csv. Повторение из корня репозитория:
+
+~~~powershell
+python benchmarks/log-analyzer/audit.py --output target/log-analyzer-audit/new-run
+~~~
+
+Для пары с сохранённым baseline добавьте --baseline с его каталогом.
+Исходник и границы стадий должны совпадать. Это завершающая прикладная
+проверка текущего desktop-среза, не обещание отсутствия всех дефектов
+или закрытия платформенных/embedded хвостов.

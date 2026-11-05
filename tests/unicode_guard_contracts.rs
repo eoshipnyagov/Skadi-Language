@@ -57,6 +57,48 @@ output(count(view rows) + len(literal))
 }
 
 #[test]
+fn literal_and_variable_text_indices_do_not_register_readers() {
+    let c = generate(
+        r#"
+fn first(view Text text, Int index) returns Symbol { return text[index] }
+new Text text = concat("Я", "🙂")
+new Int i = 1
+new Symbol saved = text[i]
+new Symbol head = text[0]
+new Symbol borrowed = first(view text, i)
+text = "replacement"
+output(symbol_code(head), "|", symbol_code(saved), "|", symbol_code(borrowed))
+"#,
+    );
+    // Only concat and the two output separators need reader frames.
+    assert_eq!(capacities(&c), [2, 2]);
+    run(&c, &["1071|128578|128578"]);
+}
+
+#[test]
+fn effectful_text_index_keeps_the_original_snapshot_alive() {
+    let c = generate(
+        r#"
+fn change_text(edit Text text) returns Int {
+    text = "new"
+    return 1
+}
+fn replace_list(edit Text List values) returns Int {
+    values = ["new"]
+    return 1
+}
+new Text text = concat("Я", "🙂")
+new Symbol saved = text[change_text(edit text)]
+new Text List values = ["Я🙂"]
+new Symbol from_list = values[0][replace_list(edit values)]
+output(symbol_code(saved), "|", symbol_code(from_list), "|", text, "|", values[0])
+"#,
+    );
+    assert!(!capacities(&c).is_empty());
+    run(&c, &["128578|128578|new|new"]);
+}
+
+#[test]
 fn wide_construction_reserves_only_the_emitted_readers() {
     for width in [8, 256] {
         let fields = (0..width)

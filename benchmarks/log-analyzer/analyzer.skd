@@ -1,0 +1,200 @@
+// ASCII records: timestamp|source|level|value, LF; blank lines are ignored.
+// Bounds: timestamp <= 1e9, source < 4096, level < 4, value <= 1e6.
+struct Source {
+    Int id
+    Int count
+    i64 total
+    Int maximum
+}
+
+fn digit(Symbol c) returns Int {
+    when c {
+        is "0" { return 0 }
+        is "1" { return 1 }
+        is "2" { return 2 }
+        is "3" { return 3 }
+        is "4" { return 4 }
+        is "5" { return 5 }
+        is "6" { return 6 }
+        is "7" { return 7 }
+        is "8" { return 8 }
+        is "9" { return 9 }
+        else { return -1 }
+    }
+}
+
+fn ranks_before(Source left, Source right) returns Bool {
+    return left.count > right.count or (left.count == right.count and left.id < right.id)
+}
+
+fn analyze(Text data, Int minimum_level) returns Int {
+    new Time started_at = now()
+    // audit: setup
+    new Source List sources = []
+    new Int source_id = 0
+    while source_id < 4096 {
+        sources.push({id = source_id, count = 0, total = 0, maximum = 0})
+        source_id = source_id + 1
+    }
+    new Int List levels = [0, 0, 0, 0]
+    new Int List fields = [0, 0, 0, 0]
+    new Int field = 0
+    new Bool has_digit = false
+    new Bool valid = true
+    new Bool nonempty = false
+    new Int line_length = 0
+    new Int accepted = 0
+    new Int rejected = 0
+    new Int selected = 0
+    new i64 total = 0
+    new Int maximum = 0
+    new Int length = len(data)
+    new Int offset = 0
+    // audit: parse
+    while offset <= length {
+        new Int end = min(offset + 4096, length)
+        new Text block = slice(data, offset, end)
+        new Int block_length = len(block)
+        new Int index = 0
+        while index < block_length or offset + index == length {
+            new Symbol c = "\n"
+            if index < block_length { c = block[index] }
+            if c == "\n" {
+                if nonempty {
+                    if valid and field == 3 and has_digit and fields[0] <= 1000000000 and fields[1] < 4096 and fields[2] < 4 and fields[3] <= 1000000 {
+                        accepted = accepted + 1
+                        new Int level = fields[2]
+                        if level >= minimum_level {
+                            selected = selected + 1
+                            levels[level] = levels[level] + 1
+                            new Int value = fields[3]
+                            new i64 wide_value = 0
+                            wide_value = as_i64(value) on error { return 0 }
+                            total = total + wide_value
+                            maximum = max(maximum, value)
+                            new Int id = fields[1]
+                            new Source source = sources[id]
+                            source.count = source.count + 1
+                            source.total = source.total + wide_value
+                            source.maximum = max(source.maximum, value)
+                            sources[id] = source
+                        }
+                    } else { rejected = rejected + 1 }
+                }
+                field = 0
+                fields[0] = 0
+                fields[1] = 0
+                fields[2] = 0
+                fields[3] = 0
+                has_digit = false
+                valid = true
+                nonempty = false
+                line_length = 0
+            } else {
+                nonempty = true
+                line_length = line_length + 1
+                if line_length > 512 { valid = false }
+                if valid {
+                    if c == "|" {
+                        if not has_digit or field >= 3 { valid = false } else {
+                            field = field + 1
+                            has_digit = false
+                        }
+                    } else {
+                        new Int number = digit(c)
+                        if number < 0 or fields[field] > 100000000 { valid = false } else {
+                            fields[field] = fields[field] * 10 + number
+                            has_digit = true
+                        }
+                    }
+                }
+            }
+            index = index + 1
+        }
+        offset = offset + 4096
+    }
+    // audit: collect
+    new Source List ranked = []
+    iterate sources as source {
+        if source.count > 0 { ranked.push(source) }
+    }
+    // Stable insertion sort, identical to the C implementation.
+    // audit: sort
+    new Int position = 1
+    while position < len(ranked) {
+        new Source current = ranked[position]
+        new Int previous = position - 1
+        while previous >= 0 and ranks_before(current, ranked[previous]) {
+            ranked[previous + 1] = ranked[previous]
+            previous = previous - 1
+        }
+        ranked[previous + 1] = current
+        position = position + 1
+    }
+    new i64 kernel_ns = as_nanoseconds(elapsed(started_at))
+    // audit: output
+    output("accepted=", accepted)
+    output("rejected=", rejected)
+    output("selected=", selected)
+    output("total=", total)
+    output("maximum=", maximum)
+    output("sources=", len(ranked))
+    new Int level = 0
+    while level < 4 {
+        output("level=", level, ":", levels[level])
+        level = level + 1
+    }
+    position = 0
+    while position < min(10, len(ranked)) {
+        new Source source = ranked[position]
+        output("top=", source.id, ":", source.count, ":", source.total, ":", source.maximum)
+        position = position + 1
+    }
+    output("kernel_ns=", kernel_ns)
+    // audit: cleanup
+    return 0
+}
+
+fn run_analyzer() returns Int {
+    // audit: args
+    new Text List arguments = args() on error {
+        output("error=arguments")
+        return 0
+    }
+    if len(arguments) != 2 {
+        output("error=usage")
+        return 0
+    }
+    new Text option = arguments[1]
+    if len(option) != 1 {
+        output("error=level")
+        return 0
+    }
+    new Int minimum_level = digit(option[0])
+    if minimum_level < 0 or minimum_level > 3 {
+        output("error=level")
+        return 0
+    }
+    // audit: read
+    new File file = fs.open(arguments[0], FileMode.Read) on error {
+        output("error=open")
+        return 0
+    }
+    new Text data = file.read_all() on error {
+        output("error=read")
+        return 0
+    }
+    file.close() on error {
+        output("error=close")
+        return 0
+    }
+    if byte_len(data) > 268435456 {
+        output("error=size")
+        return 0
+    }
+    analyze(data, minimum_level)
+    return 0
+}
+
+run_analyzer()
+// audit: done

@@ -1,0 +1,10 @@
+[package]
+name = "log_analyzer"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "analyzer.skd"
+
+[numeric]
+int = "i32"

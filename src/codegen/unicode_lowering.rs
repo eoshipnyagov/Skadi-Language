@@ -1453,7 +1453,20 @@ impl Lowerer {
                     self.expression(base)?
                 };
                 if base.ty == Type::Text {
-                    let argument = self.argument(&base);
+                    let argument = if matches!(
+                        index.as_ref(),
+                        Expression::LiteralInt(_) | Expression::VariableReference(_)
+                    ) {
+                        // These indices cannot rebind the owner before scalar extraction.
+                        let argument = self.id();
+                        self.write(format!(
+                            "SkUnicodeTextArgument {argument} = sk_unicode_argument(({}).value);",
+                            base.code
+                        ));
+                        argument
+                    } else {
+                        self.argument(&base)
+                    };
                     let index = self.expression(index)?;
                     if !index.ty.integer() {
                         return Err(self.error("non-Int Text index"));

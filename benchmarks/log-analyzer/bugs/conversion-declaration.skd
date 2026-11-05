@@ -1,0 +1,5 @@
+new Int value = 42
+new i64 converted = as_i64(value) on error {
+    output("conversion failed")
+}
+output(converted)
