@@ -19,12 +19,14 @@ fn run(timing: bool) {
     let Some(cc) = support::compiler() else {
         return;
     };
-    let repeats = if timing { 128 } else { 16 };
     let cases = [
         ("read", 64),
         ("read", 1024),
         ("read", 4095),
         ("read", 4096),
+        ("read_large", 65536),
+        ("read_large", 262144),
+        ("read_large", 1048576),
         ("input", 64),
         ("input", 256),
         ("input", 257),
@@ -36,7 +38,19 @@ fn run(timing: bool) {
         format!("operation,n,opt,repeats,{}\n", probe::METRICS.join(","))
     };
     for (operation, n) in cases {
-        let (setup, action) = if operation == "read" {
+        let large = operation == "read_large";
+        let repeats = match (large, timing) {
+            (true, true) => 8,
+            (true, false) => 3,
+            (false, true) => 128,
+            (false, false) => 16,
+        };
+        let arena_size = if large {
+            (3 * n + 4096) * repeats
+        } else {
+            2 * 1048576
+        };
+        let (setup, action) = if operation.starts_with("read") {
             (
                 "new File file = fs.open(\"payload\", FileMode.Read) on error { return 1 }",
                 "file.read_all()",
@@ -64,7 +78,7 @@ fn run(timing: bool) {
         let source = format!(
             r#"{decl}
 fn main() returns Int {{
-    Memory arena = memory(2mb)
+    Memory arena = memory({arena_size}b)
     {setup}
     new Int total = 0
     {begin}
@@ -122,6 +136,14 @@ fn main() returns Int {{
                     let (requests, copied) = match (operation, n) {
                         ("read", 4096) => (2, 2 * n),
                         ("read", _) => (1, n),
+                        ("read_large", _) => {
+                            let growths = (n / 4096).ilog2() as usize;
+                            assert!(
+                                (2 * n * repeats..=(2 * n + 256) * repeats).contains(&m[5]),
+                                "bump includes scratch extension, but not old copies"
+                            );
+                            (2, n + 4096 * (growths + 1))
+                        }
                         ("input", 257) => (2, n + 256),
                         ("input", 1024) => (3, n + 256 + 512),
                         ("input", _) => (1, n),
@@ -164,6 +186,35 @@ fn repeated_io_charges_only_needed_region_storage() {
 #[test]
 fn report_io_scratch_timing() {
     run(true);
+}
+
+#[test]
+fn large_read_fits_fixed_region_without_invalidating_previous_values() {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let source = r#"
+Memory arena = memory(140kb)
+place in arena {
+    new Text old = concat("still", " here")
+    new Text value = read("payload") on error { return 1 }
+    output(old, "|", len(value), "|", value[4095], "|", value[len(value) - 1])
+} on error { return 2 }
+"#;
+    let c = support::check_heap_allocations_at_exit(&generate(source));
+    let mut data = vec![b'x'; 65536];
+    data[4095..4097].copy_from_slice("Я".as_bytes());
+    data[65531] = 0;
+    data[65532..].copy_from_slice("🙂".as_bytes());
+    for opt in ["-O0", "-O2"] {
+        let ws = support::Workspace::new();
+        std::fs::write(ws.0.join("payload"), &data).unwrap();
+        let exe = support::build(&cc, &c, &ws.0, &[opt]).unwrap();
+        support::assert_lines(
+            &support::execute(&exe, &ws.0, &[], ""),
+            &["still here|65532|Я|🙂"],
+        );
+    }
 }
 
 #[test]

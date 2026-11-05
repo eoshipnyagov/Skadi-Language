@@ -23,6 +23,7 @@ Helper carriers: [copy/empty/take checkpoint](#record-carriers-2026-10-29).
 Временные буферы ввода: [расход Memory до reset](#memory-io-scratch-2026-11-05).
 Windows: [временные UTF-16 пути](#windows-path-scratch-2026-11-05).
 Windows argv: [временные UTF-8 буферы](#windows-argv-scratch-2026-11-05).
+Большие чтения: [рост scratch в Memory](#large-region-read-2026-11-05).
 
 ## Методика
 
@@ -192,7 +193,7 @@ prefix node снова 8 байт на x86-64, как в baseline. Region layout
 | COST-01 | Закрыт для текущего lowering | Fresh/foreign snapshots без поиска; direct same-list index reuse доказывает compiler | Linear construction/copy counters; swap/index/pop lifetime и OOM tests зелёные |
 | COST-02 | Избыточный AST-based резерв закрыт для byte и Unicode | В Unicode slots только для emitted Text/Path guards; C owned temporaries очищаются отдельно | [Unicode temporary guards](#unicode-guards-2026-11-04) |
 | COST-03 | Known-input slice закрыт; desktop-границы проверены отдельным проходом | Internal metadata reuse; прямое создание слотов `args()`, копирование готового Path без повторного NUL-поиска | Zero query scans; одна первичная UTF-8 проверка; Text → OS проверки, binary/NUL и KR-042 сохранены |
-| COST-04 | Heap закрыт; короткий I/O и типовые Win32 пути в регионе оптимизированы | Slots освобождают heap через KR-042; короткие read/input и помещающиеся UTF-16 пути не выделяют отдельный scratch в регионе | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
+| COST-04 | Heap закрыт; регионный scratch уменьшен | Короткий I/O и типовые Windows пути/argv не выделяют отдельный scratch в регионе; большой read расширяет последний буфер в текущем блоке | Bounded live/peak heap, shared slots/pop/partial OOM; контракт Memory.reset прежний |
 | COST-05 | Закрыт для текущего struct lowering | Fresh struct/value-parameter/Task adoption и narrow nested-field replacement | Идентичность соседнего storage, independent named values, partial OOM, region budget и Task transfer закреплены |
 | COST-06 | Native slice закрыт; ESP full queue отдельно | fs.list/args — один snapshot; native Text/struct try_send fast reject до copy | Zero rejected alloc/scan/copy; accepted snapshots и close/full races сохранены. Blocking/timed sends не менялись |
 | COST-07 | Desktop File/Path, Memory, Task/Channel, nested aggregates, private ABI, helper carriers, Win32 presentation, queue contention и headless игровой срез проверены отдельными проходами | Полная игра, другие схемы нагрузки и targets отдельно | Dedicated budgets + whole-program timings, без flaky timing assertions; актуальные checkpoints ниже |
@@ -2381,3 +2382,61 @@ before/after. 1024 heap snapshots и 128 snapshots в одном регионе
 Повторение: `cargo test --test text_path_boundary_cost_contracts -- --nocapture --test-threads=1`.
 При `SKADI_BOUNDARY_REPORT_DIR` пишутся Skadi/C captures и CSV;
 артефакты этого прохода в `target/win-argv-audit/`.
+
+<a id="large-region-read-2026-11-05"></a>
+## Большие чтения в Memory: 2026-11-05
+
+`read` и `File.read_all` используют общий streaming reader. До изменения
+при каждом росте scratch создавался новый блок, а накопленные байты
+копировались. В регионе предыдущие блоки оставались заняты до reset.
+Рост на месте теперь разрешён только для неопубликованного буфера чтения:
+он должен быть последним выделением в текущем блоке, иметь тот же owner
+и размер в header, а свободный хвост должен вмещать прирост. Иначе
+сохраняется прежний путь выделения и копирования; heap не менялся.
+
+Этот проход не перематывает регион и не передвигает другие значения.
+Файл читается один раз. Проверки EOF, UTF-8, лимита, построение независимого
+Text с индексом и сохранение старого значения на отказе не менялись.
+Финальный scratch всё ещё занимает регион; переход в другой блок
+может оставить и предыдущий буфер. Не вводили скрытый heap fallback.
+
+Три чтения ASCII-файла в fixed Memory без reset, Windows и WSL x86-64,
+O0/O2. Открытие File вне счётчиков; host allocations в серии отсутствуют.
+Прирост на месте учитывается в bump, но не как новый запрос выделения.
+
+| Размер файла | Запросы в регионе | Bump, байт | Явный memcpy, байт |
+| ---: | ---: | ---: | ---: |
+| 64 КиБ | 18 → 6 | 578 585 → 393 689 | 442 368 → 258 048 |
+| 256 КиБ | 24 → 6 | 2 348 345 → 1 573 337 | 1 646 592 → 872 448 |
+| 1 МиБ | 30 → 6 | 9 426 521 → 6 291 929 | 6 389 760 → 3 256 320 |
+
+Неинструментированный O2: 8 чтений без reset, один прогрев и пять
+измерений, медианы в мс. Отдельные серии, не порог CI:
+
+| Размер | Windows | WSL |
+| ---: | ---: | ---: |
+| 64 КиБ | 2,48 → 2,44 | 2,20 → 1,88 |
+| 256 КиБ | 9,80 → 9,50 | 8,41 → 7,91 |
+| 1 МиБ | 38,22 → 37,92 | 36,59 → 30,87 |
+
+На WSL выигрыш виден в этой серии; на Windows разница мала.
+Контрактный тест проверяет 64 КиБ в регионе 140 КиБ: ранее созданный
+Text остаётся доступен, кириллица пересекает границу блока чтения,
+в файле есть NUL и emoji. Отдельно остаются тесты роста с переходом
+между блоками, ошибок I/O, OOM и отката destination.
+
+Повторение: `cargo test --test memory_io_scratch_contracts -- --nocapture --test-threads=1`.
+С `SKADI_MEMORY_SCRATCH_REPORT` пишутся captures и CSV;
+артефакты прохода в `target/large-read-audit/`.
+
+### Что осталось по стоимости типов
+
+- Регионные длинные входы: последний scratch для read, переход между
+  блоками, длинные input/argv и временные пути выше стекового порога.
+  Сначала стоит оценить нужность этих случаев на реальной нагрузке;
+  изменения lifetime/allocator не следуют из нынешних цифр.
+- Полная игра вместо headless-среза: отдельно измерить update, draw
+  и present и проверить прикладную цену независимых копий. Не заменять
+  копирование скрытым borrow.
+- Платформенные хвосты: present вне Win32 при наличии другого backend;
+  полный ESP-IDF Channel под нагрузкой, отдельно от desktop замеров.

@@ -98,6 +98,21 @@ static bool sk_unicode_write(FILE *file, SkUnicodeTextArgument text, SkUnicodeTe
     if (error) *error = (SkUnicodeTextError){0};
     return true;
 }
+/* Only the private, unpublished read buffer may extend at the current tail. */
+static bool sk_unicode_extend_read_scratch(SkMemoryRegion *region, unsigned char *data,
+                                           size_t capacity, size_t grown) {
+    if (!region || !data) return false;
+    SkMemoryChunk *chunk = region->current;
+    size_t offset = chunk->offset, extra = grown - capacity;
+    if (offset > chunk->capacity || capacity > offset || extra > chunk->capacity - offset ||
+        data != chunk->buffer + (offset - capacity)) return false;
+    SkAllocHeader *header = sk_header_from_ptr(data);
+    if (!header || header->owner_region != region || header->size != capacity) return false;
+    header->size = grown;
+    chunk->offset = offset + extra;
+    return true;
+}
+
 /* Streaming read: scratch growth is bounded by the destination profile/allocator.
    Failure leaves target intact; consumed input and bump allocations are not rolled back. */
 static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t limit,
@@ -124,11 +139,14 @@ static bool sk_unicode_read_all(FILE *file, SkUnicodeTextBinding *target, size_t
                 if (grown > limit / 2) { grown = wanted; break; }
                 grown *= 2;
             }
-            unsigned char *fresh = sk_unicode_memory_allocate(target->region, grown);
-            if (!fresh) { sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0); break; }
-            if (length) memcpy(fresh, data, length);
-            sk_unicode_memory_release(target->region, data);
-            data = fresh; capacity = grown;
+            if (!sk_unicode_extend_read_scratch(target->region, data, capacity, grown)) {
+                unsigned char *fresh = sk_unicode_memory_allocate(target->region, grown);
+                if (!fresh) { sk_unicode_text_error(error, SK_UNICODE_TEXT_NO_MEMORY, 0); break; }
+                if (length) memcpy(fresh, data, length);
+                sk_unicode_memory_release(target->region, data);
+                data = fresh;
+            }
+            capacity = grown;
         }
         if (count && input == chunk) memcpy(data + length, chunk, count);
         length += count;

@@ -91,4 +91,8 @@ static void *mp_memcpy(void *d, const void *s, size_t n) {
     let seam = "chunk->offset = start + total;";
     assert_eq!(c.matches(seam).count(), 1);
     c.replace(seam,"if (mp_active) mp_values[5] += start+total-chunk->offset;\n        chunk->offset = start + total;")
+        .replace(
+            "chunk->offset = offset + extra;",
+            "if (mp_active) mp_values[5] += extra;\n    chunk->offset = offset + extra;",
+        )
 }
