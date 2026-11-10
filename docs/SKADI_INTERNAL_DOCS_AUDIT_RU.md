@@ -1,8 +1,10 @@
 # Аудит внутренней документации Skadi
 
-Дата сверки: 2026-09-30
+Первичная сверка: 2026-09-30. Desktop-статусы уточнены 2026-11-10.
 
-База сверки: ветка `develop`, контрольная версия `v1.2.0-rc.4`
+Контрольная версия: `v1.2.0-rc.4`, снимок после аудита стоимости `b1875a0`.
+Результаты интеграционной проверки отделены от исторических в
+[журнале интеграции](unicode-final-integration.md).
 
 ## 1. Зачем нужен этот документ
 
@@ -45,7 +47,8 @@ Draft описывает направление мысли, но не являе
 - язык должен обучать управлению ресурсами: scope, copy, `view`, `edit`,
   `move`, cleanup, Memory и Task/Channel должны быть видимы в diagnostics;
 - `when / is` является строгой формой `switch / case`: single evaluation, no
-  fallthrough, duplicate-case diagnostics и будущая exhaustiveness-проверка;
+  fallthrough и duplicate-case diagnostics. Анализатор уже предупреждает о
+  неполном перечислении вариантов; это не обязательная полнота ветвей;
 - TUI является first-class интерфейсом к analysis/debug engine, а не отдельной
   реализацией compiler logic;
 - первый debugger должен быть Skadi-level: source mapping, probes, breakpoints,
@@ -73,7 +76,7 @@ Draft описывает направление мысли, но не являе
 | Memory MVP | Experimental runtime contract | Реализованный bounded runtime slice | Есть fixed/grow/child/static regions; полная lifetime theory из Draft не реализована |
 | Task/Channel MVP | Experimental runtime contract | Реализованный bounded MVP | Есть close/drain/try_send, timed Channel и timed Task wait; нет async, select и task groups |
 | Time/Duration, ByteSize, Angle, Vector | Experimental user/runtime contracts | Реализованы end-to-end | API ещё не объявлен stable |
-| Systems Additions MVP | Смешанный implementation/future ledger | Частично реализован | Time/units готовы; resources, context и devices впереди |
+| Systems Additions MVP | Смешанный implementation/future ledger | Частично реализован | Time/units и owning File реализованы; Port, Socket и device APIs остаются future |
 | Visual Core Draft/MVP | Draft + accepted Canvas v0 | Реализованы software drawing, bitmap text/measure_text, Win32 Window/Input | Ordered events, text input/images, transforms и Linux/macOS presenters впереди |
 | Math/Vector RFC | Исторический proposal | Частично принят | Math реализован в `v1.1`, vectors в `v1.2`, Matrix2D отложен |
 
@@ -171,7 +174,9 @@ imports через `[dependencies]` и правило direct-import-only. Это
 - `danger fn`;
 - единый `label ErrorCode`, где первый вариант `Ok`;
 - `return error Code`;
-- обязательный `on error` на danger-вызове.
+- обязательный `on error` на danger-вызове;
+- необязательное имя в `on error failure { ... }`: локальный неизменяемый
+  `ErrorInfo` с типизированной причиной `ErrorReason`.
 
 Default Unicode индексация проверяет границы и останавливает выполнение с
 SC-RT-351/355, без on error. Checked read/write/input/args/fs.list требуют handler;
@@ -221,18 +226,35 @@ Canvas-first immediate-mode модель перешла в experimental Canvas v
 - linear resources `Canvas`/`Window`;
 - software RGBA framebuffer и deterministic rasterizer;
 - line/rect/circle primitives, alpha blending и headless checksum;
-- Win32 presenter через `window.present(edit canvas)`.
+- bitmap text и `measure_text` без Window в headless-режиме;
+- Win32 presenter через `window.present(edit canvas)`;
 - Win32 покадровый `window.input` с клавиатурой и мышью, типами `Key`,
   `MouseButton`, `ButtonState` и отдельным интерактивным showcase.
 
-Пока отсутствуют ordered events, text/images, transforms, `Matrix2D`, non-Windows window
-backend и embedded display adapter.
+Пока отсутствуют упорядоченные события, текстовый ввод, изображения,
+общие преобразования, `Matrix2D` и оконные бэкенды Linux/macOS.
+`Image`, масштаб и поворот спрайтов отложены до отдельного обсуждения API;
+это не незавершённая часть уже поддерживаемого bitmap text.
+
+### Стоимость desktop-реализации
+
+[Журнал стоимости типов](type-cost-audit.md) отделяет обязательные копии и
+время жизни значений от подтверждённых лишних операций. Проходы по
+`Text`/`Path`, `Memory`, агрегатам, `Task`/`Channel` и Win32 present
+проверены целевыми счётчиками; анализатор логов дополняет их прикладным
+desktop-прогоном. Он не заменяет игровой полигон и не измеряет регионные
+аллокации: этот стенд использует heap.
+
+Оставшиеся временные буферы не объявлены дефектами без прикладного замера.
+Linux local-FS/Clang, macOS/ARM64 и будущие оконные бэкенды остаются
+отдельными проверками. Embedded в этом проходе не перепроверяется.
 
 ## 5. Зарезервированные и переходные формы
 
 | Форма | Реальный статус | Решение |
 |---|---|---|
 | `fixed` / `const` | Обычные identifiers | Не резервировать без контракта; неизменяемая форма — только `constant` |
+| `constant` | Неизменяемый binding | Не обещает compile-time вычисление или отсутствие объекта в RAM; аналога `#define` нет |
 | `edit` / `view` | Реализованный borrow contract | Использовать для явной mutable/read-only передачи без владения |
 | `move` | Реализованный bounded ownership transfer | Использовать явно в signature, call site, binding и resource return |
 | `allow grow` | Contextual Memory policy | Не превращать `allow` в общий modifier; allow drop удалён |
@@ -244,7 +266,7 @@ backend и embedded display adapter.
 
 ## 6. Что ещё предстоит сделать
 
-### После checkpoint 2026-07-30
+### История checkpoint 2026-07-30
 
 - пользовательская и внутренняя RU/EN документация, syntax status, coverage
   matrices и HTML-навигация синхронизированы;

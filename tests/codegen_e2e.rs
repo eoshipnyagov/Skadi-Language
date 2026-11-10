@@ -8,6 +8,8 @@ use v01::lexer::lex;
 use v01::parser::parse_program;
 use v01::semantic_analysis::semantic_analyze;
 
+mod support;
+
 fn find_c_compiler() -> Option<&'static str> {
     let candidates: &[&str] = if cfg!(windows) {
         &["gcc", "clang", "cc"]
@@ -1148,13 +1150,16 @@ while idx < count {
 }
 
 #[test]
-fn e2e_codegen_negative_output_read_inline_currently_compile_fails() {
+fn e2e_reference_output_reads_listed_fixture_file() {
     let Some(compiler) = find_c_compiler() else {
-        eprintln!("Skipping negative e2e C build test: no clang/gcc/cc in PATH.");
+        eprintln!("Skipping reference filesystem test: no clang/gcc/cc in PATH.");
         return;
     };
+    let workspace = support::Workspace::new();
+    fs::create_dir(workspace.0.join("fixture")).unwrap();
+    fs::write(workspace.0.join("fixture/data.txt"), "fixture contents").unwrap();
     let src = r#"
-new Text root = "."
+new Text root = "fixture"
 new Text List entries = fs.list(root)
 new Int idx = 0
 if idx < len(entries) {
@@ -1166,7 +1171,15 @@ if idx < len(entries) {
     let program = parse_program(&tokens).expect("parse should succeed");
     semantic_analyze(&program).expect("semantic should pass");
     let c = transpile_program_to_c(&program);
-    compile_c_and_run(compiler, &c, "Skadi_e2e_output_read_inline", &["-lm"]);
+    let run = compile_c_and_execute(
+        compiler,
+        &c,
+        "Skadi_e2e_output_read_inline",
+        &["-lm"],
+        &[],
+        Some(&workspace.0),
+    );
+    support::assert_lines(&run, &["fixture contents"]);
 }
 
 #[test]

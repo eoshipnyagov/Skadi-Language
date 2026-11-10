@@ -171,9 +171,10 @@ fn worker_has_no_second_capture_allocation_or_payload_copy() {
                 );
                 let workspace = support::Workspace::new();
                 let exe = support::build(&cc, &c, &workspace.0, &flags).unwrap();
+                // The parent allocates only the task context and its Text payload.
                 support::assert_lines(
                     &support::execute(&exe, &workspace.0, &[], ""),
-                    &["0", "0", "3", &(n + 1).to_string()],
+                    &["0", "0", "2", &(n + 1).to_string()],
                 );
             }
         }

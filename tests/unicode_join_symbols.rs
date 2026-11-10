@@ -344,9 +344,9 @@ output(target, "|", parts[0], "|", parts[1])
 "#,
     )
     .unwrap();
-    let c = c.replace("size_t limit = sk_unicode_profile_limit(SIZE_MAX);\n    SkUtf8Info info", "test_armed = true; size_t limit = sk_unicode_profile_limit(SIZE_MAX);\n    SkUtf8Info info")
-        .replace("void *allocation = sk_alloc_bytes_in(region, bytes);", "if (test_armed) return NULL; void *allocation = sk_alloc_bytes_in(region, bytes);")
-        .replace("static void *sk_unicode_memory_allocate(void *context, size_t bytes) {", "static bool test_armed;\nstatic void *sk_unicode_memory_allocate(void *context, size_t bytes) {");
+    let allocation = "SkUnicodeTextBlock *block = allocator.allocate(allocator.context, size);";
+    assert_eq!(c.matches(allocation).count(), 1, "join fault injection seam");
+    let c = c.replace(allocation, "SkUnicodeTextBlock *block = NULL;");
     run_c(&checked(&c), &["caught", "old value|Я|中🙂"]);
 }
 

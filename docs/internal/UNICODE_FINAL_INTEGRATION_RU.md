@@ -1,10 +1,80 @@
 # Unicode: финальная интеграционная сверка
 
-Checkpoint 2026-10-14. Проверяется текущая рабочая сборка, не опубликованный
-GitHub-релиз. Существующие API восстановлены на default Unicode backend;
-автоматического перехода на byte-Text нет.
+Существующие API восстановлены на default Unicode backend; автоматического
+перехода на byte-Text нет. Ниже раздельно приведены локальные проверки
+интеграции. Они не являются результатами опубликованного GitHub-релиза.
 
-## Поддерживаемые программы
+## Desktop checkpoint 2026-11-10
+
+Базовый снимок `b1875a0` (`1.2.0-rc.4`) включает аудит типов вплоть до
+Unicode log analyzer. Compiler suite проверялся на локальной файловой
+системе WSL Ubuntu с GCC 11, CLI и maintained-примеры на Windows с MinGW
+GCC 15. Снимок не включает параллельные незакоммиченные правки CLI, Canvas,
+учебника, упаковки и ESP-IDF.
+
+Команда проверки компилятора в WSL:
+
+```sh
+RUST_MIN_STACK=16777216 CC=gcc SKADI_REQUIRE_NATIVE_TESTS=1 \
+  cargo test --locked -p skadi-compiler --no-fail-fast
+```
+
+`RUST_MIN_STACK` увеличивает стек Rust при компиляции крупного тестового
+crate `type_cost_extended_report`: без настройки используемый в WSL `rustc`
+исчерпывал стек до запуска suite. Это не настройка Skadi runtime.
+
+На Windows выполнялся `cargo test --locked -p skadi-cli --no-fail-fast`.
+В чистом снимке `behavior_audit` требовал `CARGO_BIN_EXE_skadi`, хотя manifest
+объявлял только `skadi-cli`. Тест теперь использует тот же выбор объявленного
+бинарника, что maintained-example gate. Весь CLI suite после этой правки
+прошёл: 160 тестов, включая 5 maintained-example checks и whole-set showcase.
+Ещё 19 native Windows tests покрыли filesystem/argv, границы path scratch и
+обновление повреждённых областей Canvas `present` в скрытом тестовом окне.
+Опциональные замеры времени не запускались.
+
+Полный прогон снимка: 1444 passed, 4 failed, 2 ignored (опциональный
+List cost report и ESP-IDF SDK gate). Все четыре падения относились к
+test fixtures и исправлены без изменения компилятора или runtime:
+
+- Unicode-only `to_text`, `rotate`, `angle_delta`, `lerp_angle`, `as_degrees` и
+  `duration_from_seconds` больше не проверяются через несовместимый reference
+  backend. Оба builtin suites используют один выбор backend. Остаются
+  проверки на верхнем уровне и внутри функции, с C `-O2` и без него.
+- Reference-тест `fs.list` → `fs.join` → `output(read(...))` теперь читает
+  единственный файл из выделенного каталога и проверяет точный результат.
+  Раньше выбор первой записи из checkout мог приводить к чтению каталога
+  вместо файла.
+- Struct capture gate закрепляет два выделения на стороне запускающей задачи
+  (контекст и Text payload), а не прежние три с удалённым `SkTaskLaunch`.
+  Нулевые allocation/copy на стороне worker и точный объём копии сохранены.
+- Инъекция OOM в `join` подменяет только точку выделения результата и требует
+  ровно одного совпадения. Старая многострочная подмена пропускала CRLF-шаблон
+  C и вообще не имитировала отказ.
+
+Повторно прошли `audit_contracts`, `codegen_e2e`, `struct_cost_contracts` и
+`unicode_join_symbols` (64 теста на каждой платформе). После вынесения общего
+выбора backend в WSL ещё раз прошли `builtin_contracts` и изолированный
+builtin gate. Полный compiler suite после этих тестовых правок не дублировался.
+
+Отдельно, с обязательным включением санитайзеров на GCC 12 в WSL, прошли
+`runtime_sanitizer_contracts` (ASan/UBSan: scope и перестановка в `Text List`)
+и `task_model_sanitizer` (TSan: параллельная отправка и получение в `Channel`).
+Это два целевых gate, не полная sanitizer matrix.
+
+Strict HTML build и проверки согласованности документации, ссылок,
+подсветки и расширения VS Code выполнены отдельно. Логи локальных прогонов
+сохраняются под `target/integration-2026-11-10/`.
+
+Этот проход не проверяет новые embedded-ветки на SDK или устройстве,
+macOS/ARM, интерактивный GUI, упаковку или GitHub CI. Он не расширяет Canvas:
+Image, масштаб и поворот остаются отложенным API-предложением.
+
+## Checkpoint 2026-10-14
+
+Следующие разделы фиксируют исторические результаты восстановления Unicode,
+а не повторение всех этих gates в ноябрьском прогоне.
+
+### Поддерживаемые программы
 
 `tools/skadi-cli/tests/maintained_examples.rs` запускает реальные процессы CLI
 в отдельных временных каталогах. Проверяются:
@@ -35,7 +105,7 @@ Tests используют текущий canonical binary, если он объ
 на checked Unicode lowering; все восемь тестов прошли на обеих платформах.
 Внутренние reference fixtures остаются явно отдельными.
 
-## Общие gates
+### Общие gates
 
 - Полный compiler pass в WSL: 1302 passed, 0 failed, 5 explicit ignored.
   Изменённые после него Memory-примеры перепроверены целевым восьмитестовым pass.
@@ -55,7 +125,7 @@ Tests используют текущий canonical binary, если он объ
 Полный долгий compiler suite не повторяется после каждой правки prose или
 fixture: перечислены полный базовый pass и точные проверки изменённых файлов.
 
-## Исправленные расхождения примеров и документации
+### Исправленные расхождения примеров и документации
 
 Учебный input и Memory read теперь имеют обязательную `on error` boundary.
 EOF не выдаётся за успешный пустой ответ. Read failure, включая allocation
@@ -66,7 +136,7 @@ EOF не выдаётся за успешный пустой ответ. Read fa
 контейнеры, Canvas/Input и debug. Backlog различает исторические промежуточные
 gates и нынешние ограничения; GPIO contract использует реализованный API.
 
-## Что этот checkpoint не обещает
+### Что этот checkpoint не обещает
 
 Это локальная интеграция, не публикация архивов и не новый статус GitHub CI.
 MacOS/ARM install runners и физическая ESP32 не проверялись этим прогоном.

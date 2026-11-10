@@ -1,6 +1,6 @@
 # Обзор проекта Skadi
 
-Дата обновления: 2026-07-30
+Desktop-сверка: 2026-11-10, `v1.2.0-rc.4`.
 
 ## 1. Что это за репозиторий
 
@@ -18,10 +18,10 @@
 - lexer с диагностикой;
 - parser с покрытием core syntax;
 - semantic analysis с типовыми `SC-SEM-*` diagnostics;
-- C codegen;
+- checked Unicode C codegen в default CLI, без byte-Text fallback;
 - `skadi` как канонический пользовательский интерфейс;
 - полноэкранный `skadi tui` как полноценный интерактивный путь работы;
-- formatter для текущего слоя `v1.1`;
+- formatter для поддерживаемой поверхности языка;
 - math/core срез `v1.1`;
 - strict Memory MVP как experimental `v1.2` systems layer;
 - Task/Channel runtime MVP как experimental `v1.2` systems layer;
@@ -29,7 +29,8 @@
 - typed periodic host/ESP-IDF Interrupt и строгий `on interrupt` context;
 - experimental ESP-IDF target с FreeRTOS Task/Channel, GPTimer и
   build/flash/monitor workflow;
-- portable headless Canvas v0 и Win32 presenter;
+- portable headless Canvas v0 с bitmap text и Win32 Window/Input;
+- checked I/O, именованный `on error`, локальные пакеты и ограниченный C ABI;
 - showcase-программы и набор регрессионных тестов;
 - HTML-сайт документации на базе `MkDocs` с RU/EN user reference;
 - release archives и installers для Windows, Linux и macOS.
@@ -51,12 +52,13 @@
 
 ## 4. Ключевые точки входа в код
 
-- `src/main.rs` - низкоуровневый CLI-драйвер компилятора
+- `src/main.rs` - низкоуровневый reference-драйвер компилятора
 - `src/lib.rs` - связывание модулей
 - `src/lexer/*` - lexer
 - `src/parser/*` - parser
 - `src/semantic_analysis.rs` - semantic checks
-- `src/codegen/c.rs` - C backend
+- `src/codegen/unicode_lowering.rs` и подмодули - default Unicode C backend
+- `src/codegen/c.rs` - reference lowering и общие preflight-проверки
 - `src/formatter.rs` - formatter
 - `tools/skadi-cli/src/main.rs` - канонический пользовательский CLI
 - `tools/skadi-cli/src/tui.rs` - full-screen TUI
@@ -118,8 +120,9 @@ GitHub Pages.
 - Time/Duration MVP проходит parser/semantic/codegen/runtime путь: nominal-типы,
   literals `ns/us/ms/s/min/h`, scalar operations, exact conversion и monotonic
   Win32/POSIX runtime исполняются end-to-end.
-- Dedicated TSan и GCC/Clang/MinGW/MSVC jobs в remote CI проходят; systems API
-  остаётся experimental из-за незамороженных контрактов, а не отсутствия backend.
+- В CI предусмотрены отдельный TSan gate и GCC/Clang/MinGW/MSVC jobs. Локальная
+  сверка не подтверждает статус удалённых прогонов. Systems API остаётся
+  experimental из-за незамороженных контрактов, а не отсутствия backend.
 
 Пользовательский контракт и практические шаблоны собраны в
 [руководстве по многопоточности](../user/concurrency.md).
@@ -135,7 +138,6 @@ GitHub Pages.
   timeout boundaries;
 - Canvas ordered events, text input/images, transforms и non-Windows presenters;
   bitmap text/measure_text уже реализованы;
-- systems additions;
 - hardware/HIL acceptance и расширение static policy/device API для первого
   ESP32 backend; SDK CI, Task/Channel static allocation и GPIO IRQ уже готовы;
 - расширенные path-sensitive ownership/lifecycle facts и Skadi-level debugger в

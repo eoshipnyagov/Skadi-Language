@@ -11,32 +11,10 @@ mod registry {
     }
 }
 
-use builtin_cases::cases;
-
-fn unicode_only(name: &str) -> bool {
-    matches!(
-        name,
-        "replace"
-            | "to_text"
-            | "text_bytes"
-            | "text_from_utf8"
-            | "split"
-            | "join"
-            | "symbol_text"
-            | "symbol_code"
-            | "symbol_from_text"
-            | "symbol_from_code"
-            | "rotate"
-            | "angle_delta"
-            | "lerp_angle"
-            | "as_degrees"
-            | "duration_from_seconds"
-    )
-}
+use builtin_cases::{cases, requires_unicode_backend};
 
 fn contract_codegen(name: &str, source: &str) -> Result<String, String> {
-    if unicode_only(name) {
-        // New checked Text operations belong to the Unicode backend, not the frozen reference ABI.
+    if requires_unicode_backend(name) {
         let program = v01::parser::parse_program(&v01::lexer::lex(source).unwrap())?;
         v01::codegen::transpile_unicode_program_to_c_with_options(&program, Default::default())
             .map(|output| output.c_code)
@@ -166,7 +144,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
     let mut source = String::new();
     let mut expected = Vec::new();
     for (index, case) in cases.iter().enumerate() {
-        if case.name == "args" || unicode_only(case.name) {
+        if case.name == "args" || requires_unicode_backend(case.name) {
             continue;
         } // KR-002 tracks use inside a user function.
         source.push_str(&format!(
@@ -175,7 +153,7 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
         ));
     }
     for (index, case) in cases.iter().enumerate() {
-        if unicode_only(case.name) {
+        if requires_unicode_backend(case.name) {
             continue;
         }
         source.push_str(&format!("output(\"{}\")\n", case.name));
@@ -200,7 +178,10 @@ fn e2e_every_builtin_has_ordinary_and_boundary_observations() {
         let run = support::execute(&exe, &workspace.0, &["alpha", ""], "hello\n\n");
         support::assert_lines(&run, &expected);
     }
-    for case in cases.iter().filter(|case| unicode_only(case.name)) {
+    for case in cases
+        .iter()
+        .filter(|case| requires_unicode_backend(case.name))
+    {
         let source = format!(
             "fn contract() returns Int {{\n{}\nreturn 0\n}}\ncontract()\n",
             case.body

@@ -1,8 +1,9 @@
 # Internal Documentation Audit
 
-Review date: 2026-09-30
+Initial review: 2026-09-30. Desktop status reviewed: 2026-11-10.
 
-Baseline: `develop`, release candidate `v1.2.0-rc.4`
+Baseline: `v1.2.0-rc.4`, post-audit snapshot `b1875a0`.
+See the [integration log](unicode-final-integration.md) for evidence and scope.
 
 ## Source-of-truth order
 
@@ -30,7 +31,8 @@ feature by itself.
   `move`, cleanup, Memory, and Task/Channel behavior must be visible through
   diagnostics and tooling.
 - `when / is` is the strict Skadi `switch / case`: evaluate once, never fall
-  through, reject duplicates, and eventually check exhaustiveness.
+  through, and reject duplicates. The analyzer can warn about missing variants;
+  exhaustive arms are not mandatory.
 - TUI is a first-class client of a shared analysis/debug engine, not a second
   implementation of compiler rules.
 - The first debugger is Skadi-level: source mapping, probes, breakpoints,
@@ -49,8 +51,8 @@ feature by itself.
 | `v1.2` plan | Living release ledger |
 | Memory and Task/Channel MVP contracts | Executable experimental runtime MVP |
 | Time, ByteSize, Angle, Vector contracts | Executable experimental runtime MVP |
-| Systems Additions | Partly implemented; resources/context/devices remain future |
-| Visual Core / Canvas | Experimental Canvas v0 with headless renderer, Win32 presenter, and frame input |
+| Systems Additions | Time/units and owning File implemented; Port, Socket, and device APIs remain future |
+| Visual Core / Canvas | Experimental Canvas v0 with headless rendering and bitmap text, Win32 presenter, and frame input |
 | CLI RFC v0.1 | Historical and superseded by the current reference |
 
 ## Main design/implementation gaps
@@ -59,7 +61,7 @@ feature by itself.
 
 The implemented region slice supports fixed capacity by default, segmented
 `allow grow`, child regions, root-only static
-regions, `place in`, `clear`, dynamic-payload escape checks, and thread-local
+regions, `place in`, `reset()`, dynamic-payload escape checks, and thread-local
 active regions. `Canvas`, `Window`, `Interrupt`, and owning `Channel` handles
 share explicit `move` transfer with branch/loop checks and deterministic
 cleanup.
@@ -100,10 +102,13 @@ also support `import "package/path/file.skd"` with root confinement. Git/registr
 resolution, transitive dependency graphs, lock files, and re-exports do not.
 The current I/O model is deliberately small and
 synchronous; an old stream idea is not an accepted roadmap commitment.
+Named `on error failure` handlers expose a scoped, immutable `ErrorInfo`
+with a typed `ErrorReason`; this is not a general exception system.
 
 The bounded C ABI now also includes by-value `external struct` declarations
-with fixed scalar fields and ordinary C layout. Packed/custom layout, opaque
-handles, callbacks, and header verification remain future FFI work.
+with fixed scalar fields and ordinary C layout, and opaque owning
+`external resource` handles. Packed/custom layout, callbacks, and header
+verification remain future FFI work.
 
 ### Embedded and Canvas
 
@@ -113,9 +118,23 @@ Task/Channel, static allocation, hardware GPTimer/GPIO, ISR-safe `try_send`,
 and project/build/flash tooling. It still needs real-device or HIL validation.
 Canvas v0 provides `Color`, `Rect`, a software `Canvas`, deterministic
 drawing/checksum, bitmap text/measure_text, a Win32 `Window` presenter, and frame
-snapshots for keyboard and mouse input. Ordered events, text input/images,
-transforms, and other presenters
-remain future.
+snapshots for keyboard and mouse input. Ordered events, text input, images,
+transforms, and other presenters remain future. The Image API, sprite scale
+and rotation are deferred until a separate design review.
+
+### Desktop cost audit
+
+The [type cost audit](type-cost-audit.md) distinguishes mandatory value
+copies from measured avoidable work. The log analyzer adds an application
+check on top of the Text/Path, Memory, aggregate, concurrency and Win32
+presenter probes. It uses heap storage and does not measure regional I/O.
+Local Linux filesystem and Clang checks, macOS/ARM64 cost measurements,
+and future window backends remain separate. Embedded is out of scope for
+this checkpoint.
+
+`constant` prevents rebinding; it does not guarantee compile-time evaluation
+or the absence of a RAM object. No textual `#define` equivalent is planned
+as part of this checkpoint.
 
 ## Priority after the 2026-07-30 checkpoint
 

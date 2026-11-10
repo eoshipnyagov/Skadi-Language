@@ -5,6 +5,28 @@ pub struct Case {
     pub expected: Vec<&'static str>,
 }
 
+#[allow(dead_code)]
+pub fn requires_unicode_backend(name: &str) -> bool {
+    matches!(
+        name,
+        "replace"
+            | "to_text"
+            | "text_bytes"
+            | "text_from_utf8"
+            | "split"
+            | "join"
+            | "symbol_text"
+            | "symbol_code"
+            | "symbol_from_text"
+            | "symbol_from_code"
+            | "rotate"
+            | "angle_delta"
+            | "lerp_angle"
+            | "as_degrees"
+            | "duration_from_seconds"
+    )
+}
+
 fn case(name: &'static str, body: &str, invalid: &str) -> Case {
     Case {
         name,

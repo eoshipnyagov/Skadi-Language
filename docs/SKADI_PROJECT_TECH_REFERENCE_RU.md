@@ -1,7 +1,6 @@
 # Skadi: технический справочник проекта
 
-Дата сверки: 2026-07-29
-Состояние: stable toolchain base `v1.1` и experimental systems line `v1.2`
+Desktop-сверка: 2026-11-10, `v1.2.0-rc.4`.
 
 Этот документ описывает фактическую архитектуру репозитория. Детали конкретного
 синтаксиса находятся в [справочнике языка](../user/language-reference.md), а
@@ -12,7 +11,7 @@
 Официальный пользовательский путь проходит через `skadi`:
 
 ```text
-Skadi project / Skadi.toml
+Skadi project / skadi.toml
     -> path-import loading and visibility checks
     -> lexer
     -> parser / AST
@@ -25,8 +24,10 @@ Skadi project / Skadi.toml
 Команды `check`, `build` и `run` используют один frontend pipeline. TUI вызывает
 те же внутренние actions, а не запускает CLI-команды через shell.
 
-Корневой `src/main.rs` остаётся низкоуровневым compiler driver для разработки;
-он не является рекомендуемым пользовательским интерфейсом.
+CLI по умолчанию вызывает checked Unicode lowering; неподдерживаемые формы
+дают диагностику, а не автоматический переход на byte-Text. Корневой
+`src/main.rs` остаётся низкоуровневым reference driver для разработки,
+не пользовательским интерфейсом.
 
 ## 2. Workspace
 
@@ -86,7 +87,7 @@ Semantic layer отвечает за:
 - `danger fn`, `ErrorCode` и допустимые формы `on error`;
 - structs, hidden fields, methods и `my`;
 - List/Text/I/O/math builtin signatures;
-- Memory capability, lifetime, escape и use-after-clear rules;
+- Memory capability, lifetime, escape и use-after-reset rules;
 - линейный Task lifecycle и task-safe boundaries;
 - Channel value-safe payload и owner restrictions;
 - nominal `Time/Duration`, `ByteSize` и `Angle` arithmetic;
@@ -109,20 +110,26 @@ math и time builtins. Parser/semantic/codegen не должны поддерж�
 
 ### `src/codegen/`
 
-`codegen/c.rs` понижает проверенный AST в C и добавляет только необходимые
-runtime helpers. Реализованы:
+`codegen/unicode_lowering.rs` и его подмодули понижают checked AST в C
+для default CLI. Общие numeric, Memory, Task/Channel и visual runtime
+emitters используются из отдельных модулей. `codegen/c.rs` сохраняет
+reference lowering и участвует в общих preflight-проверках; это не
+маршрут исполнения default CLI. Реализованы:
 
 - scalar/fixed-width values, functions, control flow и error flow;
 - structs, fields, methods и generated cleanup;
-- typed List, Text, filesystem и I/O runtime;
+- typed List, Unicode Text/Symbol, непрозрачный Path и checked I/O;
+- `ErrorInfo`/`ErrorReason` для именованных обработчиков `on error`;
 - `math.h` lowering;
 - fixed/growing/child/root-static Memory regions и thread-local active region;
 - explicit ownership transfer и typed cleanup для current linear resources,
   включая встроенный синхронный `File` с общим lifecycle analysis;
 - Win32/pthread Task runtime и typed results;
-- bounded blocking Channel с mutex/condition variables;
+- bounded Channel с mutex/condition variables, timed operations и cancellation;
 - monotonic Time/Duration runtime на Win32/POSIX;
-- nominal ByteSize/Angle lowering и bounded Vec2/Vec3/Vec4 helpers.
+- nominal ByteSize/Angle lowering и bounded Vec2/Vec3/Vec4 helpers;
+- software Canvas rasterization и bitmap text, Win32 Window/Input.
+  Images и общие transforms остаются отдельным предложением.
 
 Подробная карта representation находится в [границах Skadi -> C](to-c-scope.md).
 
@@ -145,7 +152,7 @@ Tooling stages добавляют собственные `SC-MOD`, `SC-CG`, `SC-
 
 - recursive relative path imports;
 - cycle/missing-file diagnostics;
-- edit-import-only visibility;
+- direct-import-only visibility, local path packages через `[dependencies]`;
 - public symbol collision detection;
 - `local` isolation и `module.symbol` qualification;
 - line-origin table для раскрытого multi-file source;
@@ -178,10 +185,9 @@ lifecycle, debug, build/run, doctor, project bootstrap, config editor и help.
 события TUI асинхронно. Shell-out к собственным CLI-командам не используется.
 
 Целевое развитие TUI - не перенос semantic logic в event loop, а представление
-общего structured analysis engine. Тот же набор facts должен обслуживать CLI,
-TUI, CI и будущий LSP. Планируемые views: ownership/resource lifecycle,
-Task/Channel state, Memory regions, explain-chain diagnostics и source-level
-debugger.
+общего structured analysis engine. Тот же набор facts уже используют CLI
+и TUI для lifecycle и explain-chain, включая ownership, Task/Channel и
+Memory. LSP остаётся отдельным будущим потребителем.
 
 Первый debugger строится поверх C pipeline. Lexer сохраняет start location
 токена, C-emitter вставляет `SK-STMT` markers и opt-in compiler probes, import
