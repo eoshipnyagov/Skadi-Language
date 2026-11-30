@@ -9334,6 +9334,14 @@ fn infer_expression_type(
                                 .to_string(),
                         ))
                     }
+                    Builtin::FsWorkingDirectory | Builtin::FsExecutableDirectory => {
+                        Err(sem_err(
+                            SEM_INVALID_CONTEXT,
+                            format!(
+                                "builtin '{name}' requires the Unicode backend and an 'on error' handler."
+                            ),
+                        ))
+                    }
                     Builtin::Color | Builtin::ColorHex => Ok(ValueType::Color),
                     Builtin::Rect => Ok(ValueType::Rect),
                     Builtin::Canvas => Ok(ValueType::Canvas),

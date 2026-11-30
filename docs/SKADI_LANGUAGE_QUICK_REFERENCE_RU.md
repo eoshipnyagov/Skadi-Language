@@ -203,6 +203,8 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | `write` | `write(Text\|Path, Text) on error { ... }` | без результата | Stable; обязательный handler |
 | `fs.open` | `fs.open(Text\|Path, FileMode)` | `File` | Experimental; только typed declaration + `on error` |
 | `fs.list` | `fs.list(Text\|Path)` | `Path List` | Unicode CLI требует `on error` |
+| `fs.working_directory` | `fs.working_directory()` | `Path` | Unicode CLI; требует `on error` |
+| `fs.executable_directory` | `fs.executable_directory()` | `Path` | Unicode CLI; требует `on error` |
 | `fs.join` | `fs.join(Text\|Path, Text\|Path)` | `Path` | Unicode CLI; лексическое соединение путей |
 | `fs.is_dir` | `fs.is_dir(Text\|Path)` | `Bool` | Stable |
 | `file.read_all` | `file.read_all()` | `Text` | Experimental; `on error`, owner/edit |

@@ -1814,6 +1814,31 @@ impl Lowerer {
                     literal: false,
                 })
             }
+            Expression::Call { name, args }
+                if matches!(
+                    name.as_str(),
+                    "fs.working_directory" | "fs.executable_directory"
+                ) && args.is_empty() =>
+            {
+                let result = self.temporary_type(Type::Path, "sk_mem_current()");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                let helper = if name == "fs.working_directory" {
+                    "sk_unicode_fs_working_directory"
+                } else {
+                    "sk_unicode_fs_executable_directory"
+                };
+                self.require_source(
+                    format!("{helper}(&{result},&{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Path,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
             Expression::Call { name, args } if name == "fs.list" && args.len() == 1 => {
                 let value = self.expression(&args[0])?;
                 let directory = self.os_path(&value)?;
@@ -3995,7 +4020,7 @@ pub(super) fn transpile_unicode_with_canvas_probe(
             .collect::<Vec<_>>(),
     ));
     let (uses_fs_list, uses_fs_is_dir, _) = super::c::program_uses_fs_runtime(&program);
-    if uses_fs_list || uses_fs_is_dir {
+    if uses_fs_list || uses_fs_is_dir || super::c::program_uses_fs_queries(&program) {
         prelude.push_str(include_str!("unicode_filesystem.c"));
     }
     if lower.needs_args {

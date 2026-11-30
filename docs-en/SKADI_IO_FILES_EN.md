@@ -53,6 +53,27 @@ the file handle is closed before recovery runs. Truncation and partial writes
 are not rolled back. Use `on error { pass }` to intentionally ignore failure;
 replace old numeric-status checks with a handler.
 
+`fs.working_directory()` and `fs.executable_directory()` return `Path` and
+require `on error`. The first is the process working directory, the second is
+the executable's directory. They only read: relative paths still resolve from
+the working directory and no builtin changes it. The application decides where
+resources live and must not rely on an implicit search:
+
+```skadi
+fn asset_dir() returns Path {
+    new Path exe = ""
+    exe = fs.executable_directory() on error { return "assets" }
+    new Path beside = fs.join(exe, "assets")
+    if fs.is_dir(beside) {
+        return beside
+    }
+    new Path cwd = ""
+    cwd = fs.working_directory() on error { return "assets" }
+    return fs.join(cwd, "assets")
+}
+```
+
+
 Input distinguishes EOF before data (handler) from a newline-terminated empty
 line (successful empty Text). Reading an empty file also succeeds. A failed
 read/input assignment preserves the existing destination value.

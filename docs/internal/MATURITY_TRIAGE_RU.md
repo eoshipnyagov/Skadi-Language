@@ -27,8 +27,9 @@
    правило read-only place для временного значения; запись запрещена.
 7. `continue`/`break` в обработчике fallible-объявления: только для handler'а
    непосредственно в теле цикла; отдельный RFC по error-flow.
-8. Поиск ресурсов standalone-приложения: явные `process.cwd()`/`process.exe_dir()`
-   вместо автоматического магического поиска.
+8. Поиск ресурсов standalone-приложения: реализовано примитивами
+   `fs.working_directory()`/`fs.executable_directory()`; автоматического
+   поиска нет, приложение само проверяет кандидатов.
 
 ### Не делаем
 
@@ -101,3 +102,8 @@
   владения и `hide` в семантике, codegen Unicode; legacy backend отклоняет
   форму с `SC-CG-301`. Запись в результат вызова невозможна по грамматике.
   Тесты: `tests/field_access_contracts.rs`, документация: data-access RU/EN.
+- 2026-11-30: добавлены `fs.working_directory()` и
+  `fs.executable_directory()` — fallible `Path`-builtins, только чтение,
+  без `chdir` и автопоиска ресурсов. Legacy backend отклоняет. Тесты:
+  `tests/fs_directories.rs`; документация: io-files RU/EN, quick reference,
+  syntax status, LG-ERG-016.

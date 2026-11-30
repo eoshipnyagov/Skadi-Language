@@ -155,6 +155,26 @@ iterate names as name {
 Streams, async I/O, seek и typed file error values пока не реализованы. Текущий
 `File` является небольшим синхронным resource API, а не stream abstraction.
 
+`fs.working_directory()` и `fs.executable_directory()` возвращают `Path` и
+требуют `on error`. Первая — текущая рабочая директория процесса, вторая —
+каталог исполняемого файла. Они только читают: относительные пути по-прежнему
+разрешаются от рабочей директории, а builtin не меняет её. Приложение само
+решает, где искать ресурсы, и не должно полагаться на скрытый поиск:
+
+```skadi
+fn asset_dir() returns Path {
+    new Path exe = ""
+    exe = fs.executable_directory() on error { return "assets" }
+    new Path beside = fs.join(exe, "assets")
+    if fs.is_dir(beside) {
+        return beside
+    }
+    new Path cwd = ""
+    cwd = fs.working_directory() on error { return "assets" }
+    return fs.join(cwd, "assets")
+}
+```
+
 `input` различает EOF до данных (handler) и пустую строку с переводом строки
 (успешный пустой Text). `read` пустого файла также успешен. При failed read/input
 в форме присваивания прежнее значение destination сохраняется.

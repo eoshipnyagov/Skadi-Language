@@ -146,6 +146,8 @@ Readonly, hidden-field and Memory lifetime checks apply to the root owner.
 | `write` | `Text\|Path, Text` | no value; mandatory `on error` |
 | `fs.open` | `Text\|Path, FileMode` | `File`; typed declaration plus `on error` |
 | `fs.list` | `Text\|Path` | `Path List`; Unicode CLI requires `on error` |
+| `fs.working_directory` | none | `Path`; Unicode CLI requires `on error` |
+| `fs.executable_directory` | none | `Path`; Unicode CLI requires `on error` |
 | `fs.join` | `Text\|Path, Text\|Path` | `Path`; lexical path composition |
 | `fs.is_dir` | `Text\|Path` | `Bool` |
 | `file.read_all` | none | `Text`; `on error`, owner/edit |

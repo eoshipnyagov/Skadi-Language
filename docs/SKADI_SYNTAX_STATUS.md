@@ -163,6 +163,11 @@
 - `fs.list` - `Stable`
 - `fs.is_dir` - `Stable`
 - `fs.join` - `Stable`
+- `fs.working_directory()` - `Experimental`
+  - возвращает `Path`; требует `on error`; не меняет рабочую директорию;
+- `fs.executable_directory()` - `Experimental`
+  - возвращает `Path`; требует `on error`; каталог исполняемого файла;
+  - на target без понятия executable path уходит в `on error`;
 - `fs.open(Path, FileMode)` - `Experimental`
   - возвращает owning `File` только через typed fallible declaration с `on error`;
   - режимы: `Read`, `Write`, `Append`, `ReadWrite`.

@@ -1493,6 +1493,12 @@ pub(super) fn ensure_codegen_supported_for_backend(
             "[SC-CG-301] field access on a call result requires the Unicode backend.".into(),
         );
     }
+    if !recursive_lists && program_uses_fs_queries(program) {
+        return Err(
+            "[SC-CG-301] fs.working_directory and fs.executable_directory require the Unicode backend."
+                .into(),
+        );
+    }
     if !recursive_lists
         && program
             .statements
@@ -3291,6 +3297,19 @@ fn expression_uses_fs_call(expr: &Expression) -> (bool, bool, bool) {
         expression_contains_call(expr, |name| name == "fs.is_dir"),
         expression_contains_call(expr, |name| name == "fs.join"),
     )
+}
+
+pub(super) fn program_uses_fs_queries(program: &Program) -> bool {
+    program.statements.iter().any(|stmt| {
+        stmt_uses_expression(stmt, |expr| {
+            expression_contains_call(expr, |name| {
+                matches!(
+                    name,
+                    "fs.working_directory" | "fs.executable_directory"
+                )
+            })
+        })
+    })
 }
 
 pub(super) fn program_uses_fs_runtime(program: &Program) -> (bool, bool, bool) {
