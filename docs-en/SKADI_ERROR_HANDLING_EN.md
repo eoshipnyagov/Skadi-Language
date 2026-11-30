@@ -23,11 +23,15 @@ content = read("notes.txt") on error failure {
 
 `failure` has type `ErrorInfo`. The binding and its fields are immutable and
 the name is visible only inside its handler. The name is chosen by the author;
-`failure` is not reserved. The unnamed `on error { ... }` form is unchanged.
+`failure` is not reserved, but it cannot shadow an existing visible name.
+The unnamed `on error { ... }` form is unchanged.
 Use a different name for a nested handler; it cannot overwrite the outer snapshot.
 
 `failure.reason` has the standard nominal type `ErrorReason`. Compare it with
 if/when rather than parsing the text produced by `output(failure)`.
+`ErrorInfo` has no `.code` field and cannot be compared with `==`; `matches`
+accepts only `ErrorCode`. `ErrorReason` is a closed standard type: it cannot be
+redeclared as a user `tag` or compared with `Int`.
 
 | Reason | Meaning |
 |---|---|
@@ -168,6 +172,13 @@ Loop control must target the loop that contains the declaration. A `continue`
 inside a nested loop of the handler does not terminate its path; `break` and
 `continue` outside a loop are still rejected.
 
+A fallible declaration accepts only a direct `danger fn` call:
+`new Int value = make() + 1 on error` is rejected. A `constant` cannot be
+initialized by this form; it needs a plain value. A fallible assignment to a
+field (`obj.field = ... on error`) is supported and preserves the old value;
+indexed assignment (`items[i] = ... on error`) is not supported — store the
+result in a variable first.
+
 ### An operation without a result
 
 ```skadi
@@ -222,6 +233,23 @@ is rejected. Use `return value` for success.
 Each operation has its own failure contract. `timed_out` and `stopping`, for
 example, only make sense in the corresponding Task/Channel contexts; they are
 not universal error variables available in every handler.
+
+Named handlers work in specialized forms too:
+
+```skadi
+Memory region = memory(64b) on error failure {
+    output("memory: ", failure)
+    return 1
+}
+place in region {
+    new Int value = 1
+} on error failure {
+    output("placement: ", failure)
+}
+```
+
+`wait ... for ...` uses the same form; `timed_out` is available only in a timed
+operation handler.
 
 ## What on error does not catch
 

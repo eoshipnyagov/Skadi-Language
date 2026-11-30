@@ -189,19 +189,21 @@ an out parameter» используют implementation-лексику.**
 ### T — пробелы тестов
 
 - T1: нет теста, что `new Int value = make() + 1 on error` отклоняется
-  (U2), хотя поведение реализовано.
+  (U2). **Закрыто:** `error_contract_audit::fallible_declaration_requires_a_direct_danger_call`.
 - T2: нет теста на сохранение старого значения для **field** assignment
-  (U4); `qualified_places` проверяет успешный путь/сценарии, но не этот
-  контракт явно.
+  (U4). **Закрыто:** `error_contract_audit::field_assignment_preserves_the_old_value_on_failure`.
 - T3: нет негативного теста на index assignment с `on error` (U5).
+  **Закрыто:** `error_contract_audit::index_assignment_rejects_on_error_with_a_clear_diagnostic`.
 - T4: нет теста на `return error Ok` как **документированного** контракта;
   текущий тест кодирует legacy-поведение, но docs молчат (U1).
   **Закрыто:** `tests/return_error_contracts.rs` проверяет отказ, а
   `unicode_recovery_lowering` обновлён на негативный сценарий.
 - T5: нет теста, что `ErrorInfo` можно передать в обычную функцию/скопировать
-  (docs обещают; U7).
+  (docs обещают; U7). **Закрыто:** `error_contract_audit::error_info_can_be_passed_to_an_ordinary_function`.
 - T6: нет теста на named handler для `place in`/`memory`/`wait` в runtime
-  (только parse/format).
+  (только parse/format). **Закрыто частично:**
+  `error_contract_audit::specialized_forms_accept_named_handlers` компилирует
+  `memory`/`place`; runtime-сценарий отказа отдельно в `error_details`.
 
 ### Q — дизайн-вопросы
 
@@ -211,22 +213,22 @@ an out parameter» используют implementation-лексику.**
   `reason`+`matches` достаточно?
 - Q3: field/index assignment с `on error` — расширять index или явно
   ограничить field? Сейчас поведение асимметрично.
-- Q4: нужно ли разрешить shadowing error-binding, или запрет остаётся
-  осознанным (сейчас не описан)?
+- Q4: shadowing error-binding — **решено: запрет остаётся**; он описан в
+  error-handling.
 
 ## 7. Решения (предложение)
 
 | ID | Находка | Решение | Действие |
 |---|---|---|---|
 | A1 | U1 `return error Ok` | **implemented: reject** | semantic отклоняет вариант со значением 0; тест `return_error_contracts` |
-| A2 | U2 direct call | document | добавить фразу в error-handling |
-| A3 | U3 constant | document + reword | убрать «out parameter» из диагностики |
-| A4 | U4 field assignment | document + test | добавить в таблицу форм и тест сохранения |
-| A5 | U5 index assignment | document + diagnostic | явно сказать «не поддержано» |
-| A6 | U6 shadowing | document | описать запрет конфликта имён |
-| A7 | U7 ErrorInfo surface | document | перечислить `.reason`/`matches`, отсутствие `.code`/`==` |
-| A8 | U8 specialized handlers | document | примеры `memory`/`place`/`wait` |
-| A9 | T1–T6 | add tests | узкие тесты, без полного suite |
+| A2 | U2 direct call | **implemented: document** | добавлено в error-handling RU/EN |
+| A3 | U3 constant | **implemented: document + reword** | диагностика больше не говорит «out parameter»; docs обновлены |
+| A4 | U4 field assignment | **implemented: document + test** | error-handling + `error_contract_audit` |
+| A5 | U5 index assignment | **implemented: document + diagnostic** | SC-PARSE-235 и docs |
+| A6 | U6 shadowing | **implemented: document** | error-handling RU/EN |
+| A7 | U7 ErrorInfo surface | **implemented: document** | error-handling RU/EN |
+| A8 | U8 specialized handlers | **implemented: document** | примеры `memory`/`place`/`wait` |
+| A9 | T1–T6 | **implemented** | `return_error_contracts`, `error_contract_audit` |
 | A10 | Q3 field/index | needs RFC | решить, расширять ли index |
 
 ## 8. Итог по сегменту
@@ -235,9 +237,10 @@ an out parameter» используют implementation-лексику.**
 binding только после success, declaration требует завершения пути. Это
 последовательная и читаемая модель.
 
-**Главные риски:** C-ABI-лексика в диагностике constant, недокументированные
-ограничения ErrorInfo и асимметрия field/index assignment. `return error Ok`
-больше не риск: semantic отклоняет его.
+**Главные риски:** C-ABI-лексика в диагностике constant (исправлена),
+недокументированные ограничения ErrorInfo (задокументированы) и асимметрия
+field/index assignment (field поддержан и описан, index ограничен и требует RFC).
+`return error Ok` больше не риск: semantic отклоняет его.
 
-**Следующий шаг:** документационные правки A2–A8 и узкие тесты A9. A10 —
-отдельный RFC по index assignment. Затем — сегмент «числа и конверсии».
+**Следующий шаг:** A10 — отдельный RFC по index assignment. Затем — сегмент
+«числа и конверсии».

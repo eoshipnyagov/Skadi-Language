@@ -3765,7 +3765,7 @@ fn analyze_statement(
                     return Err(err_at_code(
                         stmt,
                         SEM_INVALID_CONTEXT,
-                        "fallible declaration must use 'new'; a constant cannot be initialized through an out parameter."
+                        "fallible declaration must use 'new'; a constant cannot be initialized by an operation that may fail. Initialize the constant with a plain value."
                             .to_string(),
                     ));
                 }

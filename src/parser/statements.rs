@@ -1414,7 +1414,13 @@ pub fn parse_identifier_led_statement(
                 line_end - start_index,
             ));
         }
-        if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "[" {
+        if cursor < line_end && tokens[cursor].lexeme == "[" {
+            if on_idx.is_some() {
+                return Err(parse_err(
+                    "SC-PARSE-235",
+                    "indexed assignment does not accept 'on error'; handle the fallible call in a temporary variable first.",
+                ));
+            }
             return parse_indexed_assignment(tokens, start_index, path, cursor, line_end, loc);
         }
         if on_idx.is_none() && cursor < line_end && tokens[cursor].lexeme == "(" {
@@ -1638,6 +1644,16 @@ pub fn parse_identifier_led_statement(
             ));
         }
 
+        if tokens[start_index].kind() == TokenKind::Identifier
+            && tokens
+                .get(start_index + 1)
+                .is_some_and(|token| token.lexeme == "[")
+        {
+            return Err(parse_err(
+                "SC-PARSE-235",
+                "indexed assignment does not accept 'on error'; handle the fallible call in a temporary variable first.",
+            ));
+        }
         let (call_name, args) = parse_call_expression(tokens, start_index, on_idx)?;
         return Ok((
             Statement::DangerCallOnError {
@@ -1760,7 +1776,17 @@ fn parse_indexed_assignment(
         ));
     }
     let index = indices.pop().expect("indexed assignment starts with '['");
-    let value = parse_expression_range(tokens, cursor + 1, end)?;
+    let value_start = cursor + 1;
+    if tokens[value_start..end]
+        .windows(2)
+        .any(|window| window[0].lexeme == "on" && window[1].lexeme == "error")
+    {
+        return Err(parse_err(
+            "SC-PARSE-235",
+            "indexed assignment does not accept 'on error'; handle the fallible call in a temporary variable first.",
+        ));
+    }
+    let value = parse_expression_range(tokens, value_start, end)?;
     Ok((
         Statement::IndexAssignment {
             target,
