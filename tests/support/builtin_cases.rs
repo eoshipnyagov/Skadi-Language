@@ -159,6 +159,7 @@ pub fn cases() -> Vec<Case> {
         ("as_u16", "u16", "12", "65535"),
         ("as_u32", "u32", "12", "4294967295"),
         ("as_u64", "u64", "12", "9223372036854775807"),
+        ("as_int", "Int", "12", "2147483647"),
     ] {
         cases.push(case(name, &format!("new i64 source = {good}\nnew {ty} value = 0\nvalue = {name}(source) on error {{ output(false) return }}\noutput(value == 12)\nnew i64 boundary = {edge}\nnew {ty} limit = 0\nlimit = {name}(boundary) on error {{ output(false) return }}\noutput(limit == {edge})"), &format!("new {ty} value = 0\nvalue = {name}(\"x\") on error {{ return 0 }}")));
     }

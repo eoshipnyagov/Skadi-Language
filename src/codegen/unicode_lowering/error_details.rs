@@ -86,6 +86,11 @@ static SkUnicodeErrorInfo sk_error_capture(SkUnicodeFailure failure) {{
     case SK_UNICODE_FAILURE_USER: value.reason={user}; value.user_code=failure.code; break;
     case SK_UNICODE_FAILURE_TASK_TIMEOUT: value.reason={timeout}; break;
     case SK_UNICODE_FAILURE_VALUE: value.reason={invalid}; break;
+    case SK_UNICODE_FAILURE_VISUAL:
+        if (failure.code == 1) value.reason={closed};
+        if (failure.code == 3) value.reason={invalid};
+        if (failure.code == 4) value.reason={oom};
+        break;
     case SK_UNICODE_FAILURE_EMPTY: value.reason={empty}; break;
     case SK_UNICODE_FAILURE_SOURCE:
         switch (failure.code) {{
@@ -118,6 +123,7 @@ static bool sk_error_output(SkUnicodeErrorInfo value) {{
         user = reason("UserError"),
         timeout = reason("TimedOut"),
         invalid = reason("InvalidValue"),
+        closed = reason("Closed"),
         empty = reason("EmptyList"),
         eof = reason("EndOfInput"),
         utf8 = reason("InvalidUtf8"),

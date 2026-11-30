@@ -1,0 +1,65 @@
+fn draw_ship(edit Canvas frame, view Image ship, Float x, Float y, Angle angle, ImageFilter filter) {
+    frame.draw_image(view ship, rect(x - 95.0, y - 65.0, 190.0, 130.0), angle, {x = 0.5, y = 0.5}, filter)
+    frame.line({x = x - 4.0, y = y}, {x = x + 4.0, y = y}, Color.terminal_yellow)
+    frame.line({x = x, y = y - 4.0}, {x = x, y = y + 4.0}, Color.terminal_yellow)
+}
+
+fn paint(edit Canvas frame, view Image ship, ImageFilter filter) {
+    new Color background = color(14, 22, 34, 255)
+    new Color panel = color(23, 36, 54, 255)
+    frame.clear(background)
+    frame.fill_rect(rect(12.0, 58.0, 394.0, 212.0), panel)
+    frame.fill_rect(rect(414.0, 58.0, 406.0, 212.0), panel)
+    frame.fill_rect(rect(12.0, 280.0, 394.0, 226.0), panel)
+    frame.fill_rect(rect(414.0, 280.0, 406.0, 226.0), panel)
+    frame.text({x = 18.0, y = 14.0}, "SKADI / SPRITE ROTATION", Color.white, 3)
+    if filter == ImageFilter.Linear {
+        frame.text({x = 18.0, y = 42.0}, "Linear sampling / clockwise rotation", Color.terminal_cyan)
+    } else {
+        frame.text({x = 18.0, y = 42.0}, "Nearest sampling / clockwise rotation", Color.terminal_cyan)
+    }
+    frame.text({x = 28.0, y = 70.0}, "90 deg / full", Color.white, 2)
+    frame.text({x = 430.0, y = 70.0}, "90 deg / Canvas edge", Color.white, 2)
+    frame.text({x = 28.0, y = 292.0}, "22.5 deg / full", Color.white, 2)
+    frame.text({x = 430.0, y = 292.0}, "22.5 deg / Canvas edge", Color.white, 2)
+    frame.text({x = 18.0, y = 523.0}, "Cross: pivot. N: Nearest. L: Linear. Esc: close.", Color.terminal_cyan)
+    draw_ship(edit frame, view ship, 209.0, 180.0, 90deg, filter)
+    draw_ship(edit frame, view ship, 797.0, 180.0, 90deg, filter)
+    draw_ship(edit frame, view ship, 209.0, 408.0, 22.5deg, filter)
+    draw_ship(edit frame, view ship, 797.0, 408.0, 22.5deg, filter)
+}
+
+new Image ship = images.load_rgba8("assets/ship.rgba", 19, 13) on error {
+    output("Could not load assets/ship.rgba; run from the canvas-image project directory.")
+    return 1
+}
+
+Canvas frame = canvas(820, 550)
+
+Window window = windows.open("Skadi - Canvas Image", 820, 550)
+
+new ImageFilter filter = ImageFilter.Nearest
+
+paint(edit frame, view ship, filter)
+
+while window.is_open() {
+    new Input controls = window.input
+    new ButtonState escape = controls.key(Key.Escape)
+    new ButtonState nearest = controls.key(Key.N)
+    new ButtonState linear = controls.key(Key.L)
+    if escape.down {
+        break
+    }
+    new ImageFilter next = filter
+    if nearest.down {
+        next = ImageFilter.Nearest
+    } else if linear.down {
+    next = ImageFilter.Linear
+}
+    if next != filter {
+        filter = next
+        paint(edit frame, view ship, filter)
+    }
+    window.present(edit frame)
+    sleep(16ms)
+}

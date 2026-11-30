@@ -40,6 +40,7 @@ Alice:
 | Несколько workers | `examples/concurrency/01_five_workers.skd` | Задачи и каналы |
 | Остановка и таймауты | `examples/concurrency/03_cancel_blocked_channel.skd`, `04_timed_channel.skd`, `05_timed_task_wait.skd` в той же папке | Остановка и таймауты |
 | Окно и клавиатура/мышь | `examples/canvas-input/` | Windows, Canvas |
+| 3D-рейкаст на Canvas | `examples/canvas-minecraft/` | Canvas, окно, ввод |
 | Растровый текст и кириллица | `examples/canvas-text/` | Windows для окна; рисование также headless |
 | Подключить C | `examples/c-abi/` | C ABI, native C toolchain |
 | Локальные пакеты | `examples/packages/` | Модули; выберите приложение по README примера |

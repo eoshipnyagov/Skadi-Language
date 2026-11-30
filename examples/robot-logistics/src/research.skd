@@ -1,0 +1,146 @@
+struct Research {
+    Bool production
+    Bool transport
+    Bool complete
+    Int status
+}
+
+fn new_research() returns Research {
+    return {complete = false, production = false, status = 0, transport = false}
+}
+
+fn stored_plates(view Station List stations) returns Int {
+    new Int total = 0
+    iterate stations as station {
+        if station.kind == 3 {
+            total = total + station.plates
+        }
+    }
+    return total
+}
+
+fn research_cost(Int node) returns Int {
+    if node == 1 {
+        return 3
+    }
+    if node == 2 {
+        return 4
+    }
+    return 8
+}
+
+fn spend_plates(edit Station List stations, Int remaining) {
+    new Int index = 0
+    while remaining > 0 and index < len(stations) {
+        new Station station = stations[index]
+        if station.kind == 3 {
+            new Int taken = min(remaining, station.plates)
+            station.plates = station.plates - taken
+            remaining = remaining - taken
+            stations[index] = station
+        }
+        index = index + 1
+    }
+}
+
+fn research_node(edit Research research, edit Station List stations, Int node) returns Int {
+    if node < 1 or node > 3 {
+        return 0
+    }
+    if node == 1 and research.production or node == 2 and research.transport or node == 3 and research.complete {
+        return 1
+    }
+    if node == 3 and (not research.production or not research.transport) {
+        return 2
+    }
+    new Int cost = research_cost(node)
+    if stored_plates(view stations) < cost {
+        return 3
+    }
+    spend_plates(edit stations, cost)
+    if node == 1 {
+        research.production = true
+    }
+    if node == 2 {
+        research.transport = true
+    }
+    if node == 3 {
+        research.complete = true
+    }
+    return 4
+}
+
+fn smelting_period(Bool upgraded) returns Int {
+    if upgraded {
+        return 12
+    }
+    return 24
+}
+
+fn robot_step(Bool upgraded) returns Float {
+    if upgraded {
+        return 8.0
+    }
+    return 5.0
+}
+
+fn research_button_at(Float x, Float y) returns Int {
+    if y >= 146 and y < 234 {
+        if x >= 78 and x < 456 {
+            return 1
+        }
+        if x >= 504 and x < 882 {
+            return 2
+        }
+    }
+    if x >= 240 and x < 720 and y >= 266 and y < 352 {
+        return 3
+    }
+    return 0
+}
+
+fn draw_research_card(edit Canvas frame, Int x, Text title, Text effect, Int cost, Bool purchased) {
+    frame.fill_rect(rect(x, 146, 378, 88), color_hex("#243845", 255))
+    frame.text({x = x + 14, y = 160}, title, Color.white, 2)
+    frame.text({x = x + 14, y = 188}, effect, Color.terminal_cyan)
+    if purchased {
+        frame.text({x = x + 14, y = 208}, "Изучено", Color.terminal_bright_green)
+    } else {
+        frame.text({x = x + 14, y = 208}, "Цена, пластин:", Color.terminal_yellow)
+        frame.text({x = x + 112, y = 208}, to_text(cost), Color.white)
+    }
+}
+
+fn draw_research(edit Canvas frame, Research research) {
+    frame.fill_rect(rect(48, 48, 864, 384), color_hex("#14232c", 255))
+    frame.rect(rect(48, 48, 864, 384), Color.terminal_cyan)
+    frame.text({x = 78, y = 72}, "РАЗВИТИЕ КОЛОНИИ", Color.white, 3)
+    frame.text({x = 78, y = 109}, "Пластины для исследований списываются со складов", Color.terminal_cyan)
+    draw_research_card(edit frame, 78, "4  Переработка", "Цех работает вдвое быстрее", research_cost(1), research.production)
+    draw_research_card(edit frame, 504, "5  Транспорт", "Скорость всех роботов +60%", research_cost(2), research.transport)
+    frame.line({x = 267, y = 234}, {x = 267, y = 250}, Color.terminal_cyan)
+    frame.line({x = 693, y = 234}, {x = 693, y = 250}, Color.terminal_cyan)
+    frame.line({x = 267, y = 250}, {x = 693, y = 250}, Color.terminal_cyan)
+    frame.line({x = 480, y = 250}, {x = 480, y = 266}, Color.terminal_cyan)
+    frame.fill_rect(rect(240, 266, 480, 86), color_hex("#294653", 255))
+    frame.text({x = 258, y = 279}, "6  Первая отгрузка", Color.white, 2)
+    if research.complete {
+        frame.text({x = 258, y = 311}, "Заказ выполнен. Можно строить дальше.", Color.terminal_bright_green)
+    } else {
+        frame.text({x = 258, y = 311}, "Обе ветки и ещё 8 пластин на складах", Color.terminal_yellow)
+    }
+    new Text hint = "Нажмите на карточку. Развитие или Esc закрывает меню."
+    if research.status == 1 {
+        hint = "Этот этап уже завершён."
+    }
+    if research.status == 2 {
+        hint = "Сначала изучите переработку и транспорт."
+    }
+    if research.status == 3 {
+        hint = "На складах пока мало пластин."
+    }
+    if research.status == 4 {
+        hint = "Готово. Изменения уже действуют."
+    }
+    frame.text({x = 78, y = 383}, hint, Color.terminal_cyan)
+}

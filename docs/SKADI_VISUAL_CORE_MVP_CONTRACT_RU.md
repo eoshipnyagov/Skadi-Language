@@ -274,7 +274,7 @@ adapters; он не добавляет реализованные методы �
 
 - ordered event stream, layout-aware text input, touchscreen и gamepad;
 - resize, scaling и DPI policy;
-- `Image`, загружаемые fonts, shaping и codecs;
+- загружаемые fonts, shaping и codecs изображений (готовый RGBA8 уже поддерживается);
 - transforms, clipping stack и `Matrix2D`;
 - Linux/macOS оконные backend;
 - embedded display adapters;

@@ -103,10 +103,12 @@ esac
 
 previous_path_added=0
 previous_profile_file=""
+previous_runtime_path=""
 if [ -f "$manifest_path" ]; then
     previous_install_dir=$(sed -n 's/^install_dir=//p' "$manifest_path" | head -n 1)
     previous_path_added=$(sed -n 's/^path_added=//p' "$manifest_path" | head -n 1)
     previous_profile_file=$(sed -n 's/^profile_file=//p' "$manifest_path" | head -n 1)
+    previous_runtime_path=$(sed -n 's/^runtime_path=//p' "$manifest_path" | head -n 1)
     if [ -n "$previous_install_dir" ] && [ "$previous_install_dir" != "$install_dir" ]; then
         die "Skadi is already managed at '$previous_install_dir'; uninstall it before changing --install-dir"
     fi
@@ -137,7 +139,7 @@ fetch() {
     destination=$2
     if command -v curl >/dev/null 2>&1; then
         curl -fL --retry 3 --proto '=https' --tlsv1.2 \
-            -A "skadi-cli-installer" -o "$destination" "$url"
+            -A "skadi-installer" -o "$destination" "$url"
     elif command -v wget >/dev/null 2>&1; then
         wget -O "$destination" "$url"
     else
@@ -198,21 +200,25 @@ else
     esac
 fi
 clean_version=$(normalize_version "$tag")
-archive_name="skadi-cli-v$clean_version-$target.tar.gz"
+archive_name="skadi-v$clean_version-$target.tar.gz"
+legacy_archive_name="skadi-cli-v$clean_version-$target.tar.gz"
 
 if [ -n "$archive_path" ]; then
     [ -n "$checksum_path" ] || die "--checksum-file is required with --archive"
     archive_path=$(cd "$(dirname "$archive_path")" && pwd)/$(basename "$archive_path")
     checksum_path=$(cd "$(dirname "$checksum_path")" && pwd)/$(basename "$checksum_path")
-    [ "$(basename "$archive_path")" = "$archive_name" ] ||
+    [ "$(basename "$archive_path")" = "$archive_name" ] || [ "$(basename "$archive_path")" = "$legacy_archive_name" ] ||
         die "local archive must be named '$archive_name'"
 else
-    archive_path="$temp_root/$archive_name"
     checksum_path="$temp_root/SHA256SUMS"
     base_url="https://github.com/$repository/releases/download/$tag"
+    fetch "$base_url/SHA256SUMS" "$checksum_path"
+    if ! awk -v name="$archive_name" '$2 == name || $2 == "*" name { found = 1 } END { exit !found }' "$checksum_path"; then
+        archive_name="$legacy_archive_name"
+    fi
+    archive_path="$temp_root/$archive_name"
     printf 'Downloading %s\n' "$archive_name"
     fetch "$base_url/$archive_name" "$archive_path"
-    fetch "$base_url/SHA256SUMS" "$checksum_path"
 fi
 
 verify_checksum "$archive_path" "$checksum_path"
@@ -220,8 +226,9 @@ verify_checksum "$archive_path" "$checksum_path"
 extract_dir="$temp_root/extract"
 mkdir -p "$extract_dir"
 tar -xzf "$archive_path" -C "$extract_dir"
-source_binary=$(find "$extract_dir" -type f -name skadi-cli | head -n 1)
-[ -n "$source_binary" ] || die "archive '$archive_name' does not contain skadi-cli"
+source_binary=$(find "$extract_dir" -type f -name skadi | head -n 1)
+[ -n "$source_binary" ] || source_binary=$(find "$extract_dir" -type f -name skadi-cli | head -n 1)
+[ -n "$source_binary" ] || die "archive '$archive_name' does not contain skadi"
 
 sudo_cmd=""
 if [ "$system_install" -eq 1 ] && [ "$(id -u)" -ne 0 ]; then
@@ -235,8 +242,8 @@ else
     mkdir -p "$install_dir"
 fi
 
-binary_path="$install_dir/skadi-cli"
-staged_path="$install_dir/.skadi-cli.installing.$$"
+binary_path="$install_dir/skadi"
+staged_path="$install_dir/.skadi.installing.$$"
 if [ -n "$sudo_cmd" ]; then
     $sudo_cmd cp "$source_binary" "$staged_path"
     $sudo_cmd chmod 755 "$staged_path"
@@ -247,8 +254,28 @@ fi
 
 staged_version=$("$staged_path" --version 2>&1) ||
     die "downloaded binary failed to execute"
-[ "$staged_version" = "skadi-cli $clean_version" ] ||
+[ "$staged_version" = "skadi $clean_version" ] || [ "$staged_version" = "skadi-cli $clean_version" ] ||
     die "downloaded binary reported unexpected version '$staged_version'"
+
+runtime_path=""
+source_runtime="$(dirname "$source_binary")/skadi-runtime/$clean_version"
+if [ -d "$source_runtime" ]; then
+    [ -f "$source_runtime/sdl3/include/SDL3/SDL.h" ] &&
+    [ -f "$source_runtime/sdl3/lib/libSDL3.a" ] || die "archive has incomplete Canvas runtime"
+    runtime_path="$install_dir/skadi-runtime/$clean_version"
+    runtime_staged="$install_dir/skadi-runtime/.installing.$$"
+    runtime_backup="$install_dir/skadi-runtime/.previous.$$"
+    $sudo_cmd mkdir -p "$install_dir/skadi-runtime"
+    $sudo_cmd cp -R "$source_runtime" "$runtime_staged"
+    if [ -e "$runtime_path" ]; then
+        $sudo_cmd mv "$runtime_path" "$runtime_backup"
+    fi
+    if ! $sudo_cmd mv "$runtime_staged" "$runtime_path"; then
+        if [ -e "$runtime_backup" ]; then $sudo_cmd mv "$runtime_backup" "$runtime_path"; fi
+        die "could not install Canvas runtime"
+    fi
+    if [ -e "$runtime_backup" ]; then $sudo_cmd rm -rf "$runtime_backup"; fi
+fi
 
 if [ -n "$sudo_cmd" ]; then
     $sudo_cmd mv -f "$staged_path" "$binary_path"
@@ -257,6 +284,17 @@ else
 fi
 
 profile_file=$previous_profile_file
+alias_path="$install_dir/skadi-cli"
+alias_staged="$install_dir/.skadi-alias.installing.$$"
+if [ -n "$sudo_cmd" ]; then
+    $sudo_cmd cp "$binary_path" "$alias_staged"
+    $sudo_cmd chmod 755 "$alias_staged"
+    $sudo_cmd mv -f "$alias_staged" "$alias_path"
+else
+    cp "$binary_path" "$alias_staged"
+    chmod 755 "$alias_staged"
+    mv -f "$alias_staged" "$alias_path"
+fi
 path_added=$previous_path_added
 if [ "$modify_path" -eq 1 ] && [ "$system_install" -eq 0 ] && [ "$path_added" != "1" ]; then
     case ":${PATH:-}:" in
@@ -296,20 +334,33 @@ manifest_temp="$manifest_path.tmp.$$"
     printf 'version=%s\n' "$clean_version"
     printf 'install_dir=%s\n' "$install_dir"
     printf 'binary_path=%s\n' "$binary_path"
+    printf 'alias_path=%s\n' "$alias_path"
+    printf 'runtime_path=%s\n' "$runtime_path"
     printf 'profile_file=%s\n' "$profile_file"
     printf 'path_added=%s\n' "$path_added"
     printf 'system_install=%s\n' "$system_install"
 } >"$manifest_temp"
 mv -f "$manifest_temp" "$manifest_path"
 
+if [ -n "$previous_runtime_path" ] && [ "$previous_runtime_path" != "$runtime_path" ]; then
+    case "$previous_runtime_path" in
+        "$install_dir/skadi-runtime/"*)
+            old_version=${previous_runtime_path##*/}
+            if printf '%s\n' "$old_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+                $sudo_cmd rm -rf "$previous_runtime_path"
+            fi
+            ;;
+    esac
+fi
+
 "$binary_path" --version
 if ! "$binary_path" doctor; then
-    printf 'warning: skadi-cli doctor reported an incomplete host toolchain\n' >&2
+    printf 'warning: skadi doctor reported an incomplete host toolchain\n' >&2
 fi
 
 printf '\nSkadi CLI %s installed to %s\n' "$clean_version" "$binary_path"
 if [ "$modify_path" -eq 0 ]; then
     printf "PATH was not modified. Add '%s' to PATH.\n" "$install_dir"
 elif [ "$path_added" -eq 1 ]; then
-    printf 'Shell profile updated: %s\nRestart the shell before running skadi-cli.\n' "$profile_file"
+    printf 'Shell profile updated: %s\nRestart the shell before running skadi.\n' "$profile_file"
 fi

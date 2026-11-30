@@ -113,6 +113,7 @@ pub(super) fn collect(
                     | Type::ChannelText
                     | Type::Channel(_)
                     | Type::Canvas
+                    | Type::Image
                     | Type::Window
                     | Type::Task(_)
             ) {

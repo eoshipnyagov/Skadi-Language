@@ -1,0 +1,99 @@
+external fn board_read_byte(i32 timeout_ms) returns i32
+external fn board_write_record(i32 mode, i32 id, i32 sequence) returns i32
+
+struct Record { Int id
+    Int sequence }
+
+fn write_row(Int mode, Int id, Int sequence) {
+    output("DIAG_ROW mode=", mode, " id=", id, " seq=", sequence, " text=", "Я中🙂", " check=", id * 10000 + sequence)
+}
+
+fn single(Int mode) returns Int {
+    new Int sequence = 0
+    while sequence < 1500 {
+        if mode == 2 {
+            new i32 native_sequence = 0
+            native_sequence = as_i32(sequence) on error { return -1 }
+            if board_write_record(2, 1, native_sequence) < 0 { return -1 }
+        } else { write_row(mode, 1, sequence) }
+        sequence++
+        sleep(1ms)
+    }
+    return sequence
+}
+
+fn producer(Int id, Channel(Record) records) returns Int {
+    new Int sequence = 0
+    while sequence < 500 {
+        records.send({id = id, sequence = sequence})
+        sequence++
+    }
+    return sequence
+}
+
+fn sink(Channel(Record) records) returns Int {
+    new Int count = 0
+    while count < 1500 {
+        new Record record = records.receive()
+        write_row(3, record.id, record.sequence)
+        count++
+        sleep(1ms)
+    }
+    return count
+}
+
+fn concurrent(Int id) returns Int {
+    new Int sequence = 0
+    while sequence < 500 {
+        write_row(4, id, sequence)
+        sequence++
+        sleep(1ms)
+    }
+    return sequence
+}
+
+fn execute(Int mode) returns Int {
+    if mode == 1 or mode == 2 {
+        Task(Int) task = run single(mode)
+        return wait task
+    }
+    if mode == 3 {
+        Channel(Record) records = channel(16)
+        Task(Int) writer = run sink(records)
+        Task(Int) first = run producer(1, records)
+        Task(Int) second = run producer(2, records)
+        Task(Int) third = run producer(3, records)
+        new Int a = wait first
+        new Int b = wait second
+        new Int c = wait third
+        new Int written = wait writer
+        records.close()
+        if a + b + c != 1500 { return -1 }
+        return written
+    }
+    Task(Int) first = run concurrent(1)
+    Task(Int) second = run concurrent(2)
+    Task(Int) third = run concurrent(3)
+    new Int a = wait first
+    new Int b = wait second
+    new Int c = wait third
+    return a + b + c
+}
+
+output("SKADI_UART_DIAG_READY")
+new Bool running = true
+while running {
+    new i32 command = board_read_byte(100)
+    if command >= 49 and command <= 52 {
+        new Int mode = 1
+        if command == 50 { mode = 2 }
+        if command == 51 { mode = 3 }
+        if command == 52 { mode = 4 }
+        output("DIAG_BEGIN mode=", mode)
+        new Time started = now()
+        new Int count = execute(mode)
+        output("DIAG_END mode=", mode, " count=", count, " ok=", count == 1500, " ns=", as_nanoseconds(elapsed(started)))
+    }
+    if command == 81 { running = false }
+}
+output("SKADI_UART_DIAG_DONE")

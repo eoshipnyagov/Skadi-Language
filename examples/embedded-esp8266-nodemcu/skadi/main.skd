@@ -1,0 +1,20 @@
+external fn board_init()
+external fn board_set_led(Bool enabled)
+external fn board_wait_ms(i32 milliseconds)
+external fn board_report(i32 step, i32 checksum)
+
+board_init()
+
+new i32 checksum = 0
+new i32 step = 1
+while step <= 6 {
+    checksum = checksum + step * step
+    board_set_led(true)
+    board_wait_ms(150)
+    board_set_led(false)
+    board_report(step, checksum)
+    board_wait_ms(350)
+    step = step + 1
+}
+
+board_report(0, checksum)

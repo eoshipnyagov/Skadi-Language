@@ -1,0 +1,104 @@
+external fn board_read_byte(i32 timeout_ms) returns i32
+
+struct Line {
+    Text text
+    Bool valid
+}
+
+fn read_uart_line() returns Line {
+    new u8 List bytes = []
+    new Bool overflow = false
+    new Bool complete = false
+    new Time started = now()
+    while not complete and elapsed(started) < 5s {
+        new i32 value = board_read_byte(100)
+        if value >= 0 {
+            if value == 10 { complete = true } else {
+                if value != 13 {
+                    if len(bytes) < 64 {
+                        new u8 byte = 0
+                        byte = as_u8(value) on error { return {text = "", valid = false} }
+                        bytes.push(byte)
+                    } else { overflow = true }
+                }
+            }
+        }
+    }
+    if not complete or overflow { return {text = "", valid = false} }
+    new Text text = ""
+    text = text_from_utf8(bytes) on error { return {text = "", valid = false} }
+    return {text = text, valid = true}
+}
+
+fn logger(Int id, Channel(Int) completed, Channel(Int) resume) returns Int {
+    new Int sequence = 0
+    while sequence < 500 {
+        output("UART_ROW id=", id, " seq=", sequence, " text=", "Я中🙂", " check=", id * 10000 + sequence)
+        sequence++
+        sleep(20ms)
+        if sequence mod 20 == 0 and sequence < 500 {
+            completed.send(id)
+            new Int next = resume.receive()
+            if next != sequence { return -1 }
+        }
+    }
+    return sequence
+}
+
+new Bool rx_timeout = board_read_byte(50) == -1
+output("UART_RX_TIMEOUT_OK=", rx_timeout)
+output("SKADI_UART_IO_START")
+Channel(Int) completed = channel(3)
+Channel(Int) resume_first = channel(1)
+Channel(Int) resume_second = channel(1)
+Channel(Int) resume_third = channel(1)
+Task(Int) first = run logger(1, completed, resume_first)
+Task(Int) second = run logger(2, completed, resume_second)
+Task(Int) third = run logger(3, completed, resume_third)
+new Text List expected = ["PING", "Я中🙂", "", "CRLF", "", "", "LAST"]
+new Bool passed = rx_timeout
+new Int index = 0
+while index < len(expected) {
+    new Line received = read_uart_line()
+    new Bool should_accept = index != 4 and index != 5
+    new Bool correct = received.valid == should_accept
+    if should_accept { correct = correct and received.text == expected[index] }
+    passed = passed and correct
+    output("UART_RX_CASE=", index, " ok=", correct)
+    index++
+}
+new Int batch = 1
+while batch < 25 {
+    new Bool seen_first = false
+    new Bool seen_second = false
+    new Bool seen_third = false
+    new Int arrivals = 0
+    while arrivals < 3 {
+        new Int id = completed.receive()
+        if id == 1 { seen_first = true }
+        if id == 2 { seen_second = true }
+        if id == 3 { seen_third = true }
+        arrivals++
+    }
+    passed = passed and seen_first and seen_second and seen_third
+    output("UART_BATCH_PAUSE=", batch, " rows=", batch * 60)
+    new Time pause_started = now()
+    sleep(2s)
+    new Duration paused = elapsed(pause_started)
+    passed = passed and paused >= 2s
+    output("UART_BATCH_RESUME=", batch, " pause_ns=", as_nanoseconds(paused))
+    resume_first.send(batch * 20)
+    resume_second.send(batch * 20)
+    resume_third.send(batch * 20)
+    batch++
+}
+new Int a = wait first
+new Int b = wait second
+new Int c = wait third
+completed.close()
+resume_first.close()
+resume_second.close()
+resume_third.close()
+output("UART_OUTPUT_TOTAL=", a + b + c)
+passed = passed and a == 500 and b == 500 and c == 500
+if passed { output("SKADI_UART_IO_PASS") } else { output("SKADI_UART_IO_FAIL") }

@@ -20,7 +20,7 @@ impl<'a> ExprParser<'a> {
         }
     }
 
-    fn parse(mut self) -> Result<Expression, String> {
+    fn parse(&mut self) -> Result<Expression, String> {
         let expr = self.parse_bp(0)?;
         if self.idx < self.end {
             let tok = &self.tokens[self.idx];
@@ -33,6 +33,13 @@ impl<'a> ExprParser<'a> {
             ));
         }
         Ok(expr)
+    }
+
+    /// Inside `[...]` and `{...}` literals a line break is layout, not a terminator.
+    fn skip_newlines(&mut self) {
+        while self.idx < self.end && self.tokens[self.idx].kind == TokenKind::NewLine {
+            self.idx += 1;
+        }
     }
 
     fn parse_bp(&mut self, min_bp: u8) -> Result<Expression, String> {
@@ -224,6 +231,7 @@ impl<'a> ExprParser<'a> {
 
         if tok.kind == TokenKind::OpPunctuation && tok.lexeme == "[" {
             self.idx += 1;
+            self.skip_newlines();
             let mut items = Vec::new();
             if self.idx < self.end
                 && self.tokens[self.idx].kind == TokenKind::OpPunctuation
@@ -235,6 +243,7 @@ impl<'a> ExprParser<'a> {
             loop {
                 let item = self.parse_bp(0)?;
                 items.push(item);
+                self.skip_newlines();
                 if self.idx >= self.end {
                     return Err(parse_err(
                         "SC-PARSE-207",
@@ -245,6 +254,7 @@ impl<'a> ExprParser<'a> {
                     && self.tokens[self.idx].lexeme == ","
                 {
                     self.idx += 1;
+                    self.skip_newlines();
                     continue;
                 }
                 if self.tokens[self.idx].kind == TokenKind::OpPunctuation
@@ -263,6 +273,7 @@ impl<'a> ExprParser<'a> {
 
         if tok.kind == TokenKind::OpPunctuation && tok.lexeme == "{" {
             self.idx += 1;
+            self.skip_newlines();
             let mut fields = std::collections::HashMap::new();
             if self.idx < self.end
                 && self.tokens[self.idx].kind == TokenKind::OpPunctuation
@@ -272,6 +283,7 @@ impl<'a> ExprParser<'a> {
                 return Ok(Expression::StructConstruction { fields });
             }
             loop {
+                self.skip_newlines();
                 if self.idx >= self.end || self.tokens[self.idx].kind != TokenKind::Identifier {
                     return Err(parse_err(
                         "SC-PARSE-210",
@@ -280,18 +292,21 @@ impl<'a> ExprParser<'a> {
                 }
                 let field_name = self.tokens[self.idx].lexeme.clone();
                 self.idx += 1;
+                self.skip_newlines();
 
                 let field_value = if self.idx < self.end
                     && self.tokens[self.idx].kind == TokenKind::OpAssignment
                     && self.tokens[self.idx].lexeme == "="
                 {
                     self.idx += 1; // skip '='
+                    self.skip_newlines();
                     self.parse_bp(0)?
                 } else {
                     // Field punning sugar: `{value}` == `{value = value}`
                     Expression::VariableReference(field_name.clone())
                 };
                 fields.insert(field_name, Box::new(field_value));
+                self.skip_newlines();
 
                 if self.idx >= self.end {
                     return Err(parse_err(

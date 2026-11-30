@@ -97,10 +97,11 @@ level = as_u8(raw) on error {
 ```
 
 The complete family is `as_i8/as_i16/as_i32/as_i64` and
-`as_u8/as_u16/as_u32/as_u64`. These functions accept any numeric value. A float
-must be finite, integral, and in range. The argument is evaluated once, the
-target is updated only on success, and no truncation, modulo conversion, or
-silent overflow occurs. On failure the target retains its previous value.
+`as_u8/as_u16/as_u32/as_u64`, plus `as_int` for the target `Int`. These functions
+accept any numeric value. A float must be finite, integral, and in range. The
+argument is evaluated once, the target is updated only on success, and no
+truncation, modulo conversion, or silent overflow occurs. On failure the target
+retains its previous value.
 
 `as_f32(value)` is a checked narrowing operation with mandatory `on error`; its
 argument must be finite and fit `f32`. `as_f64(value)` is an ordinary safe

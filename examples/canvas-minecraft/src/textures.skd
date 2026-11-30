@@ -1,0 +1,253 @@
+fn material_count() returns Int {
+    return 7
+}
+
+fn face_count() returns Int {
+    return 6
+}
+
+fn texel_noise(Int x, Int y, Int seed) returns Int {
+    new Float fx = x
+    new Float fy = y
+    new Float fs = seed
+    new Float mixed = fx * 12.9898 + fy * 78.233 + fs * 37.719
+    new Float wave = sin(deg_to_rad(mixed))
+    new Float value = fract(wave * 43758.5453)
+    new Int n = 0
+    n = as_int(floor(value * 97.0)) on error {
+        n = 0
+    }
+    return n
+}
+
+fn face_shade(Int face) returns Float {
+    if face == 2 {
+        return 1.0
+    }
+    if face == 0 {
+        return 0.82
+    }
+    if face == 1 {
+        return 0.74
+    }
+    if face == 4 {
+        return 0.66
+    }
+    if face == 5 {
+        return 0.6
+    }
+    return 0.52
+}
+
+fn shade_color(Color c, Float factor) returns Color {
+    new Float rf = c.r
+    new Float gf = c.g
+    new Float bf = c.b
+    new Int r = 0
+    new Int g = 0
+    new Int b = 0
+    r = as_int(round(rf * factor)) on error {
+        r = 0
+    }
+    g = as_int(round(gf * factor)) on error {
+        g = 0
+    }
+    b = as_int(round(bf * factor)) on error {
+        b = 0
+    }
+    return color(r, g, b, c.a)
+}
+
+fn mix_color(Color a, Color b, Float t) returns Color {
+    new Float ar = a.r
+    new Float ag = a.g
+    new Float ab = a.b
+    new Float br = b.r
+    new Float bg = b.g
+    new Float bb = b.b
+    new Int out_r = 0
+    new Int out_g = 0
+    new Int out_b = 0
+    new Int out_a = 0
+    out_r = as_int(round(ar + (br - ar) * t)) on error {
+        out_r = 0
+    }
+    out_g = as_int(round(ag + (bg - ag) * t)) on error {
+        out_g = 0
+    }
+    out_b = as_int(round(ab + (bb - ab) * t)) on error {
+        out_b = 0
+    }
+    out_a = as_int(round(a.a + (b.a - a.a) * t)) on error {
+        out_a = 255
+    }
+    return color(out_r, out_g, out_b, out_a)
+}
+
+fn grass_top_color(Int u, Int v) returns Color {
+    new Int n = texel_noise(u, v, 3)
+    if n < 18 {
+        return color(86, 148, 50, 255)
+    }
+    if n < 42 {
+        return color(104, 170, 62, 255)
+    }
+    if n < 68 {
+        return color(92, 156, 54, 255)
+    }
+    return color(114, 180, 70, 255)
+}
+
+fn dirt_color(Int u, Int v) returns Color {
+    new Int n = texel_noise(u, v, 7)
+    if n < 22 {
+        return color(120, 85, 58, 255)
+    }
+    if n < 48 {
+        return color(146, 106, 75, 255)
+    }
+    if n < 74 {
+        return color(128, 92, 64, 255)
+    }
+    return color(140, 100, 70, 255)
+}
+
+fn stone_color(Int u, Int v) returns Color {
+    new Int n = texel_noise(u, v, 11)
+    if n < 20 {
+        return color(108, 108, 108, 255)
+    }
+    if n < 46 {
+        return color(138, 138, 138, 255)
+    }
+    if n < 72 {
+        return color(120, 120, 120, 255)
+    }
+    return color(150, 150, 150, 255)
+}
+
+fn sand_color(Int u, Int v) returns Color {
+    new Int n = texel_noise(u, v, 13)
+    if n < 24 {
+        return color(208, 194, 150, 255)
+    }
+    if n < 54 {
+        return color(228, 214, 172, 255)
+    }
+    return color(218, 204, 160, 255)
+}
+
+fn log_side_color(Int u, Int v) returns Color {
+    if u mod 4 == 0 {
+        return color(78, 60, 38, 255)
+    }
+    new Int n = texel_noise(u, v, 17)
+    if n < 30 {
+        return color(112, 88, 56, 255)
+    }
+    return color(98, 76, 48, 255)
+}
+
+fn log_top_color(Int u, Int v) returns Color {
+    new Int dx = u - 8
+    new Int dy = v - 8
+    new Int distance = abs(dx) + abs(dy)
+    if distance mod 5 < 2 {
+        return color(158, 128, 84, 255)
+    }
+    return color(138, 110, 70, 255)
+}
+
+fn leaves_color(Int u, Int v) returns Color {
+    new Int n = texel_noise(u, v, 23)
+    if n < 14 {
+        return color(38, 88, 30, 255)
+    }
+    if n < 40 {
+        return color(52, 112, 38, 255)
+    }
+    if n < 70 {
+        return color(64, 126, 46, 255)
+    }
+    return color(74, 138, 54, 255)
+}
+
+fn texture_color(Int material, Int face, Int u, Int v) returns Color {
+    if material == 1 {
+        if face == 2 {
+            return grass_top_color(u, v)
+        }
+        if face == 3 {
+            return dirt_color(u, v)
+        }
+        if v < 3 {
+            return grass_top_color(u, v)
+        }
+        return dirt_color(u, v)
+    }
+    if material == 2 {
+        return dirt_color(u, v)
+    }
+    if material == 3 {
+        return stone_color(u, v)
+    }
+    if material == 4 {
+        return sand_color(u, v)
+    }
+    if material == 5 {
+        if face == 2 or face == 3 {
+            return log_top_color(u, v)
+        }
+        return log_side_color(u, v)
+    }
+    if material == 6 {
+        return leaves_color(u, v)
+    }
+    return color(255, 0, 255, 255)
+}
+
+fn build_atlas() returns Color List {
+    new Color List atlas = []
+    iterate range(material_count()) as material {
+        iterate range(face_count()) as face {
+            new Float factor = face_shade(face)
+            iterate range(16) as v {
+                iterate range(16) as u {
+                    new Color base = texture_color(material, face, u, v)
+                    atlas.push(shade_color(base, factor))
+                }
+            }
+        }
+    }
+    return atlas
+}
+
+fn sky_color(Float t) returns Color {
+    new Color zenith = color(58, 112, 194, 255)
+    new Color horizon = color(188, 216, 238, 255)
+    new Color ground = color(150, 170, 186, 255)
+    if t >= 0.5 {
+        new Float k = (t - 0.5) * 2.0
+        return mix_color(horizon, zenith, k)
+    }
+    new Float k = (0.5 - t) * 2.0
+    return mix_color(horizon, ground, k)
+}
+
+fn sky_rows(Angle pitch) returns Color List {
+    new Color List rows = []
+    new Float sp = sin(pitch)
+    new Float cp = cos(pitch)
+    new Float spread = 0.7002
+    iterate range(180) as row {
+        new Float ndc = 1.0 - (row + 0.5) * 2.0 / 180.0
+        new Float vertical = sp + cp * ndc * spread
+        new Float t = clamp(vertical * 0.9 + 0.5, 0.0, 1.0)
+        rows.push(sky_color(t))
+    }
+    return rows
+}
+
+fn fog_color() returns Color {
+    return color(178, 204, 226, 255)
+}

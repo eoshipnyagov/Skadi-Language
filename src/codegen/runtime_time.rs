@@ -68,10 +68,17 @@ static int64_t sk_time_elapsed(int64_t started_at) {
 
 static int64_t sk_time_sleep(int64_t duration_ns) {
     if (duration_ns <= 0) return 0;
-    uint64_t millis = ((uint64_t)duration_ns + 999999ULL) / 1000000ULL;
-    TickType_t ticks = pdMS_TO_TICKS(millis);
-    if (ticks == 0) ticks = 1;
-    vTaskDelay(ticks);
+    int64_t started_at = sk_time_now();
+    for (;;) {
+        int64_t spent = sk_time_elapsed(started_at);
+        if (spent >= duration_ns) break;
+        uint64_t millis = ((uint64_t)(duration_ns - spent) + 999999ULL) / 1000000ULL;
+        uint64_t wanted_ticks = (millis * configTICK_RATE_HZ + 999ULL) / 1000ULL;
+        TickType_t ticks = wanted_ticks >= portMAX_DELAY ? portMAX_DELAY - 1 : (TickType_t)wanted_ticks;
+        if (ticks == 0) ticks = 1;
+        // FreeRTOS may wake before the requested duration at the next tick boundary.
+        vTaskDelay(ticks);
+    }
     return 0;
 }
 

@@ -88,6 +88,8 @@ impl Lowerer {
                     Type::Memory => "Memory",
                     Type::Window => "Window",
                     Type::Canvas => "Canvas",
+                    Type::Image => "Image",
+                    Type::ImageFilter => "ImageFilter",
                     Type::Task(_) => "Task",
                     Type::ChannelText | Type::Channel(_) => "Channel",
                     Type::Input => "Input",

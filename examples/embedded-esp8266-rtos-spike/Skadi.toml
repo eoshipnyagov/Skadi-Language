@@ -1,0 +1,17 @@
+[package]
+name = "esp8266_rtos_spike"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "skadi/main.skd"
+
+[numeric]
+int = "i32"
+
+[embedded]
+chip = "esp8266"
+allocation = "dynamic"
+task_stack_bytes = 2048
+task_priority = 2
+task_core = "any"

@@ -22,6 +22,12 @@ $installDir = [string]$manifest.install_dir
 if ($binaryPath -and (Test-Path -LiteralPath $binaryPath)) {
     Remove-Item -LiteralPath $binaryPath -Force
 }
+if ($manifest.PSObject.Properties.Name -contains "alias_path") {
+    $aliasPath = [string]$manifest.alias_path
+    if ($aliasPath -and (Test-Path -LiteralPath $aliasPath)) {
+        Remove-Item -LiteralPath $aliasPath -Force
+    }
+}
 
 if ([bool]$manifest.path_added) {
     $current = [Environment]::GetEnvironmentVariable("Path", "User")

@@ -222,6 +222,7 @@ fn fixed_bit_wrapping_and_conversion_inventory_replays_existing_contracts() {
                     | "as_u16"
                     | "as_u32"
                     | "as_u64"
+                    | "as_int"
                     | "as_f32"
                     | "as_f64"
             )
@@ -257,6 +258,49 @@ fn all_integer_conversion_targets_reject_ieee_edges_without_committing() {
         expected.extend(["fractional", "true", "nan", "true", "infinite", "true"]);
     }
     run(&source, &expected);
+}
+
+#[test]
+fn as_int_accepts_integral_values_and_rejects_ieee_edges_and_wide_sources() {
+    run(
+        r#"
+fn as_int_edges() returns Int {
+new Int target = 7
+target = as_int(1.5) on error { output("fractional") }
+output(target == 7)
+target = as_int(sqrt(-1.0)) on error { output("nan") }
+output(target == 7)
+target = as_int(root(0.0, -1.0)) on error { output("infinite") }
+output(target == 7)
+target = as_int(2147483648.0) on error { output("range") }
+output(target == 7)
+target = as_int(42.0) on error { return 1 }
+output(target == 42)
+new i64 wide = 12
+target = as_int(wide) on error { return 2 }
+output(target == 12)
+new u64 huge = 18446744073709551615
+target = as_int(huge) on error { output("unsigned-range") }
+output(target == 12)
+return 0
+}
+as_int_edges()
+"#,
+        &[
+            "fractional",
+            "true",
+            "nan",
+            "true",
+            "infinite",
+            "true",
+            "range",
+            "true",
+            "true",
+            "true",
+            "unsigned-range",
+            "true",
+        ],
+    );
 }
 
 #[test]

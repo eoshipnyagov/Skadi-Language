@@ -16,7 +16,7 @@ drawing code and the platform backend.
 
 ```skadi
 Canvas frame = canvas(320, 200)
-Window window = windows.open("Skadi Canvas", 320, 200)
+Window canvas_window = window.open("Skadi Canvas", 320, 200) on error { return 1 }
 
 new Color background = color_hex("#1d1f21", 255)
 new Rect panel = rect(24.0, 24.0, 272.0, 152.0)
@@ -27,8 +27,8 @@ frame.fill_rect(panel, Color.terminal_blue)
 frame.circle(center, 48.0, Color.terminal_bright_yellow)
 frame.fill_circle(center, 12.0, color(213, 78, 83, 192))
 
-while window.is_open() {
-    window.present(edit frame)
+while canvas_window.is_open() {
+    canvas_window.show(edit frame)
     sleep(16ms)
 }
 ```
@@ -49,14 +49,38 @@ use the default Unicode CLI. They are executable core features, not future APIs.
 | Platform | Software Canvas and text | Window and live input |
 |---|---|---|
 | Windows | Implemented | Win32 presenter implemented |
-| Linux/POSIX | Implemented, headless | Presenter not implemented yet |
+| Linux | Implemented | SDL3 synchronous host through the CLI, main thread |
+| Other POSIX | Implemented, headless | Window testing required |
 | macOS | Shared host rasterizer; separate native validation still required | Presenter not implemented yet |
 | Embedded | Shared C code does not establish display support | No device display contract yet |
 
-Basic Linux/macOS presenters are the next platform extension. They should retain
-the source API and software framebuffer, not turn Canvas into a GPU API.
-Headless compilation does not establish working windows or input delivery;
-real GUI acceptance and dependency installation must be tested separately.
+Linux supports `window.open(title, width, height) on error failure` and
+`canvas_window.show(edit picture) on error failure`. Linux release archives
+include SDL3 headers and a static library installed alongside the CLI.
+`skadi run` requires a C compiler and a normal Linux graphical session.
+The Canvas bundle targets glibc 2.35 or newer.
+A CLI built from source without the runtime bundle discovers SDL3 3.2 or
+newer through `pkg-config`. Window operations run on the main thread. Closing the window
+makes `show` return `ErrorReason.Closed`. Backend failure returns `IoError`,
+and invalid opening dimensions return `InvalidValue`. After `show` returns,
+the application retains its Canvas and may draw into it again. Resizing the
+window scales the fixed Canvas with Nearest while preserving its aspect ratio:
+the content is fitted by the smaller side, the remaining area is black, and
+mouse coordinates are mapped back into Canvas coordinates.
+The [moving rectangle example](../examples/canvas-simple/README.md) was tested
+with X11 and Wayland under WSLg. macOS window testing is deferred.
+
+Linux also supports `window.run(title, width, height, draw_scene) on error`.
+The function `draw_scene(move Window canvas_window) returns Int` runs in a
+separate Skadi task. It obtains a Canvas using `get_framebuffer() on error`
+and transfers it to the host using `publish(move frame)`. The pool contains
+two buffers and one pending frame. Leaving scope returns an unpublished
+buffer. Closing the window wakes a waiting request with `ErrorReason.Closed`.
+The host joins the task before freeing the buffers and returns its Int result.
+See [canvas-task](../examples/canvas-task/README.md) for the example and contract.
+Inside the drawing task, `canvas_window.presented_frames()` returns an `i64`
+count of successful host presentations since the window opened. Replacing a
+pending frame leaves the count unchanged.
 
 ## Types and constructors
 
@@ -151,7 +175,7 @@ Window example: `examples/canvas-text/`. Technical details are in the
 Keyboard text input remains a separate extension.
 Window/Input snapshots use the default Unicode backend, including keyboard/mouse
 queries and value-safe List/Task/Channel payloads. The window presenter is
-Windows-only; POSIX supports compile/headless Canvas, not a GUI presenter.
+available on Windows and Linux with SDL3; other POSIX targets support headless Canvas.
 
 ## Colors
 
@@ -173,6 +197,50 @@ The full 16-color palette is exposed as:
 
 `Color.transparent` is also available.
 
+A `Color` value exposes `r`, `g`, `b`, and `a` as `Int` fields in `0..255`.
+Reading returns the channel byte; assigning checks the range and terminates the
+program with `SC-RT-330` on overflow, exactly like `color()`. A channel can be
+changed, brightened, or blended without rebuilding the color through
+`color(...)`:
+
+```skadi
+new Color c = color(10, 20, 30, 255)
+c.r = 200
+new Int brightness = c.r + c.g + c.b
+output(c.r, " ", brightness)
+```
+
+## Images
+
+`Image` owns loaded pixels. `images.load_rgba8(path, width, height)` takes a
+`Text` or `Path` and positive `Int` dimensions. The file must contain exactly
+`width × height × 4` bytes, in R, G, B, A order with straight alpha, no header
+and no row padding. Handle load errors with `on error`. The owning binding
+releases the pixels at scope exit and can transfer ownership with `move`.
+
+```skadi
+new Image ship = images.load_rgba8("assets/ship.rgba", 19, 13) on error {
+    return 1
+}
+Canvas frame = canvas(320, 180)
+frame.draw_image(view ship, rect(20.0, 30.0, 76.0, 52.0))
+frame.draw_image(view ship, rect(280.0, 30.0, 76.0, 52.0), 22.5deg, {x = 0.5, y = 0.5}, ImageFilter.Linear)
+```
+
+The drawing forms are `draw_image(view image, destination[, filter])`,
+`draw_image(view image, destination, angle, pivot[, filter])`, and
+`draw_image(view image, source, destination, angle, pivot, filter)`.
+`source` selects an integer-edged atlas `Rect`; `destination` is the rectangle
+before rotation. Positive `Angle` rotates clockwise; `pivot` is a `Vec2` in
+fractions of destination width and height in `[0, 1]`. Invalid drawing geometry
+raises `SC-RT-330`.
+
+`ImageFilter.Nearest` is the default. `ImageFilter.Linear` accounts for alpha
+and keeps its samples inside the selected atlas region. Drawing clips at Canvas
+edges, borrowing the pixels without copying the image or allocating a temporary
+buffer. The desktop Unicode backend supports drawing without a window; the
+Win32 example `examples/canvas-image/` shows both angles and filter switching.
+
 ## Window backend
 
 ```skadi
@@ -182,7 +250,8 @@ while window.is_open() {
 }
 ```
 
-In Canvas v0, `windows.open` is implemented only for Win32. Headless Canvas,
+New examples use `window.open` and `show`. The earlier `windows.open`
+and `present` names remain supported. Headless Canvas,
 drawing, and `checksum()` remain platform-independent. Window and Canvas
 dimensions must match when calling `present`.
 
@@ -244,7 +313,9 @@ The compiler recognizes their named values in the current implementation.
 is unrelated to the console-reading `input()` builtin. The full runnable project
 is `examples/canvas-input/` (`skadi check`, `build`, `run`).
 
-After a conditional `window.close()`, `present()` requires a handler:
+After a conditional `window.close()`, `present()` requires a handler.
+The same handler can catch a Win32 frame transfer error. Canvas keeps the
+dirty region for the next `present()` after such an error.
 
 ```skadi
 window.present(edit frame) on error {
@@ -261,7 +332,7 @@ handler never accesses a released Win32 handle.
 - touchscreen and gamepad input;
 - a continuous application loop and frame timing;
 - font loading and complex text shaping;
-- images and codecs;
+- image decoders (PNG and other formats);
 - transforms, clipping regions, and `Matrix2D`;
 - resize and logical-size scaling;
 - Linux, macOS, and embedded display backends;

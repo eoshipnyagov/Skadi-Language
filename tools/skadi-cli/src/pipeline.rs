@@ -5,12 +5,15 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::project::{load_manifest_config_at, resolve_local_dependencies};
+use crate::project::{ProjectConfig, load_manifest_config_at, resolve_local_dependencies};
 use crate::targets::{
     CompilerInvocation, candidate_invocations, resolve_profile, single_compiler_invocation,
 };
 use v01::analysis::{AnalysisFact, collect_analysis_facts};
-use v01::codegen::{CodegenOptions, transpile_unicode_program_to_c_with_options};
+use v01::codegen::{
+    CodegenOptions, transpile_experimental_canvas_batch_to_c,
+    transpile_unicode_program_to_c_with_options,
+};
 use v01::lexer::lex;
 use v01::parser::parse_program;
 use v01::semantic_analysis::semantic_style_warnings;
@@ -26,6 +29,7 @@ struct ImportSpec {
 #[derive(Clone, Debug, Default)]
 struct ImportResolver {
     packages: BTreeMap<String, PathBuf>,
+    experimental_canvas_batch: bool,
 }
 
 pub struct FrontendOutput {
@@ -56,6 +60,7 @@ struct SourceOrigin {
 struct LoadedSource {
     text: String,
     origins: Vec<SourceOrigin>,
+    experimental_canvas_batch: bool,
 }
 
 fn diagnostic_source_context(message: &str, loaded: &LoadedSource) -> String {
@@ -65,6 +70,7 @@ fn diagnostic_source_context(message: &str, loaded: &LoadedSource) -> String {
     let Some(origin) = loaded.origins.get(line) else { return message.to_string() };
     format!("{message}\nsource: {}:{}:{}", origin.path.display(), origin.line, &position[2])
 }
+
 #[derive(Clone, Debug)]
 pub struct ToolchainOutput {
     pub invocation: CompilerInvocation,
@@ -78,6 +84,7 @@ pub struct NativeLinkOptions {
     pub sources: Vec<PathBuf>,
     pub libraries: Vec<String>,
     pub library_paths: Vec<PathBuf>,
+    pub optimize: bool,
 }
 
 #[cfg(test)]
@@ -88,6 +95,25 @@ pub fn compile_frontend(entry_path: &Path) -> Result<FrontendOutput, String> {
 pub fn compile_frontend_with_options(
     entry_path: &Path,
     codegen_options: CodegenOptions,
+) -> Result<FrontendOutput, String> {
+    compile_entry(entry_path, codegen_options, None)
+}
+
+pub fn compile_project_frontend(
+    project: &ProjectConfig,
+    codegen_options: CodegenOptions,
+) -> Result<FrontendOutput, String> {
+    compile_entry(
+        &project.entry,
+        codegen_options,
+        Some(project.experimental_canvas_batch),
+    )
+}
+
+fn compile_entry(
+    entry_path: &Path,
+    codegen_options: CodegenOptions,
+    project_canvas_batch: Option<bool>,
 ) -> Result<FrontendOutput, String> {
     let loaded = load_source_bundle(entry_path).map_err(|e| {
         format!(
@@ -105,7 +131,17 @@ pub fn compile_frontend_with_options(
         )
     })?;
     // Validate with the same Text/Path policy that emits this whole program.
-    let codegen = transpile_unicode_program_to_c_with_options(&program, codegen_options).map_err(|e| {
+    let experimental_canvas_batch = match std::env::var("SKADI_EXPERIMENTAL_CANVAS_BATCH").as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => project_canvas_batch.unwrap_or(loaded.experimental_canvas_batch),
+    };
+    let generate = if experimental_canvas_batch {
+        transpile_experimental_canvas_batch_to_c
+    } else {
+        transpile_unicode_program_to_c_with_options
+    };
+    let codegen = generate(&program, codegen_options).map_err(|e| {
         if e.starts_with("Semantic error") {
             let hint = if e.contains("entrypoint 'main'") {
                 "use either top-level script statements or an automatically invoked main, not both; move reusable logic into an ordinary function."
@@ -237,7 +273,7 @@ fn load_source_bundle(entry_path: &Path) -> Result<LoadedSource, String> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut stack: Vec<PathBuf> = Vec::new();
     let mut decl_index: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let merged = load_source_recursive(
+    let mut merged = load_source_recursive(
         &entry_abs,
         &resolver,
         &mut seen,
@@ -246,6 +282,7 @@ fn load_source_bundle(entry_path: &Path) -> Result<LoadedSource, String> {
     )?;
     validate_entry_direct_visibility(&entry_abs, &direct_imports, &decl_index)?;
     ensure_no_public_symbol_collisions(&decl_index)?;
+    merged.experimental_canvas_batch = resolver.experimental_canvas_batch;
     Ok(merged)
 }
 
@@ -368,7 +405,10 @@ impl ImportResolver {
         };
         let manifest = load_manifest_config_at(project_root)?;
         let packages = resolve_local_dependencies(project_root, &manifest.dependencies)?;
-        Ok(Self { packages })
+        Ok(Self {
+            packages,
+            experimental_canvas_batch: manifest.experimental_canvas_batch,
+        })
     }
 
     fn resolve(&self, base_dir: &Path, import_path: &str) -> Result<PathBuf, String> {
@@ -652,6 +692,34 @@ pub fn compile_c_to_exe_detailed_with_native(
     native: &NativeLinkOptions,
 ) -> Result<ToolchainOutput, String> {
     let _profile = resolve_profile(target)?;
+    let sdl_flags = if cfg!(target_os = "linux")
+        && matches!(target, "host" | "x86_64-unknown-linux-gnu")
+        && std::fs::read_to_string(c_path)
+            .map_err(|error| format!("cannot read generated C: {error}"))?
+            .lines()
+            .any(|line| line == "#include <SDL3/SDL.h>")
+    {
+        if let Some(flags) = bundled_sdl_flags()? {
+            flags
+        } else {
+            let output = Command::new("pkg-config")
+                .args(["--cflags", "--libs", "sdl3 >= 3.2.0"])
+                .output()
+                .map_err(|error| format!("Linux Canvas windows require pkg-config and SDL3 development files: {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "Linux Canvas windows require SDL3 development files (sdl3 >= 3.2.0): {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let flags = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+            let mut args = vec!["-DSKADI_USE_SDL3".to_string()];
+            args.extend(flags.split_whitespace().map(str::to_owned));
+            args
+        }
+    } else {
+        Vec::new()
+    };
 
     let mut candidates = if let Some(cc) = preferred_compiler {
         vec![single_compiler_invocation(target, cc, c_path, exe_path)?]
@@ -660,13 +728,18 @@ pub fn compile_c_to_exe_detailed_with_native(
     };
     for invocation in &mut candidates {
         apply_native_link_options(invocation, c_path, native);
+        invocation.args.extend(sdl_flags.iter().cloned());
     }
 
     let mut errs: Vec<String> = Vec::new();
     for inv in candidates {
-        let out = Command::new(&inv.program).args(&inv.args).output();
+        if crate::process_io::cancelled() {
+            return Err("Build cancelled".into());
+        }
+        let out = crate::process_io::output(Command::new(&inv.program).args(&inv.args));
         match out {
             Ok(r) if r.status.success() => {
+                write_canvas_notices(exe_path, &sdl_flags)?;
                 return Ok(ToolchainOutput {
                     invocation: inv,
                     status: r.status.to_string(),
@@ -714,6 +787,57 @@ pub fn compile_c_to_exe_detailed_with_native(
     }
 }
 
+fn write_canvas_notices(executable: &Path, flags: &[String]) -> Result<(), String> {
+    let Some(library) = flags.iter().find(|flag| flag.ends_with("/lib/libSDL3.a")) else {
+        return Ok(());
+    };
+    let root = Path::new(library).parent().unwrap().parent().unwrap();
+    let mut notices = String::new();
+    for name in ["LICENSE-SDL.txt", "THIRD-PARTY-NOTICES.txt"] {
+        notices.push_str(&std::fs::read_to_string(root.join(name)).map_err(|error| error.to_string())?);
+        notices.push('\n');
+    }
+    let output = executable.with_file_name(format!(
+        "{}.licenses.txt",
+        executable.file_name().unwrap().to_string_lossy()
+    ));
+    std::fs::write(output, notices).map_err(|error| error.to_string())
+}
+
+fn bundled_sdl_flags() -> Result<Option<Vec<String>>, String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let root = executable
+        .parent()
+        .ok_or("cannot locate Skadi installation")?
+        .join("skadi-runtime")
+        .join(env!("CARGO_PKG_VERSION"))
+        .join("sdl3");
+    if !root.exists() {
+        return Ok(None);
+    }
+    let header = root.join("include/SDL3/SDL.h");
+    let library = root.join("lib/libSDL3.a");
+    if !header.is_file()
+        || !library.is_file()
+        || !root.join("LICENSE-SDL.txt").is_file()
+        || !root.join("THIRD-PARTY-NOTICES.txt").is_file()
+    {
+        return Err(format!(
+            "incomplete bundled Canvas runtime at '{}'; reinstall Skadi",
+            root.display()
+        ));
+    }
+    Ok(Some(vec![
+        "-DSKADI_USE_SDL3".into(),
+        format!("-I{}", root.join("include").display()),
+        library.display().to_string(),
+        "-pthread".into(),
+        "-ldl".into(),
+        "-lrt".into(),
+        "-lm".into(),
+    ]))
+}
+
 fn apply_native_link_options(
     invocation: &mut CompilerInvocation,
     generated_c: &Path,
@@ -736,6 +860,9 @@ fn apply_native_link_options(
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.eq_ignore_ascii_case("cl") || name.eq_ignore_ascii_case("cl.exe"));
+    if native.optimize {
+        invocation.args.push(if is_msvc { "/O2" } else { "-O2" }.to_string());
+    }
     if is_msvc {
         invocation.args.extend(
             native
@@ -789,7 +916,7 @@ pub fn compile_c_to_exe(c_path: &Path, exe_path: &Path, target: &str) -> Result<
         .map(|_| ())
         .map_err(|error| {
             format!(
-                "[SC-CGEN-001] stage=codegen-native-compile: {error}\nhint: install a supported C compiler or pass --cc <compiler>; run `skadi-cli doctor` for toolchain diagnostics."
+                "[SC-CGEN-001] stage=codegen-native-compile: {error}\nhint: install a supported C compiler or pass --cc <compiler>; run `skadi doctor` for toolchain diagnostics."
             )
         })
 }
@@ -842,6 +969,7 @@ mod tests {
             sources: vec![PathBuf::from("native/helper.c")],
             libraries: vec!["sensor".to_string()],
             library_paths: vec![PathBuf::from("native/lib")],
+            optimize: true,
         };
         let mut gnu = CompilerInvocation {
             program: "gcc".to_string(),
@@ -854,6 +982,7 @@ mod tests {
         };
         apply_native_link_options(&mut gnu, generated, &native);
         assert_eq!(gnu.args[1], "native/helper.c");
+        assert!(gnu.args.iter().any(|arg| arg == "-O2"));
         assert!(gnu.args.contains(&"-Lnative/lib".to_string()));
         assert!(gnu.args.contains(&"-lsensor".to_string()));
         assert!(
@@ -867,6 +996,7 @@ mod tests {
         };
         apply_native_link_options(&mut msvc, generated, &native);
         assert_eq!(msvc.args[2], "native/helper.c");
+        assert!(msvc.args.iter().any(|arg| arg == "/O2"));
         assert!(msvc.args.contains(&"/LIBPATH:native/lib".to_string()));
         assert!(msvc.args.contains(&"sensor.lib".to_string()));
     }
@@ -962,9 +1092,21 @@ local label State {
 
         let frontend = compile_frontend(&entry).expect("frontend output");
         assert!(!frontend.debug_map.is_empty());
-        assert!(frontend.debug_map.iter().any(|map|map.source_path==fs::canonicalize(&util).unwrap()));
+        assert!(
+            frontend
+                .debug_map
+                .iter()
+                .any(|map| map.source_path == fs::canonicalize(&util).unwrap())
+        );
         for map in &frontend.debug_map {
-            assert_eq!(frontend.c_code.lines().nth(map.generated_start_line as usize-1).unwrap(),format!("/* {} */",map.statement_id));
+            assert_eq!(
+                frontend
+                    .c_code
+                    .lines()
+                    .nth(map.generated_start_line as usize - 1)
+                    .unwrap(),
+                format!("/* {} */", map.statement_id)
+            );
         }
         assert!(frontend.c_code.contains("SkUnicodeTextBinding"));
         assert!(!frontend.c_code.contains("sk_debug_probe("));
@@ -975,11 +1117,19 @@ local label State {
                 debug_probes: true,
                 ..CodegenOptions::default()
             },
-        ).expect("Unicode debug probes must use actual source map");
+        )
+        .expect("Unicode debug probes must use actual source map");
         assert!(debug_frontend.c_code.contains("SkUnicodeTextBinding"));
         assert!(debug_frontend.c_code.contains("sk_debug_probe("));
         for map in &debug_frontend.debug_map {
-            assert_eq!(debug_frontend.c_code.lines().nth(map.generated_start_line as usize-1).unwrap(),format!("/* {} */",map.statement_id));
+            assert_eq!(
+                debug_frontend
+                    .c_code
+                    .lines()
+                    .nth(map.generated_start_line as usize - 1)
+                    .unwrap(),
+                format!("/* {} */", map.statement_id)
+            );
         }
 
         let _ = fs::remove_dir_all(root);

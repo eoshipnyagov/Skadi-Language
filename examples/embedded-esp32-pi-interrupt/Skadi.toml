@@ -1,0 +1,20 @@
+[package]
+name = "esp32_pi_interrupt"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "src/main.skd"
+
+[numeric]
+int = "target"
+
+[native]
+sources = ["native/probe.c"]
+
+[embedded]
+chip = "esp32"
+allocation = "static"
+task_stack_bytes = 8192
+task_priority = 2
+task_core = "any"

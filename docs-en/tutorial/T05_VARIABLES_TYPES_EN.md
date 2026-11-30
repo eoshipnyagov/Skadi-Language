@@ -3,7 +3,7 @@
 **Draft for educational review.**
 
 [Previous: T04](T04_FIRST_PROGRAM_EN.md) ·
-[Course outline](OUTLINE_EN.md#t05-variables-and-four-basic-types) ·
+[Course outline](OUTLINE_EN.md#t05) ·
 [Concept map](CONCEPTS_EN.md)
 
 In T04 we stored an entered name in the variable `name`. Now we will
@@ -11,10 +11,18 @@ create variables for different data and update their values.
 After this lesson, you can select one of four basic types and explain
 declaration versus assignment.
 
+Commands are the same on Windows, macOS and Ubuntu:
+[running examples](RUNNING_EN.md).
+
+<details markdown="1">
+<summary>Lesson concepts and forms</summary>
+
 **First detailed explanation:** name, value, type, literal, declaration,
 assignment; `new`, `Int`, `Float`, `Bool`, `Text`, `true/false`, `=`.
 **Deepened:** T04's brief introduction to variables, types, and printing values.
 **Tags:** `#variables #types #literals`.
+
+</details>
 
 ## Name, Type, and Value
 
@@ -71,8 +79,8 @@ output("Likes games: ", likes_games)
 
 Run from the folder containing the file:
 
-```powershell
-skadi-cli quick-run values.skd
+```sh
+skadi quick-run values.skd
 ```
 
 The program prints:
@@ -108,8 +116,8 @@ output("After: ", age)
 
 Save this example as `update.skd` and run:
 
-```powershell
-skadi-cli quick-run update.skd
+```sh
+skadi quick-run update.skd
 ```
 
 Result:
@@ -208,4 +216,4 @@ update without redeclaring, and explain why `13` differs from `"13"`.
 Files to compare with:
 [four types](../../examples/tutorial/t05-values.skd) and
 [assignment](../../examples/tutorial/t05-update.skd).
-Next in the [course outline](OUTLINE_EN.md#t06-working-with-text) is working with text.
+Next: [T06 — working with text](T06_TEXT_EN.md).

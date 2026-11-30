@@ -1,0 +1,19 @@
+// All inputs are finite f32; expected unit components are approximately 0.6/0.8.
+new Vec2 big2 = {x = 300000000000000000000.0, y = 400000000000000000000.0}
+new Vec2 tiny2 = {x = 0.000000000000000000000000000003, y = 0.000000000000000000000000000004}
+new Vec2 big_unit2 = normalize(big2)
+new Vec2 tiny_unit2 = normalize(tiny2)
+output(big_unit2.x > 0.59 and big_unit2.x < 0.61 and big_unit2.y > 0.79 and big_unit2.y < 0.81)
+output(tiny_unit2.x > 0.59 and tiny_unit2.x < 0.61 and tiny_unit2.y > 0.79 and tiny_unit2.y < 0.81)
+new Vec3 big3 = {x = 300000000000000000000.0, y = 400000000000000000000.0, z = 0.0}
+new Vec3 tiny3 = {x = 0.000000000000000000000000000003, y = 0.000000000000000000000000000004, z = 0.0}
+new Vec3 big_unit3 = normalize(big3)
+new Vec3 tiny_unit3 = normalize(tiny3)
+output(big_unit3.x > 0.59 and big_unit3.x < 0.61 and big_unit3.y > 0.79 and big_unit3.y < 0.81)
+output(tiny_unit3.x > 0.59 and tiny_unit3.x < 0.61 and tiny_unit3.y > 0.79 and tiny_unit3.y < 0.81)
+new Vec4 big4 = {x = 300000000000000000000.0, y = 400000000000000000000.0, z = 0.0, w = 0.0}
+new Vec4 tiny4 = {x = 0.000000000000000000000000000003, y = 0.000000000000000000000000000004, z = 0.0, w = 0.0}
+new Vec4 big_unit4 = normalize(big4)
+new Vec4 tiny_unit4 = normalize(tiny4)
+output(big_unit4.x > 0.59 and big_unit4.x < 0.61 and big_unit4.y > 0.79 and big_unit4.y < 0.81)
+output(tiny_unit4.x > 0.59 and tiny_unit4.x < 0.61 and tiny_unit4.y > 0.79 and tiny_unit4.y < 0.81)

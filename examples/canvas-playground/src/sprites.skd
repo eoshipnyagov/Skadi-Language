@@ -1,0 +1,50 @@
+struct SpriteDraw {
+    Rect source
+    Rect destination
+    Angle angle
+    Vec2 pivot
+    ImageFilter filter
+}
+
+fn sprite_at(Int index, Angle clock, ImageFilter filter) returns SpriteDraw {
+    new Angle phase = 137.5deg * index
+    new Angle drift = clock * (1 + index mod 5) * 0.25
+    new Float x = 480.0 + 503.0 * sin(phase + drift)
+    new Float y = 270.0 + 293.0 * cos(phase * 1.7 - drift * 0.8)
+    new Float half_size = 17.0 + 9.0 * sin(phase + clock * 2.0)
+    new Angle rotation = phase + clock * (index mod 7 - 3.5)
+    new Rect cell = rect(16 * (index mod 4), 0, 16, 16)
+    new Rect destination = rect(x - half_size, y - half_size, half_size * 2.0, half_size * 2.0)
+    new Vec2 pivot = {x = 0.5, y = 0.5}
+    new ImageFilter sprite_filter = filter
+    return {angle = rotation, destination = destination, filter = sprite_filter, pivot = pivot, source = cell}
+}
+
+fn draw_sprites(edit Canvas frame, view Image atlas, Int count, Float seconds, ImageFilter filter) {
+    new Angle clock = 1rad * seconds
+    iterate range(count) as index {
+        new SpriteDraw command = sprite_at(index, clock, filter)
+        frame.draw_image(view atlas, command.source, command.destination, command.angle, command.pivot, command.filter)
+    }
+}
+
+fn submit_probe(edit Canvas frame, view Image atlas, view SpriteDraw List commands, Int count) {
+    iterate range(count) as index {
+        new SpriteDraw command = commands[index]
+        frame.draw_image(view atlas, command.source, command.destination, command.angle, command.pivot, command.filter)
+    }
+}
+
+fn draw_batch_sprites(edit Canvas frame, view Image atlas, edit SpriteDraw List commands, Int count, Float seconds, ImageFilter filter) {
+    new Angle clock = 1rad * seconds
+    new Int stored = len(commands)
+    iterate range(count) as index {
+        new SpriteDraw command = sprite_at(index, clock, filter)
+        if index < stored {
+            commands[index] = command
+        } else {
+            commands.push(command)
+        }
+    }
+    submit_probe(edit frame, view atlas, view commands, count)
+}

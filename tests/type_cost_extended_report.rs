@@ -9,6 +9,13 @@ fn enabled() -> bool {
     std::env::var_os("SKADI_TYPE_AUDIT_REPORT").is_some()
 }
 
+fn output_root() -> std::path::PathBuf {
+    std::env::var_os("SKADI_TYPE_AUDIT_OUTPUT_DIR").map_or_else(
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/type-cost-audit-20261008"),
+        std::path::PathBuf::from,
+    )
+}
+
 fn observe(name: &str, n: usize, body: &str, expected: Option<&str>, flags: &[&str]) -> String {
     let cc = support::compiler().expect("native compiler required for cost report");
     let mut source = format!(
@@ -162,8 +169,7 @@ fn report_uncovered_type_operation_costs() {
             ));
         }
     }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/type-cost-audit-20261008");
+    let path = output_root();
     std::fs::create_dir_all(&path).unwrap();
     std::fs::write(path.join("extended-counters.csv"), csv).unwrap();
 }
@@ -226,8 +232,7 @@ fn report_task_throughput_without_racy_counters() {
             }
         }
     }
-    let root =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/type-cost-audit-20261008");
+    let root = output_root();
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("task-timings.csv"), csv).unwrap();
 }

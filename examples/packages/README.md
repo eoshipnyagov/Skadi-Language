@@ -5,8 +5,8 @@ local dependency declared in `app/Skadi.toml`.
 
 ```powershell
 cd examples/packages/app
-skadi-cli check
-skadi-cli run
+skadi check
+skadi run
 ```
 
 Expected output:

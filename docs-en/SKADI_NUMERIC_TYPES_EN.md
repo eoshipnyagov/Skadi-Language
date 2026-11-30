@@ -38,6 +38,33 @@ finite, integral, and in range. `as_f32(...) on error` is checked narrowing;
 `as_f64(...)` is safe widening. A fitting integer literal can be written
 directly at the required fixed width.
 
+`as_int(value) on error` is checked narrowing into the target `Int`: the value
+must be finite, integral, and fit the `Int` width selected by `[numeric] int`.
+Its target is exactly `Int`, not a fixed-width type. There is no implicit
+`Float -> Int`: without `as_int` a List index cannot be derived from a real
+coordinate.
+
+```skadi
+new Float height = 3.0
+new Int cell = as_int(height) on error {
+    return 1
+}
+new Int List tops = [0, 1, 2, 3]
+output(tops[cell])
+```
+
+A fractional value needs an explicit rounding choice: `as_int` neither truncates
+nor rounds, it checks integrality. Canonical forms:
+
+```skadi
+new Int down = as_int(floor(value)) on error { down = 0 }   // down, toward -infinity
+new Int cut = as_int(trunc(value)) on error { cut = 0 }     // toward zero
+new Int near = as_int(round(value)) on error { near = 0 }   // nearest
+```
+
+There is deliberately no separate truncating conversion: it would be a second
+spelling of `as_int(trunc(...))` and would hide the lost fraction.
+
 Checked conversions support declarations and assignments:
 
 ```skadi

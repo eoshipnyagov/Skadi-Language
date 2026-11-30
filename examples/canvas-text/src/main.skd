@@ -1,22 +1,48 @@
-Canvas frame = canvas(480, 240)
+Canvas frame = canvas(800, 520)
 
-Window window = windows.open("Skadi Canvas Text", 480, 240)
+Window window = windows.open("Skadi Canvas Font - All 161 Glyphs", 800, 520)
 
 frame.clear(Color.terminal_black)
 
-frame.text({x = 16.0, y = 16.0}, "Skadi Canvas", Color.terminal_bright_cyan, 3)
+frame.text({x = 16.0, y = 16.0}, "Skadi bitmap font: all 161 glyphs", Color.terminal_bright_cyan, 2)
 
-frame.text({x = 16.0, y = 56.0}, "Привет, мир! Ёж и ёлка.", Color.white, 2)
+frame.text({x = 16.0, y = 64.0}, "Latin A-Z", Color.terminal_yellow)
 
-frame.text({x = 16.0, y = 88.0}, "ASCII 0123456789\nКириллица АБВГД абвгд", Color.terminal_yellow, 2)
+frame.text({x = 148.0, y = 64.0}, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Color.white, 3)
 
-new Vec2 size = frame.measure_text("По центру", 2)
+frame.text({x = 16.0, y = 104.0}, "Latin a-z", Color.terminal_yellow)
 
-new Vec2 position = {x = (480.0 - size.x) / 2.0, y = 144.0}
+frame.text({x = 148.0, y = 104.0}, "abcdefghijklmnopqrstuvwxyz", Color.white, 3)
 
-frame.text(position, "По центру", Color.terminal_green, 2)
+frame.text({x = 16.0, y = 164.0}, "Кириллица А-Я", Color.terminal_yellow)
 
-frame.text({x = 16.0, y = 184.0}, "Tab:\t4 cells\nClose the window to exit.", Color.white)
+frame.text({x = 148.0, y = 164.0}, "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ", Color.white, 3)
+
+frame.text({x = 16.0, y = 204.0}, "Кириллица а-я", Color.terminal_yellow)
+
+frame.text({x = 148.0, y = 204.0}, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", Color.white, 3)
+
+frame.text({x = 16.0, y = 264.0}, "Digits", Color.terminal_yellow)
+
+frame.text({x = 148.0, y = 264.0}, "0123456789", Color.white, 3)
+
+frame.text({x = 16.0, y = 304.0}, "Space + signs", Color.terminal_yellow)
+
+frame.rect(rect(148.0, 304.0, 18.0, 24.0), Color.terminal_blue)
+
+frame.text({x = 148.0, y = 304.0}, " !\"#$%&'()*+,-./", Color.white, 3)
+
+frame.text({x = 16.0, y = 344.0}, "More signs", Color.terminal_yellow)
+
+frame.text({x = 148.0, y = 344.0}, ":;<=>?@[\\]^_`{|}~", Color.white, 3)
+
+frame.text({x = 16.0, y = 404.0}, "Baseline", Color.terminal_yellow)
+
+frame.text({x = 148.0, y = 404.0}, "мир руф / paper qy / УФ YQ", Color.terminal_green, 3)
+
+frame.text({x = 16.0, y = 464.0}, "Outlined cell = space. Other Unicode scalars use a replacement box.", Color.white)
+
+frame.text({x = 16.0, y = 488.0}, "Close the window to exit.", Color.white)
 
 while window.is_open() {
     window.present(edit frame)

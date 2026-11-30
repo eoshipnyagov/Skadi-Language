@@ -1,0 +1,205 @@
+struct Deposit {
+    Float x
+    Float y
+    Int kind
+    Int amount
+    Bool revealed
+}
+
+fn seed_deposits(edit Deposit List deposits) {
+    deposits.push({amount = 64, kind = 7, revealed = false, x = 512.0, y = 256.0})
+    deposits.push({amount = 48, kind = 8, revealed = false, x = 448.0, y = 464.0})
+    deposits.push({amount = 96, kind = 7, revealed = false, x = 1056.0, y = 320.0})
+    deposits.push({amount = 72, kind = 8, revealed = false, x = 1216.0, y = 480.0})
+}
+
+fn survey_range() returns Float {
+    return 400.0
+}
+
+fn deposit_at(view Deposit List deposits, Float x, Float y) returns Int {
+    new Int index = 0
+    iterate deposits as deposit {
+        new Float dx = x - deposit.x
+        new Float dy = y - deposit.y
+        if deposit.revealed and dx * dx + dy * dy <= 28.0 * 28.0 {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+fn survey_site(view Station List stations, view Vec2 List panels, view Deposit List deposits, Float x, Float y) returns Bool {
+    if not building_site(view stations, view panels, x, y) {
+        return false
+    }
+    new Float sx = snap_building(x)
+    new Float sy = snap_building(y)
+    iterate deposits as deposit {
+        if deposit.revealed {
+            new Float dx = sx - deposit.x
+            new Float dy = sy - deposit.y
+            if dx * dx + dy * dy < 96.0 * 96.0 {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+fn build_tower(edit Station List stations, view Vec2 List panels, view Deposit List deposits, edit Assembly assembly, Float x, Float y) returns Int {
+    if not survey_site(view stations, view panels, view deposits, x, y) {
+        return 10
+    }
+    if assembly.bodies < 1 or assembly.electronics < 1 {
+        return 17
+    }
+    if not place_station(edit stations, x, y, 6) {
+        return 10
+    }
+    assembly.bodies = assembly.bodies - 1
+    assembly.electronics = assembly.electronics - 1
+    return 0
+}
+
+fn build_drill(edit Station List stations, view Vec2 List panels, view Deposit List deposits, edit Assembly assembly, Float x, Float y) returns Int {
+    new Int index = deposit_at(view deposits, x, y)
+    if index < 0 {
+        return 18
+    }
+    new Deposit deposit = deposits[index]
+    if not building_site(view stations, view panels, deposit.x, deposit.y) {
+        return 10
+    }
+    if assembly.bodies < 1 or assembly.drives < 1 {
+        return 19
+    }
+    if not place_station(edit stations, deposit.x, deposit.y, deposit.kind) {
+        return 10
+    }
+    new Int station_id = len(stations) - 1
+    new Station drill = stations[station_id]
+    drill.deposit_left = deposit.amount
+    stations[station_id] = drill
+    assembly.bodies = assembly.bodies - 1
+    assembly.drives = assembly.drives - 1
+    return 0
+}
+
+fn reveal_deposits(edit Deposit List deposits, Station tower) {
+    new Int index = 0
+    while index < len(deposits) {
+        new Deposit deposit = deposits[index]
+        new Float dx = deposit.x - tower.x
+        new Float dy = deposit.y - tower.y
+        if not deposit.revealed and dx * dx + dy * dy <= survey_range() * survey_range() {
+            deposit.revealed = true
+            deposits[index] = deposit
+        }
+        index = index + 1
+    }
+}
+
+fn tick_survey(edit Station List stations, edit Deposit List deposits) {
+    new Int index = 0
+    while index < len(stations) {
+        new Station station = stations[index]
+        if station.kind >= 6 and production_state(station) == 1 {
+            station.process_steps = station.process_steps + 1
+            if station.process_steps >= production_period(station.kind, 0) {
+                station.process_steps = 0
+                if station.kind == 6 {
+                    reveal_deposits(edit deposits, station)
+                    station.survey_done = true
+                } else {
+                    if station.kind == 7 {
+                        station.raw_iron = station.raw_iron + 1
+                    }
+                    if station.kind == 8 {
+                        station.coal = station.coal + 1
+                    }
+                    station.deposit_left = station.deposit_left - 1
+                }
+            }
+            stations[index] = station
+        }
+        index = index + 1
+    }
+}
+
+fn draw_deposits(edit Canvas frame, view Deposit List deposits, Camera camera) {
+    iterate deposits as deposit {
+        if deposit.revealed {
+            new Float x = deposit.x - camera.x
+            new Float y = deposit.y - camera.y
+            if x >= -30 and x <= 990 and y >= -30 and y <= 510 {
+                new Color tint = color_hex("#c58165", 255)
+                if deposit.kind == 8 {
+                    tint = color_hex("#6f8591", 255)
+                }
+                frame.fill_circle({x = x, y = y}, 24.0, color_hex("#293734", 255))
+                frame.circle({x = x, y = y}, 24.0, tint)
+                frame.fill_rect(rect(x - 8, y - 5, 7, 6), tint)
+                frame.fill_rect(rect(x + 3, y + 2, 8, 6), tint)
+                if deposit.kind == 7 {
+                    frame.text({x = x - 28, y = y - 35}, "Жел. руда", tint)
+                } else {
+                    frame.text({x = x - 15, y = y - 35}, "Уголь", tint)
+                }
+            }
+        }
+    }
+}
+
+fn draw_survey_station(edit Canvas frame, Station station, Float x, Float y) {
+    new Color body = color_hex("#415b65", 255)
+    new Color light = Color.terminal_bright_red
+    if station.powered or station.survey_done {
+        light = Color.terminal_bright_cyan
+    }
+    frame.fill_rect(rect(x - 20, y - 20, 40, 40), color_hex("#15232b", 255))
+    frame.fill_rect(rect(x - 16, y - 16, 32, 32), body)
+    if station.kind == 6 {
+        frame.line({x = x - 10, y = y + 11}, {x = x, y = y - 16}, light)
+        frame.line({x = x + 10, y = y + 11}, {x = x, y = y - 16}, light)
+        frame.circle({x = x, y = y - 12}, 10.0, light)
+        frame.text({x = x - 15, y = y + 27}, "Вышка", Color.white)
+    } else {
+        frame.fill_rect(rect(x - 6, y - 13, 12, 23), color_hex("#bc9661", 255))
+        frame.line({x = x - 11, y = y + 12}, {x = x + 11, y = y + 12}, light)
+        new Text caption = "Бур: руда"
+        new Int output_count = station.raw_iron
+        if station.kind == 8 {
+            caption = "Бур: уголь"
+            output_count = station.coal
+        }
+        frame.text({x = x - 27, y = y + 27}, caption, Color.white)
+        frame.text({x = x - 5, y = y + 41}, to_text(output_count), Color.terminal_cyan)
+    }
+}
+
+fn draw_survey_preview(edit Canvas frame, view Station List stations, view Vec2 List panels, view Deposit List deposits, Assembly assembly, Camera camera, Vec2 pointer, Int mode) {
+    new Float wx = pointer.x + camera.x
+    new Float wy = pointer.y + camera.y
+    new Float x = snap_building(wx) - camera.x
+    new Float y = snap_building(wy) - camera.y
+    new Bool valid = false
+    if mode == 10 {
+        valid = assembly.bodies > 0 and assembly.electronics > 0 and survey_site(view stations, view panels, view deposits, wx, wy)
+        frame.circle({x = x, y = y}, survey_range(), color_hex("#648d8a", 255))
+    } else {
+        new Int index = deposit_at(view deposits, wx, wy)
+        if index >= 0 {
+            new Deposit deposit = deposits[index]
+            x = deposit.x - camera.x
+            y = deposit.y - camera.y
+            valid = assembly.bodies > 0 and assembly.drives > 0 and building_site(view stations, view panels, deposit.x, deposit.y)
+        }
+    }
+    new Color edge = Color.terminal_bright_red
+    if valid {
+        edge = Color.terminal_bright_green
+    }
+    frame.rect(rect(x - 22, y - 22, 44, 44), edge)
+}

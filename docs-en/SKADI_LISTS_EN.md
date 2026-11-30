@@ -24,6 +24,10 @@ last = values.pop() on error {
 
 List type syntax is `ElementType List`, never `List(ElementType)`.
 
+A literal may span several lines: a line break inside `[...]` is layout, not a
+statement terminator. The formatter keeps short literals on one line and splits
+literals longer than 120 columns into one item per line.
+
 `values[index] = value` replaces an existing element without changing list
 length. The index must be an integer and the value must match the element
 type. The index and right-hand side are evaluated once, index first.

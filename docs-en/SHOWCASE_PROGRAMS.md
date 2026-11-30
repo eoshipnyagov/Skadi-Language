@@ -40,6 +40,7 @@ and `output` prints the results. This example needs no external input data.
 | Several workers | `examples/concurrency/01_five_workers.skd` | Tasks and channels |
 | Stop and timeouts | `examples/concurrency/03_cancel_blocked_channel.skd`, `04_timed_channel.skd`, `05_timed_task_wait.skd` in that folder | Stop and timeouts |
 | Window and keyboard/mouse input | `examples/canvas-input/` | Windows, Canvas |
+| 3D raycasting on Canvas | `examples/canvas-minecraft/` | Canvas, window, input |
 | Bitmap text and Cyrillic | `examples/canvas-text/` | Windows for the window; drawing also works headless |
 | Integrate C | `examples/c-abi/` | C ABI and native toolchain |
 | Local packages | `examples/packages/` | Modules; select the app according to its README |

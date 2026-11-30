@@ -2,20 +2,23 @@ mod actions;
 mod commands;
 mod debug_session;
 mod embedded;
+mod git_status;
 mod pipeline;
+mod process_io;
 mod project;
 mod targets;
 mod tui;
+mod tui_palette;
 
 use std::env;
 
 fn help_text() -> String {
     [
-        concat!("skadi-cli v", env!("CARGO_PKG_VERSION")),
+        concat!("skadi v", env!("CARGO_PKG_VERSION")),
         "Canonical CLI workflow for Skadi v1.2.",
         "Default backend: Unicode Text carrier; target restrictions are coded errors (no fallback).",
         "Usage:",
-        "  skadi-cli <command> [args]",
+        "  skadi <command> [args]",
         "",
         "Commands:",
         "  new <name>         Create a new Skadi project",
@@ -23,7 +26,7 @@ fn help_text() -> String {
         "  check              Run frontend checks",
         "  analyze [--json]   Explain lifecycle and blocking behavior",
         "  build [--target name] [--cc compiler]  Build project",
-        "  run [--target name] [--cc compiler]    Build and run project",
+        "  run [--target name] [--cc compiler] [-- <args>]  Build and run project",
         "  debug [-b file.skd:line] [--cc compiler]  Build and debug project",
         "  quick-run <file.skd> [--cc compiler] [-- <args>]  Run one file",
         "  embedded <command>  Prepare, build, flash, or monitor an ESP-IDF project",
@@ -65,14 +68,14 @@ fn main() {
         "format" => commands::format_cmd::run(&args[2..]),
         "doctor" => commands::doctor_cmd::run(&args[2..]),
         "--version" | "-V" => {
-            println!("skadi-cli {}", env!("CARGO_PKG_VERSION"));
+            println!("skadi {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
         }
-        _ => Err(format!("unknown command: {cmd}. Use 'skadi-cli help'.")),
+        _ => Err(format!("unknown command: {cmd}. Use 'skadi help'.")),
     };
 
     if let Err(err) = result {
@@ -92,11 +95,11 @@ mod tests {
     #[test]
     fn help_text_mentions_release_identity_and_format_status() {
         let help = help_text();
-        assert!(help.contains(concat!("skadi-cli v", env!("CARGO_PKG_VERSION"))));
+        assert!(help.contains(concat!("skadi v", env!("CARGO_PKG_VERSION"))));
         assert!(help.contains("Canonical CLI workflow for Skadi v1.2."));
         assert!(help.contains("target restrictions are coded errors (no fallback)"));
         assert!(!help.contains("partial rollout"));
-        assert!(help.contains("skadi-cli <command> [args]"));
+        assert!(help.contains("skadi <command> [args]"));
         assert!(help.contains("-V, --version"));
         assert!(help.contains("format [--check] [path ...]  Format Skadi source files"));
         assert!(help.contains("quick-run <file.skd> [--cc compiler] [-- <args>]"));

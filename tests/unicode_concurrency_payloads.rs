@@ -45,6 +45,37 @@ fn run_c(c: &str, expected: &[&str]) {
 }
 
 #[test]
+fn managed_channel_adapters_compile_with_idf_indentation_checks() {
+    let source = r#"
+struct Sample { Int sequence }
+Channel(Int List) lists = channel(1)
+new Int List values = [1,2]
+lists.send(values)
+output(lists.try_send(values))
+new Int List received = lists.receive()
+lists.close()
+Channel(Sample) samples = channel(1)
+new Sample sample = {sequence = 7}
+samples.send(sample)
+output(samples.try_send(sample))
+new Sample received_sample = samples.receive()
+samples.close()
+output(received[1], "|", received_sample.sequence)
+"#;
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    let c = checked(&generate(source).unwrap());
+    let exe = support::build(&cc, &c, &workspace.0, &["-Werror=misleading-indentation"])
+        .expect("managed message adapters must pass the ESP-IDF warning gate");
+    support::assert_lines(
+        &support::execute(&exe, &workspace.0, &[], ""),
+        &["false", "false", "2|7"],
+    );
+}
+
+#[test]
 fn fresh_task_list_arguments_transfer_without_a_redundant_backing_copy() {
     let c = generate("fn count(Int List values) returns Int { return len(values) }\nTask(Int) work = run count([1,2])\nnew Int result = wait work\noutput(result)").unwrap();
     let seam = "static bool sk_unicode_pod_list_int_copy(SkUnicodePodList_int *target, const SkUnicodePodList_int *source, SkUnicodeTextError *error) {";

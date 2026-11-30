@@ -209,3 +209,41 @@ compact = as_f32(widened) on error {
         "{unchecked}"
     );
 }
+
+#[test]
+fn semantic_as_int_requires_on_error_and_int_target() {
+    semantic_ok(
+        r#"
+new Int value = as_int(42.0) on error {
+    return 1
+}
+new i64 wide = 12
+value = as_int(wide) on error {
+    output("wide rejected")
+}
+"#,
+    );
+
+    let unchecked = semantic_err("new Int value = as_int(42.0)\n");
+    assert!(
+        unchecked.contains("requires assignment with 'on error'"),
+        "{unchecked}"
+    );
+
+    let wrong_target = semantic_err("new i32 value = as_int(42.0) on error {\n    return 1\n}\n");
+    assert!(
+        wrong_target.contains("cannot assign Int to I32"),
+        "{wrong_target}"
+    );
+
+    let wrong_assignment = semantic_err(
+        "new i32 value = 0\nvalue = as_int(42.0) on error {\n    output(\"x\")\n}\n",
+    );
+    assert!(
+        wrong_assignment.contains("conversion target mismatch"),
+        "{wrong_assignment}"
+    );
+
+    let non_numeric = semantic_err("new Int value = as_int(\"x\") on error {\n    return 1\n}\n");
+    assert!(non_numeric.contains("numeric argument"), "{non_numeric}");
+}

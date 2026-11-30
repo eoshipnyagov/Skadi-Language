@@ -20,20 +20,49 @@ backend от кода рисования.
 | Платформа | Software Canvas и текст | Окно и живой ввод |
 |---|---|---|
 | Windows | Реализованы | Реализованы через Win32 |
-| Linux/POSIX | Реализованы, headless | Presenter пока не реализован |
+| Linux | Реализованы | Синхронный SDL3 host через CLI, главный поток |
+| Другие POSIX | Реализованы, headless | Отдельный оконный прогон требуется |
 | macOS | Общий host rasterizer; отдельная native-проверка ещё нужна | Presenter пока не реализован |
 | Embedded | Наличие общего C-кода не является поддержкой конкретного display | Отдельный display contract не реализован |
 
-Базовые Linux/macOS presenters являются следующим платформенным расширением.
-Они должны сохранять source API и software framebuffer, не превращать Canvas
-в GPU API. Сборка headless-программы не доказывает работу окна и доставки ввода.
-Настоящая GUI-приёмка и установка зависимостей проверяются отдельно.
+На Linux доступны `window.open(title, width, height) on error failure`
+и `canvas_window.show(edit picture) on error failure`. Linux-релиз включает
+статическую SDL3 и заголовки, которые установщик размещает рядом с CLI.
+Для `skadi run` достаточно C-компилятора и обычной графической сессии Linux.
+Комплект Canvas рассчитан на glibc 2.35 или новее.
+При сборке CLI из исходников без комплекта runtime используется SDL3
+версии 3.2 или новее через `pkg-config`.
+Окно открывается и обслуживается в главном потоке.
+Штатное закрытие при `show` даёт `ErrorReason.Closed`, отказ backend —
+`IoError`, неверные размеры при открытии — `InvalidValue`.
+Синхронный `show` возвращает управление после чтения пикселей, сохраняя
+владение Canvas у приложения. Изменение размеров окна масштабирует
+фиксированный Canvas с Nearest, сохраняя пропорции: содержимое вписывается
+по меньшей стороне, поля заполняются чёрным, а координаты мыши
+пересчитываются в координаты Canvas.
+
+Пример [canvas-simple](../examples/canvas-simple/README.md) проверен
+в X11 и Wayland под WSLg. Проверка на macOS отложена.
+
+Для сложных сцен на Linux доступен
+`window.run(title, width, height, draw_scene) on error failure`.
+Функция `draw_scene(move Window canvas_window) returns Int` выполняется
+в отдельной задаче Skadi. Через `canvas_window.get_framebuffer() on error`
+она получает Canvas из пула двух буферов и передаёт готовый кадр через
+`canvas_window.publish(move frame)`. Выход из области видимости возвращает
+неопубликованный буфер в пул. При закрытии окна ожидающий запрос
+пробуждается с `ErrorReason.Closed`. Host ждёт завершения задачи,
+освобождает буферы и возвращает Int-результат функции рисования.
+Пример и правила публикации описаны в [canvas-task](../examples/canvas-task/README.md).
+В задаче рисования `canvas_window.presented_frames()` возвращает `i64` с числом
+успешных показов host с открытия окна. Игровой полигон использует разницу
+двух таких отсчётов для FPS. Замена ожидающего кадра счётчик не увеличивает.
 
 ## Быстрый пример
 
 ```skadi
 Canvas frame = canvas(320, 200)
-Window window = windows.open("Skadi Canvas", 320, 200)
+Window canvas_window = window.open("Skadi Canvas", 320, 200) on error { return 1 }
 
 new Color background = color_hex("#1d1f21", 255)
 new Rect panel = rect(24.0, 24.0, 272.0, 152.0)
@@ -44,8 +73,8 @@ frame.fill_rect(panel, Color.terminal_blue)
 frame.circle(center, 48.0, Color.terminal_bright_yellow)
 frame.fill_circle(center, 12.0, color(213, 78, 83, 192))
 
-while window.is_open() {
-    window.present(edit frame)
+while canvas_window.is_open() {
+    canvas_window.show(edit frame)
     sleep(16ms)
 }
 ```
@@ -153,7 +182,49 @@ legacy Text producer уже обрезал данные по NUL, этот ад�
 Текстовый ввод с клавиатуры остается отдельным расширением.
 Window/Input snapshots подключены к default Unicode backend, включая
 keyboard/mouse queries и value-safe List/Task/Channel. Оконный presenter доступен
-на Windows; POSIX поддерживает compile/headless Canvas, но не GUI presenter.
+на Windows и Linux с SDL3; другие POSIX-цели поддерживают headless Canvas.
+
+## Изображения
+
+`Image` владеет загруженными пикселями. `images.load_rgba8(path, width, height)`
+принимает `Text` или `Path` и положительные размеры `Int`. Файл содержит ровно
+`width × height × 4` байт в порядке R, G, B, A, без заголовка и отступов между
+строками. Alpha хранится без предварительного умножения. Ошибки загрузки
+обрабатываются через `on error`; пиксели освобождаются при выходе из scope.
+
+```skadi
+new Image ship = images.load_rgba8("assets/ship.rgba", 19, 13) on error {
+    return 1
+}
+Canvas frame = canvas(320, 180)
+frame.draw_image(view ship, rect(20.0, 30.0, 76.0, 52.0))
+frame.draw_image(view ship, rect(280.0, 30.0, 76.0, 52.0), 22.5deg, {x = 0.5, y = 0.5}, ImageFilter.Linear)
+```
+
+Формы `draw_image` (сигнатуры в краткой записи):
+
+```text
+draw_image(view image, destination)
+draw_image(view image, destination, filter)
+draw_image(view image, destination, angle, pivot[, filter])
+draw_image(view image, source, destination, angle, pivot, filter)
+```
+
+`source` — область атласа (`Rect` с целыми границами); без неё используется всё
+изображение. `destination` — прямоугольник до поворота, его границы округляются
+как координаты Canvas. Положительный `Angle` вращает по часовой стрелке. `pivot`
+задаётся как `Vec2` в долях ширины и высоты `[0, 1]`; `(0.5, 0.5)` — центр.
+Некорректные размеры, область или pivot дают `SC-RT-330`.
+
+По умолчанию используется `ImageFilter.Nearest`. `ImageFilter.Linear` смешивает
+соседние пиксели с учётом alpha, не выбирая отсчёты за пределами области атласа.
+Canvas отсекает рисунок по своим краям. Изображение читается через `view`, без
+копирования или промежуточного буфера в отрисовке. `Image` можно передать через
+`move`; копирование ресурса не допускается.
+
+API доступен в desktop Unicode backend, в том числе без окна. Пример
+`examples/canvas-image/` на Win32 показывает 90° и 22.5°, отсечение и смену
+фильтра клавишами `N` / `L`.
 
 ## Цвета
 
@@ -175,6 +246,19 @@ keyboard/mouse queries и value-safe List/Task/Channel. Оконный presenter
 
 Дополнительно доступен `Color.transparent`.
 
+Поля `r`, `g`, `b`, `a` значения `Color` имеют тип `Int` в диапазоне `0..255`.
+Чтение возвращает байт канала; присваивание проверяет диапазон и при выходе за
+него завершает программу с `SC-RT-330`, как `color()`. Поэтому цвет можно
+осветлить, смешать с другим или изменить канал, не собирая его заново через
+`color(...)`:
+
+```skadi
+new Color c = color(10, 20, 30, 255)
+c.r = 200
+new Int brightness = c.r + c.g + c.b
+output(c.r, " ", brightness)
+```
+
 ## Window backend
 
 ```skadi
@@ -184,7 +268,8 @@ while window.is_open() {
 }
 ```
 
-В Canvas v0 `windows.open` реализован только для Win32. Headless Canvas,
+Для новых примеров используются `window.open` и `show`. Прежние имена
+`windows.open` и `present` доступны как совместимые вызовы. Headless Canvas,
 рисование и `checksum()` не зависят от оконной системы и работают на текущих
 host-целях. Размеры Window и Canvas при `present` должны совпадать.
 
@@ -248,7 +333,9 @@ while window.is_open() {
 не связан со стандартной функцией `input()` для чтения текста из консоли.
 Полный пример: `examples/canvas-input/` (`skadi check`, `build`, `run`).
 
-После условного `window.close()` вызов `present()` требует обработчик:
+После условного `window.close()` вызов `present()` требует обработчик.
+Этот же обработчик может принять ошибку Win32 при передаче кадра.
+При такой ошибке Canvas сохраняет область изменений для следующего `present()`.
 
 ```skadi
 window.present(edit frame) on error {
@@ -265,7 +352,7 @@ handler не обращается к уже освобождённому Win32 h
 - touchscreen и gamepad;
 - непрерывный application loop и frame timing;
 - загрузка шрифтов и сложное формирование текста;
-- images и codecs;
+- декодеры форматов изображений (PNG и другие);
 - transforms, clipping regions и `Matrix2D`;
 - resize и масштабирование с сохранением логического размера;
 - Linux/macOS/embedded display backends;

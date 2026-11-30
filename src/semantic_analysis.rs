@@ -55,6 +55,8 @@ enum ValueType {
     Key,
     MouseButton,
     Canvas,
+    Image,
+    ImageFilter,
     Window,
     File,
     FileMode,
@@ -68,6 +70,7 @@ enum ValueType {
     ExternalResource(String),
     Label(String),
     Tag(String),
+    NoValue,
     Unknown,
 }
 
@@ -90,6 +93,8 @@ struct FnContext {
     self_struct: Option<String>,
     is_task_context: bool,
     is_timed_error_context: bool,
+    /// True for a real function or method body; false for top-level script recovery.
+    is_function_context: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -170,6 +175,7 @@ fn is_movable_resource(ty: &ValueType) -> bool {
     matches!(
         ty,
         ValueType::Canvas
+            | ValueType::Image
             | ValueType::Window
             | ValueType::File
             | ValueType::Interrupt
@@ -182,6 +188,7 @@ fn requires_explicit_resource_mode(ty: &ValueType) -> bool {
     matches!(
         ty,
         ValueType::Canvas
+            | ValueType::Image
             | ValueType::Window
             | ValueType::File
             | ValueType::Interrupt
@@ -947,14 +954,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
                     cleared_memory_params: HashSet::new(),
                     is_danger: *is_danger,
                     is_external: *is_external,
-                    return_type: if *is_external {
-                        returns.as_deref().map(parse_type_name)
-                    } else {
-                        returns
-                            .as_deref()
-                            .map(parse_type_name)
-                            .or(Some(ValueType::Int))
-                    },
+                    return_type: returns.as_deref().map(parse_type_name),
                     has_explicit_return: returns.is_some(),
                     param_types: params
                         .iter()
@@ -1221,8 +1221,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
                         return_type: m
                             .returns
                             .as_deref()
-                            .map(|name| parse_type_name_with_resources(name, &external_resources))
-                            .or(Some(ValueType::Int)),
+                            .map(|name| parse_type_name_with_resources(name, &external_resources)),
                         has_explicit_return: m.returns.is_some(),
                         param_types: m
                             .params
@@ -1283,8 +1282,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
         {
             sig.return_type = returns
                 .as_deref()
-                .map(|name| parse_declared_type_name(name, &structs, &nominal_types))
-                .or(Some(ValueType::Int));
+                .map(|name| parse_declared_type_name(name, &structs, &nominal_types));
             sig.param_types = params
                 .iter()
                 .map(|param| {
@@ -1314,8 +1312,7 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
                     sig.return_type = method
                         .returns
                         .as_deref()
-                        .map(|ty| parse_declared_type_name(ty, &resolved_structs, &nominal_types))
-                        .or(Some(ValueType::Int));
+                        .map(|ty| parse_declared_type_name(ty, &resolved_structs, &nominal_types));
                     sig.param_types = method
                         .params
                         .iter()
@@ -1432,6 +1429,8 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                 | "Color"
                 | "Rect"
                 | "Canvas"
+                | "Image"
+                | "ImageFilter"
                 | "Window"
                 | "File"
                 | "FileMode"
@@ -1787,7 +1786,7 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                 } => {
                     if let Some((resource, operation)) = call_name.split_once('.')
                         && states.get(resource) == Some(&ResourceLifecycle::Closed)
-                        && matches!(operation, "present" | "send" | "receive" | "close")
+                        && matches!(operation, "present" | "show" | "send" | "receive" | "close")
                     {
                         out.push(format!(
                             "style warning at line {}, col {}: resource '{}' is already closed; '{}.{}' is guaranteed to enter its 'on error' handler.",
@@ -2027,6 +2026,8 @@ fn parse_primitive_type_name(name: &str) -> ValueType {
         "Key" => ValueType::Key,
         "MouseButton" => ValueType::MouseButton,
         "Canvas" => ValueType::Canvas,
+        "Image" => ValueType::Image,
+        "ImageFilter" => ValueType::ImageFilter,
         "Window" => ValueType::Window,
         "File" => ValueType::File,
         "FileMode" => ValueType::FileMode,
@@ -2480,6 +2481,7 @@ fn checked_numeric_conversion_target(builtin: Builtin) -> Option<ValueType> {
         Builtin::AsU32 => Some(ValueType::U32),
         Builtin::AsU64 => Some(ValueType::U64),
         Builtin::AsF32 => Some(ValueType::Float),
+        Builtin::AsInt => Some(ValueType::Int),
         Builtin::DurationFromSeconds => Some(ValueType::Duration),
         _ => None,
     }
@@ -2770,6 +2772,9 @@ fn can_assign(target: &ValueType, source: &ValueType) -> bool {
     if *source == ValueType::Unknown || *target == ValueType::Unknown {
         return true;
     }
+    if *source == ValueType::NoValue || *target == ValueType::NoValue {
+        return false;
+    }
     if target == source {
         return true;
     }
@@ -2900,16 +2905,34 @@ fn validate_call_args(
     }
     for (index, arg) in args.iter().enumerate() {
         if let Expression::ViewBorrow(resource) | Expression::EditBorrow(resource) = arg
-            && matches!(places::lookup(resource, scope, structs), Some(ValueType::ExternalResource(_)))
-            && args.iter().enumerate().any(|(other, arg)|
-                other != index && expression_moves_owner(arg, resource))
+            && matches!(
+                places::lookup(resource, scope, structs),
+                Some(ValueType::ExternalResource(_) | ValueType::Image)
+            )
+            && args
+                .iter()
+                .enumerate()
+                .any(|(other, arg)| other != index && expression_moves_owner(arg, resource))
         {
-            return Err(sem_err(SEM_INVALID_CONTEXT,format!("borrowed resource '{resource}' cannot also be moved by another argument of '{name}'; finish the borrowed call before transferring ownership.")));
+            return Err(sem_err(
+                SEM_INVALID_CONTEXT,
+                format!(
+                    "borrowed resource '{resource}' cannot also be moved by another argument of '{name}'; finish the borrowed call before transferring ownership."
+                ),
+            ));
         }
     }
     if let Some((receiver, _)) = name.rsplit_once('.')
-        && scope.contains_key(places::root(receiver)) {
-        infer_expression_type(&places::expression(receiver),scope,memory_state,functions,structs,fn_ctx)?;
+        && scope.contains_key(places::root(receiver))
+    {
+        infer_expression_type(
+            &places::expression(receiver),
+            scope,
+            memory_state,
+            functions,
+            structs,
+            fn_ctx,
+        )?;
     }
     validate_method_receiver(name, scope, memory_state, structs)?;
     for ((arg, expected_ty), borrow) in args
@@ -3195,6 +3218,7 @@ fn channel_message_is_safe(
         ValueType::List(_)
         | ValueType::Buffer(_)
         | ValueType::Canvas
+        | ValueType::Image
         | ValueType::Window
         | ValueType::File
         | ValueType::Interrupt
@@ -3250,6 +3274,7 @@ fn task_boundary_is_safe(
         | ValueType::Key
         | ValueType::MouseButton
         | ValueType::FileMode
+        | ValueType::ImageFilter
         | ValueType::Label(_)
         | ValueType::Tag(_) => true,
         ValueType::Struct(name) => {
@@ -3275,10 +3300,12 @@ fn task_boundary_is_safe(
         | ValueType::Memory
         | ValueType::Interrupt
         | ValueType::Canvas
+        | ValueType::Image
         | ValueType::Window
         | ValueType::File
         | ValueType::ExternalResource(_)
         | ValueType::Task(_)
+        | ValueType::NoValue
         | ValueType::Unknown => false,
     }
 }
@@ -3292,6 +3319,7 @@ fn ensure_memory_type_allowed(
     fn contains_explicit_resource(ty: &ValueType) -> bool {
         match ty {
             ValueType::Canvas
+            | ValueType::Image
             | ValueType::Window
             | ValueType::File
             | ValueType::Interrupt
@@ -3307,6 +3335,7 @@ fn ensure_memory_type_allowed(
     if !matches!(
         ty,
         ValueType::Canvas
+            | ValueType::Image
             | ValueType::Window
             | ValueType::File
             | ValueType::Interrupt
@@ -3722,6 +3751,54 @@ fn analyze_statement(
                         structs,
                         fn_ctx.as_ref(),
                     )?)
+                } else if matches!(call_name.as_str(), "window.open" | "window.run")
+                    || call_name.rsplit_once('.').is_some_and(|(base, method)| {
+                        method == "get_framebuffer" && scope.get(base) == Some(&ValueType::Window)
+                    })
+                {
+                    Some(infer_expression_type(
+                        value,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?)
+                } else if call_name == "images.load_rgba8" {
+                    if args.len() != 3 {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_ARG_COUNT,
+                            "images.load_rgba8 expects path, width and height.".to_string(),
+                        ));
+                    }
+                    for (index, arg) in args.iter().enumerate() {
+                        let ty = infer_expression_type(
+                            arg,
+                            scope,
+                            memory_state,
+                            functions,
+                            structs,
+                            fn_ctx.as_ref(),
+                        )?;
+                        let valid = if index == 0 {
+                            matches!(ty, ValueType::Path | ValueType::Text)
+                        } else {
+                            ty == ValueType::Int
+                        };
+                        if !valid {
+                            return Err(err_at_code(
+                                stmt,
+                                SEM_ARG_TYPE,
+                                format!(
+                                    "images.load_rgba8 argument {} expects {}, got {ty:?}.",
+                                    index + 1,
+                                    if index == 0 { "Path or Text" } else { "Int" }
+                                ),
+                            ));
+                        }
+                    }
+                    Some(ValueType::Image)
                 } else if call_name == "fs.open" {
                     validate_file_open_call(
                         args,
@@ -4017,6 +4094,7 @@ fn analyze_statement(
                         | ValueType::Color
                         | ValueType::Rect
                         | ValueType::Canvas
+                        | ValueType::Image
                         | ValueType::Window
                         | ValueType::File
                         | ValueType::Memory
@@ -4078,6 +4156,7 @@ fn analyze_statement(
                         | ValueType::Memory
                         | ValueType::Interrupt
                         | ValueType::Canvas
+                        | ValueType::Image
                         | ValueType::Window
                         | ValueType::File
                         | ValueType::Task(_)
@@ -4220,7 +4299,11 @@ fn analyze_statement(
             }
             if matches!(
                 target_ty,
-                ValueType::Canvas | ValueType::Window | ValueType::File | ValueType::Interrupt
+                ValueType::Canvas
+                    | ValueType::Image
+                    | ValueType::Window
+                    | ValueType::File
+                    | ValueType::Interrupt
             ) {
                 return Err(err_at_code(
                     stmt,
@@ -4611,6 +4694,7 @@ fn analyze_statement(
                 self_struct: None,
                 is_task_context: task_context_functions.contains(name),
                 is_timed_error_context: false,
+                is_function_context: true,
             };
             analyze_block(
                 body,
@@ -5715,7 +5799,25 @@ fn analyze_statement(
                     in_loop,
                 );
             }
-            if let Some((window, method @ ("present" | "close"))) = call_name.split_once('.')
+            if call_name.rsplit_once('.').is_some_and(|(base, method)| {
+                method == "publish" && scope.get(base) == Some(&ValueType::Window)
+            })
+            {
+                infer_expression_type(
+                    &Expression::Call { name: call_name.clone(), args: args.clone() },
+                    scope, memory_state, functions, structs, fn_ctx.as_ref(),
+                )?;
+                for arg in args {
+                    record_task_effects_in_expr(stmt, arg, scope, memory_state)?;
+                }
+                let mut handler_scope = scope.clone();
+                let mut handler_memory = memory_state.clone();
+                return memory_effects::recovery(
+                    on_error, &mut handler_scope, &mut handler_memory,
+                    memory_state, functions, labels, structs, task_context_functions, fn_ctx, in_loop,
+                );
+            }
+            if let Some((window, method @ ("present" | "show" | "close"))) = call_name.split_once('.')
                 && matches!(scope.get(window), Some(ValueType::Window))
             {
                 require_owned_resource(memory_state, window)?;
@@ -5755,7 +5857,7 @@ fn analyze_statement(
                         return Err(err_at_code(
                             stmt,
                             SEM_ARG_TYPE,
-                            "Window.present requires explicit 'edit <Canvas>' borrow.".to_string(),
+                            format!("Window.{method} requires explicit 'edit <Canvas>' borrow."),
                         ));
                     }
                     let actual_ty = infer_expression_type(
@@ -5770,7 +5872,7 @@ fn analyze_statement(
                         return Err(err_at_code(
                             stmt,
                             SEM_ARG_TYPE,
-                            format!("Window.present expects Canvas, got {:?}.", actual_ty),
+                            format!("Window.{method} expects Canvas, got {:?}.", actual_ty),
                         ));
                     }
                 }
@@ -6120,6 +6222,13 @@ fn analyze_statement(
                         structs,
                         fn_ctx.as_ref(),
                     )?;
+                    if ctx.is_function_context && ctx.return_type.is_none() && !ctx.is_danger {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_RETURN_RULE,
+                            "function without 'returns' does not produce a value; use 'return' without a value.".to_string(),
+                        ));
+                    }
                     let source_memory = infer_expression_memory_provenance(
                         expr,
                         &actual,
@@ -6190,11 +6299,13 @@ fn analyze_statement(
                         }
                     }
                     record_task_effects_in_expr(stmt, expr, scope, memory_state)?;
-                } else if !ctx.is_danger && ctx.return_type.is_some() {
+                } else if !ctx.is_danger
+                    && let Some(expected) = ctx.return_type.as_ref()
+                {
                     return Err(err_at_code(
                         stmt,
                         SEM_RETURN_RULE,
-                        "non-danger function with return type must return a value.".to_string(),
+                        format!("function returns {:?} and must return a value.", expected),
                     ));
                 }
             } else if let Some(expr) = value {
@@ -6310,12 +6421,11 @@ fn analyze_statement(
                 }
                 let method_ctx = FnContext {
                     is_danger: m.is_danger,
-                    return_type: method_sig
-                        .and_then(|sig| sig.return_type.clone())
-                        .or(Some(ValueType::Int)),
+                    return_type: method_sig.and_then(|sig| sig.return_type.clone()),
                     self_struct: Some(name.clone()),
                     is_task_context: false,
                     is_timed_error_context: false,
+                    is_function_context: true,
                 };
                 analyze_block(
                     &m.body,
@@ -6391,6 +6501,7 @@ fn timed_error_context(fn_ctx: Option<FnContext>, enabled: bool) -> Option<FnCon
         self_struct: None,
         is_task_context: false,
         is_timed_error_context: false,
+        is_function_context: false,
     });
     context.is_timed_error_context = true;
     Some(context)
@@ -7368,10 +7479,15 @@ fn infer_expression_type(
             Ok(ty)
         }
         Expression::MemberAccess { base, field } => {
-            if base == "ErrorReason" { return error_details::reason_type(field); }
+            if base == "ErrorReason" {
+                return error_details::reason_type(field);
+            }
             if let Expression::MemberAccess { field, .. } = expr {
                 if base == "Color" && is_color_constant(field) {
                     return Ok(ValueType::Color);
+                }
+                if base == "ImageFilter" && matches!(field.as_str(), "Nearest" | "Linear") {
+                    return Ok(ValueType::ImageFilter);
                 }
                 if base == "FileMode" && is_file_mode_variant(field) {
                     return Ok(ValueType::FileMode);
@@ -7506,18 +7622,37 @@ fn infer_expression_type(
                 };
                 if let Some(expected) = expected {
                     if args.len() != 1 {
-                        return Err(sem_err(SEM_ARG_COUNT,
-                            format!("visual method '{name}' expects 1 argument, got {}.",args.len())));
+                        return Err(sem_err(
+                            SEM_ARG_COUNT,
+                            format!(
+                                "visual method '{name}' expects 1 argument, got {}.",
+                                args.len()
+                            ),
+                        ));
                     }
                     let actual = infer_expression_type(
-                        &args[0], scope, memory_state, functions, structs, fn_ctx,
+                        &args[0],
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx,
                     )?;
                     if actual != expected {
-                        return Err(sem_err(SEM_ARG_TYPE,
-                            format!("visual method '{name}' expects {expected:?}, got {actual:?}.")));
+                        return Err(sem_err(
+                            SEM_ARG_TYPE,
+                            format!("visual method '{name}' expects {expected:?}, got {actual:?}."),
+                        ));
                     }
                     return Ok(ValueType::ButtonState);
                 }
+            }
+            if name == "images.load_rgba8" {
+                return Err(sem_err(
+                    SEM_INVALID_CONTEXT,
+                    "images.load_rgba8 requires a typed Image declaration with 'on error'."
+                        .to_string(),
+                ));
             }
             if name == "fs.open" {
                 validate_file_open_call(args, scope, memory_state, functions, structs, fn_ctx)?;
@@ -7527,8 +7662,34 @@ fn infer_expression_type(
                         .to_string(),
                 ));
             }
+            if name == "window.run" {
+                if args.len() != 4 {
+                    return Err(sem_err(SEM_ARG_COUNT, "window.run expects title, width, height and drawing function.".into()));
+                }
+                let expected = [ValueType::Text, ValueType::Int, ValueType::Int];
+                for (arg, ty) in args[..3].iter().zip(expected) {
+                    let actual = infer_expression_type(arg, scope, memory_state, functions, structs, fn_ctx)?;
+                    if actual != ty {
+                        return Err(sem_err(SEM_ARG_TYPE, "invalid window.run argument type.".into()));
+                    }
+                }
+                let Expression::VariableReference(callback) = &args[3] else {
+                    return Err(sem_err(SEM_ARG_TYPE, "window.run requires a named drawing function.".into()));
+                };
+                let valid = functions.get(callback).is_some_and(|function| {
+                    !function.is_external
+                        && !function.is_danger
+                        && function.param_types == [ValueType::Window]
+                        && function.param_borrows == [BorrowMode::Move]
+                        && function.return_type == Some(ValueType::Int)
+                });
+                if !valid {
+                    return Err(sem_err(SEM_ARG_TYPE, "window.run drawing function must accept move Window and return Int.".into()));
+                }
+                return Ok(ValueType::Int);
+            }
             if matches!(name.as_str(), "color" | "color_hex" | "rect" | "canvas")
-                || name == "windows.open"
+                || matches!(name.as_str(), "windows.open" | "window.open")
             {
                 let (expected, result) = match name.as_str() {
                     "color" => (
@@ -7721,7 +7882,7 @@ fn infer_expression_type(
                         ));
                     }
                     if matches!(receiver_ty, ValueType::Window)
-                        && matches!(method, "present" | "close")
+                        && matches!(method, "present" | "show" | "close")
                     {
                         if method == "close" && !memory_state.resource_lifecycles.contains_key(base)
                         {
@@ -7754,6 +7915,39 @@ fn infer_expression_type(
                             ValueType::Int,
                         )),
                         (ValueType::Canvas, "checksum") => Some((vec![], ValueType::Int)),
+                        (ValueType::Canvas, "draw_image") => {
+                            if !matches!(args.len(), 2..=6) {
+                                return Err(sem_err(
+                                    SEM_ARG_COUNT,
+                                    "Canvas.draw_image expects 2 to 6 arguments.".to_string(),
+                                ));
+                            }
+                            let Some(Expression::ViewBorrow(image)) = args.first() else {
+                                return Err(sem_err(
+                                    SEM_ARG_TYPE,
+                                    "Canvas.draw_image requires explicit 'view <Image>' borrow."
+                                        .to_string(),
+                                ));
+                            };
+                            if args[1..].iter().any(|arg| {
+                                expression_moves_owner(arg, image)
+                                    || expression_moves_owner(arg, base)
+                            }) {
+                                return Err(sem_err(SEM_INVALID_CONTEXT,
+                                    "Canvas.draw_image cannot move its Image or Canvas in another argument.".to_string()));
+                            }
+                            let mut types = vec![ValueType::Image, ValueType::Rect];
+                            if args.len() == 6 {
+                                types.push(ValueType::Rect);
+                            }
+                            if args.len() >= 4 {
+                                types.extend([ValueType::Angle, ValueType::Vec2]);
+                            }
+                            if matches!(args.len(), 3 | 5 | 6) {
+                                types.push(ValueType::ImageFilter);
+                            }
+                            Some((types, ValueType::Int))
+                        }
                         (ValueType::Canvas, "text") => {
                             let mut parameters =
                                 vec![ValueType::Vec2, ValueType::Text, ValueType::Color];
@@ -7769,13 +7963,20 @@ fn infer_expression_type(
                             }
                             Some((parameters, ValueType::Vec2))
                         }
-                        (ValueType::Window, "present") => {
+                        (ValueType::Window, "present" | "show") => {
                             if !matches!(args.as_slice(), [Expression::EditBorrow(_)]) {
                                 return Err(sem_err(
                                     SEM_ARG_TYPE,
-                                    "Window.present requires explicit 'edit <Canvas>' borrow."
-                                        .to_string(),
+                                    format!("Window.{method} requires explicit 'edit <Canvas>' borrow."),
                                 ));
+                            }
+                            Some((vec![ValueType::Canvas], ValueType::Int))
+                        }
+                        (ValueType::Window, "get_framebuffer") => Some((vec![], ValueType::Canvas)),
+                        (ValueType::Window, "presented_frames") => Some((vec![], ValueType::I64)),
+                        (ValueType::Window, "publish") => {
+                            if !matches!(args.as_slice(), [Expression::Move(_)]) {
+                                return Err(sem_err(SEM_ARG_TYPE, "Window.publish requires explicit 'move <Canvas>'.".into()));
                             }
                             Some((vec![ValueType::Canvas], ValueType::Int))
                         }
@@ -8482,6 +8683,7 @@ fn infer_expression_type(
                     | Builtin::AsU16
                     | Builtin::AsU32
                     | Builtin::AsU64
+                    | Builtin::AsInt
                     | Builtin::AsF32 | Builtin::DurationFromSeconds => Err(sem_err(
                         SEM_INVALID_CONTEXT,
                         format!(
@@ -9067,6 +9269,8 @@ fn infer_expression_type(
                     Builtin::Color | Builtin::ColorHex => Ok(ValueType::Color),
                     Builtin::Rect => Ok(ValueType::Rect),
                     Builtin::Canvas => Ok(ValueType::Canvas),
+                    Builtin::ImageLoadRgba8 => Err(sem_err(SEM_INVALID_CONTEXT,
+                        "images.load_rgba8 requires a typed Image declaration with 'on error'.".to_string())),
                 };
             }
             if let Some((base, method)) = name.rsplit_once('.') {
@@ -9156,7 +9360,7 @@ fn infer_expression_type(
                             ));
                         }
                     }
-                    return Ok(sig.return_type.clone().unwrap_or(ValueType::Unknown));
+                    return Ok(sig.return_type.clone().unwrap_or(ValueType::NoValue));
                 }
 
                 // `base` isn't a local receiver: treat dotted name as module qualification.
@@ -9175,7 +9379,7 @@ fn infer_expression_type(
                         structs,
                         fn_ctx,
                     )?;
-                    return Ok(sig.return_type.clone().unwrap_or(ValueType::Unknown));
+                    return Ok(sig.return_type.clone().unwrap_or(ValueType::NoValue));
                 }
                 return Err(sem_err(
                     SEM_UNKNOWN_FUNCTION,
@@ -9210,7 +9414,7 @@ fn infer_expression_type(
                 structs,
                 fn_ctx,
             )?;
-            Ok(sig.return_type.clone().unwrap_or(ValueType::Unknown))
+            Ok(sig.return_type.clone().unwrap_or(ValueType::NoValue))
         }
         Expression::RunTask { call_name, args } => {
             let Some(sig) = functions.get(call_name) else {

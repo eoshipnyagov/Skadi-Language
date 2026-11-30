@@ -152,3 +152,33 @@ fn unsupported_element_types_and_to_text_list_remain_coded_errors() {
         );
     }
 }
+
+#[test]
+fn esp_output_keeps_nested_calls_outside_the_output_lock_and_rejects_aliasing_mutation() {
+    let options = v01::codegen::CodegenOptions {
+        target: v01::codegen::CTarget::EspIdf,
+        ..Default::default()
+    };
+    for (source, accepted) in [
+        (
+            "new Int List values = [1, 2]\noutput(values, \" done\")",
+            true,
+        ),
+        (
+            "fn change(edit Int List values) returns Int { values.push(9)\nreturn 7 }\nnew Int List values = [1, 2]\noutput(values, change(edit values))",
+            false,
+        ),
+    ] {
+        let program = v01::parser::parse_program(&v01::lexer::lex(source).unwrap()).unwrap();
+        let result = v01::codegen::transpile_unicode_program_to_c_with_options(&program, options);
+        if accepted {
+            assert!(result.unwrap().c_code.contains("sk_list_output_quoted"));
+        } else {
+            let error = result.unwrap_err();
+            assert!(
+                error.contains("SC-CG-") && error.contains("separate output statements"),
+                "{error}"
+            );
+        }
+    }
+}

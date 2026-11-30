@@ -5,6 +5,17 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+default-run = "skadi"
+autobins = false
+
+[[bin]]
+name = "skadi"
+path = "src/main.rs"
+
+[[bin]]
+name = "skadi-cli"
+path = "src/compat.rs"
+test = false
 
 [dependencies]
 v01 = { package = "skadi-compiler", path = "../.." }
@@ -12,3 +23,6 @@ crossterm = "0.28"
 ratatui = "0.28"
 regex = "1"
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

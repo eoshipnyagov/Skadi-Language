@@ -6,7 +6,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let json_output = match args {
         [] => false,
         [flag] if matches!(flag.as_str(), "--help" | "-h") => {
-            println!("skadi-cli analyze [--json]");
+            println!("skadi analyze [--json]");
             println!("Explain lifecycle and blocking behavior for the current project.");
             println!("Use --json for the stable skadi.analysis.v1 tool contract.");
             return Ok(());
@@ -18,12 +18,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     "schema": "skadi.analysis.v1",
                     "ok": false,
                     "source": "usage",
-                    "message": "usage: skadi-cli analyze [--json]",
+                    "message": "usage: skadi analyze [--json]",
                     "diagnostics": []
                 })
                 .to_string()
             } else {
-                "usage: skadi-cli analyze [--json]".to_string()
+                "usage: skadi analyze [--json]".to_string()
             });
         }
     };

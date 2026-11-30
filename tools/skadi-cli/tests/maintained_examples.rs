@@ -116,6 +116,16 @@ fn tutorial_programs_run_and_sort_independent_unicode_snapshots() {
         }
         let name = source.file_name().unwrap().to_str().unwrap();
         let workspace = support::Workspace::new();
+        // This interactive tutorial waits for the user to close its window.
+        // Compile it here, as with the maintained Canvas projects above.
+        if name == "t04-canvas-hello.skd" {
+            let project = workspace.0.join("canvas-tutorial");
+            success(cli(&workspace.0, &["new", "canvas-tutorial"], ""), name);
+            fs::copy(&source, project.join("src/main.skd")).unwrap();
+            success(cli(&project, &["check"], ""), name);
+            success(cli(&project, &["build", "--cc", &cc], ""), name);
+            continue;
+        }
         success(
             cli(
                 &workspace.0,

@@ -6,10 +6,12 @@ pub struct ProjectConfig {
     pub root: PathBuf,
     pub name: String,
     pub entry: PathBuf,
+    pub experimental_canvas_batch: bool,
     pub int_width: String,
     pub native_sources: Vec<String>,
     pub native_libraries: Vec<String>,
     pub native_library_paths: Vec<String>,
+    pub native_optimize: bool,
     pub embedded: EmbeddedConfig,
 }
 
@@ -40,11 +42,13 @@ pub struct ManifestConfig {
     pub version: String,
     pub edition: String,
     pub entry: String,
+    pub experimental_canvas_batch: bool,
     pub int_width: String,
     pub dependencies: BTreeMap<String, String>,
     pub native_sources: Vec<String>,
     pub native_libraries: Vec<String>,
     pub native_library_paths: Vec<String>,
+    pub native_optimize: bool,
     pub embedded: EmbeddedConfig,
 }
 
@@ -59,10 +63,12 @@ pub fn load_project_at(root: &Path) -> Result<ProjectConfig, String> {
         root: root.to_path_buf(),
         name: manifest.name,
         entry,
+        experimental_canvas_batch: manifest.experimental_canvas_batch,
         int_width: manifest.int_width,
         native_sources: manifest.native_sources,
         native_libraries: manifest.native_libraries,
         native_library_paths: manifest.native_library_paths,
+        native_optimize: manifest.native_optimize,
         embedded: manifest.embedded,
     })
 }
@@ -85,12 +91,28 @@ pub fn load_manifest_config_at(root: &Path) -> Result<ManifestConfig, String> {
             .unwrap_or_else(|| "v1".to_string()),
         entry: extract_section_string_value(&content, "build", "entry")
             .unwrap_or_else(|| "src/main.skd".to_string()),
+        experimental_canvas_batch: match extract_section_value(
+            &content,
+            "build",
+            "experimental_canvas_batch",
+        )
+        .map(|value| value.split_once('#').map_or(value, |(flag, _)| flag).trim())
+        {
+            None | Some("false") => false,
+            Some("true") => true,
+            _ => return Err("manifest field 'build.experimental_canvas_batch' must be boolean".into()),
+        },
         int_width: extract_section_string_value(&content, "numeric", "int")
             .unwrap_or_else(|| "target".to_string()),
         dependencies: extract_section_string_map(&content, "dependencies")?,
         native_sources: extract_section_string_array(&content, "native", "sources")?,
         native_libraries: extract_section_string_array(&content, "native", "libraries")?,
         native_library_paths: extract_section_string_array(&content, "native", "library_paths")?,
+        native_optimize: match extract_section_integer_value(&content, "native", "optimization")? {
+            None | Some(0) => false,
+            Some(2) => true,
+            _ => return Err("manifest field 'native.optimization' must be 0 or 2".to_string()),
+        },
         embedded: EmbeddedConfig {
             chip: extract_section_string_value(&content, "embedded", "chip")
                 .unwrap_or_else(|| "esp32".to_string()),
@@ -212,6 +234,16 @@ fn extract_section_integer_value(
     section: &str,
     key: &str,
 ) -> Result<Option<u32>, String> {
+    extract_section_value(content, section, key)
+        .map(|value| {
+            value.parse::<u32>().map_err(|_| {
+                format!("manifest field '{section}.{key}' must be a non-negative integer")
+            })
+        })
+        .transpose()
+}
+
+fn extract_section_value<'a>(content: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut current_section = "";
     for line in content.lines() {
         let trimmed = line.trim();
@@ -226,12 +258,10 @@ fn extract_section_integer_value(
             continue;
         };
         if left.trim() == key {
-            return right.trim().parse::<u32>().map(Some).map_err(|_| {
-                format!("manifest field '{section}.{key}' must be a non-negative integer")
-            });
+            return Some(right.trim());
         }
     }
-    Ok(None)
+    None
 }
 
 fn extract_section_string_map(
@@ -336,11 +366,13 @@ pub fn create_project(root: &Path, name: &str) -> Result<(), String> {
         version: "0.1.0".to_string(),
         edition: "v1".to_string(),
         entry: "src/main.skd".to_string(),
+        experimental_canvas_batch: false,
         int_width: "target".to_string(),
         dependencies: BTreeMap::new(),
         native_sources: Vec::new(),
         native_libraries: Vec::new(),
         native_library_paths: Vec::new(),
+        native_optimize: false,
         embedded: EmbeddedConfig::default(),
     };
     fs::write(&toml_path, render_manifest_config(&manifest))
@@ -376,11 +408,13 @@ pub fn init_project(root: &Path) -> Result<(), String> {
             version: "0.1.0".to_string(),
             edition: "v1".to_string(),
             entry: "src/main.skd".to_string(),
+            experimental_canvas_batch: false,
             int_width: "target".to_string(),
             dependencies: BTreeMap::new(),
             native_sources: Vec::new(),
             native_libraries: Vec::new(),
             native_library_paths: Vec::new(),
+            native_optimize: false,
             embedded: EmbeddedConfig::default(),
         };
         fs::write(&toml_path, render_manifest_config(&manifest))
@@ -415,8 +449,18 @@ fn render_manifest_config(manifest: &ManifestConfig) -> String {
             manifest.embedded.task_core,
         )
     };
+    let optimization = if manifest.native_optimize {
+        "optimization = 2\n"
+    } else {
+        ""
+    };
+    let experimental_canvas_batch = if manifest.experimental_canvas_batch {
+        "experimental_canvas_batch = true\n"
+    } else {
+        ""
+    };
     format!(
-        "[package]\nname = \"{}\"\nversion = \"{}\"\nedition = \"{}\"\n\n[build]\nentry = \"{}\"\n\n[numeric]\nint = \"{}\"\n\n[dependencies]\n{}\n\n[native]\nsources = {}\nlibraries = {}\nlibrary_paths = {}\n{}",
+        "[package]\nname = \"{}\"\nversion = \"{}\"\nedition = \"{}\"\n\n[build]\nentry = \"{}\"\n{experimental_canvas_batch}\n[numeric]\nint = \"{}\"\n\n[dependencies]\n{}\n\n[native]\nsources = {}\nlibraries = {}\nlibrary_paths = {}\n{}{}",
         manifest.name,
         manifest.version,
         manifest.edition,
@@ -426,6 +470,7 @@ fn render_manifest_config(manifest: &ManifestConfig) -> String {
         render_string_array(&manifest.native_sources),
         render_string_array(&manifest.native_libraries),
         render_string_array(&manifest.native_library_paths),
+        optimization,
         embedded,
     )
 }
@@ -599,6 +644,7 @@ mod tests {
             version: "1.2.3".to_string(),
             edition: "v1".to_string(),
             entry: "src/app.skd".to_string(),
+            experimental_canvas_batch: true,
             int_width: "i16".to_string(),
             dependencies: BTreeMap::from([
                 ("physics".to_string(), "../physics".to_string()),
@@ -607,6 +653,7 @@ mod tests {
             native_sources: vec!["native/helper.c".to_string()],
             native_libraries: vec!["helper".to_string()],
             native_library_paths: vec!["native/lib".to_string()],
+            native_optimize: true,
             embedded: EmbeddedConfig {
                 chip: "esp32c3".to_string(),
                 allocation: "static".to_string(),
@@ -618,6 +665,18 @@ mod tests {
         save_manifest_config_at(&temp, &updated).expect("save");
         let loaded = load_manifest_config_at(&temp).expect("load");
         assert_eq!(loaded, updated);
+
+        let path = temp.join("Skadi.toml");
+        let content = std::fs::read_to_string(&path).expect("read manifest");
+        std::fs::write(
+            &path,
+            content.replace(
+                "experimental_canvas_batch = true",
+                "experimental_canvas_batch = true # enable tiled drawing",
+            ),
+        )
+        .expect("write commented manifest");
+        assert_eq!(load_manifest_config_at(&temp).expect("load"), updated);
 
         let _ = std::fs::remove_dir_all(temp);
     }
@@ -660,11 +719,13 @@ mod tests {
             version: "0.1.0".to_string(),
             edition: "v1".to_string(),
             entry: "src/main.skd".to_string(),
+            experimental_canvas_batch: false,
             int_width: "target".to_string(),
             dependencies: BTreeMap::new(),
             native_sources: Vec::new(),
             native_libraries: Vec::new(),
             native_library_paths: Vec::new(),
+            native_optimize: false,
             embedded: EmbeddedConfig::default(),
         };
 
@@ -700,11 +761,13 @@ mod tests {
             version: "0.1.0".to_string(),
             edition: "v1".to_string(),
             entry: "src/main.skd".to_string(),
+            experimental_canvas_batch: false,
             int_width: "target".to_string(),
             dependencies: BTreeMap::from([("bad name".to_string(), "../shared".to_string())]),
             native_sources: Vec::new(),
             native_libraries: Vec::new(),
             native_library_paths: Vec::new(),
+            native_optimize: false,
             embedded: EmbeddedConfig::default(),
         };
         assert!(

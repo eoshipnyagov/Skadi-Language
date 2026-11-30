@@ -1,0 +1,535 @@
+fn world_width() returns Int {
+    return 2400
+}
+
+fn world_height() returns Int {
+    return 1600
+}
+
+fn yard_step() returns Duration {
+    return 50ms
+}
+
+struct Station {
+    Float x
+    Float y
+    Int kind
+    Int ore
+    Int quartz
+    Int raw_iron
+    Int coal
+    Bool survey_done
+    Int deposit_left
+    Int process_steps
+    Int plates
+    Int soil
+    Bool powered
+}
+
+struct Trail {
+    Int left
+    Int right
+}
+
+struct Robot {
+    Float x
+    Float y
+    Float previous_x
+    Float previous_y
+    Int location
+    Int hop
+    Int source
+    Int sink
+    Int cargo
+    Int freight
+    Int home
+    Bool releasing
+    Int waiting
+    Int gathering
+    Int scrape_left
+    Float gather_x
+    Float gather_y
+}
+
+fn station_at(view Station List stations, Float x, Float y) returns Int {
+    new Int index = 0
+    iterate stations as station {
+        new Float dx = x - station.x
+        new Float dy = y - station.y
+        if dx * dx + dy * dy <= 26.0 * 26.0 {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+fn building_grid() returns Float {
+    return 16.0
+}
+
+fn snap_building(Float position) returns Float {
+    return round(position / building_grid()) * building_grid()
+}
+
+fn can_place_station(view Station List stations, Float x, Float y) returns Bool {
+    if x < 32 or y < 32 or x > world_width() - 32 or y > world_height() - 32 {
+        return false
+    }
+    iterate stations as station {
+        new Float dx = x - station.x
+        new Float dy = y - station.y
+        if dx * dx + dy * dy < 96.0 * 96.0 {
+            return false
+        }
+    }
+    return true
+}
+
+fn place_station(edit Station List stations, Float x, Float y, Int kind) returns Bool {
+    new Float sx = snap_building(x)
+    new Float sy = snap_building(y)
+    if not can_place_station(view stations, sx, sy) {
+        return false
+    }
+    new Station building = {coal = 0, deposit_left = 0, kind = kind, ore = 0, plates = 0, powered = false, process_steps = 0, quartz = 0, raw_iron = 0, soil = 0, survey_done = false, x = sx, y = sy}
+    stations.push(building)
+    return true
+}
+
+fn trail_range(Int kind) returns Float {
+    if kind == 1 {
+        return 360.0
+    }
+    if kind == 3 {
+        return 560.0
+    }
+    if kind == 4 {
+        return 640.0
+    }
+    if kind == 5 {
+        return 480.0
+    }
+    return 440.0
+}
+
+fn trail_slots(Int kind) returns Int {
+    if kind == 1 {
+        return 3
+    }
+    if kind == 3 or kind == 4 {
+        return 7
+    }
+    if kind == 5 {
+        return 5
+    }
+    return 4
+}
+
+fn trail_count(view Trail List trails, Int index) returns Int {
+    new Int count = 0
+    iterate trails as trail {
+        if trail.left == index or trail.right == index {
+            count = count + 1
+        }
+    }
+    return count
+}
+
+fn trail_status(view Station List stations, view Trail List trails, Int left, Int right) returns Int {
+    if left == right or left < 0 or right < 0 or left >= len(stations) or right >= len(stations) {
+        return 5
+    }
+    new Station origin = stations[left]
+    new Station target = stations[right]
+    new Float dx = origin.x - target.x
+    new Float dy = origin.y - target.y
+    new Float limit = min(trail_range(origin.kind), trail_range(target.kind))
+    if dx * dx + dy * dy > limit * limit {
+        return 6
+    }
+    iterate trails as trail {
+        if trail.left == left and trail.right == right or trail.left == right and trail.right == left {
+            return 5
+        }
+    }
+    if trail_count(view trails, left) >= trail_slots(origin.kind) {
+        return 14
+    }
+    if trail_count(view trails, right) >= trail_slots(target.kind) {
+        return 15
+    }
+    return 0
+}
+
+fn link_stations(view Station List stations, edit Trail List trails, Int left, Int right) returns Bool {
+    if trail_status(view stations, view trails, left, right) != 0 {
+        return false
+    }
+    new Trail trail = {left = left, right = right}
+    trails.push(trail)
+    return true
+}
+
+fn next_hop(view Trail List trails, Int count, Int start, Int goal) returns Int {
+    if start == goal {
+        return goal
+    }
+    new Int List first = []
+    new Int List queue = []
+    new Int index = 0
+    while index < count {
+        first.push(-1)
+        index = index + 1
+    }
+    first[start] = start
+    queue.push(start)
+    new Int cursor = 0
+    while cursor < len(queue) {
+        new Int here = queue[cursor]
+        cursor = cursor + 1
+        iterate trails as trail {
+            new Int neighbor = -1
+            if trail.left == here {
+                neighbor = trail.right
+            }
+            if trail.right == here {
+                neighbor = trail.left
+            }
+            if neighbor >= 0 {
+                if first[neighbor] < 0 {
+                    new Int hop = first[here]
+                    if here == start {
+                        hop = neighbor
+                    }
+                    first[neighbor] = hop
+                    if neighbor == goal {
+                        return hop
+                    }
+                    queue.push(neighbor)
+                }
+            }
+        }
+    }
+    return -1
+}
+
+fn new_robot(Float x, Float y) returns Robot {
+    return {cargo = 0, freight = 0, gathering = 0, home = -1, hop = -1, location = -1, previous_x = x, previous_y = y, releasing = false, sink = -1, source = -1, waiting = 0, x = x, y = y}
+}
+
+fn staff_count(view Robot List robots, Int home) returns Int {
+    new Int count = 0
+    iterate robots as robot {
+        if robot.home == home and not robot.releasing {
+            count = count + 1
+        }
+    }
+    return count
+}
+
+fn change_staff(edit Robot List robots, Int home, Int delta) returns Bool {
+    new Int index = 0
+    while index < len(robots) {
+        new Robot robot = robots[index]
+        if delta > 0 and robot.home < 0 {
+            robot.home = home
+            robots[index] = robot
+            return true
+        }
+        if delta < 0 and robot.home == home and not robot.releasing {
+            if robot.source < 0 and robot.gathering == 0 {
+                robot.home = -1
+                robot.waiting = 0
+            } else {
+                robot.releasing = true
+            }
+            robots[index] = robot
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+fn offer_job(edit Robot robot, view Robot List robots, view Station List stations, view Trail List trails, Int source, Int sink) returns Bool {
+    new Station from = stations[source]
+    new Station to = stations[sink]
+    new Int freight = 0
+    if from.kind == 1 and (to.kind == 4 or to.kind == 5) {
+        freight = 3
+    }
+    if (from.kind == 1 or from.kind == 4 or from.kind == 5) and to.kind == 2 {
+        freight = 1
+    }
+    if from.kind == 2 and to.kind == 3 {
+        freight = 2
+    }
+    if from.kind == 5 and to.kind == 4 {
+        freight = 4
+        if from.quartz == 0 {
+            freight = 1
+        }
+    }
+    if from.kind == 7 and to.kind == 4 {
+        freight = 5
+    }
+    if from.kind == 8 and to.kind == 4 {
+        freight = 6
+    }
+    if freight == 0 {
+        return false
+    }
+    new Int stock = resource_stock(from, freight)
+    new Int space = 1
+    new Bool bounded = to.kind == 2 or freight == 3
+    if to.kind == 2 {
+        space = 8 - to.ore
+    }
+    if freight == 3 {
+        space = 36 - to.soil
+    }
+    iterate robots as other {
+        if other.freight == freight {
+            if other.source == source and other.cargo == 0 {
+                stock = stock - 1
+            }
+            if bounded and other.sink == sink {
+                space = space - 1
+            }
+        }
+    }
+    if stock <= 0 or space <= 0 {
+        return false
+    }
+    if next_hop(view trails, len(stations), source, sink) < 0 {
+        robot.waiting = 2
+        return false
+    }
+    if robot.location >= 0 and next_hop(view trails, len(stations), robot.location, source) < 0 {
+        robot.waiting = 2
+        return false
+    }
+    robot.waiting = 0
+    robot.freight = freight
+    robot.source = source
+    robot.sink = sink
+    return true
+}
+
+fn dispatch_staff(edit Robot robot, view Robot List robots, view Station List stations, view Trail List trails) returns Bool {
+    robot.waiting = 1
+    new Station home = stations[robot.home]
+    new Int peer = 0
+    if home.kind == 1 or home.kind == 2 and home.plates >= 6 or home.kind == 5 and (home.ore >= 9 or home.quartz >= 6) {
+        while peer < len(stations) {
+            if offer_job(edit robot, view robots, view stations, view trails, robot.home, peer) {
+                return true
+            }
+            peer = peer + 1
+        }
+    }
+    peer = 0
+    while peer < len(stations) {
+        if offer_job(edit robot, view robots, view stations, view trails, peer, robot.home) {
+            return true
+        }
+        peer = peer + 1
+    }
+    peer = 0
+    while peer < len(stations) {
+        if offer_job(edit robot, view robots, view stations, view trails, robot.home, peer) {
+            return true
+        }
+        peer = peer + 1
+    }
+    return false
+}
+
+fn production_period(Int kind, Int smelter_period) returns Int {
+    if kind == 6 {
+        return 120
+    }
+    if kind == 1 {
+        return 16
+    }
+    if kind == 2 {
+        return smelter_period
+    }
+    return 32
+}
+
+fn production_state(Station station) returns Int {
+    if station.kind == 3 {
+        return 0
+    }
+    if station.kind == 6 and station.survey_done {
+        return 5
+    }
+    if station.kind >= 7 and station.deposit_left == 0 {
+        return 6
+    }
+    if station.kind >= 7 and (station.raw_iron >= 12 or station.coal >= 12) {
+        return 4
+    }
+    if station_load(station.kind) > 0 and not station.powered {
+        return 2
+    }
+    if station.kind == 1 and station.soil >= 12 or station.kind == 2 and station.plates >= 6 or station.kind == 5 and (station.ore > 8 or station.quartz > 6) {
+        return 4
+    }
+    if station.kind == 2 and station.ore < 2 or (station.kind == 4 or station.kind == 5) and station.soil < 6 {
+        return 3
+    }
+    return 1
+}
+
+fn tick_stations(edit Station List stations, Int period) {
+    new Int index = 0
+    while index < len(stations) {
+        new Station station = stations[index]
+        if station.kind == 2 and production_state(station) == 1 {
+            station.process_steps = station.process_steps + 1
+            if station.process_steps >= period {
+                station.ore = station.ore - 2
+                station.plates = station.plates + 1
+                station.process_steps = 0
+            }
+            stations[index] = station
+        }
+        index = index + 1
+    }
+}
+
+fn resource_stock(Station station, Int freight) returns Int {
+    if freight == 1 {
+        return station.ore
+    }
+    if freight == 2 {
+        return station.plates
+    }
+    if freight == 3 {
+        return station.soil
+    }
+    if freight == 5 {
+        return station.raw_iron
+    }
+    if freight == 6 {
+        return station.coal
+    }
+    return station.quartz
+}
+
+fn change_stock(edit Station station, Int freight, Int count) {
+    if freight == 5 {
+        station.raw_iron = station.raw_iron + count
+    }
+    if freight == 6 {
+        station.coal = station.coal + count
+    }
+    if freight == 1 {
+        station.ore = station.ore + count
+    }
+    if freight == 2 {
+        station.plates = station.plates + count
+    }
+    if freight == 3 {
+        station.soil = station.soil + count
+    }
+    if freight == 4 {
+        station.quartz = station.quartz + count
+    }
+}
+
+fn exchange_cargo(edit Robot robot, edit Station List stations, Int stop) {
+    new Station station = stations[stop]
+    if robot.cargo == 0 and resource_stock(station, robot.freight) > 0 {
+        change_stock(edit station, robot.freight, -1)
+        robot.cargo = robot.freight
+    } else {
+        if robot.cargo != 0 {
+            change_stock(edit station, robot.cargo, 1)
+        }
+        robot.cargo = 0
+        robot.freight = 0
+        robot.source = -1
+        robot.sink = -1
+        if robot.releasing {
+            robot.home = -1
+            robot.releasing = false
+        }
+    }
+    stations[stop] = station
+}
+
+fn tick_robot(edit Robot robot, edit Station List stations, view Trail List trails, Float speed) returns Int {
+    robot.previous_x = robot.x
+    robot.previous_y = robot.y
+    if robot.source < 0 {
+        return 0
+    }
+    new Int goal = robot.source
+    if robot.cargo != 0 {
+        goal = robot.sink
+    }
+    if robot.hop < 0 {
+        if robot.location == goal {
+            exchange_cargo(edit robot, edit stations, goal)
+            return 0
+        }
+        if robot.location < 0 {
+            robot.hop = goal
+        } else {
+            robot.hop = next_hop(view trails, len(stations), robot.location, goal)
+        }
+    }
+    if robot.hop < 0 {
+        return 0
+    }
+    new Station target = stations[robot.hop]
+    if move_robot(edit robot, target.x, target.y, speed) {
+        robot.location = robot.hop
+        robot.hop = -1
+        if robot.location == goal {
+            exchange_cargo(edit robot, edit stations, goal)
+        }
+    }
+    return 0
+}
+
+fn move_robot(edit Robot robot, Float x, Float y, Float speed) returns Bool {
+    new Float dx = x - robot.x
+    new Float dy = y - robot.y
+    new Float distance = sqrt(dx * dx + dy * dy)
+    if distance <= speed {
+        robot.x = x
+        robot.y = y
+        return true
+    }
+    robot.x = robot.x + dx * speed / distance
+    robot.y = robot.y + dy * speed / distance
+    return false
+}
+
+fn tick_robots(edit Robot List robots, edit Station List stations, view Trail List trails, edit Landing landing, Float speed) {
+    new Int index = 0
+    while index < len(robots) {
+        new Robot robot = robots[index]
+        new Bool collecting = robot.gathering != 0
+        if not collecting and robot.home >= 0 and robot.source < 0 {
+            new Bool assigned = dispatch_staff(edit robot, view robots, view stations, view trails)
+            new Station home = stations[robot.home]
+            if not assigned and home.kind == 4 and home.soil < 36 {
+                start_gathering(edit robot, edit landing, home)
+                collecting = true
+            }
+        }
+        if collecting {
+            collect_soil(edit robot, edit stations, edit landing, speed)
+        } else {
+            tick_robot(edit robot, edit stations, view trails, speed)
+        }
+        robots[index] = robot
+        index = index + 1
+    }
+}

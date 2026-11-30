@@ -45,7 +45,7 @@ skadi tui
 | `check` | Imports, lexer, parser, semantic checks | No |
 | `format [--check] [path ...]` | Write or verify canonical formatting | No |
 | `build [--target name] [--cc compiler]` | Build a native binary | Yes |
-| `run [--target name] [--cc compiler]` | Build and execute | Yes |
+| `run [--target name] [--cc compiler] [-- <args ...>]` | Build and execute | Yes |
 | `quick-run <file.skd> [--cc compiler] [-- <args ...>]` | Build and run one file without a manifest | Yes |
 | `embedded <command>` | Prepare, build, flash, or monitor an ESP-IDF project | ESP-IDF |
 | `doctor` | Inspect host and cross toolchains | No |
@@ -101,12 +101,22 @@ not implemented yet.
 `.c` files, `libraries` contains library names, and `library_paths` contains
 relative search directories. Arbitrary compiler flags are not accepted.
 
+For desktop builds, `optimization = 2` in `[native]` passes `-O2` to
+GCC and Clang or `/O2` to MSVC. The flag applies to generated C and
+additional C sources. Set it to `0` or omit the field to use the
+compiler defaults. `skadi debug` builds without this flag.
+For `esp32-idf`, ESP-IDF controls optimization.
+
 ## Build and run
 
 ```powershell
 skadi build --target host --cc clang
 skadi run --target host --cc gcc
+skadi run --cc gcc -- --headless "two words"
 ```
+
+Put build options before `--`. Everything after the first `--` is forwarded
+as separate program arguments and is available through `args()`.
 
 Failures identify their source: Skadi frontend, project configuration, C
 toolchain, runtime execution, or I/O. Build artifacts are written to `build/`.

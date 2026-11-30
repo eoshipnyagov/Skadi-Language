@@ -1,10 +1,10 @@
 use crate::actions;
 
-const HELP: &str = "skadi-cli quick-run
+const HELP: &str = "skadi quick-run
 Build and run one .skd file without Skadi.toml.
 
 Usage:
-  skadi-cli quick-run <file.skd> [--cc compiler] [-- <args ...>]
+  skadi quick-run <file.skd> [--cc compiler] [-- <args ...>]
 
 Options:
   --cc <compiler>  Select the host C compiler

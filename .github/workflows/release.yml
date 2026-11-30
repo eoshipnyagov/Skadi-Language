@@ -83,19 +83,19 @@ jobs:
         include:
           - runner: windows-2025-vs2026
             target: x86_64-pc-windows-msvc
-            binary: target/x86_64-pc-windows-msvc/release/skadi-cli.exe
+            binary: target/x86_64-pc-windows-msvc/release/skadi.exe
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-musl
-            binary: target/x86_64-unknown-linux-musl/release/skadi-cli
+            binary: target/x86_64-unknown-linux-musl/release/skadi
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-            binary: target/aarch64-unknown-linux-musl/release/skadi-cli
+            binary: target/aarch64-unknown-linux-musl/release/skadi
           - runner: macos-15-intel
             target: x86_64-apple-darwin
-            binary: target/x86_64-apple-darwin/release/skadi-cli
+            binary: target/x86_64-apple-darwin/release/skadi
           - runner: macos-15
             target: aarch64-apple-darwin
-            binary: target/aarch64-apple-darwin/release/skadi-cli
+            binary: target/aarch64-apple-darwin/release/skadi
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -115,20 +115,34 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked -p skadi-cli --target ${{ matrix.target }}
 
+      - name: Build bundled Linux Canvas runtime
+        if: contains(matrix.target, 'linux-musl')
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src ubuntu:22.04 bash -ec '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential python3 ca-certificates cmake pkg-config libx11-dev libxext-dev libxi-dev libxfixes-dev libxcursor-dev libxrandr-dev libxss-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libgles2-mesa-dev libdecor-0-dev
+            python3 scripts/release/build_canvas_runtime.py --work-dir target/canvas-runtime-build --output-dir target/canvas-runtime
+          '
+
       - name: Build deterministic archive
         shell: bash
         run: |
+          canvas_args=()
+          if [[ '${{ matrix.target }}' == *linux-musl ]]; then
+            canvas_args=(--canvas-runtime target/canvas-runtime)
+          fi
           python scripts/release/package_release.py package \
             --binary '${{ matrix.binary }}' \
             --target '${{ matrix.target }}' \
             --version '${{ needs.validate.outputs.version }}' \
-            --output-dir dist
+            --output-dir dist "${canvas_args[@]}"
 
       - name: Upload target archive
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: dist/skadi-cli-*
+          path: dist/skadi-*
           if-no-files-found: error
           retention-days: 14
 
@@ -243,7 +257,7 @@ jobs:
       - name: Upload complete release candidate
         uses: actions/upload-artifact@v4
         with:
-          name: skadi-cli-v${{ needs.validate.outputs.version }}
+          name: skadi-v${{ needs.validate.outputs.version }}
           path: dist/*
           if-no-files-found: error
           retention-days: 30

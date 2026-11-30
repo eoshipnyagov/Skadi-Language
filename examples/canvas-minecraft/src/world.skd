@@ -1,0 +1,135 @@
+fn world_width() returns Int {
+    return 32
+}
+
+fn world_depth() returns Int {
+    return 32
+}
+
+fn world_height() returns Int {
+    return 16
+}
+
+fn block_air() returns Int {
+    return 0
+}
+
+fn block_grass() returns Int {
+    return 1
+}
+
+fn block_dirt() returns Int {
+    return 2
+}
+
+fn block_stone() returns Int {
+    return 3
+}
+
+fn block_sand() returns Int {
+    return 4
+}
+
+fn block_log() returns Int {
+    return 5
+}
+
+fn block_leaves() returns Int {
+    return 6
+}
+
+fn block_index(Int x, Int y, Int z) returns Int {
+    return x + z * world_width() + y * world_width() * world_depth()
+}
+
+fn terrain_height(Int x, Int z) returns Int {
+    new Float h = 5.0 + 2.2 * sin(x * 0.21rad) + 1.8 * cos(z * 0.17rad) + 1.2 * sin((x + z) * 0.11rad)
+    new Int top = 5
+    top = as_int(floor(h)) on error {
+        top = 5
+    }
+    return clamp(top, 2, world_height() - 3)
+}
+
+fn set_block(edit Int List blocks, Int x, Int y, Int z, Int id) {
+    if x < 0 or x >= world_width() or z < 0 or z >= world_depth() {
+        return
+    }
+    if y < 0 or y >= world_height() {
+        return
+    }
+    blocks[block_index(x, y, z)] = id
+}
+
+fn block_at(view Int List blocks, Int x, Int y, Int z) returns Int {
+    if y < 0 {
+        return block_stone()
+    }
+    if y >= world_height() {
+        return block_air()
+    }
+    if x < 0 or x >= world_width() or z < 0 or z >= world_depth() {
+        return block_stone()
+    }
+    return blocks[block_index(x, y, z)]
+}
+
+fn solid_at(view Int List blocks, Int x, Int y, Int z) returns Bool {
+    return block_at(view blocks, x, y, z) != block_air()
+}
+
+fn plant_tree(edit Int List blocks, Int x, Int z) {
+    new Int base = terrain_height(x, z) + 1
+    iterate range(4) as dy {
+        set_block(edit blocks, x, base + dy, z, block_log())
+    }
+    new Int crown = base + 3
+    iterate range(-2, 3) as dx {
+        iterate range(-2, 3) as dz {
+            new Int spread = abs(dx) + abs(dz)
+            if spread <= 2 {
+                set_block(edit blocks, x + dx, crown, z + dz, block_leaves())
+                set_block(edit blocks, x + dx, crown + 1, z + dz, block_leaves())
+            }
+            if spread <= 1 {
+                set_block(edit blocks, x + dx, crown - 1, z + dz, block_leaves())
+            }
+        }
+    }
+}
+
+fn plant_trees(edit Int List blocks) {
+    new Int List tree_x = [7, 22, 13, 26]
+    new Int List tree_z = [8, 6, 24, 25]
+    iterate range(len(tree_x)) as i {
+        plant_tree(edit blocks, tree_x[i], tree_z[i])
+    }
+}
+
+fn build_world() returns Int List {
+    new Int List blocks = []
+    iterate range(world_height()) as y {
+        iterate range(world_depth()) as z {
+            iterate range(world_width()) as x {
+                new Int column_top = terrain_height(x, z)
+                new Int block = block_air()
+                if y > column_top {
+                    block = block_air()
+                } else if y == column_top {
+    if column_top <= 3 {
+        block = block_sand()
+    } else {
+        block = block_grass()
+    }
+} else if y >= column_top - 2 {
+    block = block_dirt()
+} else {
+    block = block_stone()
+}
+                blocks.push(block)
+            }
+        }
+    }
+    plant_trees(edit blocks)
+    return blocks
+}

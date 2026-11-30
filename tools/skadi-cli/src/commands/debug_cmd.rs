@@ -3,12 +3,12 @@ use std::path::Path;
 
 use crate::actions;
 
-const HELP: &str = "skadi-cli debug
+const HELP: &str = "skadi debug
 
 Build a project with Skadi probes and start an interactive debug session.
 
 Usage:
-  skadi-cli debug [--break <file.skd:line>]... [--cc compiler] [-- <args ...>]
+  skadi debug [--break <file.skd:line>]... [--cc compiler] [-- <args ...>]
 
 Options:
   -b, --break <file.skd:line>  Stop at an executable statement; repeat as needed

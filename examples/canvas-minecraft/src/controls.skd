@@ -1,0 +1,280 @@
+struct Player {
+    Float x
+    Float y
+    Float z
+    Angle yaw
+    Angle pitch
+    Float vy
+    Bool flying
+    Bool grounded
+}
+
+struct Stick {
+    Float cx
+    Float cy
+    Float radius
+    Vec2 value
+    Bool active
+}
+
+fn eye_height() returns Float {
+    return 1.62
+}
+
+fn player_radius() returns Float {
+    return 0.28
+}
+
+fn player_height() returns Float {
+    return 1.75
+}
+
+fn new_stick(Float cx, Float cy, Float radius) returns Stick {
+    new Vec2 zero = {x = 0.0, y = 0.0}
+    return {active = false, cx = cx, cy = cy, radius = radius, value = zero}
+}
+
+fn update_stick(edit Stick stick, Vec2 pointer, ButtonState button) {
+    if button.pressed and not stick.active {
+        new Float dx = pointer.x - stick.cx
+        new Float dy = pointer.y - stick.cy
+        if dx * dx + dy * dy <= stick.radius * stick.radius {
+            stick.active = true
+        }
+    }
+    if stick.active {
+        if button.down {
+            new Float dx = pointer.x - stick.cx
+            new Float dy = pointer.y - stick.cy
+            new Float length = sqrt(dx * dx + dy * dy)
+            new Float scale = 1.0
+            if length > stick.radius {
+                scale = stick.radius / length
+            }
+            new Vec2 value = {x = dx * scale / stick.radius, y = dy * scale / stick.radius}
+            stick.value = value
+        } else {
+            stick.active = false
+            new Vec2 zero = {x = 0.0, y = 0.0}
+            stick.value = zero
+        }
+    }
+}
+
+fn solid_point(view Int List blocks, Float px, Float py, Float pz) returns Bool {
+    new Int ix = 0
+    new Int iy = 0
+    new Int iz = 0
+    ix = as_int(floor(px)) on error {
+        ix = 0
+    }
+    iy = as_int(floor(py)) on error {
+        iy = 0
+    }
+    iz = as_int(floor(pz)) on error {
+        iz = 0
+    }
+    return solid_at(view blocks, ix, iy, iz)
+}
+
+fn collides_at(view Int List blocks, Float x, Float y, Float z) returns Bool {
+    new Float radius = player_radius()
+    new Float head = player_height()
+    new Float low = 0.06
+    if solid_point(view blocks, x - radius, y + low, z - radius) {
+        return true
+    }
+    if solid_point(view blocks, x + radius, y + low, z - radius) {
+        return true
+    }
+    if solid_point(view blocks, x - radius, y + low, z + radius) {
+        return true
+    }
+    if solid_point(view blocks, x + radius, y + low, z + radius) {
+        return true
+    }
+    if solid_point(view blocks, x - radius, y + head, z - radius) {
+        return true
+    }
+    if solid_point(view blocks, x + radius, y + head, z - radius) {
+        return true
+    }
+    if solid_point(view blocks, x - radius, y + head, z + radius) {
+        return true
+    }
+    if solid_point(view blocks, x + radius, y + head, z + radius) {
+        return true
+    }
+    new Float middle = y + 0.9
+    if solid_point(view blocks, x, middle, z) {
+        return true
+    }
+    return false
+}
+
+fn spawn_player(view Int List blocks) returns Player {
+    new Int spawn_x = 16
+    new Int spawn_z = 16
+    new Int best = terrain_height(16, 16)
+    iterate range(10, 23) as x {
+        iterate range(10, 23) as z {
+            new Int top = terrain_height(x, z)
+            if top > best {
+                best = top
+                spawn_x = x
+                spawn_z = z
+            }
+        }
+    }
+    new Float fx = spawn_x + 0.5
+    new Float fy = best + 1
+    new Float fz = spawn_z + 0.5
+    new Player player = {flying = false, grounded = false, pitch = 0deg, vy = 0.0, x = fx, y = fy, yaw = 0deg, z = fz}
+    return player
+}
+
+fn update_player(edit Player player, Input controls, Stick left, Stick right, view Int List blocks, Float dt) {
+    new ButtonState key_w = controls.key(Key.W)
+    new ButtonState key_a = controls.key(Key.A)
+    new ButtonState key_s = controls.key(Key.S)
+    new ButtonState key_d = controls.key(Key.D)
+    new ButtonState key_up = controls.key(Key.Up)
+    new ButtonState key_down = controls.key(Key.Down)
+    new ButtonState key_left_arrow = controls.key(Key.Left)
+    new ButtonState key_right_arrow = controls.key(Key.Right)
+    new ButtonState key_space = controls.key(Key.Space)
+    new ButtonState key_shift = controls.key(Key.Shift)
+    new ButtonState key_f = controls.key(Key.F)
+    if key_f.pressed {
+        player.flying = not player.flying
+        player.vy = 0.0
+    }
+    new Float look_x = right.value.x
+    new Float look_y = right.value.y
+    if key_left_arrow.down {
+        look_x = look_x - 1.0
+    }
+    if key_right_arrow.down {
+        look_x = look_x + 1.0
+    }
+    if key_up.down {
+        look_y = look_y - 1.0
+    }
+    if key_down.down {
+        look_y = look_y + 1.0
+    }
+    if abs(look_x) < 0.12 {
+        look_x = 0.0
+    }
+    if abs(look_y) < 0.12 {
+        look_y = 0.0
+    }
+    player.yaw = player.yaw + deg_to_rad(look_x * 150.0 * dt)
+    player.pitch = player.pitch + deg_to_rad((0.0 - look_y) * 120.0 * dt)
+    if player.pitch > 1.45rad {
+        player.pitch = 1.45rad
+    }
+    if player.pitch < -1.45rad {
+        player.pitch = -1.45rad
+    }
+    new Float move_x = left.value.x
+    new Float move_y = 0.0 - left.value.y
+    if key_w.down {
+        move_y = move_y + 1.0
+    }
+    if key_s.down {
+        move_y = move_y - 1.0
+    }
+    if key_a.down {
+        move_x = move_x - 1.0
+    }
+    if key_d.down {
+        move_x = move_x + 1.0
+    }
+    if abs(move_x) < 0.15 {
+        move_x = 0.0
+    }
+    if abs(move_y) < 0.15 {
+        move_y = 0.0
+    }
+    new Float move_length = sqrt(move_x * move_x + move_y * move_y)
+    if move_length > 1.0 {
+        move_x = move_x / move_length
+        move_y = move_y / move_length
+    }
+    new Float speed = 4.6
+    if key_shift.down and not player.flying {
+        speed = 7.2
+    }
+    new Float sy = sin(player.yaw)
+    new Float cy = cos(player.yaw)
+    new Float vx = (sy * move_y + cy * move_x) * speed
+    new Float vz = (cy * move_y - sy * move_x) * speed
+    new Float next_x = player.x + vx * dt
+    if not collides_at(view blocks, next_x, player.y, player.z) {
+        player.x = next_x
+    } else if player.grounded and not collides_at(view blocks, next_x, player.y + 0.6, player.z) {
+    player.y = player.y + 0.6
+    player.x = next_x
+}
+    new Float next_z = player.z + vz * dt
+    if not collides_at(view blocks, player.x, player.y, next_z) {
+        player.z = next_z
+    } else if player.grounded and not collides_at(view blocks, player.x, player.y + 0.6, next_z) {
+    player.y = player.y + 0.6
+    player.z = next_z
+}
+    if player.flying {
+        new Float lift = 0.0
+        if key_space.down {
+            lift = 6.0
+        }
+        if key_shift.down {
+            lift = -6.0
+        }
+        player.vy = lift
+        new Float next_y = player.y + player.vy * dt
+        if not collides_at(view blocks, player.x, next_y, player.z) {
+            player.y = next_y
+            player.grounded = false
+        } else {
+            player.vy = 0.0
+        }
+    } else {
+        if key_space.pressed and player.grounded {
+            player.vy = 8.2
+            player.grounded = false
+        }
+        player.vy = player.vy - 26.0 * dt
+        new Float next_y = player.y + player.vy * dt
+        if collides_at(view blocks, player.x, next_y, player.z) {
+            if player.vy < 0.0 {
+                player.grounded = true
+            }
+            player.vy = 0.0
+        } else {
+            player.y = next_y
+            player.grounded = false
+        }
+    }
+    new Float max_x = world_width() - 0.4
+    new Float max_z = world_depth() - 0.4
+    if player.x < 0.4 {
+        player.x = 0.4
+    }
+    if player.x > max_x {
+        player.x = max_x
+    }
+    if player.z < 0.4 {
+        player.z = 0.4
+    }
+    if player.z > max_z {
+        player.z = max_z
+    }
+    if player.y < -4.0 {
+        player.y = -4.0
+    }
+    if player.y > 28.0 {
+        player.y = 28.0
+    }
+}

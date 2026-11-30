@@ -1,3 +1,4 @@
+use crossterm::event::{DisableMouseCapture, EnableMouseCapture, MouseButton, MouseEventKind};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     execute,
@@ -9,14 +10,37 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Tabs, Wrap},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
-use std::{fs, io, path::Path, time::Duration};
+use std::{
+    fs,
+    io::{self, IsTerminal},
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver},
+    },
+    time::{Duration, Instant},
+};
+
+#[path = "tui_buttons.rs"]
+mod buttons;
+#[path = "tui_nav.rs"]
+mod navigation;
+use navigation::Region;
+#[path = "tui_workspace.rs"]
+mod workspace;
+use crate::{
+    git_status::{self, GitOverview},
+    tui_palette::{self, Palette},
+};
 
 use crate::actions::{
     self, ActionError, AnalysisFact, AnalysisFactLevel, AnalysisSubjectKind, BuildOptions,
     BuildResult, CheckResult, DebugOptions, DebugPrepared, DiagnosticSummary, DoctorReport,
-    FailureSource, FormatOptions, FormatState, ManifestConfigResult, ProjectSummary, RunResult,
+    FailureSource, FormatOptions, FormatResult, FormatState, ManifestConfigResult, ProjectSummary,
+    RunResult,
 };
 use crate::debug_session::{
     DebugCommand, DebugEvent, DebugIoMode, DebugSession, DebugStop, start_debug_session,
@@ -40,9 +64,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(
+            "TUI requires an interactive terminal. Use skadi help for CLI commands.".into(),
+        );
+    }
     let mut stdout = io::stdout();
     enable_raw_mode().map_err(|e| format!("failed to enable raw mode: {e}"))?;
-    execute!(stdout, EnterAlternateScreen)
+    let _cleanup = TerminalCleanup;
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)
         .map_err(|e| format!("failed to enter alternate screen: {e}"))?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal =
@@ -65,6 +95,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
+// Also runs during setup failures and panic unwinding.
+struct TerminalCleanup;
+impl Drop for TerminalCleanup {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, crossterm::cursor::Show);
+    }
+}
+
 fn print_help() {
     println!("skadi tui");
     println!(
@@ -73,9 +112,14 @@ fn print_help() {
     );
     println!();
     println!("Keys:");
+    println!("  : / Ctrl+P     Find actions with explanations and CLI equivalents");
+    println!("  Enter / Esc    Suggested next step on Home / cancel input or return Home");
+    println!("  u/a/v/z        Source / Learn / Git / project files");
+    println!("  F6             Refresh project and read-only Git state");
+    println!("  ? / Ctrl+C     Help / quit");
     println!("  q              Quit");
-    println!("  Tab            Next screen");
-    println!("  Shift+Tab      Previous screen");
+    println!("  Tab            Next button (optional); Up/Down change tabs");
+    println!("  Shift+Tab      Previous button; Left/Right select; Enter presses");
     println!("  c/b/r/f/d      Check / Build / Run / Format / Doctor");
     println!("  p/m/e/l/x/h    Home / Config / Diagnostics / Lifecycle / Debug / Help");
     println!("  F5/F10/F8      Start or continue / Step / Stop debug session");
@@ -84,8 +128,12 @@ fn print_help() {
 
 fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<(), String> {
     disable_raw_mode().map_err(|e| format!("failed to disable raw mode: {e}"))?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)
-        .map_err(|e| format!("failed to leave alternate screen: {e}"))?;
+    execute!(
+        terminal.backend_mut(),
+        DisableMouseCapture,
+        LeaveAlternateScreen
+    )
+    .map_err(|e| format!("failed to leave alternate screen: {e}"))?;
     terminal
         .show_cursor()
         .map_err(|e| format!("failed to show cursor: {e}"))?;
@@ -98,6 +146,8 @@ fn run_app(
 ) -> Result<(), String> {
     loop {
         app.poll_debug_events();
+        app.poll_git();
+        app.poll_action();
         terminal
             .draw(|frame| render(frame, app))
             .map_err(|e| format!("failed to draw TUI: {e}"))?;
@@ -107,12 +157,18 @@ fn run_app(
         }
 
         if event::poll(Duration::from_millis(200)).map_err(|e| format!("event poll failed: {e}"))? {
-            let Event::Key(key) = event::read().map_err(|e| format!("event read failed: {e}"))?
-            else {
-                continue;
-            };
-            if key.kind == KeyEventKind::Press {
-                app.handle_key(key)?;
+            match event::read().map_err(|e| format!("event read failed: {e}"))? {
+                Event::Key(key) if key.kind == KeyEventKind::Press => app.handle_key(key)?,
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::ScrollDown => app.handle_key(KeyCode::Down.into())?,
+                    MouseEventKind::ScrollUp => app.handle_key(KeyCode::Up.into())?,
+                    MouseEventKind::Down(MouseButton::Left) => {
+                        app.handle_click(mouse.column, mouse.row)?
+                    }
+
+                    _ => {}
+                },
+                _ => {}
             }
         }
     }
@@ -129,6 +185,10 @@ enum AppScreen {
     Doctor,
     Bootstrap,
     Help,
+    Source,
+    Learn,
+    Git,
+    Files,
 }
 
 impl AppScreen {
@@ -143,35 +203,29 @@ impl AppScreen {
             Self::Doctor => "Doctor",
             Self::Bootstrap => "Bootstrap",
             Self::Help => "Help",
+            Self::Source => "Source",
+            Self::Learn => "Learn",
+            Self::Git => "Git",
+            Self::Files => "Files",
         }
     }
 
-    fn next(self) -> Self {
-        match self {
-            Self::Home => Self::Config,
-            Self::Config => Self::Diagnostics,
-            Self::Diagnostics => Self::Lifecycle,
-            Self::Lifecycle => Self::Debug,
-            Self::Debug => Self::BuildRun,
-            Self::BuildRun => Self::Doctor,
-            Self::Doctor => Self::Bootstrap,
-            Self::Bootstrap => Self::Help,
-            Self::Help => Self::Home,
-        }
-    }
-
-    fn previous(self) -> Self {
-        match self {
-            Self::Home => Self::Help,
-            Self::Config => Self::Home,
-            Self::Diagnostics => Self::Config,
-            Self::Lifecycle => Self::Diagnostics,
-            Self::Debug => Self::Lifecycle,
-            Self::BuildRun => Self::Debug,
-            Self::Doctor => Self::BuildRun,
-            Self::Bootstrap => Self::Doctor,
-            Self::Help => Self::Bootstrap,
-        }
+    fn all() -> [Self; 13] {
+        [
+            Self::Home,
+            Self::Source,
+            Self::Diagnostics,
+            Self::BuildRun,
+            Self::Git,
+            Self::Lifecycle,
+            Self::Debug,
+            Self::Config,
+            Self::Doctor,
+            Self::Bootstrap,
+            Self::Learn,
+            Self::Files,
+            Self::Help,
+        ]
     }
 }
 
@@ -423,6 +477,46 @@ struct App {
     last_build: Option<BuildResult>,
     last_run: Option<RunResult>,
     bootstrap: BootstrapState,
+    palette: Option<Palette>,
+    view_scroll: u16,
+    lesson: usize,
+    git: GitOverview,
+    git_request: Option<(PathBuf, Receiver<GitOverview>)>,
+    git_refreshed: Instant,
+    pending: Option<PendingAction>,
+    live_output: Vec<String>,
+    operation_result: Option<String>,
+    output_follow: bool,
+    confirm_key: Option<KeyEvent>,
+    source_content: Result<String, String>,
+    navigation: Vec<(Rect, AppScreen)>,
+    buttons: Vec<buttons::Hit>,
+    region: Region,
+    button_dispatch: bool,
+    button_cursor: usize,
+}
+
+enum ActionOutcome {
+    Check(Result<CheckResult, ActionError>),
+    Build(Result<BuildResult, ActionError>),
+    Run(Result<RunResult, ActionError>),
+    Format(Result<FormatResult, ActionError>),
+    Doctor(Result<DoctorReport, ActionError>),
+    Debug(Result<DebugPrepared, ActionError>),
+}
+struct PendingAction {
+    name: &'static str,
+    cancelled: Arc<AtomicBool>,
+    result: Receiver<ActionOutcome>,
+    stream: Receiver<String>,
+    started: Instant,
+}
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(pending) = &self.pending {
+            pending.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 impl App {
@@ -440,18 +534,432 @@ impl App {
             environment: EnvironmentState::default(),
             debug: DebugState::default(),
             status: StatusLine {
-                text: "Ready. Press 'h' for keys.".to_string(),
+                text: "Ready. Press : to find an action, ? for help.".to_string(),
             },
             last_action: None,
             last_build: None,
             last_run: None,
             bootstrap: BootstrapState::default(),
+            palette: None,
+            view_scroll: 0,
+            lesson: 0,
+            git: GitOverview {
+                message: "Git status pending...".into(),
+                ..GitOverview::default()
+            },
+            git_request: None,
+            git_refreshed: Instant::now() - Duration::from_secs(10),
+            pending: None,
+            live_output: Vec::new(),
+            operation_result: None,
+            output_follow: true,
+            confirm_key: None,
+            source_content: Err("Press F6 to load the entry file.".into()),
+            navigation: Vec::new(),
+            buttons: Vec::new(),
+            region: Region::Actions,
+            button_dispatch: false,
+            button_cursor: 0,
         };
         app.refresh_config();
         app
     }
 
+    fn select_screen(&mut self, screen: AppScreen) {
+        self.screen = screen;
+        self.region = Region::Actions;
+        self.button_cursor = 0;
+        self.view_scroll = 0;
+        self.focus = match screen {
+            AppScreen::Config => AppFocus::ConfigFields,
+            AppScreen::Diagnostics => {
+                if self.diagnostics.history.is_empty() {
+                    AppFocus::DiagnosticsList
+                } else {
+                    AppFocus::DiagnosticsHistory
+                }
+            }
+            AppScreen::Lifecycle => AppFocus::LifecycleSubjects,
+            AppScreen::Debug => AppFocus::DebugFrames,
+            _ => AppFocus::Tabs,
+        };
+        if screen == AppScreen::Source {
+            workspace::load_source(self);
+        }
+    }
+
+    fn start_action(
+        &mut self,
+        name: &'static str,
+        work: impl FnOnce() -> ActionOutcome + Send + 'static,
+    ) {
+        if self.pending.is_some() {
+            self.status.text = "An operation is running; Esc cancels it.".into();
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let (stream_tx, stream_rx) = mpsc::sync_channel(256);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let context = crate::process_io::Context {
+            cancelled: cancelled.clone(),
+            stream: stream_tx,
+        };
+        std::thread::spawn(move || {
+            let outcome = crate::process_io::with_context(context, work);
+            let _ = tx.send(outcome);
+        });
+        self.pending = Some(PendingAction {
+            name,
+            cancelled,
+            result: rx,
+            stream: stream_rx,
+            started: Instant::now(),
+        });
+        self.live_output.clear();
+        self.operation_result = None;
+        self.output_follow = true;
+        self.view_scroll = 0;
+        self.status.text =
+            format!("{name} running; Esc cancels. Program stdin is disabled in TUI mode.");
+        self.screen = AppScreen::BuildRun;
+    }
+    fn poll_action(&mut self) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        for chunk in pending.stream.try_iter().take(256) {
+            self.live_output.extend(chunk.lines().map(|line| {
+                line.chars()
+                    .filter(|ch| !ch.is_control() || *ch == '\t')
+                    .collect::<String>()
+            }));
+        }
+        if self.live_output.len() > 1000 {
+            self.live_output.drain(..self.live_output.len() - 1000);
+        }
+        let result = pending.result.try_recv();
+        match result {
+            Ok(outcome) => {
+                let pending = self.pending.take().unwrap();
+                if pending.cancelled.load(Ordering::Relaxed) {
+                    if pending.name == "debug" {
+                        self.debug.run_state = DebugRunState::Idle;
+                    }
+                    self.status.text = format!(
+                        "{} cancelled. Files already written are preserved; cancellation does not undo edits.",
+                        pending.name
+                    );
+                } else {
+                    let _ = match outcome {
+                        ActionOutcome::Check(r) => self.finish_check(r),
+                        ActionOutcome::Build(r) => self.finish_build(r),
+                        ActionOutcome::Run(r) => self.finish_run(r),
+                        ActionOutcome::Format(r) => self.finish_format(r),
+                        ActionOutcome::Doctor(r) => self.finish_doctor(r),
+                        ActionOutcome::Debug(r) => {
+                            self.finish_debug_prepare(r);
+                            Ok(())
+                        }
+                    };
+                }
+                self.operation_result = Some(self.status.text.clone());
+                self.request_git();
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.pending = None;
+                self.status.text =
+                    "Operation worker stopped unexpectedly. Review project state before retrying."
+                        .into();
+                self.operation_result = Some(self.status.text.clone());
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    fn handle_click(&mut self, x: u16, y: u16) -> Result<(), String> {
+        let contains =
+            |area: Rect| x >= area.x && x < area.right() && y >= area.y && y < area.bottom();
+        if let Some(palette) = &mut self.palette {
+            if let tui_palette::Input::Execute(key) = palette.click(x, y) {
+                self.palette = None;
+                return self.handle_key(KeyCode::Char(key).into());
+            }
+            return Ok(());
+        }
+        if let Some(hit) = self.buttons.iter().find(|hit| contains(hit.area)) {
+            if hit.enabled {
+                let key = hit.key;
+                self.region = Region::Content;
+                return self.dispatch_button_key(key);
+            }
+            return Ok(());
+        }
+        if self.confirm_key.is_some()
+            || self.config.editing
+            || self.bootstrap.mode != BootstrapMode::Idle
+        {
+            return Ok(());
+        }
+        if let Some((_, screen)) = self.navigation.iter().find(|(area, _)| contains(*area)) {
+            self.select_screen(*screen);
+        }
+        Ok(())
+    }
+
     fn handle_key(&mut self, key: KeyEvent) -> Result<(), String> {
+        if let Some(transition) = self.confirm_key {
+            if matches!(
+                key.code,
+                KeyCode::Left
+                    | KeyCode::Right
+                    | KeyCode::Up
+                    | KeyCode::Down
+                    | KeyCode::Enter
+                    | KeyCode::Tab
+                    | KeyCode::BackTab
+            ) {
+                self.region = Region::Actions;
+                if self.handle_region_key(key)? {
+                    return Ok(());
+                }
+                self.region = Region::Content;
+            }
+
+            if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+                self.should_quit = true;
+                return Ok(());
+            }
+            match key.code {
+                KeyCode::Esc => self.confirm_key = None,
+                KeyCode::Char('s') => {
+                    self.save_config();
+                    if !self.manifest_is_dirty() {
+                        self.confirm_key = None;
+                        return self.handle_key(transition);
+                    }
+                }
+                KeyCode::Char('d') => {
+                    self.config.manifest = self.config.saved_manifest.clone();
+                    self.config.editing = false;
+                    self.config.edit_buffer.clear();
+                    self.confirm_key = None;
+                    return self.handle_key(transition);
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            if let Some(pending) = &self.pending {
+                if !pending.cancelled.swap(true, Ordering::Relaxed) {
+                    self.status.text = "Cancelling... Ctrl+C again quits.".into();
+                    return Ok(());
+                }
+            }
+
+            if let Some(session) = &self.debug.session {
+                let _ = session.terminate();
+            }
+            self.should_quit = true;
+            return Ok(());
+        }
+        if let Some(palette) = &mut self.palette {
+            match palette.key(key) {
+                tui_palette::Input::Stay => {}
+                tui_palette::Input::Close => self.palette = None,
+                tui_palette::Input::Execute(action) => {
+                    self.palette = None;
+                    return self.handle_key(KeyCode::Char(action).into());
+                }
+            }
+            return Ok(());
+        }
+        if self.handle_region_key(key)? {
+            return Ok(());
+        }
+        if let Some(pending) = &self.pending {
+            if key.code == KeyCode::Esc {
+                pending.cancelled.store(true, Ordering::Relaxed);
+                self.status.text = "Cancelling... files already written are preserved.".into();
+                return Ok(());
+            }
+            if matches!(
+                key.code,
+                KeyCode::Char('c' | 'b' | 'r' | 'f' | 'd' | 'n' | 'o' | 'i' | 's' | 'g')
+                    | KeyCode::F(5)
+            ) || (key.code == KeyCode::Enter
+                && matches!(
+                    self.screen,
+                    AppScreen::Config
+                        | AppScreen::Learn
+                        | AppScreen::Home
+                        | AppScreen::Bootstrap
+                        | AppScreen::Debug
+                ))
+            {
+                self.status.text = "An operation is running; Esc cancels it before editing or starting another operation.".into();
+                return Ok(());
+            }
+        }
+        if self.screen == AppScreen::Config && self.config.editing {
+            return self.handle_config_key(key);
+        }
+        if self.screen == AppScreen::Bootstrap && self.bootstrap.mode != BootstrapMode::Idle {
+            return self.handle_bootstrap_key(key);
+        }
+        if self.manifest_is_dirty()
+            && (matches!(key.code, KeyCode::Char('q' | 'n' | 'o') | KeyCode::F(6))
+                || matches!(key.code, KeyCode::Char('c' | 'b' | 'r' | 'f')))
+        {
+            self.confirm_key = Some(key);
+            self.region = Region::Actions;
+            self.button_cursor = 0;
+            return Ok(());
+        }
+        if key.code == KeyCode::Char(':')
+            || (key.code == KeyCode::Char('p') && key.modifiers.contains(KeyModifiers::CONTROL))
+        {
+            self.palette = Some(Palette::default());
+            return Ok(());
+        }
+        if key.code == KeyCode::F(6) {
+            self.refresh_project();
+            workspace::load_source(self);
+            self.request_git();
+            return Ok(());
+        }
+        if key.code == KeyCode::Esc {
+            self.screen = AppScreen::Home;
+            self.focus = AppFocus::Tabs;
+            self.view_scroll = 0;
+            return Ok(());
+        }
+        if key.code == KeyCode::Char('?') {
+            self.screen = AppScreen::Help;
+            self.view_scroll = 0;
+            return Ok(());
+        }
+        if matches!(
+            self.screen,
+            AppScreen::Config | AppScreen::Diagnostics | AppScreen::Lifecycle | AppScreen::Debug
+        ) {
+            if matches!(key.code, KeyCode::PageUp | KeyCode::PageDown) {
+                return self.handle_screen_specific_key(if key.code == KeyCode::PageDown {
+                    KeyCode::Down.into()
+                } else {
+                    KeyCode::Up.into()
+                });
+            }
+            if matches!(key.code, KeyCode::Char('[' | ']')) {
+                return self.handle_screen_specific_key(if key.code == KeyCode::Char(']') {
+                    KeyCode::Right.into()
+                } else {
+                    KeyCode::Left.into()
+                });
+            }
+        }
+        if self.screen == AppScreen::BuildRun {
+            if key.code == KeyCode::End {
+                self.output_follow = true;
+                return Ok(());
+            }
+            if matches!(
+                key.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home
+            ) {
+                if self.output_follow {
+                    self.view_scroll = self
+                        .live_output
+                        .len()
+                        .saturating_sub(15)
+                        .min(u16::MAX as usize) as u16;
+                }
+                self.output_follow = false;
+            }
+        }
+        if matches!(
+            self.screen,
+            AppScreen::Git
+                | AppScreen::Source
+                | AppScreen::Help
+                | AppScreen::Files
+                | AppScreen::BuildRun
+                | AppScreen::Doctor
+        ) {
+            match key.code {
+                KeyCode::Down => {
+                    self.view_scroll = self.view_scroll.saturating_add(1);
+                    return Ok(());
+                }
+                KeyCode::Up => {
+                    self.view_scroll = self.view_scroll.saturating_sub(1);
+                    return Ok(());
+                }
+                KeyCode::PageDown => {
+                    self.view_scroll = self.view_scroll.saturating_add(10);
+                    return Ok(());
+                }
+                KeyCode::PageUp => {
+                    self.view_scroll = self.view_scroll.saturating_sub(10);
+                    return Ok(());
+                }
+                KeyCode::Home => {
+                    self.view_scroll = 0;
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
+        if self.screen == AppScreen::Learn {
+            match key.code {
+                KeyCode::Left => {
+                    self.lesson = self.lesson.saturating_sub(1);
+                    return Ok(());
+                }
+                KeyCode::Right => {
+                    self.lesson = (self.lesson + 1).min(2);
+                    return Ok(());
+                }
+                KeyCode::Enter => {
+                    return self.handle_key(KeyCode::Char(['u', 'c', 'r'][self.lesson]).into());
+                }
+                _ => {}
+            }
+        }
+        if self.screen == AppScreen::Home && key.code == KeyCode::Enter {
+            let action = workspace::next_step(self).0;
+            return self.handle_key(KeyCode::Char(action).into());
+        }
+        match key.code {
+            KeyCode::Char('n') => {
+                self.screen = AppScreen::Bootstrap;
+                self.bootstrap.mode = BootstrapMode::Idle;
+                return self.handle_bootstrap_key(key);
+            }
+            KeyCode::Char('u') => {
+                workspace::load_source(self);
+                self.screen = AppScreen::Source;
+                self.view_scroll = 0;
+                return Ok(());
+            }
+            KeyCode::Char('a') => {
+                self.screen = AppScreen::Learn;
+                return Ok(());
+            }
+            KeyCode::Char('v') => {
+                self.screen = AppScreen::Git;
+                self.view_scroll = 0;
+                self.request_git();
+                return Ok(());
+            }
+            KeyCode::Char('z') => {
+                self.screen = AppScreen::Files;
+                self.view_scroll = 0;
+                return Ok(());
+            }
+            _ => {}
+        }
+
         if self.screen == AppScreen::Debug {
             match key.code {
                 KeyCode::F(5) => {
@@ -477,16 +985,6 @@ impl App {
                 self.should_quit = true;
                 return Ok(());
             }
-            KeyCode::Tab => {
-                self.screen = self.screen.next();
-                self.focus = AppFocus::Tabs;
-                return Ok(());
-            }
-            KeyCode::BackTab => {
-                self.screen = self.screen.previous();
-                self.focus = AppFocus::Tabs;
-                return Ok(());
-            }
             _ => {}
         }
 
@@ -505,7 +1003,9 @@ impl App {
             KeyCode::Char('m') => {
                 self.screen = AppScreen::Config;
                 self.focus = AppFocus::ConfigFields;
-                self.refresh_config();
+                if !self.manifest_is_dirty() {
+                    self.refresh_config();
+                }
                 Ok(())
             }
             KeyCode::Char('e') => {
@@ -831,8 +1331,21 @@ impl App {
     }
 
     fn run_check(&mut self) -> Result<(), String> {
-        match actions::run_check_at(&self.project.summary.cwd) {
+        if self.debug_session_blocks_project_change("check") {
+            return Ok(());
+        }
+
+        let root = self.project.summary.cwd.clone();
+        self.start_action("check", move || {
+            ActionOutcome::Check(actions::run_check_at(&root))
+        });
+        Ok(())
+    }
+    fn finish_check(&mut self, outcome: Result<CheckResult, ActionError>) -> Result<(), String> {
+        match outcome {
             Ok(result) => {
+                self.screen = AppScreen::Home;
+                self.focus = AppFocus::Tabs;
                 self.apply_check_result(&result);
                 self.set_project_summary(result.project.clone());
                 self.status.text = format!("check ok: {}", result.entry.display());
@@ -858,7 +1371,14 @@ impl App {
             return Ok(());
         }
         let options = self.current_build_options();
-        match actions::run_build_at(&self.project.summary.cwd, &options) {
+        let root = self.project.summary.cwd.clone();
+        self.start_action("build", move || {
+            ActionOutcome::Build(actions::run_build_at(&root, &options))
+        });
+        Ok(())
+    }
+    fn finish_build(&mut self, outcome: Result<BuildResult, ActionError>) -> Result<(), String> {
+        match outcome {
             Ok(result) => {
                 self.apply_build_result(&result);
                 self.status.text = format!(
@@ -891,7 +1411,14 @@ impl App {
             return Ok(());
         }
         let options = self.current_build_options();
-        match actions::run_project_at(&self.project.summary.cwd, &options) {
+        let root = self.project.summary.cwd.clone();
+        self.start_action("run", move || {
+            ActionOutcome::Run(actions::run_project_at(&root, &options))
+        });
+        Ok(())
+    }
+    fn finish_run(&mut self, outcome: Result<RunResult, ActionError>) -> Result<(), String> {
+        match outcome {
             Ok(result) => {
                 self.apply_run_result(&result);
                 self.status.text = format!(
@@ -942,7 +1469,13 @@ impl App {
             breakpoints: Vec::new(),
             program_args: Vec::new(),
         };
-        match actions::prepare_debug_at(&self.project.summary.cwd, &options) {
+        let root = self.project.summary.cwd.clone();
+        self.start_action("debug", move || {
+            ActionOutcome::Debug(actions::prepare_debug_at(&root, &options))
+        });
+    }
+    fn finish_debug_prepare(&mut self, outcome: Result<DebugPrepared, ActionError>) {
+        match outcome {
             Ok(prepared) => match start_debug_session(&prepared, DebugIoMode::Captured) {
                 Ok(session) => {
                     self.last_build = Some(prepared.build.clone());
@@ -1098,7 +1631,14 @@ impl App {
             check_only: false,
             paths: Vec::new(),
         };
-        match actions::run_format_at(&self.project.summary.cwd, &options) {
+        let root = self.project.summary.cwd.clone();
+        self.start_action("format", move || {
+            ActionOutcome::Format(actions::run_format_at(&root, &options))
+        });
+        Ok(())
+    }
+    fn finish_format(&mut self, outcome: Result<FormatResult, ActionError>) -> Result<(), String> {
+        match outcome {
             Ok(result) => {
                 self.refresh_project();
                 let changed = result
@@ -1134,7 +1674,17 @@ impl App {
     }
 
     fn run_doctor(&mut self) -> Result<(), String> {
-        match actions::run_doctor() {
+        if self.debug_session_blocks_project_change("doctor") {
+            return Ok(());
+        }
+
+        self.start_action("doctor", move || {
+            ActionOutcome::Doctor(actions::run_doctor())
+        });
+        Ok(())
+    }
+    fn finish_doctor(&mut self, outcome: Result<DoctorReport, ActionError>) -> Result<(), String> {
+        match outcome {
             Ok(report) => {
                 self.environment.report = Some(report.clone());
                 self.screen = AppScreen::Doctor;
@@ -1549,8 +2099,61 @@ impl App {
     }
 
     fn set_project_summary(&mut self, summary: ProjectSummary) {
+        if summary.cwd != self.project.summary.cwd {
+            self.diagnostics = DiagnosticsState::default();
+            self.lifecycle = LifecycleState::default();
+            self.last_action = None;
+            self.last_build = None;
+            self.last_run = None;
+            self.live_output.clear();
+            self.operation_result = None;
+            self.git = GitOverview {
+                message: "Refreshing Git status...".into(),
+                ..GitOverview::default()
+            };
+            self.git_request = None;
+            self.git_refreshed = Instant::now() - Duration::from_secs(10);
+            self.view_scroll = 0;
+            self.source_content = Err("Press F6 to load the entry file.".into());
+        }
+
         self.project = load_project_state(&summary);
         self.refresh_config();
+    }
+
+    fn request_git(&mut self) {
+        if self.git_request.is_some() {
+            return;
+        }
+        let root = self.project.summary.cwd.clone();
+        let worker_root = root.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(git_status::read(&worker_root));
+        });
+        self.git_request = Some((root, rx));
+    }
+    fn poll_git(&mut self) {
+        if let Some((root, rx)) = &self.git_request {
+            match rx.try_recv() {
+                Ok(report) => {
+                    if *root == self.project.summary.cwd {
+                        self.git = report;
+                    }
+                    self.git_request = None;
+                    self.git_refreshed = Instant::now();
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.git_request = None;
+                    self.git_refreshed = Instant::now();
+                    self.git.message = "Git status worker stopped; F6 retries.".into();
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if self.git_request.is_none() && self.git_refreshed.elapsed() >= Duration::from_secs(10) {
+            self.request_git();
+        }
     }
 
     fn selected_config_field(&self) -> ConfigField {
@@ -1665,8 +2268,35 @@ fn load_build_artifacts(build_dir: &Path) -> Vec<String> {
 }
 
 fn render(frame: &mut Frame<'_>, app: &mut App) {
+    app.navigation.clear();
+    app.buttons.clear();
     if app.requires_compact_layout(frame.area()) {
-        render_small_terminal(frame, app);
+        if frame.area().width >= 60
+            && frame.area().height >= 20
+            && matches!(
+                app.screen,
+                AppScreen::Home
+                    | AppScreen::Source
+                    | AppScreen::Git
+                    | AppScreen::Learn
+                    | AppScreen::Help
+                    | AppScreen::Bootstrap
+                    | AppScreen::BuildRun
+                    | AppScreen::Doctor
+            )
+        {
+            let rows =
+                Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).split(frame.area());
+            render_screen(frame, rows[0], app);
+            render_status(frame, rows[1], app);
+        } else {
+            render_small_terminal(frame, app);
+        }
+        if let Some(palette) = &mut app.palette {
+            app.buttons.clear();
+            palette.render(frame);
+        }
+        render_confirmation(frame, app);
         return;
     }
 
@@ -1680,52 +2310,94 @@ fn render(frame: &mut Frame<'_>, app: &mut App) {
         .split(frame.area());
 
     render_tabs(frame, areas[0], app);
-    render_screen(frame, areas[1], app);
+    if frame.area().width >= 120 {
+        let columns =
+            Layout::horizontal([Constraint::Length(19), Constraint::Min(1)]).split(areas[1]);
+        navigation::render_sections(frame, columns[0], app);
+        render_screen(frame, columns[1], app);
+    } else {
+        render_screen(frame, areas[1], app);
+    }
     render_status(frame, areas[2], app);
+    if let Some(palette) = &mut app.palette {
+        app.buttons.clear();
+        palette.render(frame);
+    }
+    render_confirmation(frame, app);
+}
+
+fn render_confirmation(frame: &mut Frame<'_>, app: &mut App) {
+    if app.confirm_key.is_none() {
+        return;
+    }
+    let bounds = frame.area();
+    let width = bounds.width.saturating_sub(2).min(72);
+    let height = bounds.height.saturating_sub(2).min(8);
+    let area = Rect::new(
+        bounds.x + (bounds.width - width) / 2,
+        bounds.y + (bounds.height - height) / 2,
+        width,
+        height,
+    );
+    app.buttons.clear();
+    frame.render_widget(Clear, area);
+    frame.render_widget(Paragraph::new("Skadi.toml has unsaved changes.\n\ns  Save and continue\nd  Discard changes and continue\nEsc  Cancel and keep editing")
+        .wrap(Wrap {trim:false}).block(Block::default().borders(Borders::ALL).title(" Unsaved configuration ").border_style(tui_palette::accent())),area);
+    buttons::render(
+        frame,
+        Rect::new(
+            area.x + 1,
+            area.bottom().saturating_sub(2),
+            area.width.saturating_sub(2),
+            1,
+        ),
+        app,
+    );
 }
 
 fn render_tabs(frame: &mut Frame<'_>, area: Rect, app: &App) {
-    let titles = [
-        AppScreen::Home,
-        AppScreen::Config,
-        AppScreen::Diagnostics,
-        AppScreen::Lifecycle,
-        AppScreen::Debug,
-        AppScreen::BuildRun,
-        AppScreen::Doctor,
-        AppScreen::Bootstrap,
-        AppScreen::Help,
-    ]
-    .iter()
-    .map(|screen| {
-        let label = match screen {
-            AppScreen::Config if app.manifest_is_dirty() => "Config*",
-            _ => screen.title(),
-        };
-        Line::from(Span::raw(label))
-    })
-    .collect::<Vec<_>>();
-    let selected = match app.screen {
-        AppScreen::Home => 0,
-        AppScreen::Config => 1,
-        AppScreen::Diagnostics => 2,
-        AppScreen::Lifecycle => 3,
-        AppScreen::Debug => 4,
-        AppScreen::BuildRun => 5,
-        AppScreen::Doctor => 6,
-        AppScreen::Bootstrap => 7,
-        AppScreen::Help => 8,
-    };
-    let tabs = Tabs::new(titles)
-        .block(Block::default().borders(Borders::ALL).title("skadi tui"))
-        .highlight_style(Style::default().add_modifier(Modifier::BOLD))
-        .select(selected);
-    frame.render_widget(tabs, area);
+    let title = format!(" Skadi | {} | : actions | ? help ", app.screen.title());
+    let context = format!(
+        "{}  target={}  cc={}{}",
+        app.project
+            .summary
+            .name
+            .as_deref()
+            .unwrap_or("No project open"),
+        app.build_prefs.target,
+        app.build_prefs.compiler.as_deref().unwrap_or("auto"),
+        if app.manifest_is_dirty() {
+            "  [unsaved manifest]"
+        } else {
+            ""
+        }
+    );
+    frame.render_widget(
+        Paragraph::new(context).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(title)
+                .border_style(tui_palette::accent()),
+        ),
+        area,
+    );
 }
 
 fn render_screen(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+    if !(app.screen == AppScreen::Config && app.config.editing)
+        && !(app.screen == AppScreen::Bootstrap && app.bootstrap.mode != BootstrapMode::Idle)
+    {
+        app.region = Region::Actions;
+    }
+    let parts = Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).split(area);
+    let area = parts[0];
+
     match app.screen {
-        AppScreen::Home => render_home(frame, area, app),
+        AppScreen::Home => workspace::render_home(frame, area, app),
+        AppScreen::Source => workspace::render_source(frame, area, app),
+        AppScreen::Git => workspace::render_git(frame, area, app),
+        AppScreen::Learn => workspace::render_learn(frame, area, app),
+        AppScreen::Files => render_home(frame, area, app),
         AppScreen::Config => render_config(frame, area, app),
         AppScreen::Diagnostics => render_diagnostics(frame, area, app),
         AppScreen::Lifecycle => render_lifecycle(frame, area, app),
@@ -1733,8 +2405,9 @@ fn render_screen(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         AppScreen::BuildRun => render_build_run(frame, area, app),
         AppScreen::Doctor => render_doctor(frame, area, app),
         AppScreen::Bootstrap => render_bootstrap(frame, area, app),
-        AppScreen::Help => render_help(frame, area),
+        AppScreen::Help => render_help(frame, area, app),
     }
+    buttons::render(frame, parts[1], app);
 }
 
 fn render_home(frame: &mut Frame<'_>, area: Rect, app: &App) {
@@ -1844,7 +2517,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &App) {
         Line::from("f format   d doctor"),
         Line::from("p project  m config  e diagnostics"),
         Line::from("o open/switch project"),
-        Line::from("Tab / Shift+Tab switch screens"),
+        Line::from("Up/Down tabs; Left/Right buttons; Enter presses selected button"),
         Line::from(""),
     ];
     if let Some(last) = &app.last_action {
@@ -2536,6 +3209,59 @@ fn render_debug(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
 }
 
 fn render_build_run(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    if app.pending.is_some() || app.operation_result.is_some() {
+        let title = if let Some(pending) = &app.pending {
+            format!(
+                " {} | {:.1}s | Esc cancel ",
+                pending.name,
+                pending.started.elapsed().as_secs_f32()
+            )
+        } else {
+            " Last operation | End follows output ".into()
+        };
+        let mut lines = vec![
+            Line::from(
+                app.operation_result
+                    .as_deref()
+                    .unwrap_or("Running... output from external processes appears below."),
+            ),
+            Line::from(""),
+        ];
+        lines.extend(app.live_output.iter().cloned().map(Line::from));
+        if app.pending.is_none()
+            && app
+                .last_action
+                .as_ref()
+                .is_some_and(|a| matches!(a.name.as_str(), "build" | "run" | "debug"))
+        {
+            if let Some(build) = &app.last_build {
+                lines.push(Line::from(format!(
+                    "Executable (last successful build): {}",
+                    build.exe_path.display()
+                )));
+                lines.push(Line::from(format!(
+                    "Debug map: {}",
+                    build.debug_map_path.display()
+                )));
+            }
+        }
+        let offset = if app.output_follow {
+            lines
+                .len()
+                .saturating_sub(area.height.saturating_sub(2) as usize)
+                .min(u16::MAX as usize) as u16
+        } else {
+            app.view_scroll
+        };
+        frame.render_widget(
+            Paragraph::new(lines)
+                .scroll((offset, 0))
+                .wrap(Wrap { trim: false })
+                .block(Block::default().borders(Borders::ALL).title(title)),
+            area,
+        );
+        return;
+    }
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(9), Constraint::Min(1)])
@@ -2652,6 +3378,10 @@ fn render_build_run(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 fn render_doctor(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    if area.width < MIN_WIDTH {
+        workspace::render_doctor_compact(frame, area, app);
+        return;
+    }
     let report = app
         .environment
         .report
@@ -2766,14 +3496,18 @@ fn render_bootstrap(frame: &mut Frame<'_>, area: Rect, app: &App) {
     );
 }
 
-fn render_help(frame: &mut Frame<'_>, area: Rect) {
+fn render_help(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let help = vec![
+        Line::from(": / Ctrl+P find an action; ? opens help"),
+        Line::from("Enter on Home runs the suggested step; Esc returns Home"),
+        Line::from("u source, a learn, v Git, z project files, F6 refresh"),
+        Line::from("Up/Down and PgUp/PgDn scroll Source, Git and Help"),
         Line::from("Navigation"),
         Line::from("q quit"),
-        Line::from("Tab / Shift+Tab switch screens"),
+        Line::from("Up/Down tabs; Left/Right buttons; Enter presses selected button"),
         Line::from("m open config editor"),
-        Line::from("Left/Right switch diagnostics or lifecycle panes"),
-        Line::from("j/k or arrows navigate diagnostics, lifecycle, and history"),
+        Line::from("[/] switch diagnostics or lifecycle panes"),
+        Line::from("j/k or PgUp/PgDn navigate diagnostics, lifecycle, and history"),
         Line::from("1-5 filter lifecycle subjects"),
         Line::from(""),
         Line::from("Actions"),
@@ -2798,13 +3532,14 @@ fn render_help(frame: &mut Frame<'_>, area: Rect) {
         Line::from(""),
         Line::from("Current limitations"),
         Line::from("No showcase browser yet."),
-        Line::from("No async background task runner yet."),
+        Line::from("Check/build/run/format/doctor run in background; Esc cancels."),
         Line::from("Debugged programs receive EOF from input() in TUI mode."),
         Line::from("Use CLI debug for interactive program stdin and source breakpoints."),
         Line::from("Regular commands remain the canonical CI/scripting path."),
     ];
     frame.render_widget(
         Paragraph::new(help)
+            .scroll((app.view_scroll, 0))
             .block(Block::default().borders(Borders::ALL).title("Keybindings"))
             .wrap(Wrap { trim: false }),
         area,
@@ -2812,21 +3547,50 @@ fn render_help(frame: &mut Frame<'_>, area: Rect) {
 }
 
 fn render_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
-    let status = format!(
-        "{} | screen={} | root={} | manifest={} | target={} | cc={}",
-        app.status.text,
-        app.screen.title(),
-        compact_message(&app.project.summary.cwd.display().to_string()),
-        if app.manifest_is_dirty() {
-            "modified"
-        } else {
-            "clean"
-        },
-        app.build_prefs.target,
-        app.build_prefs.compiler.as_deref().unwrap_or("auto"),
+    let hints = if app.region == Region::Actions {
+        "Up/Down tabs  Left/Right buttons  Enter press  PgUp/PgDn scroll"
+    } else if app.config.editing
+        || (app.screen == AppScreen::Bootstrap && app.bootstrap.mode != BootstrapMode::Idle)
+    {
+        "Enter confirm  Esc cancel  Backspace delete  Ctrl+C quit"
+    } else {
+        match app.screen {
+            AppScreen::Home => {
+                "Enter next step  : actions  c check  r run  n new  o open  v Git  ? help  q quit"
+            }
+            AppScreen::Config => {
+                "j/k or PgUp/PgDn select field  Enter edit  s save  g create entry  : actions  Esc home"
+            }
+            AppScreen::Diagnostics | AppScreen::Lifecycle => {
+                "[/] pane  j/k or PgUp/PgDn select  : actions  ? help  Esc home  q quit"
+            }
+            AppScreen::Debug => {
+                "F5 start/continue  F10 step  F8 stop  j/k frame  : actions  Esc home"
+            }
+            AppScreen::Source | AppScreen::Git | AppScreen::Help | AppScreen::Doctor => {
+                "PgUp/PgDn scroll  PgUp/PgDn page  Home top  F6 refresh  : actions  Esc home"
+            }
+            AppScreen::Learn => {
+                "Left/Right buttons  Enter press on actual project  : actions  Esc home"
+            }
+            AppScreen::BuildRun => {
+                "PgUp/PgDn scroll  End follow output  Esc cancel/home  : actions  q quit"
+            }
+            _ => {
+                ": actions  Up/Down tabs  Left/Right buttons  Enter press  ? help  Esc home  q quit"
+            }
+        }
+    };
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(Span::styled(
+                format!(": actions | {}", hints.replace(": actions  ", "")),
+                tui_palette::accent(),
+            )),
+            Line::from(app.status.text.clone()),
+        ]),
+        area,
     );
-    let text = Paragraph::new(status).block(Block::default().borders(Borders::ALL).title("Status"));
-    frame.render_widget(text, area);
 }
 
 fn render_small_terminal(frame: &mut Frame<'_>, app: &App) {
@@ -2836,7 +3600,7 @@ fn render_small_terminal(frame: &mut Frame<'_>, app: &App) {
         Line::from("Resize the terminal or use the plain CLI commands."),
         Line::from(""),
         Line::from(format!("Current screen: {}", app.screen.title())),
-        Line::from("Press q to quit."),
+        Line::from("Esc home / : actions / q quit. Home works at 60x20."),
     ];
     frame.render_widget(
         Paragraph::new(lines)
@@ -2985,6 +3749,288 @@ mod tests {
     }
 
     #[test]
+    fn up_down_switch_tabs_immediately_without_enter_or_tab() {
+        let mut app = App::new();
+        app.handle_key(crossterm::event::KeyCode::Down.into())
+            .unwrap();
+        assert_eq!(app.screen, AppScreen::Source);
+        app.handle_key(crossterm::event::KeyCode::Down.into())
+            .unwrap();
+        assert_eq!(app.screen, AppScreen::Diagnostics);
+        app.handle_key(crossterm::event::KeyCode::Up.into())
+            .unwrap();
+        assert_eq!(app.screen, AppScreen::Source);
+        app.handle_key(crossterm::event::KeyCode::PageDown.into())
+            .unwrap();
+        assert_eq!(app.view_scroll, 10);
+    }
+
+    #[test]
+    fn arrows_choose_buttons_and_enter_opens_form_without_recursive_activation() {
+        let mut app = App::new();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        app.handle_key(crossterm::event::KeyCode::Right.into())
+            .unwrap();
+        assert_eq!(
+            app.buttons[app.button_cursor].key.code,
+            crossterm::event::KeyCode::Char('o')
+        );
+        app.handle_key(crossterm::event::KeyCode::Enter.into())
+            .unwrap();
+        assert_eq!(app.bootstrap.mode, super::BootstrapMode::OpenProject);
+        for c in "qcr".chars() {
+            app.handle_key(crossterm::event::KeyCode::Char(c).into())
+                .unwrap();
+        }
+        assert_eq!(app.bootstrap.input, "qcr");
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        app.handle_key(crossterm::event::KeyCode::Tab.into())
+            .unwrap();
+        app.handle_key(crossterm::event::KeyCode::Right.into())
+            .unwrap();
+        app.handle_key(crossterm::event::KeyCode::Enter.into())
+            .unwrap();
+        assert_eq!(app.bootstrap.mode, super::BootstrapMode::Idle);
+        assert!(app.bootstrap.input.is_empty() && !app.should_quit);
+    }
+
+    #[test]
+    fn virtual_cursor_skips_disabled_buttons_and_lesson_buttons_execute_on_enter() {
+        let mut app = App::new();
+        app.project.summary.loaded = false;
+        app.select_screen(AppScreen::Source);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        app.handle_key(crossterm::event::KeyCode::Right.into())
+            .unwrap();
+        assert!(app.buttons[app.button_cursor].enabled);
+        app.select_screen(AppScreen::Learn);
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        assert_eq!(app.lesson, 0);
+        app.handle_key(crossterm::event::KeyCode::Right.into())
+            .unwrap();
+        assert_eq!(app.lesson, 0);
+        app.handle_key(crossterm::event::KeyCode::Enter.into())
+            .unwrap();
+        assert_eq!(app.lesson, 1);
+        app.handle_key(crossterm::event::KeyCode::Down.into())
+            .unwrap();
+        assert_eq!(app.screen, AppScreen::Files);
+    }
+
+    #[test]
+    fn section_buttons_click_like_shortcuts_and_input_cancel_is_clickable() {
+        let mut app = App::new();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        let open = app
+            .buttons
+            .iter()
+            .find(|b| b.key.code == crossterm::event::KeyCode::Char('o'))
+            .unwrap()
+            .area;
+        app.handle_click(open.x, open.y).unwrap();
+        assert_eq!(app.screen, AppScreen::Bootstrap);
+        assert_eq!(app.bootstrap.mode, super::BootstrapMode::OpenProject);
+        app.bootstrap.input = "qcr path".into();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        assert_eq!(app.buttons.len(), 2);
+        let cancel = app
+            .buttons
+            .iter()
+            .find(|b| b.key.code == crossterm::event::KeyCode::Esc)
+            .unwrap()
+            .area;
+        app.handle_click(cancel.x, cancel.y).unwrap();
+        assert_eq!(app.bootstrap.mode, super::BootstrapMode::Idle);
+        assert!(app.bootstrap.input.is_empty() && !app.should_quit);
+    }
+
+    #[test]
+    fn disabled_buttons_do_not_run_and_modal_hides_underlying_hits() {
+        let mut app = App::new();
+        app.project.summary.loaded = false;
+        app.screen = AppScreen::Source;
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        let check = app
+            .buttons
+            .iter()
+            .find(|b| b.key.code == crossterm::event::KeyCode::Char('c'))
+            .unwrap();
+        assert!(!check.enabled);
+        let area = check.area;
+        app.handle_click(area.x, area.y).unwrap();
+        assert!(app.pending.is_none() && app.last_action.is_none());
+        app.handle_key(crossterm::event::KeyCode::Char(':').into())
+            .unwrap();
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        assert!(app.buttons.is_empty());
+        app.palette = None;
+        app.confirm_key = Some(crossterm::event::KeyCode::Char('q').into());
+        terminal.draw(|f| super::render(f, &mut app)).unwrap();
+        assert!(app.buttons.iter().all(|b| matches!(
+            b.key.code,
+            crossterm::event::KeyCode::Char('s' | 'd') | crossterm::event::KeyCode::Esc
+        )));
+        let cancel = app
+            .buttons
+            .iter()
+            .find(|b| b.key.code == crossterm::event::KeyCode::Esc)
+            .unwrap()
+            .area;
+        app.handle_click(cancel.x, cancel.y).unwrap();
+        assert!(app.confirm_key.is_none() && !app.should_quit);
+    }
+
+    #[test]
+    fn action_buttons_fit_in_compact_and_wide_sections() {
+        let mut app = App::new();
+        for (w, h) in [(60, 20), (80, 24), (120, 40)] {
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+            for screen in [
+                AppScreen::Home,
+                AppScreen::Git,
+                AppScreen::Learn,
+                AppScreen::Source,
+            ] {
+                app.screen = screen;
+                terminal.draw(|f| super::render(f, &mut app)).unwrap();
+                assert!(!app.buttons.is_empty());
+                for button in &app.buttons {
+                    assert!(button.area.right() <= w && button.area.bottom() <= h - 2);
+                }
+                assert!(
+                    app.buttons
+                        .iter()
+                        .any(|b| b.key.code == crossterm::event::KeyCode::Char(':'))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn typing_paths_and_config_values_never_runs_global_shortcuts() {
+        let mut app = App::new();
+        app.screen = AppScreen::Bootstrap;
+        app.bootstrap.mode = super::BootstrapMode::OpenProject;
+        for ch in "cbrfdq:/new project".chars() {
+            app.handle_key(crossterm::event::KeyCode::Char(ch).into())
+                .unwrap();
+        }
+        assert_eq!(app.bootstrap.input, "cbrfdq:/new project");
+        assert!(!app.should_quit && app.pending.is_none() && app.palette.is_none());
+        app.screen = AppScreen::Config;
+        app.config.editing = true;
+        for ch in "qcr: value".chars() {
+            app.handle_key(crossterm::event::KeyCode::Char(ch).into())
+                .unwrap();
+        }
+        assert_eq!(app.config.edit_buffer, "qcr: value");
+        assert!(!app.should_quit && app.pending.is_none());
+    }
+
+    #[test]
+    fn unsaved_configuration_is_kept_until_an_explicit_choice() {
+        let temp = unique_temp_dir("unsaved");
+        init_project(&temp).unwrap();
+        let mut app = App::new();
+        app.open_project_path(temp.clone());
+        app.config.manifest.as_mut().unwrap().version = "9.0.0".into();
+        app.handle_key(crossterm::event::KeyCode::Char('q').into())
+            .unwrap();
+        assert!(app.confirm_key.is_some() && !app.should_quit);
+        app.handle_key(crossterm::event::KeyCode::Esc.into())
+            .unwrap();
+        assert!(app.manifest_is_dirty() && !app.should_quit);
+        app.handle_key(crossterm::event::KeyCode::Char('m').into())
+            .unwrap();
+        assert!(app.manifest_is_dirty());
+        app.handle_key(crossterm::event::KeyCode::Char('q').into())
+            .unwrap();
+        app.handle_key(crossterm::event::KeyCode::Char('s').into())
+            .unwrap();
+        assert!(app.should_quit && !app.manifest_is_dirty());
+        assert_eq!(
+            crate::project::load_manifest_config_at(&temp)
+                .unwrap()
+                .version,
+            "9.0.0"
+        );
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn workers_keep_navigation_available_and_cancelled_results_are_not_applied() {
+        let mut app = App::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (_, stream) = std::sync::mpsc::sync_channel(1);
+        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        app.pending = Some(super::PendingAction {
+            name: "check",
+            cancelled: cancelled.clone(),
+            result: rx,
+            stream,
+            started: std::time::Instant::now(),
+        });
+        app.handle_key(crossterm::event::KeyCode::Char('v').into())
+            .unwrap();
+        assert_eq!(app.screen, AppScreen::Git);
+        app.handle_key(crossterm::event::KeyCode::Esc.into())
+            .unwrap();
+        assert!(cancelled.load(std::sync::atomic::Ordering::Relaxed));
+        tx.send(super::ActionOutcome::Check(Err(ActionError::new(
+            FailureSource::Frontend,
+            "late result",
+        ))))
+        .unwrap();
+        app.poll_action();
+        assert!(app.pending.is_none() && app.last_action.is_none());
+        assert!(app.status.text.contains("cancelled"));
+    }
+
+    #[test]
+    fn useful_compact_screens_and_palette_render_without_a_project() {
+        let mut app = App::new();
+        app.project.summary.loaded = false;
+        for (width, height) in [(60, 20), (80, 24), (120, 40)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            for screen in [
+                AppScreen::Home,
+                AppScreen::Git,
+                AppScreen::Source,
+                AppScreen::Learn,
+                AppScreen::BuildRun,
+                AppScreen::Doctor,
+            ] {
+                app.screen = screen;
+                terminal.draw(|f| super::render(f, &mut app)).unwrap();
+                let text = terminal
+                    .backend()
+                    .buffer()
+                    .content
+                    .iter()
+                    .map(|c| c.symbol())
+                    .collect::<String>();
+                assert!(!text.contains("Terminal too small"));
+                assert!(text.contains("actions"));
+            }
+            app.palette = Some(crate::tui_palette::Palette::default());
+            terminal.draw(|f| super::render(f, &mut app)).unwrap();
+            let text = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|c| c.symbol())
+                .collect::<String>();
+            assert!(text.contains("Find an action"));
+            app.palette = None;
+        }
+    }
+
+    #[test]
     fn app_starts_on_home_screen() {
         let app = App::new();
         assert_eq!(app.screen, AppScreen::Home);
@@ -2992,13 +4038,14 @@ mod tests {
     }
 
     #[test]
-    fn tab_switches_screens() {
+    fn tab_switches_focus_without_changing_screen() {
         let mut app = App::new();
         app.handle_key(crossterm::event::KeyEvent::from(
             crossterm::event::KeyCode::Tab,
         ))
         .expect("tab should work");
-        assert_eq!(app.screen, AppScreen::Config);
+        assert_eq!(app.screen, AppScreen::Home);
+        assert!(app.region == super::Region::Actions);
     }
 
     #[test]
@@ -3039,7 +4086,7 @@ mod tests {
 
         assert_eq!(app.debug.run_state, super::DebugRunState::Stopped);
         app.handle_key(crossterm::event::KeyEvent::from(
-            crossterm::event::KeyCode::Down,
+            crossterm::event::KeyCode::Char('j'),
         ))
         .expect("frame navigation should work");
         assert_eq!(app.debug.selected_frame, 1);
@@ -3077,7 +4124,7 @@ mod tests {
         );
         app.focus = super::AppFocus::DiagnosticsList;
         app.handle_key(crossterm::event::KeyEvent::from(
-            crossterm::event::KeyCode::Down,
+            crossterm::event::KeyCode::Char('j'),
         ))
         .expect("down should work");
         assert_eq!(app.diagnostics.selected, 1);
@@ -3126,7 +4173,7 @@ mod tests {
         app.focus = super::AppFocus::DiagnosticsList;
 
         app.handle_key(crossterm::event::KeyEvent::from(
-            crossterm::event::KeyCode::Down,
+            crossterm::event::KeyCode::Char('j'),
         ))
         .expect("down should select analysis fact");
 

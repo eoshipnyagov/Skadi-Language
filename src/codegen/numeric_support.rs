@@ -21,6 +21,11 @@ pub(super) fn signed_integer_literal(expr: &Expression) -> Option<i128> {
     }
 }
 
+/// Bounds of the target-configurable `Int`, written inline so programs that never
+/// use `as_int` keep their exact generated C.
+const INT_MIN_I64_EXPR: &str = "((int64_t)(sizeof(SkInt) == 8 ? (-9223372036854775807LL - 1) : sizeof(SkInt) == 4 ? (-2147483647 - 1) : sizeof(SkInt) == 2 ? -32768 : -128))";
+const INT_MAX_I64_EXPR: &str = "((int64_t)(sizeof(SkInt) == 8 ? 9223372036854775807LL : sizeof(SkInt) == 4 ? 2147483647 : sizeof(SkInt) == 2 ? 32767 : 127))";
+
 pub(super) fn integer_conversion_codegen_spec(
     name: &str,
 ) -> Option<(&'static str, &'static str, &'static str, bool)> {
@@ -33,6 +38,7 @@ pub(super) fn integer_conversion_codegen_spec(
         "as_u16" => Some(("uint16_t", "0", "UINT16_MAX", true)),
         "as_u32" => Some(("uint32_t", "0", "UINT32_MAX", true)),
         "as_u64" => Some(("uint64_t", "0", "UINT64_MAX", true)),
+        "as_int" => Some(("SkInt", INT_MIN_I64_EXPR, INT_MAX_I64_EXPR, false)),
         _ => None,
     }
 }
@@ -51,6 +57,11 @@ pub(super) fn float_to_integer_condition(name: &str, target_type: &str, id: usiz
         "as_u32" => format!("{value} >= 0.0 && {value} <= 4294967295.0"),
         "as_u64" => {
             format!("{value} >= 0.0 && {value} < 18446744073709551616.0")
+        }
+        "as_int" => {
+            format!(
+                "{value} >= (sizeof(SkInt) == 8 ? -9223372036854775808.0 : sizeof(SkInt) == 4 ? -2147483648.0 : sizeof(SkInt) == 2 ? -32768.0 : -128.0) && {value} < (sizeof(SkInt) == 8 ? 9223372036854775808.0 : sizeof(SkInt) == 4 ? 2147483648.0 : sizeof(SkInt) == 2 ? 32768.0 : 128.0)"
+            )
         }
         _ => unreachable!(),
     };

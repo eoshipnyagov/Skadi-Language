@@ -68,11 +68,12 @@ run_asan() {
         --test text_argument_lifetime_contracts \
         --test list_reclamation_contracts \
         --test temporary_frame_contracts \
-        --test canvas_geometry_contracts --test contextual_literal_contracts \
+        --test canvas_geometry_contracts --test canvas_image_raster \
+        --test canvas_batch_probe --test contextual_literal_contracts \
         --test io_snapshot_cost_contracts \
         --test borrowed_method_contracts --test channel_reject_cost_contracts \
         --test struct_cost_contracts \
-        --test text_metadata_contracts \
+        --test text_metadata_contracts --test lifecycle_stress_audit \
         -- --nocapture || true
 }
 
@@ -82,7 +83,7 @@ run_tsan() {
     export TSAN_OPTIONS=halt_on_error=1:exitcode=66
     unset SKADI_REQUIRE_ASAN ASAN_OPTIONS UBSAN_OPTIONS
     run_suite tsan-controls --test sanitizer_audit -- --nocapture || return
-    run_suite tsan-runtime --test task_model_sanitizer --test workflow_audit -- --nocapture || true
+    run_suite tsan-runtime --test task_model_sanitizer --test workflow_audit --test lifecycle_stress_audit -- --nocapture || true
     run_suite tsan-stress --test audit_contracts e2e_concurrency_stress_schedules -- --nocapture || true
     run_suite tsan-args --test runtime_dependency_contracts args_are_process_wide -- --nocapture || true
     run_suite tsan-scalars --test scalar_fix_contracts -- --nocapture || true
@@ -90,6 +91,7 @@ run_tsan() {
     run_suite tsan-indexed-task-boundary --test indexed_text_failure_contracts implicit_failure_recovery -- --nocapture || true
     run_suite tsan-names --test scalar_namespace_contracts user_functions_do_not_share -- --nocapture || true
     run_suite tsan-checksum --test scalar_namespace_contracts canvas_checksum_matches -- --nocapture || true
+    run_suite tsan-canvas-batch --test canvas_batch_probe -- --nocapture || true
     run_suite tsan-list-lifetime --test list_lifetime_contracts worker_local_lists -- --nocapture || true
     run_suite tsan-text-return --test list_lifetime_contracts text_result_through_task -- --nocapture || true
     run_suite tsan-list-copy --test list_copy_contracts concurrent_workers -- --nocapture || true

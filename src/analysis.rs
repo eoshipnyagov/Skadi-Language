@@ -793,7 +793,7 @@ fn collect_call_fact(
 fn is_lifecycle_resource_type(type_name: &str) -> bool {
     matches!(
         type_name,
-        "Canvas" | "Window" | "File" | "Interrupt" | "Task" | "Memory"
+        "Canvas" | "Image" | "Window" | "File" | "Interrupt" | "Task" | "Memory"
     ) || type_name.starts_with("Channel(")
         || type_name.starts_with("Task(")
 }

@@ -143,6 +143,44 @@ bool inspect(void) {
 }
 
 #[test]
+fn packed_alpha_blend_matches_scalar_rounding_for_all_channel_values() {
+    let source = r#"
+external fn inspect() returns Bool
+Canvas dependency = canvas(1, 1)
+output(inspect())
+"#;
+    let suffix = r#"
+static uint8_t blend_channel(uint8_t source, uint8_t target, uint8_t alpha) {
+    return (uint8_t)((source * alpha + target * (255 - alpha) + 127) / 255);
+}
+
+bool inspect(void) {
+    for (int a = 0; a < 256; ++a) {
+        for (int s = 0; s < 256; ++s) {
+            for (int d = 0; d < 256; ++d) {
+                SkColor source = {(uint8_t)s, (uint8_t)(255 - d), (uint8_t)(255 - s), (uint8_t)a};
+                SkColor target = {(uint8_t)d, (uint8_t)s, (uint8_t)(255 - d), (uint8_t)(s + d)};
+                SkColor expected = {
+                    blend_channel(source.r, target.r, source.a),
+                    blend_channel(source.g, target.g, source.a),
+                    blend_channel(source.b, target.b, source.a),
+                    blend_channel(255, target.a, source.a)
+                };
+                uint32_t pixel = sk_color_pack(target);
+                sk_canvas_blend_pixel_at(&pixel, source);
+                if (pixel != sk_color_pack(expected)) return false;
+            }
+        }
+    }
+    return true;
+}
+"#;
+    for flags in [vec![], vec!["-O2"]] {
+        support::assert_lines(&execute_case(source, suffix, &flags), &["true"]);
+    }
+}
+
+#[test]
 fn alpha_overdraw_reproducer_matches_single_pixel() {
     for flags in [vec![], vec!["-O2"]] {
         let output = execute_case(
@@ -222,6 +260,15 @@ bool inspect(void) {
                         if (x * x + y * y <= r * r) sk_canvas_blend_pixel(&b, cx + x, cy + y, ink);
                 ok = ok && memcmp(a.pixels, b.pixels, 9 * 7 * sizeof(uint32_t)) == 0;
             }
+    /* At this scale, double rounds r*r - 1 to r*r. Only y = 0 covers
+     * column 64, which is the far edge of the circle. */
+    SkCanvas edge = sk_canvas_create(65, 2);
+    sk_canvas_clear(&edge, empty);
+    sk_canvas_fill_circle(&edge, (Vec2){-1073741760.0f, 0}, 1073741824.0f, ink);
+    ok = ok && edge.pixels[64] != sk_color_pack(empty)
+            && edge.pixels[65 + 63] != sk_color_pack(empty)
+            && edge.pixels[65 + 64] == sk_color_pack(empty);
+    sk_canvas_destroy(&edge);
     for (int left = -4; left <= 12; ++left)
         for (int top = -4; top <= 10; ++top)
             for (int width = 1; width <= 16; ++width) {
@@ -245,11 +292,11 @@ fn large_geometry_work_is_bounded_by_viewport_not_requested_extent() {
     let source =
         "external fn inspect() returns Bool\nCanvas dependency = canvas(1, 1)\noutput(inspect())";
     let c = support::generate(source);
-    let seam = "static void sk_canvas_blend_pixel(SkCanvas *canvas, int64_t x, int64_t y, SkColor source) {";
+    let seam = "static inline void sk_canvas_blend_pixel_at(uint32_t *pixel, SkColor source) {";
     assert_eq!(c.matches(seam).count(), 1);
-    let c = c.replace(
-        seam,
-        &format!("static uint64_t attempts = 0;\n{seam}\n    ++attempts;"),
+    let c = format!(
+        "static unsigned long long attempts;\n{}",
+        c.replace(seam, &format!("{seam}\n    ++attempts;"))
     );
     let suffix = r#"
 bool inspect(void) {
@@ -263,6 +310,10 @@ bool inspect(void) {
         attempts = 0;
         sk_canvas_fill_rect(&canvas, sk_rect(-extent / 2, -extent / 2, extent, extent), ink);
         ok = ok && attempts == 64;
+        attempts = 0;
+        sk_canvas_fill_rect(&canvas, sk_rect(-extent / 2, -extent / 2, extent, extent),
+                            (SkColor){255, 255, 255, 0});
+        ok = ok && attempts == 0;
         attempts = 0;
         sk_canvas_fill_circle(&canvas, (Vec2){0, 0}, extent, ink);
         ok = ok && attempts == 64;

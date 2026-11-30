@@ -3,9 +3,9 @@
 Build and run this project on Windows with a C compiler available:
 
 ```sh
-skadi-cli check
-skadi-cli build
-skadi-cli run
+skadi check
+skadi build
+skadi run
 ```
 
 Use WASD to move the circle, click to place it under the pointer, and press

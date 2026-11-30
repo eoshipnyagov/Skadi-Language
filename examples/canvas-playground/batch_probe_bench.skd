@@ -1,0 +1,47 @@
+external fn batch_bench_begin_case(i32 trial, i32 case_id)
+external fn batch_bench_begin_frame(Bool sample_frame) returns i32
+external fn batch_bench_begin_list()
+external fn batch_bench_done() returns Bool
+external fn batch_bench_is_batched() returns Bool
+
+new Image atlas = images.load_rgba8("assets/atlas.rgba", 64, 16) on error { return 1 }
+Canvas frame = canvas(960, 540)
+Window window = windows.open("Skadi - Canvas batch A/B", 960, 540)
+new Color background = color(12, 20, 34, 255)
+new SpriteDraw List commands = []
+
+iterate range(4) as trial {
+    iterate range(10) as index {
+        new Int case_id = index
+        if trial >= 2 {
+            case_id = 9 - index
+        }
+        new Int count = 256
+        iterate range(case_id div 2) as level {
+            count = count * 2
+        }
+        new ImageFilter filter = ImageFilter.Nearest
+        if case_id mod 2 == 1 {
+            filter = ImageFilter.Linear
+        }
+        new i32 trial_number = as_i32(trial) on error { return 2 }
+        new i32 case_number = as_i32(case_id) on error { return 2 }
+        batch_bench_begin_case(trial_number, case_number)
+        new Time started = now()
+        while window.is_open() and not batch_bench_done() {
+            new i32 frame_index = batch_bench_begin_frame(elapsed(started) >= 350ms)
+            frame.clear(background)
+            if batch_bench_is_batched() {
+                batch_bench_begin_list()
+                draw_batch_sprites(edit frame, view atlas, edit commands, count, frame_index / 60.0, filter)
+            } else {
+                draw_sprites(edit frame, view atlas, count, frame_index / 60.0, filter)
+            }
+            frame.text({x = 16, y = 16}, "SKADI / CANVAS BATCH A/B", Color.white, 2)
+            window.present(edit frame) on error { break }
+        }
+        if not batch_bench_done() {
+            return 3
+        }
+    }
+}

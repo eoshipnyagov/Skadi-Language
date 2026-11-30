@@ -1,0 +1,27 @@
+Canvas picture = canvas(320, 200)
+Window canvas_window = window.open("Skadi - Moving Rectangle", 320, 200) on error failure {
+    output("Could not open window: ", failure)
+    return 1
+}
+
+new Int x = 0
+while canvas_window.is_open() {
+    new Input controls = canvas_window.input
+    new ButtonState escape = controls.key(Key.Escape)
+    if escape.pressed {
+        break
+    }
+
+    picture.clear(Color.black)
+    picture.fill_rect(rect(x, 60, 100, 60), Color.white)
+    canvas_window.show(edit picture) on error failure {
+        if failure.reason == ErrorReason.Closed {
+            break
+        }
+        output("Could not show Canvas: ", failure)
+        return 2
+    }
+    x = (x + 1) mod 221
+    sleep(16ms)
+}
+return 0

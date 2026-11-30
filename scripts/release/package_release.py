@@ -62,13 +62,13 @@ def validate_static_musl(payload: bytes, target: str) -> None:
                     raise ValueError("musl release must be static: ELF requires a shared library")
 
 
-def release_entries(binary: Path, version: str, target: str) -> list[tuple[str, bytes, int]]:
+def release_entries(binary: Path, version: str, target: str, canvas_runtime: Path | None = None) -> list[tuple[str, bytes, int]]:
     if not binary.is_file():
         raise FileNotFoundError(f"release binary does not exist: {binary}")
     payload = binary.read_bytes()
     validate_static_musl(payload, target)
-    binary_name = "skadi-cli.exe" if "windows" in target else "skadi-cli"
-    root_name = f"skadi-cli-v{version}-{target}"
+    binary_name = "skadi.exe" if "windows" in target else "skadi"
+    root_name = f"skadi-v{version}-{target}"
     source_files = [
         ("LICENSE", ROOT / "LICENSE"),
         ("README.md", ROOT / "README.md"),
@@ -76,12 +76,29 @@ def release_entries(binary: Path, version: str, target: str) -> list[tuple[str, 
     ]
     entries = [
         (f"{root_name}/{binary_name}", payload, 0o755),
+        (f"{root_name}/{'skadi-cli.exe' if 'windows' in target else 'skadi-cli'}", payload, 0o755),
         (f"{root_name}/VERSION", f"{version}\n".encode(), 0o644),
     ]
     for archive_name, source in source_files:
         if not source.is_file():
             raise FileNotFoundError(f"required release file does not exist: {source}")
         entries.append((f"{root_name}/{archive_name}", source.read_bytes(), 0o644))
+    if target.endswith("-linux-musl"):
+        if canvas_runtime is None:
+            raise ValueError("Linux releases require --canvas-runtime with SDL3 headers and static library")
+        required = ["include/SDL3/SDL.h", "lib/libSDL3.a", "LICENSE-SDL.txt", "THIRD-PARTY-NOTICES.txt", "VERSION", "ARCH"]
+        for name in required:
+            if not (canvas_runtime / name).is_file():
+                raise ValueError(f"Canvas runtime is missing {name}")
+        arch = target.split("-")[0]
+        if (canvas_runtime / "ARCH").read_text().strip() != arch:
+            raise ValueError("Canvas runtime architecture does not match release target")
+        for file in sorted(canvas_runtime.rglob("*")):
+            if file.is_symlink():
+                raise ValueError(f"Canvas runtime contains a symlink: {file}")
+            if file.is_file():
+                name = file.relative_to(canvas_runtime).as_posix()
+                entries.append((f"{root_name}/skadi-runtime/{version}/sdl3/{name}", file.read_bytes(), 0o644))
     return sorted(entries, key=lambda entry: entry[0])
 
 
@@ -112,7 +129,7 @@ def write_tar_gz(path: Path, entries: list[tuple[str, bytes, int]]) -> None:
                     archive.addfile(info, io.BytesIO(payload))
 
 
-def package(binary: Path, target: str, raw_version: str, output_dir: Path) -> Path:
+def package(binary: Path, target: str, raw_version: str, output_dir: Path, canvas_runtime: Path | None = None) -> Path:
     version = normalize_version(raw_version)
     expected = workspace_version()
     if version != expected:
@@ -121,8 +138,8 @@ def package(binary: Path, target: str, raw_version: str, output_dir: Path) -> Pa
         )
     output_dir.mkdir(parents=True, exist_ok=True)
     suffix = ".zip" if "windows" in target else ".tar.gz"
-    archive = output_dir / f"skadi-cli-v{version}-{target}{suffix}"
-    entries = release_entries(binary, version, target)
+    archive = output_dir / f"skadi-v{version}-{target}{suffix}"
+    entries = release_entries(binary, version, target, canvas_runtime)
     if suffix == ".zip":
         write_zip(archive, entries)
     else:
@@ -164,6 +181,7 @@ def parser() -> argparse.ArgumentParser:
     package_cmd.add_argument("--target", required=True)
     package_cmd.add_argument("--version", required=True)
     package_cmd.add_argument("--output-dir", type=Path, required=True)
+    package_cmd.add_argument("--canvas-runtime", type=Path)
 
     checksums_cmd = commands.add_parser("checksums")
     checksums_cmd.add_argument("--dist-dir", type=Path, required=True)
@@ -182,7 +200,7 @@ def main() -> int:
             )
         result = version
     elif args.command == "package":
-        result = package(args.binary, args.target, args.version, args.output_dir)
+        result = package(args.binary, args.target, args.version, args.output_dir, args.canvas_runtime)
     else:
         result = write_checksums(args.dist_dir, args.output)
     print(result)

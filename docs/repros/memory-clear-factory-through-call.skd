@@ -1,0 +1,13 @@
+fn load(Memory arena_memory) returns Text {
+    place in arena_memory {
+        new Text value = concat("old", "value")
+        return value
+    }
+}
+fn reset(Memory region_memory) {
+    region_memory.clear()
+}
+Memory arena_memory = memory(1b, allow grow)
+new Text value = load(arena_memory)
+reset(arena_memory)
+output(value)

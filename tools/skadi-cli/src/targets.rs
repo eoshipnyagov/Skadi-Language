@@ -260,7 +260,7 @@ pub fn single_compiler_invocation(
 }
 
 pub fn detect_compiler(program: &str) -> bool {
-    Command::new(program).arg("--version").output().is_ok()
+    crate::process_io::output(Command::new(program).arg("--version")).is_ok()
 }
 
 pub fn shell_probe_hint() -> &'static str {
@@ -307,7 +307,7 @@ pub fn target_hint(triple: &str) -> &'static str {
             "Install x86_64-linux-gnu-gcc cross toolchain or clang with Linux target support."
         }
         "esp32-idf" => {
-            "Install ESP-IDF 5.4+, activate its environment so idf.py is in PATH, then run `skadi-cli embedded prepare` or `skadi-cli build --target esp32-idf`."
+            "Install ESP-IDF 5.4+, activate its environment so idf.py is in PATH, then run `skadi embedded prepare` or `skadi build --target esp32-idf`."
         }
         _ => "Install matching target toolchain and ensure compiler is available in PATH.",
     }

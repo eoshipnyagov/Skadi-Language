@@ -84,6 +84,7 @@ pub enum Builtin {
     AsU64,
     AsF32,
     AsF64,
+    AsInt,
     WrappingAdd,
     WrappingSub,
     WrappingMul,
@@ -103,6 +104,7 @@ pub enum Builtin {
     ColorHex,
     Rect,
     Canvas,
+    ImageLoadRgba8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -715,6 +717,13 @@ const BUILTIN_SPECS: &[BuiltinSpec] = &[
         enabled: true,
     },
     BuiltinSpec {
+        builtin: Builtin::AsInt,
+        name: "as_int",
+        arity: 1,
+        category: BuiltinCategory::SystemsBits,
+        enabled: true,
+    },
+    BuiltinSpec {
         builtin: Builtin::WrappingAdd,
         name: "wrapping_add",
         arity: 2,
@@ -844,6 +853,13 @@ const BUILTIN_SPECS: &[BuiltinSpec] = &[
         builtin: Builtin::Canvas,
         name: "canvas",
         arity: 2,
+        category: BuiltinCategory::Visual,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::ImageLoadRgba8,
+        name: "images.load_rgba8",
+        arity: 3,
         category: BuiltinCategory::Visual,
         enabled: true,
     },

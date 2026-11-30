@@ -1,0 +1,16 @@
+Canvas frame = canvas(480, 200)
+
+Window window = windows.open("Skadi tutorial", 480, 200)
+
+frame.clear(Color.terminal_black)
+
+frame.line({x = 32.0, y = 100.0}, {x = 96.0, y = 100.0}, Color.terminal_cyan)
+
+frame.text({x = 123.0, y = 88.0}, "Hello, Skadi!", Color.white, 3)
+
+frame.line({x = 384.0, y = 100.0}, {x = 448.0, y = 100.0}, Color.terminal_cyan)
+
+while window.is_open() {
+    window.present(edit frame)
+    sleep(16ms)
+}

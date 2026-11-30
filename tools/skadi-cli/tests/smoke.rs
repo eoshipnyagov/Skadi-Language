@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 fn cli_bin() -> PathBuf {
     PathBuf::from(
-        std::env::var("CARGO_BIN_EXE_skadi-cli")
-            .expect("CARGO_BIN_EXE_skadi-cli should be available for integration tests"),
+        std::env::var("CARGO_BIN_EXE_skadi")
+            .expect("CARGO_BIN_EXE_skadi should be available for integration tests"),
     )
 }
 
@@ -26,7 +26,7 @@ fn run_cli(cwd: &Path, args: &[&str]) -> std::process::Output {
         .current_dir(cwd)
         .args(args)
         .output()
-        .expect("skadi-cli process should start")
+        .expect("skadi process should start")
 }
 
 fn run_cli_with_input(cwd: &Path, args: &[&str], input: &str) -> std::process::Output {
@@ -37,7 +37,7 @@ fn run_cli_with_input(cwd: &Path, args: &[&str], input: &str) -> std::process::O
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("skadi-cli process should start");
+        .expect("skadi process should start");
     child
         .stdin
         .take()
@@ -46,7 +46,7 @@ fn run_cli_with_input(cwd: &Path, args: &[&str], input: &str) -> std::process::O
         .expect("debug commands should be written");
     child
         .wait_with_output()
-        .expect("skadi-cli process should finish")
+        .expect("skadi process should finish")
 }
 
 fn stdout_text(out: &std::process::Output) -> String {
@@ -74,13 +74,148 @@ fn host_compiler_ready() -> bool {
 }
 
 #[test]
+fn experimental_canvas_batch_runs_through_cli() {
+    if !host_compiler_ready() {
+        return;
+    }
+    let dir = unique_temp_dir("canvas_batch");
+    fs::create_dir(dir.join("nested")).unwrap();
+    fs::write(
+        dir.join("nested/Skadi.toml"),
+        "[package]\nname = \"nested_fixture\"\n[build]\nexperimental_canvas_batch = false\n",
+    )
+    .unwrap();
+    fs::write(dir.join("atlas.rgba"), [51_u8, 102, 153, 255]).unwrap();
+    fs::write(
+        dir.join("nested/main.skd"),
+        r#"
+struct SpriteDraw { Rect source Rect destination Angle angle Vec2 pivot ImageFilter filter }
+fn submit_probe(edit Canvas frame, view Image atlas, view SpriteDraw List commands, Int count) {
+    iterate range(count) as index {
+        new SpriteDraw command = commands[index]
+        frame.draw_image(view atlas, command.source, command.destination, command.angle, command.pivot, command.filter)
+    }
+}
+
+new Image atlas = images.load_rgba8("atlas.rgba", 1, 1) on error { return 1 }
+Canvas frame = canvas(260, 65)
+Canvas expected = canvas(260, 65)
+new SpriteDraw first = {source = rect(0, 0, 1, 1), destination = rect(12, 0, 64, 64), angle = 22.5deg, pivot = {x = 0.5, y = 0.5}, filter = ImageFilter.Nearest}
+new SpriteDraw second = {source = first.source, destination = rect(200, 0, 80, 45), angle = 90deg, pivot = {x = 0.5, y = 0.5}, filter = ImageFilter.Linear}
+new SpriteDraw List commands = [first, second]
+submit_probe(edit frame, view atlas, view commands, 0)
+if frame.checksum() != expected.checksum() { return 2 }
+submit_probe(edit frame, view atlas, view commands, 1)
+expected.draw_image(view atlas, first.source, first.destination, first.angle, first.pivot, first.filter)
+if frame.checksum() != expected.checksum() { return 3 }
+submit_probe(edit frame, view atlas, view commands, 2)
+expected.draw_image(view atlas, second.source, second.destination, second.angle, second.pivot, second.filter)
+output(frame.checksum() == expected.checksum())
+"#,
+    )
+    .unwrap();
+    for (manifest_on, setting, tiled) in [
+        (false, None, false),
+        (false, Some("1"), true),
+        (true, None, true),
+        (true, Some("0"), false),
+    ] {
+        let flag = if manifest_on { "experimental_canvas_batch = true\n" } else { "" };
+        fs::write(
+            dir.join("Skadi.toml"),
+            format!("[package]\nname = \"batch_fixture\"\n[build]\nentry = \"nested/main.skd\"\n{flag}"),
+        )
+        .unwrap();
+        let mut cli = Command::new(cli_bin());
+        cli.current_dir(&dir).arg("run");
+        if let Some(setting) = setting {
+            cli.env("SKADI_EXPERIMENTAL_CANVAS_BATCH", setting);
+        } else {
+            cli.env_remove("SKADI_EXPERIMENTAL_CANVAS_BATCH");
+        }
+        let out = cli.output().unwrap();
+        assert!(out.status.success(), "{}", stderr_text(&out));
+        assert_eq!(stdout_text(&out).lines().last(), Some("true"));
+        let generated = fs::read_to_string(dir.join("build/batch_fixture.c")).unwrap();
+        assert_eq!(
+            generated.contains("#define SK_CANVAS_OWNS_IMAGE_BATCH 1"),
+            tiled
+        );
+    }
+    let entry = dir.join("nested/main.skd");
+    let source = fs::read_to_string(&entry).unwrap();
+    for invalid_count in [-1, 3] {
+        let invalid = source.replace(
+            "submit_probe(edit frame, view atlas, view commands, 0)",
+            &format!("submit_probe(edit frame, view atlas, view commands, {invalid_count})"),
+        );
+        fs::write(&entry, invalid).unwrap();
+        let out = Command::new(cli_bin())
+            .current_dir(&dir)
+            .env("SKADI_EXPERIMENTAL_CANVAS_BATCH", "1")
+            .arg("run")
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "invalid count {invalid_count} was accepted");
+        assert!(
+            stderr_text(&out).contains("draw_image batch count is outside the command list"),
+            "{}",
+            stderr_text(&out),
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn native_optimization_manifest_reaches_the_host_compiler() {
+    let Some(cc) = ["gcc", "clang", "cc"].into_iter().find(|cc| {
+        Command::new(cc)
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }) else {
+        return;
+    };
+    let dir = unique_temp_dir("native_optimization");
+    fs::write(
+        dir.join("main.skd"),
+        "external fn optimized() returns Bool\noutput(optimized())\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("probe.c"),
+        "#include <stdbool.h>\nbool optimized(void) {\n#ifdef __OPTIMIZE__\nreturn true;\n#else\nreturn false;\n#endif\n}\n",
+    )
+    .unwrap();
+    let manifest = "[package]\nname = \"optimization_probe\"\n[build]\nentry = \"main.skd\"\n[native]\nsources = [\"probe.c\"]\n";
+    for (setting, expected) in [
+        ("", "false"),
+        ("optimization = 0\n", "false"),
+        ("optimization = 2\n", "true"),
+    ] {
+        fs::write(dir.join("Skadi.toml"), format!("{manifest}{setting}")).unwrap();
+        let output = run_cli(&dir, &["run", "--cc", cc]);
+        assert!(output.status.success(), "{}", stderr_text(&output));
+        assert_eq!(stdout_text(&output).lines().last(), Some(expected));
+    }
+    let debug = run_cli_with_input(&dir, &["debug", "--cc", cc, "--break", "main.skd:2"], "continue\n");
+    assert!(debug.status.success(), "{}", stderr_text(&debug));
+    assert!(stdout_text(&debug).lines().any(|line| line == "false"));
+
+    fs::write(dir.join("Skadi.toml"), format!("{manifest}optimization = 1\n")).unwrap();
+    let invalid = run_cli(&dir, &["check"]);
+    assert!(!invalid.status.success());
+    assert!(stderr_text(&invalid).contains("native.optimization"));
+}
+
+#[test]
 fn installed_cli_identity_and_help_match_supported_commands() {
     let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
     let version = run_cli(cwd, &["--version"]);
     assert!(version.status.success());
     assert_eq!(
         stdout_text(&version).trim(),
-        concat!("skadi-cli ", env!("CARGO_PKG_VERSION"))
+        concat!("skadi ", env!("CARGO_PKG_VERSION"))
     );
 
     let help = run_cli(cwd, &["--help"]);
@@ -110,6 +245,24 @@ fn installed_cli_identity_and_help_match_supported_commands() {
 }
 
 #[test]
+fn compatibility_binary_and_non_interactive_tui_are_explicit() {
+    let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let old = Command::new(env!("CARGO_BIN_EXE_skadi-cli"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(old.status.success());
+    assert_eq!(
+        stdout_text(&old).trim(),
+        concat!("skadi ", env!("CARGO_PKG_VERSION"))
+    );
+    let tui = run_cli(cwd, &["tui"]);
+    assert!(!tui.status.success());
+    assert!(stderr_text(&tui).contains("interactive terminal"));
+    assert!(!stdout_text(&tui).contains('\x1b'));
+}
+
+#[test]
 fn canvas_input_showcase_checks_formats_and_builds_through_cli() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -125,7 +278,7 @@ fn canvas_input_showcase_checks_formats_and_builds_through_cli() {
         let result = run_cli(&project, args);
         assert!(
             result.status.success(),
-            "skadi-cli {} failed: {}{}",
+            "skadi {} failed: {}{}",
             args.join(" "),
             stdout_text(&result),
             stderr_text(&result)
@@ -135,7 +288,7 @@ fn canvas_input_showcase_checks_formats_and_builds_through_cli() {
         let build = run_cli(&project, &["build"]);
         assert!(
             build.status.success(),
-            "skadi-cli build failed: {}{}",
+            "skadi build failed: {}{}",
             stdout_text(&build),
             stderr_text(&build)
         );
@@ -185,7 +338,7 @@ fn doctor_and_target_list_smoke() {
         stderr_text(&debug_help)
     );
     let debug_help_out = stdout_text(&debug_help);
-    assert!(debug_help_out.contains("skadi-cli debug"));
+    assert!(debug_help_out.contains("skadi debug"));
     assert!(debug_help_out.contains("continue (c), step (s), quit (q)"));
 
     let _ = fs::remove_dir_all(temp);

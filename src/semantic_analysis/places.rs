@@ -91,6 +91,7 @@ pub(super) fn field_type(
             | (ValueType::Vec3, "x" | "y" | "z")
             | (ValueType::Vec4, "x" | "y" | "z" | "w")
             | (ValueType::Rect, "x" | "y" | "width" | "height") => ValueType::Float,
+            (ValueType::Color, "r" | "g" | "b" | "a") => ValueType::Int,
             (ValueType::Struct(owner), _) => {
                 let info = structs.get(owner).ok_or_else(|| {
                     sem_err(SEM_TYPE_MISMATCH, format!("unknown struct type '{owner}'."))

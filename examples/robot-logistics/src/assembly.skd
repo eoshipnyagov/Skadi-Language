@@ -1,0 +1,193 @@
+struct Assembly {
+    Int bodies
+    Int drives
+    Int electronics
+    Int head
+    Int count
+    Int steps
+    Int notice
+    Bool powered
+}
+
+fn new_assembly() returns Assembly {
+    return {bodies = 0, count = 0, drives = 0, electronics = 0, head = 0, notice = 0, powered = false, steps = 0}
+}
+
+fn assembly_load() returns Int {
+    return 4
+}
+
+fn assembly_period(Int recipe) returns Int {
+    if recipe == 4 {
+        return 80
+    }
+    return 40
+}
+
+fn queue_assembly(edit Assembly assembly, edit Int List orders, edit Station List stations, Int recipe) returns Int {
+    if recipe < 1 or recipe > 4 {
+        return 0
+    }
+    if assembly.count >= len(orders) {
+        return 1
+    }
+    if recipe == 4 {
+        if assembly.bodies == 0 or assembly.drives == 0 or assembly.electronics == 0 {
+            return 3
+        }
+        assembly.bodies = assembly.bodies - 1
+        assembly.drives = assembly.drives - 1
+        assembly.electronics = assembly.electronics - 1
+    } else {
+        new Station module = stations[0]
+        new Int iron = 2
+        new Int quartz = 0
+        if recipe == 3 {
+            iron = 1
+            quartz = 2
+        }
+        if module.ore < iron or module.quartz < quartz {
+            return 2
+        }
+        module.ore = module.ore - iron
+        module.quartz = module.quartz - quartz
+        stations[0] = module
+    }
+    new Int tail = (assembly.head + assembly.count) mod len(orders)
+    orders[tail] = recipe
+    assembly.count = assembly.count + 1
+    return 4
+}
+
+fn tick_assembly(edit Assembly assembly, view Int List orders, Station module, edit Robot List robots, Int available) returns Int {
+    assembly.powered = available >= assembly_load()
+    if assembly.count == 0 or not assembly.powered {
+        return 0
+    }
+    new Int recipe = orders[assembly.head]
+    assembly.steps = assembly.steps + 1
+    if assembly.steps < assembly_period(recipe) {
+        return 0
+    }
+    if recipe == 1 {
+        assembly.bodies = assembly.bodies + 1
+    }
+    if recipe == 2 {
+        assembly.drives = assembly.drives + 1
+    }
+    if recipe == 3 {
+        assembly.electronics = assembly.electronics + 1
+    }
+    if recipe == 4 {
+        new Int bay = len(robots) - 3
+        new Float x = module.x + (bay mod 5 - 2) * 20
+        new Float y = module.y + 95.0 + bay div 5 mod 5 * 18
+        robots.push(new_robot(x, y))
+    }
+    assembly.head = (assembly.head + 1) mod len(orders)
+    assembly.count = assembly.count - 1
+    assembly.steps = 0
+    return recipe
+}
+
+fn over_assembly(Float x, Float y) returns Bool {
+    return x >= 634 and x < 942 and y >= 182 and y < 422
+}
+
+fn assembly_button_at(Float x, Float y) returns Int {
+    if x < 646 or x >= 930 {
+        return 0
+    }
+    if y >= 229 and y < 255 {
+        return 1
+    }
+    if y >= 256 and y < 282 {
+        return 2
+    }
+    if y >= 283 and y < 309 {
+        return 3
+    }
+    if y >= 310 and y < 336 {
+        return 4
+    }
+    return 0
+}
+
+fn assembly_recipe_name(Int recipe) returns Text {
+    if recipe == 1 {
+        return "Корпус"
+    }
+    if recipe == 2 {
+        return "Привод"
+    }
+    if recipe == 3 {
+        return "Электроника"
+    }
+    return "Робот"
+}
+
+fn draw_assembly_recipe(edit Canvas frame, Int recipe, Text cost, Bool affordable) {
+    new Int y = 229 + (recipe - 1) * 27
+    new Color fill = color_hex("#20313a", 255)
+    new Color price = Color.terminal_yellow
+    if affordable {
+        fill = color_hex("#28594f", 255)
+        price = Color.white
+    }
+    frame.fill_rect(rect(646, y, 284, 26), fill)
+    frame.text({x = 653, y = y + 9}, assembly_recipe_name(recipe), Color.white)
+    frame.text({x = 752, y = y + 9}, cost, price)
+}
+
+fn draw_assembly(edit Canvas frame, Assembly assembly, view Int List orders, Station module, Bool paused) {
+    frame.fill_rect(rect(634, 182, 308, 240), color_hex("#14232c", 255))
+    frame.rect(rect(634, 182, 308, 240), Color.terminal_cyan)
+    frame.text({x = 646, y = 191}, "СБОРКА В МОДУЛЕ", Color.white, 2)
+    frame.text({x = 646, y = 213}, "Корп.", Color.terminal_cyan)
+    frame.text({x = 683, y = 213}, to_text(assembly.bodies), Color.white)
+    frame.text({x = 718, y = 213}, "Прив.", Color.terminal_cyan)
+    frame.text({x = 755, y = 213}, to_text(assembly.drives), Color.white)
+    frame.text({x = 790, y = 213}, "Электр.", Color.terminal_cyan)
+    frame.text({x = 841, y = 213}, to_text(assembly.electronics), Color.white)
+    new Bool room = assembly.count < len(orders)
+    draw_assembly_recipe(edit frame, 1, "2 железа", room and module.ore >= 2)
+    draw_assembly_recipe(edit frame, 2, "2 железа", room and module.ore >= 2)
+    draw_assembly_recipe(edit frame, 3, "1 железо + 2 кварца", room and module.ore >= 1 and module.quartz >= 2)
+    draw_assembly_recipe(edit frame, 4, "По 1 каждого компонента", room and assembly.bodies > 0 and assembly.drives > 0 and assembly.electronics > 0)
+    frame.text({x = 646, y = 345}, "В очереди:", Color.terminal_cyan)
+    frame.text({x = 722, y = 345}, to_text(assembly.count), Color.white)
+    frame.text({x = 736, y = 345}, "/", Color.terminal_cyan)
+    frame.text({x = 748, y = 345}, to_text(len(orders)), Color.white)
+    if assembly.count > 0 {
+        new Int recipe = orders[assembly.head]
+        new Int period = assembly_period(recipe)
+        frame.text({x = 784, y = 345}, assembly_recipe_name(recipe), Color.white)
+        frame.fill_rect(rect(646, 362, 284, 5), Color.black)
+        frame.fill_rect(rect(646, 362, assembly.steps * 284.0 / period, 5), Color.terminal_cyan)
+        new Text state = "До завершения:"
+        if not assembly.powered {
+            state = "Ожидает 4 ед. мощности"
+        }
+        if paused {
+            state = "Пауза"
+        }
+        frame.text({x = 646, y = 376}, state, Color.terminal_yellow)
+        if assembly.powered and not paused {
+            frame.text({x = 758, y = 376}, to_text(yard_step() * (period - assembly.steps)), Color.white)
+        }
+    }
+    new Text notice = "Материалы списываются при заказе"
+    if assembly.notice == 1 {
+        notice = "Очередь заполнена"
+    }
+    if assembly.notice == 2 {
+        notice = "Не хватает железа или кварца"
+    }
+    if assembly.notice == 3 {
+        notice = "Сначала соберите три компонента"
+    }
+    if assembly.notice == 4 {
+        notice = "Заказ добавлен"
+    }
+    frame.text({x = 646, y = 398}, notice, Color.terminal_cyan)
+}

@@ -1481,8 +1481,24 @@ pub(super) fn ensure_codegen_supported_for_backend(
     options: CodegenOptions,
     recursive_lists: bool,
 ) -> Result<(), String> {
-    if !recursive_lists && program.statements.iter().any(|statement| stmt_uses_expression(statement, expression_uses_applied_math)) {
-        return Err("[SC-CG-301] applied angle/vector/duration helpers require the Unicode backend.".into());
+    if !recursive_lists
+        && program
+            .statements
+            .iter()
+            .any(|statement| stmt_uses_expression(statement, expression_uses_applied_math))
+    {
+        return Err(
+            "[SC-CG-301] applied angle/vector/duration helpers require the Unicode backend.".into(),
+        );
+    }
+    if !recursive_lists
+        && program.statements.iter().any(|statement| {
+            stmt_uses_expression(statement, |expr| {
+                expression_contains_call(expr, |name| name == "images.load_rgba8")
+            })
+        })
+    {
+        return Err("[SC-CG-301] Image and Canvas.draw_image require the Unicode backend.".into());
     }
     for statement in &program.statements {
         if let Statement::StructDecl { name, fields, .. } = statement
@@ -2505,14 +2521,14 @@ pub fn transpile_program_to_c_with_options(
             out.push_str(include_str!("applied_math.c"));
         }
     }
+    if needs_window_runtime || needs_memory_runtime || needs_task_runtime || options.debug_probes {
+        emit_thread_local_support(&mut out);
+    }
     if needs_visual_runtime {
         emit_visual_runtime(&mut out, needs_window_runtime);
     }
     if needs_time_runtime {
         emit_time_runtime(&mut out, options.target);
-    }
-    if needs_memory_runtime || needs_task_runtime || options.debug_probes {
-        emit_thread_local_support(&mut out);
     }
     if options.debug_probes {
         emit_debug_runtime(&mut out);
@@ -3385,6 +3401,7 @@ pub(super) fn program_uses_visual_runtime(program: &Program) -> bool {
             "Color"
                 | "Rect"
                 | "Canvas"
+                | "Image"
                 | "Window"
                 | "Input"
                 | "MouseInput"
@@ -3408,7 +3425,7 @@ pub(super) fn program_uses_visual_runtime(program: &Program) -> bool {
                         Expression::Call { name, .. }
                             if matches!(
                                 name.as_str(),
-                                "color" | "color_hex" | "rect" | "canvas" | "windows.open"
+                                "color" | "color_hex" | "rect" | "canvas" | "windows.open" | "window.open" | "images.load_rgba8"
                             )
                     )
                     || on_error
@@ -3501,7 +3518,7 @@ pub(super) fn program_uses_window_runtime(program: &Program) -> bool {
                 declared_type.as_deref().map(window_type).unwrap_or(false)
                     || matches!(
                         value.as_ref(),
-                        Expression::Call { name, .. } if name == "windows.open"
+                        Expression::Call { name, .. } if matches!(name.as_str(), "windows.open" | "window.open")
                     )
                     || on_error
                         .as_deref()
@@ -5490,6 +5507,18 @@ fn emit_statement_body(
                     return;
                 }
             }
+            let object_is_color = declared
+                .get(object)
+                .map(|ty| normalize_type_token(ty) == "Color")
+                .unwrap_or(false);
+            if object_is_color {
+                let id = state.next_id();
+                out.push_str(&format!(
+                    "{pad}{{ SkInt sk_color_component_{id} = {}; if (sk_color_component_{id} < 0 || sk_color_component_{id} > 255) sk_visual_panic(\"color components must be in 0..255\"); {object}.{field} = (uint8_t)sk_color_component_{id}; }}\n",
+                    emit_expr(value, declared)
+                ));
+                return;
+            }
             out.push_str(&pad);
             if object == "my" {
                 out.push_str("my->");
@@ -6248,7 +6277,7 @@ fn emit_statement_body(
                 out.push_str("}\n");
                 return;
             }
-            if let Some((window, method @ ("present" | "close"))) = call_name.split_once('.')
+            if let Some((window, method @ ("present" | "show" | "close"))) = call_name.split_once('.')
                 && let Some(window_type) = declared.get(window)
                 && normalize_type_token(window_type.strip_suffix("@borrow").unwrap_or(window_type))
                     == "Window"
@@ -6260,7 +6289,7 @@ fn emit_statement_body(
                 };
                 out.push_str(&pad);
                 out.push_str("if (");
-                out.push_str(if method == "present" {
+                out.push_str(if matches!(method, "present" | "show") {
                     "sk_window_present"
                 } else {
                     "sk_window_close"
@@ -8584,7 +8613,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     emit_expr(&args[1], declared)
                 );
             }
-            if name == "windows.open" && args.len() == 3 {
+            if matches!(name.as_str(), "windows.open" | "window.open") && args.len() == 3 {
                 return format!(
                     "sk_window_open({}, {}, {})",
                     emit_text_operand(
@@ -8696,7 +8725,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     "circle" => "sk_canvas_circle",
                     "fill_circle" => "sk_canvas_fill_circle",
                     "checksum" => "sk_canvas_checksum",
-                    "present" => "sk_window_present",
+                    "present" | "show" => "sk_window_present",
                     "is_open" => "sk_window_is_open",
                     "close" => "sk_window_close",
                     _ => "",

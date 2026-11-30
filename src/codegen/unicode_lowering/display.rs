@@ -2,6 +2,36 @@
 use super::*;
 
 impl Lowerer {
+    pub(super) fn output_may_edit(&self, expression: &Expression) -> bool {
+        match expression {
+            Expression::EditBorrow(_) => true,
+            Expression::Call { name, args } => {
+                name.rsplit_once('.')
+                    .is_some_and(|(_, method)| matches!(method, "push" | "pop" | "reset" | "clear"))
+                    || self.callable(name).is_ok_and(|(_, receiver)| {
+                        matches!(receiver, Some(Expression::EditBorrow(_)))
+                    })
+                    || args.iter().any(|arg| self.output_may_edit(arg))
+            }
+            Expression::BinaryOp { left, right, .. } => {
+                self.output_may_edit(left)
+                    || right
+                        .as_deref()
+                        .is_some_and(|value| self.output_may_edit(value))
+            }
+            Expression::Index { base, index } => {
+                self.output_may_edit(base) || self.output_may_edit(index)
+            }
+            Expression::ListLiteral(items) | Expression::RunTask { args: items, .. } => {
+                items.iter().any(|item| self.output_may_edit(item))
+            }
+            Expression::StructConstruction { fields } => {
+                fields.values().any(|value| self.output_may_edit(value))
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn output_list(&mut self, value: &Value, status: &str) -> Result<(), String> {
         self.needs_list_output = true;
         let element = self

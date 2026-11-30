@@ -1,0 +1,19 @@
+external fn board_result(i32 total)
+
+fn consume(Channel(i32) ticks) returns i32 {
+    new i32 total = 0
+    while total < 3 {
+        total = total + ticks.receive()
+    }
+    return total
+}
+
+Channel(i32) ticks = channel(4)
+Task(i32) worker = run consume(ticks)
+Interrupt timer = interrupts.periodic(250ms)
+on interrupt timer {
+    ticks.try_send(1)
+}
+new i32 total = wait worker
+ticks.close()
+board_result(total)

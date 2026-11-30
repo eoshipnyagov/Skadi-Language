@@ -1,0 +1,11 @@
+[package]
+name = "canvas_playground_linux"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "src/main.skd"
+experimental_canvas_batch = true
+
+[native]
+optimization = 2

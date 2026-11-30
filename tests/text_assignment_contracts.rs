@@ -295,7 +295,7 @@ fn file_read_all_through_edit_replaces_owned_text() {
     run(
         r#"
 fn load(edit Text value, edit File file) {
-    value = file.read_all() on error { return 0 }
+    value = file.read_all() on error { return }
 }
 write("data.txt", "hello")
 new File file = fs.open("data.txt", FileMode.Read) on error { return 1 }

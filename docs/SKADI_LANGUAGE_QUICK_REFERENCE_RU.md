@@ -79,6 +79,10 @@ Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on e
 
 Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 
+Списки и struct-литералы могут занимать несколько строк: внутри `[...]` и
+`{...}` перевод строки — layout. Formatter оставляет короткие литералы в одну
+строку, а длиннее 120 колонок разбивает по элементу на строку.
+
 ## Операторы и выражения
 
 | Группа | Формы | Результат/правило |
@@ -269,8 +273,12 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 |---|---|---:|
 | `as_i8`, `as_i16`, `as_i32`, `as_i64` | Проверяемое numeric-преобразование в signed fixed-width target через объявление/assignment с `on error`; float должен быть конечным и целым | Experimental |
 | `as_u8`, `as_u16`, `as_u32`, `as_u64` | Проверяемое numeric-преобразование в unsigned fixed-width target через объявление/assignment с `on error`; без усечения и modulo | Experimental |
+| `as_int` | Проверяемое преобразование в целевой `Int` через объявление/assignment с `on error`; float должен быть конечным, целым и помещаться в ширину `Int` | Experimental |
 | `as_f32` | Проверяемое сужение конечного numeric-значения через объявление/assignment с `on error` | Experimental |
 | `as_f64` | Безопасное расширение numeric-значения в `f64` | Experimental |
+
+Дробное значение в `Int` — только явно: `as_int(floor(...))`, `as_int(trunc(...))`
+или `as_int(round(...))`; отдельной усекающей конверсии нет.
 
 ## Time, Memory, Task и Channel
 
@@ -328,6 +336,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `color(r, g, b, a)` | Создать `Color` из RGBA `0..255` |
 | `color_hex("#rrggbb", a)` | Создать `Color` из hex и alpha |
 | `Color.terminal_blue` | Мягкая 16-цветная терминальная палитра |
+| `Color.r`, `Color.g`, `Color.b`, `Color.a` | Каналы `0..255` как `Int`; запись проверяет диапазон (`SC-RT-330`) |
 | `rect(x, y, width, height)` | Создать `Rect` |
 | `canvas(width, height)` | Создать software `Canvas` |
 | `canvas.clear(color)` | Очистить кадр |
@@ -362,7 +371,8 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `allow grow` вне `memory(...)` | Не является общей языковой формой |
 | Channel `select` и `try_receive` | Future |
 | async/await, futures, task groups | Future |
-| `Matrix2D`, Canvas images/ordered events/text input и non-Windows Window | Future |
+| `Image`, `images.load_rgba8`, `Canvas.draw_image` | Desktop Unicode backend; готовый RGBA8, масштаб, поворот, Nearest/Linear |
+| `Matrix2D`, Canvas ordered events/text input и non-Windows Window | Future |
 | Generics, decorators, operator overloading | Conscious non-goals текущего языка |
 
 Подробности: [полная справка](language-reference.md) и

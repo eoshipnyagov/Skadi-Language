@@ -55,6 +55,36 @@ fn e2e_quick_run_relative_file_spaces_and_exact_arguments() {
 }
 
 #[test]
+fn e2e_project_run_forwards_exact_arguments_after_separator() {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let workspace = support::Workspace::new();
+    manifest(&workspace.0, "main.skd");
+    fs::write(
+        workspace.0.join("main.skd"),
+        "new Text List values = args() on error { return 1 }\noutput(len(values))\niterate values as value { output(value) }\n",
+    )
+    .unwrap();
+
+    let mut command = vec!["run", "--target", "host", "--cc", &cc, "--"];
+    let arguments = [
+        "--headless",
+        "",
+        "two words",
+        "quote\"here",
+        "x\\y",
+        "\u{1f642}",
+        "--",
+        "--cc",
+    ];
+    command.extend(arguments);
+    let mut expected = vec!["8"];
+    expected.extend(arguments);
+    run_lines(&cli(&workspace.0, &command), &expected);
+}
+
+#[test]
 fn e2e_diamond_alias_imports() {
     let workspace = support::Workspace::new();
     fs::create_dir(workspace.0.join("src")).unwrap();

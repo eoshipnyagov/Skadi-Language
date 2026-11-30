@@ -29,6 +29,59 @@ fn e2e_checked_conversions_reject_fractional_nan_infinite_and_out_of_range() {
 }
 
 #[test]
+fn e2e_as_int_requires_integral_value_inside_int_range() {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let source = r#"
+fn probe() returns Int {
+new Int target = 7
+target = as_int(1.25) on error { output("fractional") }
+output(target == 7)
+target = as_int(sqrt(-1.0)) on error { output("nan") }
+output(target == 7)
+target = as_int(root(0.0, -1.0)) on error { output("infinite") }
+output(target == 7)
+target = as_int(2147483648.0) on error { output("range") }
+output(target == 7)
+target = as_int(42.0) on error { return 1 }
+output(target == 42)
+new i64 source = 12
+target = as_int(source) on error { return 2 }
+output(target == 12)
+new u64 huge = 18446744073709551615
+target = as_int(huge) on error { output("unsigned-range") }
+output(target == 12)
+return 0
+}
+probe()
+"#;
+    let c = support::generate(source);
+    for flags in [vec![], vec!["-O2"]] {
+        let workspace = support::Workspace::new();
+        let exe =
+            support::build(&cc, &c, &workspace.0, &flags).unwrap_or_else(|error| panic!("{error}"));
+        support::assert_lines(
+            &support::execute(&exe, &workspace.0, &[], ""),
+            &[
+                "fractional",
+                "true",
+                "nan",
+                "true",
+                "infinite",
+                "true",
+                "range",
+                "true",
+                "true",
+                "true",
+                "unsigned-range",
+                "true",
+            ],
+        );
+    }
+}
+
+#[test]
 fn e2e_fixed_width_arithmetic_and_bit_failures_report_runtime_codes() {
     let Some(cc) = support::compiler() else {
         return;

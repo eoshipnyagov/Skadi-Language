@@ -316,6 +316,181 @@ bool verify_win32_input(void) {
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "true");
 }
 
+#[cfg(windows)]
+#[test]
+fn win32_skadi_task_owns_canvas_and_retries_partial_present() {
+    let Some(compiler) = find_c_compiler() else {
+        return;
+    };
+    let program = semantic_ok(
+        r#"
+external fn verify_present() returns Bool
+external fn remember_main_thread()
+fn include_window_runtime() {
+    Window window = windows.open("unused", 32, 24)
+    window.close()
+}
+fn render_frame() returns Int {
+    if verify_present() {
+        return 1
+    }
+    return 0
+}
+remember_main_thread()
+Task(Int) rendering = run render_frame()
+new Int verified = wait rendering
+output(verified == 1)
+"#,
+    );
+    let c = transpile_program_to_c(&program);
+    let seam = "static int64_t sk_window_present(SkWindow *window, SkCanvas *canvas) {";
+    assert_eq!(c.matches(seam).count(), 1);
+    let hook = r#"
+static unsigned uploads;
+static int upload_x, upload_y, upload_width, upload_height;
+static int upload_stride_width, upload_band_height;
+static uint32_t upload_pixel;
+static bool fail_upload;
+
+static int observe_upload(HDC dc, int x, int y, int width, int height,
+        int sx, int sy, int sw, int sh, const void *pixels,
+        const BITMAPINFO *band, UINT use, DWORD operation) {
+    ++uploads;
+    upload_x = x;
+    upload_y = y;
+    upload_width = width;
+    upload_height = height;
+    upload_stride_width = band->bmiHeader.biWidth;
+    upload_band_height = band->bmiHeader.biHeight;
+    upload_pixel = ((const uint32_t *)pixels)[sx];
+    if (fail_upload) return GDI_ERROR;
+    return StretchDIBits(dc, x, y, width, height, sx, sy, sw, sh,
+                         pixels, band, use, operation);
+}
+#define StretchDIBits observe_upload
+"#;
+    let c = c.replacen(seam, &format!("{hook}{seam}"), 1);
+    let suffix = r#"
+static DWORD main_thread;
+
+void remember_main_thread(void) {
+    main_thread = GetCurrentThreadId();
+}
+
+bool verify_present(void) {
+    if (!main_thread || GetCurrentThreadId() == main_thread) return false;
+    SkWindow window = sk_window_open("Skadi present test", 32, 24);
+    SkCanvas frame = sk_canvas_create(32, 24);
+    SkColor background = {12, 25, 38, 255};
+    SkColor foreground = {101, 147, 219, 255};
+    sk_canvas_clear(&frame, background);
+    bool ok = sk_window_present(&window, &frame) == 0 &&
+        uploads == 1 && upload_width == 32 && upload_height == 24 &&
+        frame.damage.right == 0;
+
+    ok = sk_window_present(&window, &frame) == 0 && uploads == 1 && ok;
+    sk_canvas_fill_rect(&frame, (SkRect){7, 9, 3, 2}, foreground);
+    ok = sk_window_present(&window, &frame) == 0 &&
+        uploads == 2 && upload_x == 7 && upload_y == 9 &&
+        upload_width == 3 && upload_height == 2 &&
+        upload_stride_width == 32 && upload_band_height == -2 &&
+        upload_pixel == sk_color_pack(foreground) && frame.damage.right == 0 && ok;
+
+    InvalidateRect(window.state->hwnd, NULL, FALSE);
+    UpdateWindow(window.state->hwnd);
+    ok = sk_window_present(&window, &frame) == 0 &&
+        uploads == 3 && upload_x == 0 && upload_y == 0 &&
+        upload_width == 32 && upload_height == 24 && ok;
+
+    sk_canvas_fill_rect(&frame, (SkRect){18, 3, 2, 4}, foreground);
+    fail_upload = true;
+    ok = sk_window_present(&window, &frame) == 2 &&
+        uploads == 4 && frame.damage.left == 18 && frame.damage.right == 20 && ok;
+    fail_upload = false;
+    ok = sk_window_present(&window, &frame) == 0 &&
+        uploads == 5 && upload_x == 18 && upload_y == 3 &&
+        upload_width == 2 && upload_height == 4 && frame.damage.right == 0 && ok;
+
+    SkCanvas replacement = sk_canvas_create(32, 24);
+    sk_canvas_fill_rect(&replacement, (SkRect){4, 6, 1, 1}, foreground);
+    /* Model allocator address reuse without depending on the allocator. */
+    window.state->presented_pixels = (uintptr_t)replacement.pixels;
+    ok = sk_window_present(&window, &replacement) == 0 &&
+        uploads == 6 && upload_width == 32 && upload_height == 24 && ok;
+
+    /* The original Canvas also needs a full upload after the window switches back. */
+    ok = sk_window_present(&window, &frame) == 0 &&
+        uploads == 7 && upload_width == 32 && upload_height == 24 && ok;
+    SkCanvas moved = sk_canvas_move(&frame);
+    ok = sk_window_present(&window, &moved) == 0 && uploads == 7 && ok;
+
+    SkInt checksum = sk_canvas_checksum(&moved);
+    sk_canvas_fill_circle(&moved, (Vec2){-4, -4}, 5, foreground);
+    ok = sk_canvas_checksum(&moved) == checksum &&
+        sk_window_present(&window, &moved) == 0 && uploads == 7 && ok;
+    sk_canvas_fill_circle(&moved, (Vec2){-3, -4}, 5, foreground);
+    ok = sk_canvas_checksum(&moved) != checksum &&
+        sk_window_present(&window, &moved) == 0 && uploads == 8 &&
+        upload_x == 0 && upload_y == 0 && upload_width == 1 && upload_height == 1 && ok;
+
+    checksum = sk_canvas_checksum(&moved);
+    sk_canvas_line(&moved, (Vec2){-4, 1}, (Vec2){1, -4}, background);
+    ok = sk_canvas_checksum(&moved) == checksum &&
+        sk_window_present(&window, &moved) == 0 && uploads == 8 && ok;
+    sk_canvas_line(&moved, (Vec2){4, -4}, (Vec2){-4, 4}, background);
+    ok = sk_canvas_checksum(&moved) != checksum &&
+        sk_window_present(&window, &moved) == 0 && uploads == 9 &&
+        upload_x == 0 && upload_y == 0 && upload_width == 1 && upload_height == 1 && ok;
+
+    const uint8_t texel[] = {51, 102, 153, 255};
+    SkRgba8ImageView atlas = {texel, sizeof(texel), 4, 1, 1};
+    const SkImageDrawCommand sprites[] = {
+        {{0, 0, 1, 1}, {12, 8, 4, 4}, 0, {0, 0}, SK_IMAGE_NEAREST},
+        {{0, 0, 1, 1}, {17, 10, 2, 2}, 0, {0, 0}, SK_IMAGE_LINEAR}
+    };
+    SkImageBatch batch;
+    sk_image_batch_init(&batch, 1);
+    ok = sk_canvas_draw_image_batch(&batch, &moved, atlas, sprites, 2) == SK_IMAGE_BATCH_OK &&
+        batch.worker_count == 1 && batch.active_tile_count == 2 && batch.next_tile > 2 && ok;
+    fail_upload = true;
+    ok = sk_window_present(&window, &moved) == 2 && uploads == 10 &&
+        upload_x == 12 && upload_y == 8 && upload_width == 7 && upload_height == 4 &&
+        upload_stride_width == 32 && upload_band_height == -4 &&
+        upload_pixel == UINT32_C(0xff336699) && moved.damage.right == 19 && ok;
+    fail_upload = false;
+    SkImageDrawCommand more[] = {sprites[0], sprites[1]};
+    more[0].destination.y = 13;
+    more[1].destination.x = 18;
+    more[1].destination.y = 14;
+    ok = sk_canvas_draw_image_batch(&batch, &moved, atlas, more, 2) == SK_IMAGE_BATCH_OK &&
+        batch.active_tile_count > 1 && ok;
+    ok = sk_window_present(&window, &moved) == 0 && uploads == 11 &&
+        upload_x == 12 && upload_y == 8 && upload_width == 8 && upload_height == 9 &&
+        upload_stride_width == 32 && upload_band_height == -9 &&
+        upload_pixel == UINT32_C(0xff336699) && moved.damage.right == 0 && ok;
+    ok = sk_window_present(&window, &moved) == 0 && uploads == 11 && ok;
+    sk_image_batch_destroy(&batch);
+
+    sk_canvas_destroy(&replacement);
+    sk_canvas_destroy(&moved);
+    sk_window_destroy(&window);
+    return ok;
+}
+"#;
+    let raster = include_str!("../src/codegen/canvas_image.c");
+    let batch = include_str!("../src/codegen/canvas_image_batch.c");
+    let run = compile_and_run(
+        compiler,
+        &format!("{c}\n{raster}\n#define SK_IMAGE_TILE_WIDTH 4\n#define SK_IMAGE_TILE_HEIGHT 4\n{batch}\n{suffix}"),
+    );
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "true");
+}
+
 #[test]
 fn canvas_frontend_accepts_palette_hex_and_shape_primitives() {
     let program = semantic_ok(HEADLESS_SCENE);

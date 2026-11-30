@@ -1,0 +1,368 @@
+struct Landing {
+    Int scraped
+    Int sorted
+    Int mined
+    Int processed
+    Int point_seed
+}
+
+fn new_landing() returns Landing {
+    return {mined = 0, point_seed = 97, processed = 0, scraped = 0, sorted = 0}
+}
+
+fn panel_output() returns Int {
+    return 4
+}
+
+fn daylight_phase(Int tick) returns Int {
+    new Int phase = tick mod 3600
+    if phase < 2600 {
+        return 0
+    }
+    if phase < 2800 {
+        return 1
+    }
+    if phase < 3400 {
+        return 2
+    }
+    return 3
+}
+
+fn solar_output(Int phase) returns Int {
+    if phase == 2 {
+        return 0
+    }
+    if phase == 1 or phase == 3 {
+        return panel_output() div 2
+    }
+    return panel_output()
+}
+
+fn quarry_load() returns Int {
+    return 3
+}
+
+fn processor_load() returns Int {
+    return 5
+}
+
+fn station_load(Int kind) returns Int {
+    if kind == 1 {
+        return quarry_load()
+    }
+    if kind == 5 {
+        return processor_load()
+    }
+    if kind >= 6 and kind <= 8 {
+        return 6
+    }
+    return 0
+}
+
+fn station_power_request(Station station) returns Int {
+    if station.kind == 6 and station.survey_done {
+        return 0
+    }
+    if station.kind >= 7 and station.deposit_left == 0 {
+        return 0
+    }
+    return station_load(station.kind)
+}
+
+fn quarry_range() returns Float {
+    return 240.0
+}
+
+fn seed_landing(edit Station List stations, edit Robot List robots) {
+    place_station(edit stations, 240.0, 240.0, 4)
+    robots.push(new_robot(200.0, 302.0))
+    robots.push(new_robot(240.0, 310.0))
+    robots.push(new_robot(280.0, 302.0))
+}
+
+fn scrape_steps() returns Int {
+    return 48
+}
+
+fn start_gathering(edit Robot robot, edit Landing landing, Station module) {
+    landing.point_seed = (landing.point_seed * 251 + 79) mod 4093
+    new Int side = landing.point_seed mod 4
+    new Int reach = 80 + 12 * (landing.point_seed div 4 mod 5)
+    new Int offset = (landing.point_seed div 20 mod 9 - 4) * 12
+    robot.gather_x = module.x + offset
+    robot.gather_y = module.y + reach
+    if side == 1 {
+        robot.gather_y = module.y - reach
+    }
+    if side == 2 {
+        robot.gather_x = module.x + reach
+        robot.gather_y = module.y + offset
+    }
+    if side == 3 {
+        robot.gather_x = module.x - reach
+        robot.gather_y = module.y + offset
+    }
+    robot.gathering = 1
+}
+
+fn collect_soil(edit Robot robot, edit Station List stations, edit Landing landing, Float speed) returns Int {
+    robot.previous_x = robot.x
+    robot.previous_y = robot.y
+    robot.waiting = 0
+    if robot.gathering == 1 {
+        if robot.releasing {
+            robot.gathering = 3
+        } else if move_robot(edit robot, robot.gather_x, robot.gather_y, speed) {
+    robot.gathering = 2
+    robot.scrape_left = scrape_steps()
+}
+        return 0
+    }
+    if robot.gathering == 2 {
+        robot.scrape_left = robot.scrape_left - 1
+        if robot.scrape_left == 0 {
+            landing.scraped = landing.scraped + 1
+            robot.cargo = 3
+            robot.gathering = 3
+        }
+        return 0
+    }
+    if robot.gathering == 3 {
+        new Station module = stations[robot.home]
+        if move_robot(edit robot, module.x, module.y, speed) {
+            if robot.cargo == 3 {
+                module.soil = module.soil + 1
+                stations[robot.home] = module
+            }
+            robot.cargo = 0
+            robot.location = robot.home
+            robot.gathering = 0
+            if robot.releasing {
+                robot.home = -1
+                robot.releasing = false
+            }
+        }
+    }
+    return 0
+}
+
+fn panel_range() returns Float {
+    return 144.0
+}
+
+fn panel_anchor(view Station List stations, Float x, Float y) returns Int {
+    new Int best = -1
+    new Float closest = panel_range() * panel_range()
+    new Int index = 0
+    iterate stations as station {
+        new Float dx = x - station.x
+        new Float dy = y - station.y
+        new Float distance = dx * dx + dy * dy
+        if distance <= closest and (best < 0 or distance < closest) {
+            closest = distance
+            best = index
+        }
+        index = index + 1
+    }
+    return best
+}
+
+fn panel_site(view Station List stations, view Vec2 List panels, Float x, Float y) returns Bool {
+    if x < 12 or y < 12 or x > world_width() - 12 or y > world_height() - 12 or panel_anchor(view stations, x, y) < 0 {
+        return false
+    }
+    iterate stations as station {
+        new Float dx = x - station.x
+        new Float dy = y - station.y
+        if dx * dx + dy * dy < 40.0 * 40.0 {
+            return false
+        }
+    }
+    iterate panels as panel {
+        new Float dx = x - panel.x
+        new Float dy = y - panel.y
+        if dx * dx + dy * dy < 28.0 * 28.0 {
+            return false
+        }
+    }
+    return true
+}
+
+fn build_panel(edit Station List stations, edit Vec2 List panels, Float x, Float y) returns Int {
+    if not panel_site(view stations, view panels, x, y) {
+        return 8
+    }
+    new Station module = stations[0]
+    if module.ore < 2 or module.quartz < 1 {
+        return 9
+    }
+    new Vec2 panel = {x = x, y = y}
+    panels.push(panel)
+    module.ore = module.ore - 2
+    module.quartz = module.quartz - 1
+    stations[0] = module
+    return 0
+}
+
+fn building_site(view Station List stations, view Vec2 List panels, Float x, Float y) returns Bool {
+    new Float sx = snap_building(x)
+    new Float sy = snap_building(y)
+    if not can_place_station(view stations, sx, sy) {
+        return false
+    }
+    iterate panels as panel {
+        new Float dx = sx - panel.x
+        new Float dy = sy - panel.y
+        if dx * dx + dy * dy < 40.0 * 40.0 {
+            return false
+        }
+    }
+    return true
+}
+
+fn quarry_site(view Station List stations, view Vec2 List panels, Float x, Float y) returns Bool {
+    new Station module = stations[0]
+    new Float dx = snap_building(x) - module.x
+    new Float dy = snap_building(y) - module.y
+    return dx * dx + dy * dy <= quarry_range() * quarry_range() and building_site(view stations, view panels, x, y)
+}
+
+fn build_quarry(edit Station List stations, view Vec2 List panels, Float x, Float y) returns Int {
+    if not quarry_site(view stations, view panels, x, y) {
+        return 10
+    }
+    new Station module = stations[0]
+    if module.ore < 4 or module.quartz < 2 {
+        return 11
+    }
+    if not place_station(edit stations, x, y, 1) {
+        return 10
+    }
+    module.ore = module.ore - 4
+    module.quartz = module.quartz - 2
+    stations[0] = module
+    return 0
+}
+
+fn build_processor(edit Station List stations, view Vec2 List panels, Float x, Float y) returns Int {
+    if not building_site(view stations, view panels, x, y) {
+        return 10
+    }
+    new Station module = stations[0]
+    if module.ore < 6 or module.quartz < 3 {
+        return 13
+    }
+    if not place_station(edit stations, x, y, 5) {
+        return 10
+    }
+    module.ore = module.ore - 6
+    module.quartz = module.quartz - 3
+    stations[0] = module
+    return 0
+}
+
+fn power_priority(Int kind) returns Int {
+    if kind == 1 {
+        return 0
+    }
+    if kind == 5 {
+        return 1
+    }
+    if kind == 7 or kind == 8 {
+        return 3
+    }
+    return 4
+}
+
+fn tick_landing(edit Landing landing, edit Station List stations, view Vec2 List panels, Int assembly_request, Int panel_power) returns Int {
+    new Station module = stations[0]
+    if production_state(module) == 1 {
+        module.process_steps = module.process_steps + 1
+        if module.process_steps >= production_period(module.kind, 0) {
+            module.soil = module.soil - 6
+            module.ore = module.ore + 2
+            module.quartz = module.quartz + 1
+            module.process_steps = 0
+            landing.sorted = landing.sorted + 6
+        }
+        stations[0] = module
+    }
+    new Int available = len(panels) * panel_power
+    new Int assembly_granted = 0
+    new Int priority = 0
+    while priority <= 4 {
+        if priority == 2 and assembly_request > 0 and available >= assembly_request {
+            assembly_granted = assembly_request
+            available = available - assembly_request
+        }
+        new Int index = 1
+        while index < len(stations) {
+            new Station station = stations[index]
+            new Int load = station_power_request(station)
+            if load > 0 and power_priority(station.kind) == priority {
+                station.powered = available >= load
+                if station.powered {
+                    available = available - load
+                    if station.kind <= 5 and production_state(station) == 1 {
+                        station.process_steps = station.process_steps + 1
+                        if station.process_steps >= production_period(station.kind, 0) {
+                            station.process_steps = 0
+                            if station.kind == 1 {
+                                station.soil = station.soil + 1
+                                landing.mined = landing.mined + 1
+                            } else {
+                                station.soil = station.soil - 6
+                                station.ore = station.ore + 4
+                                station.quartz = station.quartz + 2
+                                landing.processed = landing.processed + 6
+                            }
+                        }
+                    }
+                }
+                stations[index] = station
+            }
+            index = index + 1
+        }
+        priority = priority + 1
+    }
+    return assembly_granted
+}
+
+fn landing_build_site(view Landing landing, view Station List stations, view Vec2 List panels, Int kind, Float x, Float y) returns Bool {
+    new Station module = stations[0]
+    if kind == 1 {
+        return quarry_site(view stations, view panels, x, y) and module.ore >= 4 and module.quartz >= 2
+    }
+    if kind == 9 {
+        return building_site(view stations, view panels, x, y) and module.ore >= 6 and module.quartz >= 3
+    }
+    if landing.mined == 0 {
+        return false
+    }
+    return building_site(view stations, view panels, x, y)
+}
+
+fn landing_click(edit Tool tool, edit Landing landing, edit Station List stations, edit Trail List trails, edit Robot List robots, edit Vec2 List panels, Float x, Float y) returns Int {
+    if tool.mode == 8 {
+        tool.status = build_panel(edit stations, edit panels, x, y)
+        return 0
+    }
+    if tool.mode == 1 {
+        tool.status = build_quarry(edit stations, view panels, x, y)
+        return 0
+    }
+    if tool.mode == 9 {
+        tool.status = build_processor(edit stations, view panels, x, y)
+        return 0
+    }
+    if tool.mode == 2 or tool.mode == 3 {
+        if not landing_build_site(view landing, view stations, view panels, tool.mode, x, y) {
+            tool.status = 4
+            if landing.mined == 0 {
+                tool.status = 12
+            }
+            return 0
+        }
+    }
+    return map_click(edit tool, edit stations, edit trails, edit robots, x, y)
+}

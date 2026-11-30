@@ -57,8 +57,11 @@ output(total) // 5
 
 `return value` exits the current function, not just the nearest if or loop.
 Account for every continuing result path. A function without `returns` provides
-no useful value and is called as a statement. At program top level, `return 1`
-sets a nonzero exit status.
+no useful value: call it as a statement, not inside an expression or assignment.
+Such a function (and `main` without `returns`) may use an early `return` without
+a value: it exits without producing a result. A function with `returns` needs
+`return value`; the two forms do not mix. At program top level, `return 1` sets
+a nonzero exit status.
 
 Ordinary parameters, `view`, `edit`, and `move` follow different rules. See
 [argument passing](argument-passing.en.md) for copies and updates to the original,

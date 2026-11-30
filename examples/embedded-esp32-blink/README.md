@@ -8,9 +8,9 @@ small C board adapter.
 The Skadi source contains no FreeRTOS types or handles.
 
 ```powershell
-skadi-cli embedded prepare
-skadi-cli embedded build
-skadi-cli embedded flash --port COM7 --monitor
+skadi embedded prepare
+skadi embedded build
+skadi embedded flash --port COM7 --monitor
 ```
 
 Run the commands from this directory in an activated ESP-IDF 5.4+ environment.

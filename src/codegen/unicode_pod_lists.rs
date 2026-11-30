@@ -31,6 +31,7 @@ pub(super) const ELEMENTS: &[Type] = &[
     Type::ButtonState,
     Type::Key,
     Type::MouseButton,
+    Type::ImageFilter,
 ];
 pub(super) fn suffix(value: TaskValue) -> String {
     match value {
@@ -56,6 +57,7 @@ pub(super) fn suffix(value: TaskValue) -> String {
         TaskValue::ButtonState => "button_state",
         TaskValue::Key => "key",
         TaskValue::MouseButton => "mouse_button",
+        TaskValue::ImageFilter => "image_filter",
         _ => unreachable!("non-POD List element"),
     }
     .into()

@@ -1,0 +1,536 @@
+import "./simulation.skd"
+
+import "./landing.skd"
+
+import "./assembly.skd"
+
+import "./survey.skd"
+
+import "./render.skd"
+
+import "./research.skd"
+
+import "./headless.skd"
+
+external fn robot_find_asset_root() returns Bool
+
+struct Tool {
+    Int mode
+    Int selected
+    Int anchor
+    Int status
+}
+
+fn change_tool(edit Tool tool, Int mode) {
+    tool.mode = mode
+    tool.selected = -1
+    tool.anchor = -1
+    tool.status = 0
+}
+
+fn toolbar_at(Float x, Float y) returns Int {
+    if y >= 543 and y < 600 {
+        new Int mode = 0
+        while mode <= 11 {
+            new Int left = toolbar_x(mode)
+            new Int top = toolbar_y(mode)
+            if x >= left and x < left + toolbar_width(mode) and y >= top and y < top + toolbar_height(mode) {
+                return mode
+            }
+            mode = mode + 1
+        }
+    }
+    return -1
+}
+
+fn map_click(edit Tool tool, edit Station List stations, edit Trail List trails, edit Robot List robots, Float x, Float y) returns Int {
+    if tool.mode >= 1 and tool.mode <= 3 {
+        if place_station(edit stations, x, y, tool.mode) {
+            tool.status = 0
+        } else {
+            tool.status = 4
+        }
+        return 0
+    }
+    new Int station = station_at(view stations, x, y)
+    if tool.mode == 4 {
+        if station < 0 {
+            return 0
+        }
+        if tool.anchor < 0 {
+            tool.anchor = station
+            tool.status = 0
+            new Station origin = stations[station]
+            if trail_count(view trails, station) >= trail_slots(origin.kind) {
+                tool.status = 14
+            }
+        } else {
+            tool.status = trail_status(view stations, view trails, tool.anchor, station)
+            if tool.status == 0 {
+                link_stations(view stations, edit trails, tool.anchor, station)
+                tool.anchor = -1
+            }
+        }
+        return 0
+    }
+    if tool.selected >= 0 {
+        new Station building = stations[tool.selected]
+        new Float dx = x - building.x
+        new Float dy = y - building.y
+        if dy >= -57 and dy < -31 and dx >= -51 and dx < 51 {
+            new Int delta = 0
+            if dx < -25 {
+                delta = -1
+            }
+            if dx >= 25 {
+                delta = 1
+            }
+            if delta != 0 {
+                if change_staff(edit robots, tool.selected, delta) {
+                    tool.status = 0
+                } else if delta > 0 {
+    tool.status = 1
+}
+            }
+            return 0
+        }
+    }
+    tool.selected = station
+    tool.status = 0
+    return 0
+}
+
+fn draw_tools(edit Canvas frame, Tool tool, Bool paused, Int delivered, Bool complete, Bool research_open, Bool working_quarry, Int panels, view Robot List robots, view Image atlas) {
+    frame.fill_rect(rect(0, 480, 960, 120), color_hex("#14232c", 255))
+    frame.line({x = 0, y = 480}, {x = 959, y = 480}, color_hex("#5c8b84", 255))
+    frame.fill_rect(rect(12, 487, 156, 25), color_hex("#1d303a", 255))
+    frame.text({x = 18, y = 491}, "РОБОКОЛОНИЯ", Color.white, 2)
+    frame.text({x = 185, y = 494}, "На складах:", Color.terminal_cyan)
+    frame.text({x = 275, y = 494}, to_text(delivered), Color.white)
+    if complete {
+        frame.text({x = 415, y = 494}, "ЗАКАЗ ВЫПОЛНЕН", Color.terminal_bright_green)
+    } else if working_quarry {
+    frame.text({x = 415, y = 494}, "Дальше: переработка и отгрузка", Color.terminal_yellow)
+} else if panels > 0 {
+    frame.text({x = 415, y = 494}, "Дальше: постройте и запитайте карьер", Color.terminal_yellow)
+} else if staff_count(view robots, 0) > 0 {
+    frame.text({x = 415, y = 494}, "Дальше: накопите материалы на панель", Color.terminal_yellow)
+} else {
+    frame.text({x = 415, y = 494}, "Первый шаг: назначьте роботов", Color.terminal_yellow)
+}
+    if paused {
+        frame.text({x = 340, y = 494}, "ПАУЗА", Color.terminal_yellow)
+    }
+    new Text hint = "Старт: выберите модуль и нажмите + над ним"
+    if working_quarry {
+        hint = "Наладьте доставку грунта к переработчику"
+    }
+    if tool.selected >= 0 {
+        hint = "Нажмите + над зданием, чтобы назначить робота"
+        iterate robots as robot {
+            if robot.home == tool.selected {
+                if robot.waiting == 1 {
+                    hint = "Ожидает груз или свободное место"
+                }
+                if robot.waiting == 2 {
+                    hint = "Нет пути. Соедините здания тропами"
+                }
+                if robot.releasing {
+                    hint = "Робот освобождается после доставки"
+                }
+            }
+        }
+    }
+    when tool.mode {
+        is 1 {
+            hint = "Карьер рядом с модулем: 4 железа, 2 кварца"
+        }
+
+        is 2 {
+            hint = "Цех: щёлкните по свободному месту"
+        }
+
+        is 3 {
+            hint = "Склад: щёлкните по свободному месту"
+        }
+
+        is 4 {
+            hint = "Тропа: выберите два здания"
+        }
+
+        is 8 {
+            hint = "Панель рядом со зданием: 2 железа, 1 кварц"
+        }
+
+        is 9 {
+            hint = "Переработчик: 6 железа, 3 кварца. Питание: 5"
+        }
+
+        is 10 {
+            hint = "Вышка: корпус + электронный блок. Питание: 6"
+        }
+
+        is 11 {
+            hint = "Бур: корпус + привод. Выберите открытую залежь"
+        }
+    }
+    if tool.mode == 4 and tool.anchor >= 0 {
+        hint = "Тропа: выберите подсвеченное здание"
+    }
+    when tool.status {
+        is 1 {
+            hint = "Нет свободных роботов"
+        }
+
+        is 4 {
+            hint = "Слишком близко к зданию или краю карты"
+        }
+
+        is 5 {
+            hint = "Тропа уже есть или выбрано начало"
+        }
+
+        is 6 {
+            hint = "Слишком далеко. Можно сделать тропу через другое здание"
+        }
+
+        is 8 {
+            hint = "Панели нужны свободное место и здание поблизости"
+        }
+
+        is 9 {
+            hint = "Панели нужны 2 железа и 1 кварц"
+        }
+
+        is 10 {
+            hint = "Проверьте место и зазор до соседей"
+        }
+
+        is 11 {
+            hint = "Для стройки нужны 4 железа и 2 кварца"
+        }
+
+        is 12 {
+            hint = "Сначала запустите открытый карьер"
+        }
+
+        is 13 {
+            hint = "Для стройки нужны 6 железа и 3 кварца"
+        }
+
+        is 14 {
+            hint = "Все выходы для троп у выбранного здания заняты"
+        }
+
+        is 15 {
+            hint = "У второго здания не осталось места для тропы"
+        }
+
+        is 17 {
+            hint = "Для вышки нужны корпус и электронный блок"
+        }
+
+        is 18 {
+            hint = "Бур ставится только на открытую залежь"
+        }
+
+        is 19 {
+            hint = "Для бура нужны корпус и привод"
+        }
+    }
+    frame.text({x = 16, y = 522}, hint, Color.terminal_yellow)
+    frame.text({x = 580, y = 522}, "Свободные роботы:", Color.terminal_cyan)
+    frame.text({x = 722, y = 522}, to_text(staff_count(view robots, -1)), Color.white)
+    new Color divider = color_hex("#405b60", 255)
+    frame.line({x = 156, y = 543}, {x = 156, y = 570}, divider)
+    draw_toolbar_button(edit frame, view atlas, 0, tool.mode == 0, "Выбор", -1)
+    draw_toolbar_button(edit frame, view atlas, 4, tool.mode == 4, "Тропа", 1)
+    draw_toolbar_button(edit frame, view atlas, 1, tool.mode == 1, "Карьер", 2)
+    draw_toolbar_button(edit frame, view atlas, 9, tool.mode == 9, "Переработчик", 7)
+    draw_toolbar_button(edit frame, view atlas, 8, tool.mode == 8, "Панель", 8)
+    draw_toolbar_button(edit frame, view atlas, 2, tool.mode == 2, "Цех", 3)
+    draw_toolbar_button(edit frame, view atlas, 3, tool.mode == 3, "Склад", 4)
+    draw_toolbar_button(edit frame, view atlas, 10, tool.mode == 10, "Вышка", -1)
+    draw_toolbar_button(edit frame, view atlas, 11, tool.mode == 11, "Бур", -1)
+    draw_toolbar_button(edit frame, view atlas, 5, paused, "Пауза", -1)
+    draw_toolbar_button(edit frame, view atlas, 6, research_open, "Развитие", -1)
+    frame.text({x = 222, y = 582}, "Камера: СКМ, WASD, миникарта    ПКМ: отмена", Color.terminal_cyan)
+}
+
+fn play() returns Int {
+    if not robot_find_asset_root() {
+        output("Could not find assets/yard.rgba")
+        return 1
+    }
+    new Image atlas = images.load_rgba8("assets/yard.rgba", 288, 32) on error {
+        output("Could not load assets/yard.rgba")
+        return 1
+    }
+    Canvas frame = canvas(960, 600)
+    Window game_window = window.open("Skadi / Robot Logistics", 960, 600) on error failure {
+        output("Could not open window: ", failure)
+        return 1
+    }
+    new Station List stations = []
+    new Trail List trails = []
+    new Robot List robots = []
+    new Vec2 List panels = []
+    new Landing landing = new_landing()
+    new Assembly assembly = new_assembly()
+    new Deposit List deposits = []
+    seed_deposits(edit deposits)
+    new Int List orders = [0, 0, 0, 0, 0, 0]
+    seed_landing(edit stations, edit robots)
+    new Camera camera = {x = 0.0, y = 0.0}
+    new Tool tool = {anchor = -1, mode = 0, selected = 0, status = 0}
+    new Research research = new_research()
+    new Bool research_open = false
+    new Bool paused = false
+    new Time previous = now()
+    new Duration pending = 0ms
+    new Int colony_tick = 0
+    while game_window.is_open() {
+        new Time current = now()
+        new Duration delta = current - previous
+        if delta > 100ms {
+            delta = 100ms
+        }
+        previous = current
+        new Input controls = game_window.input
+        new MouseInput mouse = controls.mouse
+        new Vec2 pointer = mouse.position
+        new ButtonState key_escape = controls.key(Key.Escape)
+        new ButtonState key_space = controls.key(Key.Space)
+        new ButtonState key_digit1 = controls.key(Key.Digit1)
+        new ButtonState key_digit2 = controls.key(Key.Digit2)
+        new ButtonState key_digit3 = controls.key(Key.Digit3)
+        new ButtonState key_tab = controls.key(Key.Tab)
+        new ButtonState key_digit4 = controls.key(Key.Digit4)
+        new ButtonState key_digit5 = controls.key(Key.Digit5)
+        new ButtonState key_digit6 = controls.key(Key.Digit6)
+        new ButtonState key_t = controls.key(Key.T)
+        new ButtonState key_r = controls.key(Key.R)
+        new ButtonState drag_camera = mouse.button(MouseButton.Middle)
+        new ButtonState mousebutton_right = mouse.button(MouseButton.Right)
+        new ButtonState key_a = controls.key(Key.A)
+        new ButtonState key_left = controls.key(Key.Left)
+        new ButtonState key_d = controls.key(Key.D)
+        new ButtonState key_right = controls.key(Key.Right)
+        new ButtonState key_w = controls.key(Key.W)
+        new ButtonState key_up = controls.key(Key.Up)
+        new ButtonState key_s = controls.key(Key.S)
+        new ButtonState key_down = controls.key(Key.Down)
+        new ButtonState mousebutton_left = mouse.button(MouseButton.Left)
+        if key_escape.pressed {
+            if research_open {
+                research_open = false
+            } else if tool.mode != 0 or tool.selected >= 0 {
+    change_tool(edit tool, 0)
+} else {
+    break
+}
+        }
+        if key_space.pressed {
+            paused = not paused
+            delta = 0ms
+        }
+        if key_tab.pressed {
+            research_open = not research_open
+        }
+        if research_open {
+            if mousebutton_left.pressed {
+                new Int upgrade = research_button_at(pointer.x, pointer.y)
+                if upgrade > 0 {
+                    research.status = research_node(edit research, edit stations, upgrade)
+                }
+            }
+            if key_digit4.pressed {
+                research.status = research_node(edit research, edit stations, 1)
+            }
+            if key_digit5.pressed {
+                research.status = research_node(edit research, edit stations, 2)
+            }
+            if key_digit6.pressed {
+                research.status = research_node(edit research, edit stations, 3)
+            }
+        }
+        if key_digit1.pressed and not research_open {
+            change_tool(edit tool, 1)
+        }
+        if key_digit2.pressed and not research_open {
+            change_tool(edit tool, 2)
+        }
+        if key_digit3.pressed and not research_open {
+            change_tool(edit tool, 3)
+        }
+        if key_t.pressed {
+            change_tool(edit tool, 4)
+        }
+        if key_r.pressed {
+            change_tool(edit tool, 0)
+        }
+        if mousebutton_right.pressed and not research_open {
+            change_tool(edit tool, 0)
+        }
+        if drag_camera.down and not drag_camera.pressed and not research_open {
+            new Vec2 motion = mouse.delta
+            camera.x = camera.x - motion.x
+            camera.y = camera.y - motion.y
+        }
+        new Float pan = delta / 1s * 480.0
+        if key_a.down or key_left.down {
+            camera.x = camera.x - pan
+        }
+        if key_d.down or key_right.down {
+            camera.x = camera.x + pan
+        }
+        if key_w.down or key_up.down {
+            camera.y = camera.y - pan
+        }
+        if key_s.down or key_down.down {
+            camera.y = camera.y + pan
+        }
+        new Int inspection = tool.selected
+        if tool.anchor >= 0 {
+            inspection = tool.anchor
+        }
+        new Bool over_details = inspection >= 0 and pointer.x >= 634 and pointer.x < 942 and pointer.y >= 58 and pointer.y < 174
+        new Bool over_module_orders = tool.selected == 0 and over_assembly(pointer.x, pointer.y)
+        new Int button = toolbar_at(pointer.x, pointer.y)
+        if mousebutton_left.pressed and button == 5 {
+            paused = not paused
+            delta = 0ms
+        }
+        if mousebutton_left.pressed and button == 6 {
+            research_open = not research_open
+        }
+        if mousebutton_left.pressed and not research_open {
+            if button >= 0 and button <= 4 or button >= 8 {
+                change_tool(edit tool, button)
+            }
+            if over_module_orders {
+                new Int recipe = assembly_button_at(pointer.x, pointer.y)
+                if recipe > 0 {
+                    assembly.notice = queue_assembly(edit assembly, edit orders, edit stations, recipe)
+                }
+            }
+            if pointer.y >= 48 and pointer.y < 480 and not over_details and not over_module_orders {
+                new Float world_x = pointer.x + camera.x
+                new Float world_y = pointer.y + camera.y
+                if tool.mode == 10 {
+                    tool.status = build_tower(edit stations, view panels, view deposits, edit assembly, world_x, world_y)
+                } else if tool.mode == 11 {
+    tool.status = build_drill(edit stations, view panels, view deposits, edit assembly, world_x, world_y)
+} else {
+    landing_click(edit tool, edit landing, edit stations, edit trails, edit robots, edit panels, world_x, world_y)
+}
+            }
+            if pointer.x >= 800 and pointer.x <= 950 and pointer.y >= 490 and pointer.y <= 590 {
+                camera.x = (pointer.x - 800) * 16 - 480
+                camera.y = (pointer.y - 490) * 16 - 240
+            }
+        }
+        camera.x = clamp(camera.x, 0.0, world_width() - 960)
+        camera.y = clamp(camera.y, 0.0, world_height() - 480)
+        if not paused {
+            pending = pending + delta
+            while pending >= yard_step() {
+                new Int assembly_request = 0
+                if assembly.count > 0 {
+                    assembly_request = assembly_load()
+                }
+                colony_tick = colony_tick + 1
+                new Int phase_of_day = daylight_phase(colony_tick)
+                new Int surplus = tick_landing(edit landing, edit stations, view panels, assembly_request, solar_output(phase_of_day))
+                tick_survey(edit stations, edit deposits)
+                new Station module = stations[0]
+                tick_assembly(edit assembly, view orders, module, edit robots, surplus)
+                tick_stations(edit stations, smelting_period(research.production))
+                tick_robots(edit robots, edit stations, view trails, edit landing, robot_step(research.transport))
+                pending = pending - yard_step()
+            }
+        }
+        new Int delivered = stored_plates(view stations)
+        new Float phase = pending / yard_step()
+        draw_landing_ground(edit frame, view atlas, view panels, camera)
+        draw_deposits(edit frame, view deposits, camera)
+        paint_world(edit frame, view atlas, view stations, view trails, view robots, camera, tool.selected, tool.anchor, phase)
+        draw_production_markers(edit frame, view stations, camera, smelting_period(research.production))
+        if tool.mode >= 1 and tool.mode <= 3 or tool.mode == 9 {
+            draw_build_grid(edit frame, camera)
+            if pointer.y >= 48 and pointer.y < 480 and pointer.x >= 0 and pointer.x < 960 {
+                new Bool valid = landing_build_site(view landing, view stations, view panels, tool.mode, pointer.x + camera.x, pointer.y + camera.y)
+                draw_build_preview(edit frame, view atlas, camera, pointer, tool.mode, valid)
+            }
+        }
+        if tool.mode == 4 and tool.anchor >= 0 {
+            draw_trail_targets(edit frame, view stations, view trails, camera, tool.anchor, pointer)
+        }
+        if tool.mode == 8 and pointer.y >= 48 and pointer.y < 480 {
+            draw_panel_preview(edit frame, view stations, view panels, camera, pointer)
+        }
+        if (tool.mode == 10 or tool.mode == 11) and pointer.y >= 48 and pointer.y < 480 {
+            draw_survey_preview(edit frame, view stations, view panels, view deposits, assembly, camera, pointer, tool.mode)
+        }
+        draw_tools(edit frame, tool, paused, delivered, research.complete, research_open, landing.mined > 0, len(panels), view robots, view atlas)
+        draw_minimap(edit frame, view stations, view trails, view robots, camera)
+        draw_landing_hud(edit frame, view stations, view panels, assembly.count > 0, daylight_phase(colony_tick))
+        inspection = tool.selected
+        if tool.anchor >= 0 {
+            inspection = tool.anchor
+        }
+        if inspection >= 0 {
+            new Station inspected = stations[inspection]
+            draw_building_details(edit frame, inspected, trail_count(view trails, inspection), smelting_period(research.production), paused)
+            if tool.selected == 0 {
+                draw_assembly(edit frame, assembly, view orders, inspected, paused)
+            }
+        }
+        if research_open {
+            draw_research(edit frame, research)
+        }
+        game_window.show(edit frame) on error failure {
+            if failure.reason == ErrorReason.Closed {
+                break
+            }
+            output("Could not show the yard: ", failure)
+            return 2
+        }
+        sleep(16ms)
+    }
+    return 0
+}
+
+new Text List options = args() on error {
+    return 2
+}
+
+if len(options) == 0 {
+    return play()
+}
+
+new Text mode = options[0]
+
+if len(options) == 1 and mode == "--headless" {
+    if not verify_landing() {
+        output("Robot Logistics: landing scenario failed")
+        return 27
+    }
+    if not verify_assembly() {
+        output("Robot Logistics: assembly scenario failed")
+        return 29
+    }
+    if not verify_survey() {
+        output("Robot Logistics: survey scenario failed")
+        return 30
+    }
+    new Int result = verify_map()
+    if result != 0 {
+        output("Robot Logistics: failed at checkpoint ", result)
+    }
+    return result
+}
+
+output("Usage: robot_logistics [--headless]")
+
+return 2

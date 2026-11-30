@@ -1,7 +1,8 @@
 # Tutorial: T01–T14 Outline
 
-**Draft for educational review.** This is the substance of future lessons,
-not fourteen finished chapters.
+**Draft for educational review.** This is the short lesson outline;
+[full T01–T14 drafts](README_EN.md) are available separately, except T03.
+T03 is temporarily deferred pending installer work.
 
 [Learning plan](../SKADI_TUTORIAL_EN.md) ·
 [Concept map](CONCEPTS_EN.md) ·
@@ -41,10 +42,12 @@ the lesson explains their roles.
 - **Goal:** prepare a working place to write and run Skadi.
 - **Introduced:** code editor, file extension, installation. Forms: CLI `doctor`.
 - **Deepened:** working directory and commands. Tags: `#setup #editor #cli`.
-- **Example:** install Skadi, open an editor, run `skadi-cli doctor`; optionally launch a bundled teaching file.
+- **Example:** install Skadi, open an editor, run `skadi doctor`; optionally launch a bundled teaching file.
 - **Counterexample:** `hello.skd.txt` or a CLI unavailable in a new terminal; show a specific fix.
 - **Exercise and outcome:** confirm the CLI is available and the editor saves a real `.skd` file.
 - **Boundary:** beginners need not learn C toolchain setup. Compiler installation and bundling the teaching file still need to be resolved before publication.
+
+<a id="t04"></a>
 
 ## T04. First Program and Conversation
 
@@ -56,6 +59,8 @@ the lesson explains their roles.
 - **Counterexample:** `output("Hello, name!")` prints the word `name` rather than the entered value.
 - **Exercise and outcome:** change the question and response; run with two inputs and observe corresponding results.
 - **Boundary:** explain the declaration in T05. Full draft: [T04](T04_FIRST_PROGRAM_EN.md).
+
+<a id="t05"></a>
 
 ## T05. Variables and Four Basic Types
 

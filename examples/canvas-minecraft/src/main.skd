@@ -1,0 +1,92 @@
+import "./world.skd"
+
+import "./textures.skd"
+
+import "./controls.skd"
+
+import "./render.skd"
+
+import "./hud.skd"
+
+fn run_bench() returns Int {
+    new Int List blocks = build_world()
+    new Time build_start = now()
+    new Color List atlas = build_atlas()
+    new Duration build_time = elapsed(build_start)
+    Canvas frame = canvas(960, 540)
+    new Player player = spawn_player(view blocks)
+    new Int total = 60
+    new Float total_float = total
+    new Time start = now()
+    new Int counter = 0
+    while counter < total {
+        player.yaw = player.yaw + 0.03rad
+        render_scene(edit frame, view blocks, view atlas, player)
+        counter = counter + 1
+    }
+    new Duration spent = elapsed(start)
+    new Float frame_ms = spent / 1s * 1000.0 / total_float
+    new Float atlas_ms = build_time / 1s * 1000.0
+    output("atlas_ms=", atlas_ms, " frame_ms=", frame_ms, " checksum=", frame.checksum())
+    return 0
+}
+
+fn run_window() returns Int {
+    new Int List blocks = build_world()
+    new Color List atlas = build_atlas()
+    Canvas frame = canvas(960, 540)
+    Window game_window = window.open("Skadi / Micro Minecraft", 960, 540) on error failure {
+        output("Could not open window: ", failure)
+        return 1
+    }
+    new Player player = spawn_player(view blocks)
+    new Float stick_y = 430.0
+    new Stick left = new_stick(150.0, stick_y, 72.0)
+    new Stick right = new_stick(810.0, stick_y, 72.0)
+    new Time previous = now()
+    new Float fps = 60.0
+    while game_window.is_open() {
+        new Time current = now()
+        new Duration delta = current - previous
+        if delta > 100ms {
+            delta = 100ms
+        }
+        previous = current
+        new Float dt = delta / 1s
+        if dt > 0.001 {
+            fps = fps * 0.9 + 1.0 / dt * 0.1
+        }
+        new Input controls = game_window.input
+        new MouseInput mouse = controls.mouse
+        new ButtonState escape = controls.key(Key.Escape)
+        if escape.pressed {
+            break
+        }
+        new ButtonState left_button = mouse.button(MouseButton.Left)
+        new Vec2 pointer = mouse.position
+        update_stick(edit left, pointer, left_button)
+        update_stick(edit right, pointer, left_button)
+        update_player(edit player, controls, left, right, view blocks, dt)
+        render_scene(edit frame, view blocks, view atlas, player)
+        draw_hud(edit frame, player, left, right, fps)
+        game_window.show(edit frame) on error failure {
+            if failure.reason == ErrorReason.Closed {
+                break
+            }
+            output("Could not present the frame: ", failure)
+            return 2
+        }
+        sleep(1ms)
+    }
+    return 0
+}
+
+new Text List options = args() on error {
+    return 2
+}
+
+if len(options) > 0 and options[0] == "--bench" {
+    return run_bench()
+}
+
+return run_window()

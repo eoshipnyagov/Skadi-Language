@@ -1,0 +1,13 @@
+[package]
+name = "canvas_minecraft"
+version = "0.1.0"
+edition = "2025"
+
+[build]
+entry = "src/main.skd"
+
+[numeric]
+int = "i32"
+
+[native]
+optimization = 2

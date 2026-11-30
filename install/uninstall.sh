@@ -49,9 +49,11 @@ manifest_value() {
 
 install_dir=$(manifest_value install_dir)
 binary_path=$(manifest_value binary_path)
+alias_path=$(manifest_value alias_path)
 profile_file=$(manifest_value profile_file)
 path_added=$(manifest_value path_added)
 system_install=$(manifest_value system_install)
+runtime_path=$(manifest_value runtime_path)
 
 sudo_cmd=""
 if [ "$system_install" = "1" ] && [ "$(id -u)" -ne 0 ]; then
@@ -59,12 +61,22 @@ if [ "$system_install" = "1" ] && [ "$(id -u)" -ne 0 ]; then
     sudo_cmd="sudo"
 fi
 
-if [ -n "$binary_path" ] && [ -e "$binary_path" ]; then
+for managed_binary in "$binary_path" "$alias_path"; do
+if [ -n "$managed_binary" ] && [ -e "$managed_binary" ]; then
     if [ -n "$sudo_cmd" ]; then
-        $sudo_cmd rm -f "$binary_path"
+        $sudo_cmd rm -f "$managed_binary"
     else
-        rm -f "$binary_path"
+        rm -f "$managed_binary"
     fi
+fi
+done
+
+if [ -n "$runtime_path" ]; then
+    runtime_version=${runtime_path##*/}
+    [ "$runtime_path" = "$install_dir/skadi-runtime/$runtime_version" ] || die "invalid runtime path in manifest"
+    printf '%s\n' "$runtime_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || die "invalid runtime version in manifest"
+    $sudo_cmd rm -rf "$runtime_path"
+    $sudo_cmd rmdir "$install_dir/skadi-runtime" 2>/dev/null || true
 fi
 
 if [ "$path_added" = "1" ] && [ -n "$profile_file" ] && [ -f "$profile_file" ]; then

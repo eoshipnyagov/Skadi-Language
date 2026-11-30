@@ -1,0 +1,3 @@
+.pio/
+build/
+firmware/skadi_program.c

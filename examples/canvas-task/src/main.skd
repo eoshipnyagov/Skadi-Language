@@ -1,0 +1,26 @@
+fn draw_scene(move Window canvas_window) returns Int {
+    new Int x = 0
+    while true {
+        Canvas frame = canvas_window.get_framebuffer() on error failure {
+            if failure.reason == ErrorReason.Closed { break }
+            output("Could not get framebuffer: ", failure)
+            return 1
+        }
+        new Input controls = canvas_window.input
+        new ButtonState escape = controls.key(Key.Escape)
+        if escape.pressed { break }
+
+        frame.clear(Color.black)
+        frame.fill_rect(rect(x, 60, 100, 60), Color.white)
+        canvas_window.publish(move frame)
+        x = (x + 1) mod 221
+        sleep(16ms)
+    }
+    return 0
+}
+
+new Int status = window.run("Skadi - Canvas Drawing Task", 320, 200, draw_scene) on error failure {
+    output("Window failed: ", failure)
+    return 2
+}
+return status

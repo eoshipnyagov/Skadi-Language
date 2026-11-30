@@ -1,0 +1,15 @@
+[package]
+name = "esp8266_nodemcu_smoke"
+version = "0.1.0"
+edition = "v1"
+
+[build]
+entry = "skadi/main.skd"
+
+[numeric]
+int = "i32"
+
+[native]
+sources = ["native/host_board.c"]
+libraries = []
+library_paths = []

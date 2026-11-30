@@ -21,8 +21,8 @@ With an installed CLI, run one standalone example without a `Skadi.toml`
 project or Cargo:
 
 ```powershell
-skadi-cli quick-run examples/concurrency/01_five_workers.skd
+skadi quick-run examples/concurrency/01_five_workers.skd
 ```
 
 `quick-run` removes its temporary C and executable artifacts after the program
-finishes. Regular projects should use `skadi-cli build/run`.
+finishes. Regular projects should use `skadi build/run`.

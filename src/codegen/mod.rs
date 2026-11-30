@@ -41,3 +41,28 @@ pub fn transpile_unicode_program_to_c_with_options(
 ) -> Result<CodegenOutput, String> {
     unicode_lowering::transpile_unicode_with_map(program, options)
 }
+
+/// Internal entry for the Canvas batch verification and benchmark harness.
+#[doc(hidden)]
+pub fn transpile_canvas_batch_probe_to_c(
+    program: &crate::ast_nodes::Program,
+    probe_prelude: &str,
+) -> Result<CodegenOutput, String> {
+    unicode_lowering::transpile_unicode_with_canvas_probe(
+        program,
+        CodegenOptions::default(),
+        Some(probe_prelude),
+    )
+}
+
+/// Temporary compiler entry for projects exercising the Canvas batch contract.
+#[doc(hidden)]
+pub fn transpile_experimental_canvas_batch_to_c(
+    program: &crate::ast_nodes::Program,
+    options: CodegenOptions,
+) -> Result<CodegenOutput, String> {
+    if options.target != CTarget::Desktop {
+        return Err("experimental Canvas batch requires a desktop target".into());
+    }
+    unicode_lowering::transpile_unicode_with_canvas_probe(program, options, Some(""))
+}

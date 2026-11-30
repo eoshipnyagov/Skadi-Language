@@ -57,7 +57,7 @@ skadi tui
 | `analyze [--json]` | Объяснить blocking и lifecycle behavior | Нет |
 | `format [--check] [path ...]` | Форматировать или проверить `.skd` | Нет |
 | `build [--target name] [--cc compiler]` | Собрать native binary | Да |
-| `run [--target name] [--cc compiler]` | Собрать и запустить | Да |
+| `run [--target name] [--cc compiler] [-- <args ...>]` | Собрать и запустить | Да |
 | `debug [-b file.skd:line] [-- <args ...>]` | Отладочная сборка, breakpoints и step | Да |
 | `quick-run <file.skd> [--cc compiler] [-- <args ...>]` | Собрать и запустить один файл без manifest | Да |
 | `embedded <command>` | Подготовить, собрать, прошить или наблюдать ESP-IDF project | ESP-IDF |
@@ -112,6 +112,12 @@ Dependency path задаётся относительно текущего manif
 относительные `.c`-файлы, `libraries` — имена библиотек, `library_paths` —
 относительные каталоги поиска. Произвольные compiler flags не принимаются.
 
+Для desktop-сборок `optimization = 2` в секции `[native]` передаёт
+`-O2` в GCC и Clang или `/O2` в MSVC. Флаг применяется к сгенерированному
+C и подключённым C-файлам. Значение `0` или отсутствие поля оставляет
+настройки компилятора по умолчанию. `skadi debug` собирает без этого флага.
+Для `esp32-idf` уровень оптимизации задаётся средствами ESP-IDF.
+
 ## `new` и `init`
 
 ```powershell
@@ -165,7 +171,11 @@ statement-anchor span, код, уровень, контекст, typed subject, 
 skadi build
 skadi build --target host --cc clang
 skadi run --target host --cc gcc
+skadi run --cc gcc -- --headless "two words"
 ```
+
+Параметры сборки указываются до `--`. Всё после первого `--` передаётся
+программе как отдельные аргументы и доступно через `args()`.
 
 Ошибки классифицируются по источнику:
 

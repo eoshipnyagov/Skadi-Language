@@ -75,10 +75,14 @@ try {
         -ManifestPath $manifestPath `
         -NoModifyPath
 
-    $binary = Join-Path $installDir "skadi-cli.exe"
+    $binary = Join-Path $installDir "skadi.exe"
     $env:PATH = "$installDir;$originalPath"
-    $actualVersion = (& skadi-cli --version | Out-String).Trim()
-    if ($actualVersion -ne "skadi-cli $ExpectedVersion") {
+    $actualVersion = (& skadi --version | Out-String).Trim()
+    $alias = Join-Path $installDir "skadi-cli.exe"
+    if (-not (Test-Path -LiteralPath $alias) -or (& $alias --version | Out-String).Trim() -ne $actualVersion) {
+        throw "Compatibility binary is missing or reports a different version."
+    }
+    if ($actualVersion -ne "skadi $ExpectedVersion") {
         throw "Unexpected installed version '$actualVersion'."
     }
 
@@ -91,18 +95,18 @@ try {
                 "output(`"installed quick-run ok`")`n",
                 [System.Text.UTF8Encoding]::new($false)
             )
-            Invoke-Checked "skadi-cli" @("quick-run", $quickSource, "--cc", $Compiler)
+            Invoke-Checked "skadi" @("quick-run", $quickSource, "--cc", $Compiler)
         }
-        Invoke-Checked "skadi-cli" @("new", "distribution_smoke")
+        Invoke-Checked "skadi" @("new", "distribution_smoke")
         Set-Location (Join-Path $projectParent "distribution_smoke")
-        Invoke-Checked "skadi-cli" @("check")
-        Invoke-Checked "skadi-cli" @("format")
-        Invoke-Checked "skadi-cli" @("format", "--check")
-        Invoke-Checked "skadi-cli" @("doctor")
-        Invoke-Checked "skadi-cli" @("target", "list")
+        Invoke-Checked "skadi" @("check")
+        Invoke-Checked "skadi" @("format")
+        Invoke-Checked "skadi" @("format", "--check")
+        Invoke-Checked "skadi" @("doctor")
+        Invoke-Checked "skadi" @("target", "list")
         if ($Compiler) {
-            Invoke-Checked "skadi-cli" @("build", "--target", "host", "--cc", $Compiler)
-            Invoke-Checked "skadi-cli" @("run", "--target", "host", "--cc", $Compiler)
+            Invoke-Checked "skadi" @("build", "--target", "host", "--cc", $Compiler)
+            Invoke-Checked "skadi" @("run", "--target", "host", "--cc", $Compiler)
 
             $canvasSource = Join-Path $repoRoot "examples\canvas-input"
             $canvasProject = Join-Path $projectParent "canvas_input"
@@ -110,9 +114,9 @@ try {
             Copy-Item -LiteralPath (Join-Path $canvasSource "Skadi.toml") -Destination $canvasProject
             Copy-Item -LiteralPath (Join-Path $canvasSource "src\main.skd") -Destination (Join-Path $canvasProject "src")
             Set-Location $canvasProject
-            Invoke-Checked "skadi-cli" @("check")
-            Invoke-Checked "skadi-cli" @("format", "--check")
-            Invoke-Checked "skadi-cli" @("build", "--target", "host", "--cc", $Compiler)
+            Invoke-Checked "skadi" @("check")
+            Invoke-Checked "skadi" @("format", "--check")
+            Invoke-Checked "skadi" @("build", "--target", "host", "--cc", $Compiler)
             if (-not (Test-Path -LiteralPath (Join-Path $canvasProject "build\canvas_input.exe"))) {
                 throw "Installed CLI did not build the Canvas input showcase."
             }
@@ -125,6 +129,7 @@ try {
     if (Test-Path -LiteralPath $binary) {
         throw "Uninstaller did not remove $binary."
     }
+    if (Test-Path -LiteralPath $alias) { throw "Uninstaller left the compatibility binary." }
     if (Test-Path -LiteralPath $manifestPath) {
         throw "Uninstaller did not remove $manifestPath."
     }

@@ -1,10 +1,10 @@
 use crate::actions;
 
 const USAGE: &str = "Usage:
-  skadi-cli embedded prepare
-  skadi-cli embedded build
-  skadi-cli embedded flash [--port <port>] [--monitor]
-  skadi-cli embedded monitor [--port <port>]";
+  skadi embedded prepare
+  skadi embedded build
+  skadi embedded flash [--port <port>] [--monitor]
+  skadi embedded monitor [--port <port>]";
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {

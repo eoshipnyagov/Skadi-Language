@@ -145,6 +145,8 @@ fn type_name(value: &mut String) {
                     | "Channel"
                     | "Memory"
                     | "File"
+                    | "Image"
+                    | "ImageFilter"
                     | "Canvas"
                     | "Window"
                     | "Color"

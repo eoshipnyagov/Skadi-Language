@@ -1,0 +1,41 @@
+new Image atlas = images.load_rgba8("assets/atlas.rgba", 64, 16) on error { return 1 }
+Canvas frame = canvas(960, 540)
+Canvas reference = canvas(960, 540)
+new SpriteDraw List commands = []
+new Color background = color(12, 20, 34, 255)
+new Color overlay = color(28, 118, 190, 128)
+
+iterate range(12) as index {
+    new Int count = 256
+    new ImageFilter filter = ImageFilter.Nearest
+    if index >= 4 and index < 8 {
+        count = 4096
+        filter = ImageFilter.Linear
+    }
+    new Float seconds = index * 0.125
+    frame.clear(background)
+    reference.clear(background)
+    frame.fill_rect(rect(8, 8, 944, 524), overlay)
+    reference.fill_rect(rect(8, 8, 944, 524), overlay)
+    draw_batch_sprites(edit frame, view atlas, edit commands, count, seconds, filter)
+    frame.fill_rect(rect(16, 16, 928, 508), overlay)
+    frame.text({x = 24, y = 24}, "SKADI / CANVAS", Color.white, 2)
+    draw_sprites(edit reference, view atlas, count, seconds, filter)
+    reference.fill_rect(rect(16, 16, 928, 508), overlay)
+    reference.text({x = 24, y = 24}, "SKADI / CANVAS", Color.white, 2)
+    if frame.checksum() != reference.checksum() {
+        return 2
+    }
+    output(frame.checksum())
+}
+Canvas moved = move frame
+if moved.checksum() != reference.checksum() {
+    return 3
+}
+draw_batch_sprites(edit moved, view atlas, edit commands, 256, 1.5, ImageFilter.Nearest)
+draw_sprites(edit reference, view atlas, 256, 1.5, ImageFilter.Nearest)
+if moved.checksum() != reference.checksum() {
+    return 4
+}
+output(moved.checksum())
+output("Skadi batch probe passed: 13 headless frames match sequential drawing")

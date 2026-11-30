@@ -1168,17 +1168,27 @@ pub fn parse_task_or_channel_declaration(
         ));
     }
     let cursor = expression_statement_end(tokens, name_index + 2);
-    let value = parse_expression_range(tokens, name_index + 2, cursor)?;
+    let handler_index =
+        (name_index + 2..cursor).find(|&index| tokens[index].kind() == TokenKind::KeywordOnError);
+    let value = parse_expression_range(tokens, name_index + 2, handler_index.unwrap_or(cursor))?;
+    let (on_error, consumed) = if let Some(index) = handler_index {
+        let (error_binding, open) = parse_error_header(tokens, index, "SC-PARSE-177")?;
+        let (mut block, end) = parse_braced_block(tokens, open)?;
+        block.error_binding = error_binding;
+        (Some(block), end + 1)
+    } else {
+        (None, cursor)
+    };
     Ok((
         Statement::VarDecl {
             name: tokens[name_index].lexeme.clone(),
             value: Box::new(value),
             is_constant: false,
             declared_type: Some(declared_type),
-            on_error: None,
+            on_error,
             loc,
         },
-        cursor - start_index,
+        consumed - start_index,
     ))
 }
 

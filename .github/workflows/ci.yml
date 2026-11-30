@@ -46,6 +46,19 @@ jobs:
       - name: Check and build Canvas input showcase through CLI
         run: cargo test -q -p skadi-cli --test smoke canvas_input_showcase_checks_formats_and_builds_through_cli
 
+      - name: Check formatting and build tiled Canvas playground through CLI
+        if: matrix.os == 'windows-2025-vs2026'
+        shell: pwsh
+        working-directory: examples/canvas-playground
+        run: |
+          cargo run --manifest-path ../../Cargo.toml -p skadi-cli -- format --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run --manifest-path ../../Cargo.toml -p skadi-cli -- build --cc gcc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Select-String -Quiet -SimpleMatch '#define SK_CANVAS_OWNS_IMAGE_BATCH 1' build/canvas_playground.c)) {
+            throw 'Canvas playground did not select the tiled runtime from Skadi.toml'
+          }
+
   quality-gates:
     runs-on: ubuntu-latest
 
@@ -268,10 +281,10 @@ jobs:
       - name: Run tests except codegen_e2e
         run: cargo test --workspace -q -- --skip e2e_
 
-      - name: skadi-cli doctor
+      - name: skadi doctor
         run: cargo run -p skadi-cli -- doctor
 
-      - name: skadi-cli init/check/build on temp project
+      - name: skadi init/check/build on temp project
         shell: pwsh
         run: |
           $demoDir = Join-Path $env:RUNNER_TEMP "skadi_ci_demo"

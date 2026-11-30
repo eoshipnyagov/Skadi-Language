@@ -1,0 +1,86 @@
+fn p95_ns(edit i64 List samples) returns i64 {
+    new Int count = len(samples)
+    new Int index = 1
+    while index < count {
+        new i64 sample = samples[index]
+        new Int slot = index
+        while slot > 0 and samples[slot - 1] > sample {
+            samples[slot] = samples[slot - 1]
+            slot = slot - 1
+        }
+        samples[slot] = sample
+        index = index + 1
+    }
+    return samples[count - count div 20 - 1]
+}
+
+fn render_case(Int count, Int filter_index, Bool verify_frames) returns Int {
+    new Image atlas = images.load_rgba8("assets/atlas.rgba", 64, 16) on error { return 1 }
+    Canvas frame = canvas(960, 540)
+    Window window = windows.open("Skadi Canvas CLI benchmark", 960, 540)
+    new Color background = color(12, 20, 34, 255)
+    new SpriteDraw List commands = []
+    new ImageFilter filter = ImageFilter.Nearest
+    if filter_index == 1 {
+        filter = ImageFilter.Linear
+    }
+    new i64 draw_ns = 0
+    new i64 present_ns = 0
+    new i64 List draw_samples = []
+    new i64 List present_samples = []
+    new i64 List frame_samples = []
+    iterate range(120) as index {
+        new Int phase = index
+        if index >= 24 {
+            phase = index - 24
+        }
+        new Time started = now()
+        frame.clear(background)
+        draw_batch_sprites(edit frame, view atlas, edit commands, count, phase / 60.0, filter)
+        frame.text({x = 16, y = 16}, "SKADI / CLI BENCHMARK", Color.white, 2)
+        new Time before_present = now()
+        window.present(edit frame) on error { return 2 }
+        new Time finished = now()
+        if index >= 24 {
+            if verify_frames {
+                output(count, ",", filter_index, ",", phase, ",", frame.checksum())
+            } else {
+                new i64 draw_sample = as_nanoseconds(before_present - started)
+                new i64 present_sample = as_nanoseconds(finished - before_present)
+                draw_ns = draw_ns + draw_sample
+                present_ns = present_ns + present_sample
+                draw_samples.push(draw_sample)
+                present_samples.push(present_sample)
+                frame_samples.push(as_nanoseconds(finished - started))
+            }
+        }
+    }
+    if verify_frames {
+        return 0
+    }
+    new i64 draw_p95 = p95_ns(edit draw_samples)
+    new i64 present_p95 = p95_ns(edit present_samples)
+    new i64 frame_p95 = p95_ns(edit frame_samples)
+    output(count, ",", filter_index, ",", draw_ns, ",", present_ns, ",", frame.checksum(), ",", draw_p95, ",", present_p95, ",", frame_p95)
+    return 0
+}
+
+fn run_benchmark(Bool verify_frames) returns Int {
+    new Int count = 256
+    iterate range(5) as level {
+        iterate range(2) as filter_index {
+            new Int status = render_case(count, filter_index, verify_frames)
+            if status != 0 {
+                return status
+            }
+        }
+        count = count * 2
+    }
+    return 0
+}
+
+fn run_cli_probe(Bool verify_frames) returns Int {
+    Task(Int) rendering = run run_benchmark(verify_frames)
+    new Int result = wait rendering
+    return result
+}

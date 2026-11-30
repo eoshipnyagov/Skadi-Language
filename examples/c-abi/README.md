@@ -11,8 +11,8 @@ through explicit `view`, `edit`, and consuming `move` calls.
 From this directory:
 
 ```powershell
-skadi-cli check
-skadi-cli run
+skadi check
+skadi run
 ```
 
 Expected program output:

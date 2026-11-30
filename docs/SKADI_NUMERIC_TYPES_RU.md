@@ -40,6 +40,33 @@ output(minimum, ": ", maximum)
 расширение. Подходящий целый литерал можно записывать сразу в нужный
 fixed-width тип.
 
+`as_int(value) on error` — проверяемое сужение в целевой `Int`: значение должно
+быть конечным, целым и помещаться в ширину `Int` из `[numeric] int`. Это третий
+случай checked conversion: target — ровно `Int`, а не fixed-width тип. Обратного
+неявного `Float -> Int` нет: без `as_int` индекс List из вещественной координаты
+не получить.
+
+```skadi
+new Float height = 3.0
+new Int cell = as_int(height) on error {
+    return 1
+}
+new Int List tops = [0, 1, 2, 3]
+output(tops[cell])
+```
+
+Дробное значение требует явного выбора округления: `as_int` не усекает и не
+округляет, а проверяет целостность. Канонические формы:
+
+```skadi
+new Int down = as_int(floor(value)) on error { down = 0 }   // вниз, к -∞
+new Int cut = as_int(trunc(value)) on error { cut = 0 }     // к нулю
+new Int near = as_int(round(value)) on error { near = 0 }   // ближайшее
+```
+
+Отдельной «усекающей» конверсии нет намеренно: она была бы вторым написанием
+`as_int(trunc(...))` и прятала бы потерю дробной части.
+
 Проверяемое преобразование поддерживает обе формы:
 
 ```skadi

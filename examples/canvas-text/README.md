@@ -1,8 +1,10 @@
 # Canvas bitmap text
 
-This example shows the built-in 5x7 font in a 6x8 cell, Russian Cyrillic,
-integer scaling, line breaks, tab stops, and horizontal centering using
-`frame.measure_text(text, scale)`.
+This example displays all 161 built-in glyphs at 3x scale: all 95 printable
+ASCII characters (U+0020..U+007E), including space, and all 66 Russian Cyrillic
+letters, including `Ё/ё`. The empty outlined cell marks the space character.
+A separate baseline comparison shows lowercase `р`, `у`, `ф`, `p`, `y`, and `q`
+beside other letters.
 
 ```sh
 cd examples/canvas-text

@@ -1,6 +1,7 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
 mod channels;
+mod canvas_batch;
 mod applied;
 mod control;
 mod debug;
@@ -61,6 +62,8 @@ pub(super) enum Type {
     Vec3,
     Vec4,
     Canvas,
+    Image,
+    ImageFilter,
     Window,
     Interrupt,
     Task(TaskValue),
@@ -110,6 +113,7 @@ pub(super) enum TaskValue {
     ButtonState,
     Key,
     MouseButton,
+    ImageFilter,
     Record(usize),
     ExternalRecord(usize),
     ExternalRecordList(usize),
@@ -148,6 +152,7 @@ impl TaskValue {
             Type::ButtonState => Self::ButtonState,
             Type::Key => Self::Key,
             Type::MouseButton => Self::MouseButton,
+            Type::ImageFilter => Self::ImageFilter,
             Type::Record(id) => Self::Record(id),
             Type::ExternalRecord(id) => Self::ExternalRecord(id),
             Type::ExternalRecordList(id) => Self::ExternalRecordList(id),
@@ -187,6 +192,7 @@ impl TaskValue {
             Self::ButtonState => Type::ButtonState,
             Self::Key => Type::Key,
             Self::MouseButton => Type::MouseButton,
+            Self::ImageFilter => Type::ImageFilter,
             Self::Record(id) => Type::Record(id),
             Self::ExternalRecord(id) => Type::ExternalRecord(id),
             Self::ExternalRecordList(id) => Type::ExternalRecordList(id),
@@ -223,6 +229,8 @@ impl Type {
             Some("Vec3") => Ok(Self::Vec3),
             Some("Vec4") => Ok(Self::Vec4),
             Some("Canvas") => Ok(Self::Canvas),
+            Some("Image") => Ok(Self::Image),
+            Some("ImageFilter") => Ok(Self::ImageFilter),
             Some("Window") => Ok(Self::Window),
             Some("Interrupt") => Ok(Self::Interrupt),
             Some("Task") => Ok(Self::Task(TaskValue::Unit)),
@@ -288,6 +296,8 @@ impl Type {
             Self::Vec3 => "Vec3".into(),
             Self::Vec4 => "Vec4".into(),
             Self::Canvas => "SkCanvas".into(),
+            Self::Image => "SkImage".into(),
+            Self::ImageFilter => "int64_t".into(),
             Self::Window => "SkWindow".into(),
             Self::Interrupt => "SkInterrupt *".into(),
             Self::Task(_) => "SkUnicodeTask *".into(),
@@ -333,6 +343,7 @@ impl Type {
             Self::NominalList(id) => format!("sk_unicode_pod_list_nominal_{id}_{operation}"),
             Self::ChannelText | Self::Channel(_) => format!("sk_unicode_channel_{operation}"),
             Self::Canvas => format!("sk_unicode_canvas_{operation}"),
+            Self::Image => format!("sk_unicode_image_{operation}"),
             Self::Window => format!("sk_unicode_window_{operation}"),
             Self::Interrupt => format!("sk_unicode_interrupt_{operation}"),
             Self::Task(_) => format!("sk_unicode_task_{operation}"),
@@ -377,6 +388,7 @@ impl Type {
                 | Self::ChannelText
                 | Self::Channel(_)
                 | Self::Canvas
+                | Self::Image
                 | Self::Window
                 | Self::ExternalResource(_)
                 | Self::Interrupt
@@ -439,6 +451,7 @@ struct Lowerer {
     functions: HashMap<String, Function>,
     task_entries: HashMap<String, super::unicode_tasks::Entry>,
     needs_tasks: bool,
+    needs_window_run: bool,
     error_codes: HashMap<String, i64>,
     recoveries: Vec<Recovery>,
     danger: bool,
@@ -449,6 +462,7 @@ struct Lowerer {
     needs_args: bool,
     needs_channels: bool,
     needs_canvas_text: bool,
+    needs_canvas_image: bool,
     needs_time: bool,
     needs_math: bool,
     needs_applied: bool,
@@ -479,6 +493,9 @@ struct Lowerer {
 
 impl Lowerer {
     fn parse_type(&mut self, name: Option<&str>) -> Result<Type, String> {
+        if name == Some("Image") {
+            self.needs_canvas_image = true;
+        }
         if let Some(inner) = name
             .and_then(|name| name.strip_prefix("Buffer("))
             .and_then(|name| name.strip_suffix(')'))
@@ -587,9 +604,18 @@ impl Lowerer {
                     | (Type::Vec3, "x" | "y" | "z")
                     | (Type::Vec4, "x" | "y" | "z" | "w")
                     | (Type::Rect, "x" | "y" | "width" | "height")
+                    | (Type::Color, "r" | "g" | "b" | "a")
             ) {
-                variable.code = format!("({}).{part}", variable.code);
-                variable.ty = Type::Float;
+                variable.code = if variable.ty == Type::Color {
+                    format!("((SkInt)(({}).{part}))", variable.code)
+                } else {
+                    format!("({}).{part}", variable.code)
+                };
+                variable.ty = if variable.ty == Type::Color {
+                    Type::Int
+                } else {
+                    Type::Float
+                };
                 continue;
             }
             let (Type::Record(id) | Type::ExternalRecord(id)) = variable.ty else {
@@ -1020,6 +1046,7 @@ impl Lowerer {
         let (ty, function) = match name {
             "canvas" => (Type::Canvas, "sk_canvas_create"),
             "windows.open" => (Type::Window, "sk_window_open"),
+            "window.open" => (Type::Window, "sk_window_try_open"),
             "color" => (Type::Color, "sk_color"),
             "color_hex" => (Type::Color, "sk_color_hex"),
             "rect" => (Type::Rect, "sk_rect"),
@@ -1028,7 +1055,16 @@ impl Lowerer {
         let call = format!("{function}({})", rendered.join(","));
         if ty.linear() {
             let result = self.temporary_type(ty, "NULL");
-            self.write(format!("{result} = {call};"));
+            if name == "window.open" {
+                let status = self.id();
+                self.write(format!(
+                    "int64_t {status} = {function}(&{result}, {});",
+                    rendered.join(",")
+                ));
+                self.visual_failure(&status);
+            } else {
+                self.write(format!("{result} = {call};"));
+            }
             Ok(Value {
                 ty,
                 code: result,
@@ -1039,12 +1075,87 @@ impl Lowerer {
             Ok(self.scalar(ty, call))
         }
     }
+    fn visual_failure(&mut self, status: &str) {
+        self.write(format!("if ({status} != 0) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_VISUAL, {status}}};"));
+        self.propagate_failure();
+        self.write("}");
+    }
+    fn window_run(&mut self, args: &[Expression]) -> Result<Value, String> {
+        let Expression::VariableReference(name) = &args[3] else {
+            return Err(self.error("window.run drawing function"));
+        };
+        let function = self
+            .functions
+            .get(name)
+            .cloned()
+            .ok_or_else(|| self.error("window.run drawing function"))?;
+        self.needs_window_run = true;
+        self.needs_tasks = true;
+        let title = self.expression(&args[0])?;
+        let title = self.argument(&title);
+        self.write(format!("if (memchr({title}.view.data, 0, {title}.view.info.bytes)) sk_visual_panic(\"window title cannot contain NUL\");"));
+        let width = self.expression(&args[1])?;
+        let height = self.expression(&args[2])?;
+        let result = self.id();
+        let status = self.id();
+        self.write(format!("SkInt {result} = 0; int64_t {status} = sk_window_run((const char*){title}.view.data, {}, {}, {}, &{result});",
+            width.code, height.code, function.code));
+        self.write(format!("if ({status}) {{"));
+        self.propagate_failure();
+        self.write("}");
+        Ok(Value {
+            ty: Type::Int,
+            code: result,
+            owned: false,
+            literal: false,
+        })
+    }
+
     fn visual_method(&mut self, name: &str, args: &[Expression]) -> Result<Value, String> {
         let (base, method) = name.rsplit_once('.').unwrap();
         let receiver = self.place(base)?;
         let mut rendered = vec![format!("&({})", receiver.code)];
         let (result, function) = if receiver.ty == Type::Canvas {
             match method {
+                "draw_image" => {
+                    self.needs_canvas_image = true;
+                    let [Expression::ViewBorrow(image), ..] = args else {
+                        return Err(self.error("draw_image without view Image"));
+                    };
+                    let image = self.place(image)?;
+                    let region = if args.len() == 6 {
+                        let region = self.expression_as(&args[1], Some(Type::Rect))?;
+                        // Materialize even if the caller supplied a field or a literal.
+                        let region = self.scalar(Type::Rect, region.code);
+                        format!("&{}", region.code)
+                    } else {
+                        "NULL".into()
+                    };
+                    let start = if args.len() == 6 { 2 } else { 1 };
+                    let dest = self.expression_as(&args[start], Some(Type::Rect))?;
+                    let (angle, pivot) = if args.len() >= 4 {
+                        (
+                            self.expression(&args[start + 1])?.code,
+                            self.expression_as(&args[start + 2], Some(Type::Vec2))?.code,
+                        )
+                    } else {
+                        ("0.0f".into(), "(Vec2){0.5f,0.5f}".into())
+                    };
+                    let filter = if matches!(args.len(), 3 | 5 | 6) {
+                        self.expression(args.last().unwrap())?.code
+                    } else {
+                        "SK_IMAGE_NEAREST".into()
+                    };
+                    rendered.extend([
+                        format!("&({})", image.code),
+                        region,
+                        dest.code,
+                        angle,
+                        pivot,
+                        filter,
+                    ]);
+                    (Type::Int, "sk_unicode_canvas_draw_image")
+                }
                 "text" | "measure_text" => {
                     self.needs_canvas_text = true;
                     let index = usize::from(method == "text");
@@ -1106,7 +1217,37 @@ impl Lowerer {
             }
         } else {
             match method {
-                "present" => {
+                "get_framebuffer" => {
+                    self.needs_window_run = true;
+                    self.needs_tasks = true;
+                    let frame = self.temporary_type(Type::Canvas, "NULL");
+                    let status = self.id();
+                    self.write(format!("int64_t {status} = sk_window_get_framebuffer(&({}), &{frame});", receiver.code));
+                    self.visual_failure(&status);
+                    return Ok(Value {
+                        ty: Type::Canvas,
+                        code: frame,
+                        owned: true,
+                        literal: false,
+                    });
+                }
+                "presented_frames" => {
+                    self.needs_window_run = true;
+                    self.needs_tasks = true;
+                    (Type::Fixed(Integer::I64), "sk_window_presented_frames")
+                }
+                "publish" => {
+                    self.needs_window_run = true;
+                    self.needs_tasks = true;
+                    let frame = self.expression(&args[0])?;
+                    let status = self.scalar(
+                        Type::Int,
+                        format!("sk_window_publish(&({}), &({}))", receiver.code, frame.code),
+                    );
+                    self.visual_failure(&status.code);
+                    return Ok(status);
+                }
+                "present" | "show" => {
                     let [Expression::EditBorrow(canvas)] = args else {
                         return Err(self.error("present without edit Canvas"));
                     };
@@ -1119,10 +1260,8 @@ impl Lowerer {
             }
         };
         let value = self.scalar(result, format!("{function}({})", rendered.join(",")));
-        if receiver.ty == Type::Window && matches!(method, "present" | "close") {
-            self.write(format!("if ({} != 0) {{ sk_unicode_failure = (SkUnicodeFailure){{SK_UNICODE_FAILURE_VISUAL, {}}};", value.code, value.code));
-            self.propagate_failure();
-            self.write("}");
+        if receiver.ty == Type::Window && matches!(method, "present" | "show" | "close") {
+            self.visual_failure(&value.code);
         }
         Ok(value)
     }
@@ -1340,6 +1479,11 @@ impl Lowerer {
                 }
                 if base == "Color" {
                     return Ok(self.scalar(Type::Color, format!("Color_{field}")));
+                }
+                if base == "ImageFilter" && matches!(field.as_str(), "Nearest" | "Linear") {
+                    return Ok(
+                        self.scalar(Type::ImageFilter, i32::from(field == "Linear").to_string())
+                    );
                 }
                 if base == "FileMode"
                     && matches!(field.as_str(), "Read" | "Write" | "Append" | "ReadWrite")
@@ -1703,10 +1847,11 @@ impl Lowerer {
                     literal: false,
                 })
             }
+            Expression::Call { name, args } if name == "window.run" => self.window_run(args),
             Expression::Call { name, args }
                 if matches!(
                     name.as_str(),
-                    "canvas" | "windows.open" | "color" | "color_hex" | "rect"
+                    "canvas" | "windows.open" | "window.open" | "color" | "color_hex" | "rect"
                 ) =>
             {
                 self.visual_constructor(name, args)
@@ -1831,6 +1976,29 @@ impl Lowerer {
                     }
                     _ => Err(self.error("Channel(Text) method/arity")),
                 }
+            }
+            Expression::Call { name, args } if name == "images.load_rgba8" && args.len() == 3 => {
+                self.needs_canvas_image = true;
+                let path = self.expression(&args[0])?;
+                let path = self.os_path(&path)?;
+                let width = self.expression(&args[1])?;
+                let height = self.expression(&args[2])?;
+                let result = self.temporary_type(Type::Image, "NULL");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!(
+                        "sk_unicode_image_load_rgba8({path},{},{},&{result},&{error})",
+                        width.code, height.code
+                    ),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Image,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
             }
             Expression::Call { name, args } if name == "fs.open" && args.len() == 2 => {
                 let path = self.expression(&args[0])?;
@@ -2006,10 +2174,20 @@ impl Lowerer {
                 ))
             }
             Expression::Call { name, args } if name == "output" => {
+                let locked = self.options.target == CTarget::EspIdf;
+                let prepared = if locked {
+                    if args.iter().any(|arg| self.output_may_edit(arg)) {
+                        return Err(self.error("mutating ESP-IDF output arguments; use separate output statements"));
+                    }
+                    // Never run a nested call while holding the output lock.
+                    args.iter().map(|arg| self.expression_read(arg)).collect::<Result<Vec<_>, _>>()?
+                } else { Vec::new() };
                 let status = self.id();
                 self.write(format!("SkInt {status} = 0;"));
+                if locked { self.write("sk_unicode_output_lock();"); }
+                let mut prepared = prepared.into_iter();
                 for arg in args {
-                    let value = self.expression_read(arg)?;
+                    let value = if locked { prepared.next().unwrap() } else { self.expression_read(arg)? };
                     match value.ty {
                         Type::Path => {
                             let argument = self.argument(&value);
@@ -2066,6 +2244,10 @@ impl Lowerer {
                     }
                 }
                 self.write(format!("if (putchar('\\n') == EOF) {status} = 1;"));
+                if locked {
+                    self.write(format!("if (fflush(stdout) == EOF) {status} = 1;"));
+                    self.write("sk_unicode_output_unlock();");
+                }
                 Ok(Value {
                     ty: Type::Int,
                     code: status,
@@ -2969,15 +3151,29 @@ impl Lowerer {
                 value,
                 ..
             } => {
-                let target = self.member(object, field)?;
-                let value = self.expression_as(value, Some(target.ty))?;
-                if target.ty != value.ty {
-                    return Err(self.error("field assignment type"));
-                }
-                if target.ty.managed() {
-                    self.assign_managed(&target.code, &value, value.owned);
+                if let Some(variable) = self
+                    .variable(object)
+                    .ok()
+                    .filter(|variable| variable.ty == Type::Color)
+                {
+                    let value = self.expression_as(value, Some(Type::Int))?;
+                    let id = self.next;
+                    self.next += 1;
+                    self.write(format!(
+                        "{{ SkInt sk_color_component_{id} = {}; if (sk_color_component_{id} < 0 || sk_color_component_{id} > 255) sk_visual_panic(\"color components must be in 0..255\"); ({}).{field} = (uint8_t)sk_color_component_{id}; }}",
+                        value.code, variable.code
+                    ));
                 } else {
-                    self.write(format!("{} = {};", target.code, value.code));
+                    let target = self.member(object, field)?;
+                    let value = self.expression_as(value, Some(target.ty))?;
+                    if target.ty != value.ty {
+                        return Err(self.error("field assignment type"));
+                    }
+                    if target.ty.managed() {
+                        self.assign_managed(&target.code, &value, value.owned);
+                    } else {
+                        self.write(format!("{} = {};", target.code, value.code));
+                    }
                 }
             }
             Statement::IndexAssignment {
@@ -3184,6 +3380,14 @@ pub(super) fn transpile_unicode_with_map(
     program: &Program,
     options: CodegenOptions,
 ) -> Result<super::CodegenOutput, String> {
+    transpile_unicode_with_canvas_probe(program, options, None)
+}
+
+pub(super) fn transpile_unicode_with_canvas_probe(
+    program: &Program,
+    options: CodegenOptions,
+    canvas_probe: Option<&str>,
+) -> Result<super::CodegenOutput, String> {
     crate::semantic_analysis::semantic_analyze_unicode_sources(program)?;
     // This slice owns recursive Text List fields, unlike the legacy preflight.
     // Preserve all its other numeric/target checks rather than bypassing the gate.
@@ -3199,6 +3403,18 @@ pub(super) fn transpile_unicode_with_map(
     }
     super::c::ensure_codegen_supported_for_backend(&preflight, options, true)?;
     let program = super::names::lower(program);
+    let probe_submit = if canvas_probe.is_some() {
+        Some(
+            program.statements.iter().find_map(|statement| match statement {
+                Statement::FunctionDef { name, .. }
+                    if super::names::display_name(name) == "submit_probe" => Some(name),
+                _ => None,
+            })
+            .ok_or("Canvas batch probe requires a submit_probe function")?,
+        )
+    } else {
+        None
+    };
     let nominals = super::unicode_nominals::collect(&program);
     let mut aggregate_lists = Vec::new();
     let records = super::unicode_records::collect(&program, &nominals, &mut aggregate_lists)?;
@@ -3227,6 +3443,7 @@ pub(super) fn transpile_unicode_with_map(
         functions: HashMap::new(),
         task_entries: HashMap::new(),
         needs_tasks: false,
+        needs_window_run: false,
         error_codes,
         recoveries: Vec::new(),
         danger: false,
@@ -3237,6 +3454,7 @@ pub(super) fn transpile_unicode_with_map(
         needs_args: false,
         needs_channels: false,
         needs_canvas_text: false,
+        needs_canvas_image: false,
         needs_time: false,
         needs_math: false,
         needs_applied: false,
@@ -3358,9 +3576,22 @@ pub(super) fn transpile_unicode_with_map(
         {
             let function = lower.functions[name].clone();
             if function.external {
+                if probe_submit == Some(name) {
+                    return Err("Canvas batch probe submit_probe must be a Skadi function".into());
+                }
                 continue;
             }
             let names = params.iter().map(|_| lower.id()).collect::<Vec<_>>();
+            let probe_call = if probe_submit == Some(name) {
+                Some(canvas_batch::emit_probe_submit(
+                    &mut lower,
+                    &function,
+                    &names,
+                    canvas_probe.is_some_and(|prelude| !prelude.is_empty()),
+                )?)
+            } else {
+                None
+            };
             lower.result = function.result;
             lower.danger = function.danger;
             lower.scopes.push(HashMap::new());
@@ -3419,7 +3650,11 @@ pub(super) fn transpile_unicode_with_map(
                 };
                 lower.bind(&param.name, Variable { ty, code, external });
             }
-            lower.block(&body.statements)?;
+            if let Some(call) = probe_call {
+                lower.write(call);
+            } else {
+                lower.block(&body.statements)?;
+            }
             for action in lower.cleanup.pop().unwrap().into_iter().rev() {
                 lower.write(action);
             }
@@ -3556,7 +3791,7 @@ pub(super) fn transpile_unicode_with_map(
     if lower.needs_vectors {
         super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
     }
-    let visual = super::c::program_uses_visual_runtime(&program)
+    let visual = lower.needs_canvas_image || super::c::program_uses_visual_runtime(&program)
         || lower.pod_lists.iter().any(|element| {
             matches!(
                 super::unicode_pod_lists::ELEMENTS[*element],
@@ -3574,6 +3809,12 @@ pub(super) fn transpile_unicode_with_map(
         prelude.push_str("\n#if defined(_WIN32)\n#include <windows.h>\n#endif\n");
     }
     if visual {
+        if canvas_probe.is_some() {
+            prelude.push_str("#define SK_CANVAS_OWNS_IMAGE_BATCH 1\n");
+        }
+        if lower.needs_window_run {
+            prelude.push_str("#define SK_CANVAS_FRAME_STREAM 1\n");
+        }
         super::runtime_visual::emit_visual_runtime(&mut prelude, window);
     }
     if lower.needs_time {
@@ -3605,6 +3846,9 @@ pub(super) fn transpile_unicode_with_map(
     if lower.needs_list_output {
         prelude.push_str(include_str!("list_output.c"));
     }
+    if options.target == CTarget::EspIdf {
+        prelude.push_str(include_str!("unicode_output_esp32.c"));
+    }
     if lower.needs_display {
         prelude.push_str(include_str!("value_display.c"));
     }
@@ -3633,6 +3877,21 @@ pub(super) fn transpile_unicode_with_map(
     prelude.push_str(include_str!("unicode_path_list.c"));
     prelude.push_str(include_str!("unicode_io.c"));
     prelude.push_str(include_str!("unicode_files.c"));
+    if lower.needs_canvas_image {
+        prelude.push_str(include_str!("canvas_image.c"));
+        prelude.push_str(include_str!("unicode_image.c"));
+    }
+    if let Some(probe) = canvas_probe {
+        if !lower.needs_canvas_image {
+            return Err("Canvas batch probe requires Image drawing".into());
+        }
+        prelude.push_str(include_str!("canvas_image_batch.c"));
+        prelude.push('\n');
+        prelude.push_str(include_str!("unicode_image_batch.c"));
+        prelude.push('\n');
+        prelude.push_str(probe);
+        prelude.push('\n');
+    }
     if lower.needs_interrupts {
         prelude.push_str(include_str!("unicode_interrupts.c"));
     }
@@ -3671,6 +3930,9 @@ pub(super) fn transpile_unicode_with_map(
             .push_str("\nvoid app_main(void) { (void)sk_unicode_application(); }\n");
     }
     prelude.push_str("\ntypedef enum { SK_UNICODE_FAILURE_NONE, SK_UNICODE_FAILURE_MEMORY, SK_UNICODE_FAILURE_USER, SK_UNICODE_FAILURE_BOUNDS, SK_UNICODE_FAILURE_PLACEMENT, SK_UNICODE_FAILURE_SOURCE, SK_UNICODE_FAILURE_CHANNEL, SK_UNICODE_FAILURE_CHANNEL_FATAL, SK_UNICODE_FAILURE_VISUAL, SK_UNICODE_FAILURE_TASK_TIMEOUT, SK_UNICODE_FAILURE_TASK_FATAL, SK_UNICODE_FAILURE_TASK_WORKER, SK_UNICODE_FAILURE_VALUE, SK_UNICODE_FAILURE_EMPTY, SK_UNICODE_FAILURE_FOREIGN } SkUnicodeFailureKind;\ntypedef struct { SkUnicodeFailureKind kind; int64_t code; } SkUnicodeFailure;\nstatic SK_THREAD_LOCAL SkUnicodeFailure sk_unicode_failure;\nstatic SK_THREAD_LOCAL bool sk_unicode_timed_out;\n");
+    if lower.needs_window_run {
+        prelude.push_str(include_str!("canvas_window_run.c"));
+    }
     prelude.push_str(error_details::DECLARATION);
     if lower.needs_error_details {
         prelude.push_str(&error_details::runtime(channels));

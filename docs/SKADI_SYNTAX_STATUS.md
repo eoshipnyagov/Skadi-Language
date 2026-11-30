@@ -204,6 +204,8 @@
   - `as_i8..as_i64` и `as_u8..as_u64` принимают numeric input и выполняют
     checked conversion только в assignment-форме с `on error`; float должен
     быть finite, integral и попадать в target range;
+  - `as_int` выполняет такую же checked conversion в целевой `Int` и проверяет
+    диапазон ширины `Int` из `[numeric] int`;
   - `as_f32` выполняет checked narrowing через `on error`, `as_f64` — safe
     widening;
   - ordinary integer arithmetic checked и использует runtime `SC-RT-350`;

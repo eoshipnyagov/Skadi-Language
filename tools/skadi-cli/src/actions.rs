@@ -16,7 +16,7 @@ use crate::debug_session::{DebugCommand, DebugEvent, DebugIoMode, DebugStop, sta
 use crate::embedded::{ESP_IDF_TARGET, run_idf, stage_esp_idf_project};
 use crate::pipeline::{
     DebugSourceMapEntry, NativeLinkOptions, compile_c_to_exe_detailed_with_native,
-    compile_frontend_with_options,
+    compile_frontend_with_options, compile_project_frontend,
 };
 use crate::project::{
     ManifestConfig, create_project, ensure_build_dir, ensure_entry_file_at, init_project,
@@ -283,11 +283,13 @@ pub struct ManifestConfigResult {
     pub version: String,
     pub edition: String,
     pub entry: String,
+    pub experimental_canvas_batch: bool,
     pub int_width: String,
     pub dependencies: std::collections::BTreeMap<String, String>,
     pub native_sources: Vec<String>,
     pub native_libraries: Vec<String>,
     pub native_library_paths: Vec<String>,
+    pub native_optimize: bool,
     pub embedded: crate::project::EmbeddedConfig,
 }
 
@@ -564,7 +566,7 @@ pub fn parse_quick_run_options(args: &[String]) -> Result<QuickRunOptions, Actio
     let source = source.ok_or_else(|| {
         ActionError::new(
             FailureSource::Usage,
-            "Usage: skadi-cli quick-run <file.skd> [--cc compiler] [-- <args ...>]",
+            "Usage: skadi quick-run <file.skd> [--cc compiler] [-- <args ...>]",
         )
     })?;
     Ok(QuickRunOptions {
@@ -587,13 +589,13 @@ pub fn run_check_at(root: &Path) -> Result<CheckResult, ActionError> {
         manifest: project.root.join("Skadi.toml"),
         build_dir: project.root.join("build"),
         loaded: true,
-        name: Some(project.name),
+        name: Some(project.name.clone()),
         entry: Some(project.entry.clone()),
     };
     let int_width = resolve_int_width("host", &project.int_width)
         .map_err(|e| ActionError::new(FailureSource::Project, e))?;
-    let frontend = compile_frontend_with_options(
-        &project.entry,
+    let frontend = compile_project_frontend(
+        &project,
         CodegenOptions {
             int_width,
             ..CodegenOptions::default()
@@ -650,8 +652,8 @@ fn run_build_at_mode(
     } else {
         CTarget::Desktop
     };
-    let frontend = compile_frontend_with_options(
-        &project.entry,
+    let frontend = compile_project_frontend(
+        &project,
         CodegenOptions {
             debug_probes,
             int_width,
@@ -677,7 +679,8 @@ fn run_build_at_mode(
             ),
         )
     })?;
-    let native = resolve_native_link_options(&project)?;
+    let mut native = resolve_native_link_options(&project)?;
+    native.optimize &= !debug_probes;
     let (toolchain, exe_path, result_c_path) = if profile.output_kind == OutputKind::EspIdfProject {
         if options.cc.is_some() {
             return Err(ActionError::new(
@@ -744,8 +747,8 @@ pub fn prepare_esp_idf_at(root: &Path) -> Result<EmbeddedPrepareResult, ActionEr
         load_project_at(root).map_err(|error| ActionError::new(FailureSource::Project, error))?;
     let int_width = resolve_int_width(ESP_IDF_TARGET, &project.int_width)
         .map_err(|error| ActionError::new(FailureSource::Project, error))?;
-    let frontend = compile_frontend_with_options(
-        &project.entry,
+    let frontend = compile_project_frontend(
+        &project,
         CodegenOptions {
             int_width,
             target: CTarget::EspIdf,
@@ -887,36 +890,49 @@ fn portable_project_path(project_root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-pub fn run_project(options: &BuildOptions) -> Result<RunResult, ActionError> {
+pub fn run_project(
+    options: &BuildOptions,
+    program_args: &[String],
+) -> Result<RunResult, ActionError> {
     let cwd = std::env::current_dir()
         .map_err(|e| ActionError::new(FailureSource::Io, format!("cwd failed: {e}")))?;
-    run_project_at(&cwd, options)
+    run_project_with_args_at(&cwd, options, program_args)
 }
 
 pub fn run_project_at(root: &Path, options: &BuildOptions) -> Result<RunResult, ActionError> {
+    run_project_with_args_at(root, options, &[])
+}
+
+fn run_project_with_args_at(
+    root: &Path,
+    options: &BuildOptions,
+    program_args: &[String],
+) -> Result<RunResult, ActionError> {
     if options.target == ESP_IDF_TARGET {
         return Err(ActionError::new(
             FailureSource::Usage,
             format!(
-                "run cannot execute firmware target '{}'; use `skadi-cli build --target {}` or the embedded flash workflow",
+                "run cannot execute firmware target '{}'; use `skadi build --target {}` or the embedded flash workflow",
                 options.target, options.target
             ),
         ));
     }
     let build = run_build_at(root, options)?;
-    let output = Command::new(&build.exe_path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| {
-            ActionError::new(
-                FailureSource::Runtime,
-                format!(
-                    "runtime execution error: failed to run {}: {e}",
-                    build.exe_path.display()
-                ),
-            )
-        })?;
+    let output = crate::process_io::output(
+        Command::new(&build.exe_path)
+            .args(program_args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .map_err(|e| {
+        ActionError::new(
+            FailureSource::Runtime,
+            format!(
+                "runtime execution error: failed to run {}: {e}",
+                build.exe_path.display()
+            ),
+        )
+    })?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     if !output.status.success() {
@@ -959,7 +975,7 @@ pub fn prepare_debug_at(root: &Path, options: &DebugOptions) -> Result<DebugPrep
         return Err(ActionError::new(
             FailureSource::Usage,
             format!(
-                "debug executes host programs only, got target '{}'; use `skadi-cli build --target {}` for cross-target artifacts",
+                "debug executes host programs only, got target '{}'; use `skadi build --target {}` for cross-target artifacts",
                 options.build.target, options.build.target
             ),
         ));
@@ -1418,11 +1434,13 @@ pub fn load_manifest_config(root: &Path) -> Result<ManifestConfigResult, ActionE
         version: manifest.version,
         edition: manifest.edition,
         entry: manifest.entry,
+        experimental_canvas_batch: manifest.experimental_canvas_batch,
         int_width: manifest.int_width,
         dependencies: manifest.dependencies,
         native_sources: manifest.native_sources,
         native_libraries: manifest.native_libraries,
         native_library_paths: manifest.native_library_paths,
+        native_optimize: manifest.native_optimize,
         embedded: manifest.embedded,
     })
 }
@@ -1436,11 +1454,13 @@ pub fn save_manifest_config(
         version: manifest.version.trim().to_string(),
         edition: manifest.edition.trim().to_string(),
         entry: manifest.entry.trim().to_string(),
+        experimental_canvas_batch: manifest.experimental_canvas_batch,
         int_width: manifest.int_width.trim().to_string(),
         dependencies: manifest.dependencies.clone(),
         native_sources: manifest.native_sources.clone(),
         native_libraries: manifest.native_libraries.clone(),
         native_library_paths: manifest.native_library_paths.clone(),
+        native_optimize: manifest.native_optimize,
         embedded: manifest.embedded.clone(),
     };
     save_manifest_config_at(root, &updated).map_err(|e| ActionError::new(FailureSource::Io, e))?;
@@ -1531,6 +1551,7 @@ fn resolve_native_link_options(
         sources,
         libraries: project.native_libraries.clone(),
         library_paths,
+        optimize: project.native_optimize,
     })
 }
 

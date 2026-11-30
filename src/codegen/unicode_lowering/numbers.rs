@@ -111,6 +111,9 @@ impl Lowerer {
                 self.member(base, field).ok().map(|value| value.ty)
             }
             Expression::Call { name, args } => {
+                if name == "as_int" {
+                    return Some(Type::Int);
+                }
                 if let Some((_, _, _, _)) = integer_conversion_codegen_spec(name) {
                     return Integer::parse(&name[3..]).map(Type::Fixed);
                 }
@@ -357,7 +360,14 @@ impl Lowerer {
             let temp = format!("sk_convert_value_{id}");
             self.next += 1;
             let (target, valid) = if let Some((ct, min, max, unsigned)) = conversion {
-                let kind = Integer::parse(&name[3..]).unwrap();
+                let target_ty = if name == "as_int" {
+                    Type::Int
+                } else {
+                    Type::Fixed(
+                        Integer::parse(&name[3..])
+                            .ok_or_else(|| self.error("integer conversion target"))?,
+                    )
+                };
                 let condition = if value.ty.floating() {
                     self.write(format!("double {temp} = (double){};", value.code));
                     float_to_integer_condition(name, ct, id)
@@ -387,7 +397,7 @@ impl Lowerer {
                         (false, false, min, max) => format!("{temp} >= {min} && {temp} <= {max}"),
                     }
                 };
-                (Type::Fixed(kind), condition)
+                (target_ty, condition)
             } else {
                 self.write(format!("double {temp} = (double){};", value.code));
                 (

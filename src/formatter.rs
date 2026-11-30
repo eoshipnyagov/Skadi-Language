@@ -5,8 +5,11 @@ use crate::ast_nodes::{
 use crate::common_types::TokenKind;
 use crate::lexer::lex;
 use crate::parser::parse_program;
+use std::cell::Cell;
 
 const INDENT: &str = "    ";
+/// Literals longer than this many columns are written one item per line.
+const MAX_LITERAL_WIDTH: usize = 120;
 
 pub fn format_source(source: &str) -> Result<String, String> {
     let tokens = lex(source).map_err(|err| err.to_string())?;
@@ -78,11 +81,16 @@ pub fn format_program(program: &Program) -> Result<String, String> {
 
 struct Formatter {
     out: String,
+    /// Indentation of the statement currently being rendered, used by literals.
+    indent: Cell<usize>,
 }
 
 impl Formatter {
     fn new() -> Self {
-        Self { out: String::new() }
+        Self {
+            out: String::new(),
+            indent: Cell::new(0),
+        }
     }
 
     fn render_program(&mut self, program: &Program) -> Result<(), String> {
@@ -109,6 +117,7 @@ impl Formatter {
     }
 
     fn render_statement(&mut self, statement: &Statement, indent: usize) -> Result<(), String> {
+        self.indent.set(indent);
         match statement {
             Statement::VarDecl {
                 name,
@@ -631,6 +640,7 @@ impl Formatter {
     }
 
     fn render_block(&mut self, block: &BlockStatement, indent: usize) -> Result<(), String> {
+        let saved_indent = self.indent.get();
         if let Some(name) = &block.error_binding {
             self.out.push_str(name);
             self.out.push(' ');
@@ -640,6 +650,7 @@ impl Formatter {
         self.out.push('\n');
         self.write_indent(indent);
         self.out.push('}');
+        self.indent.set(saved_indent);
         Ok(())
     }
 
@@ -694,14 +705,45 @@ impl Formatter {
             Expression::LiteralAngle {
                 magnitude, unit, ..
             } => format!("{magnitude}{unit}"),
-            Expression::ListLiteral(items) => format!(
-                "[{}]",
-                items
+            Expression::ListLiteral(items) => {
+                if items.is_empty() {
+                    return "[]".to_string();
+                }
+                let single = format!(
+                    "[{}]",
+                    items
+                        .iter()
+                        .map(|item| self.render_expression(item, 0))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                if self.indent.get() * INDENT.len() + single.chars().count()
+                    <= MAX_LITERAL_WIDTH
+                {
+                    return single;
+                }
+                let outer = self.indent.get();
+                self.indent.set(outer + 1);
+                let rendered = items
                     .iter()
                     .map(|item| self.render_expression(item, 0))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
+                    .collect::<Vec<_>>();
+                self.indent.set(outer);
+                let item_pad = INDENT.repeat(outer + 1);
+                let close_pad = INDENT.repeat(outer);
+                let mut body = String::new();
+                for (index, item) in rendered.iter().enumerate() {
+                    if index > 0 {
+                        body.push('\n');
+                    }
+                    body.push_str(&item_pad);
+                    body.push_str(item);
+                    if index + 1 < rendered.len() {
+                        body.push(',');
+                    }
+                }
+                format!("[\n{body}\n{close_pad}]")
+            }
             Expression::Index { base, index } => {
                 let base_text = self.render_expression(base, 10);
                 format!("{}[{}]", base_text, self.render_expression(index, 0))
@@ -758,12 +800,44 @@ impl Formatter {
             Expression::StructConstruction { fields } => {
                 let mut entries = fields.iter().collect::<Vec<_>>();
                 entries.sort_by(|a, b| a.0.cmp(b.0));
+                let single = format!(
+                    "{{{}}}",
+                    entries
+                        .iter()
+                        .map(|(name, value)| {
+                            format!("{name} = {}", self.render_expression(value, 0))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                if self.indent.get() * INDENT.len() + single.chars().count()
+                    <= MAX_LITERAL_WIDTH
+                {
+                    return single;
+                }
+                let outer = self.indent.get();
+                self.indent.set(outer + 1);
                 let rendered = entries
-                    .into_iter()
-                    .map(|(name, value)| format!("{name} = {}", self.render_expression(value, 0)))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("{{{rendered}}}")
+                    .iter()
+                    .map(|(name, value)| {
+                        format!("{name} = {}", self.render_expression(value, 0))
+                    })
+                    .collect::<Vec<_>>();
+                self.indent.set(outer);
+                let item_pad = INDENT.repeat(outer + 1);
+                let close_pad = INDENT.repeat(outer);
+                let mut body = String::new();
+                for (index, entry) in rendered.iter().enumerate() {
+                    if index > 0 {
+                        body.push('\n');
+                    }
+                    body.push_str(&item_pad);
+                    body.push_str(entry);
+                    if index + 1 < rendered.len() {
+                        body.push(',');
+                    }
+                }
+                format!("{{\n{body}\n{close_pad}}}")
             }
         }
     }

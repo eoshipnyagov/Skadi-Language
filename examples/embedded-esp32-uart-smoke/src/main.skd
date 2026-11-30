@@ -1,0 +1,54 @@
+fn square(Int value) returns Int {
+    return value * value
+}
+
+fn consume(Channel(Int) ticks) returns Int {
+    new Int handled = 0
+    while handled < 6 {
+        handled = handled + ticks.receive()
+        output("SKADI_IRQ_TICK=", handled)
+    }
+    return handled
+}
+
+output("SKADI_ESP32_SMOKE_START")
+
+Task(Int) calculation = run square(7)
+new Int squared = wait calculation
+output("SKADI_TASK_RESULT=", squared)
+
+Channel(Int) values = channel(2)
+values.send(11)
+values.send(31)
+new Int sum = values.receive() + values.receive()
+new Bool timeout_seen = false
+new Int empty = 0
+empty = values.receive_for(10ms) on error {
+    timeout_seen = timed_out
+}
+values.close()
+output("SKADI_CHANNEL_SUM=", sum)
+output("SKADI_CHANNEL_TIMEOUT=", timeout_seen)
+
+new Time sleep_started = now()
+sleep(20ms)
+new Bool clock_ok = elapsed(sleep_started) >= 20ms
+output("SKADI_CLOCK_OK=", clock_ok)
+
+Channel(Int) ticks = channel(4)
+Task(Int) worker = run consume(ticks)
+new Time interrupt_started = now()
+Interrupt timer = interrupts.periodic(100ms)
+on interrupt timer {
+    ticks.try_send(1)
+}
+new Int handled = wait worker
+new Bool timer_ok = elapsed(interrupt_started) >= 500ms
+ticks.close()
+output("SKADI_INTERRUPT_RESULT=", handled)
+
+if squared == 49 and sum == 42 and timeout_seen and clock_ok and timer_ok and handled == 6 {
+    output("SKADI_ESP32_SMOKE_PASS")
+} else {
+    output("SKADI_ESP32_SMOKE_FAIL")
+}

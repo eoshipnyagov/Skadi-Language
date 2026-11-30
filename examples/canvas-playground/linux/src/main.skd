@@ -1,0 +1,110 @@
+import "../../src/sprites.skd"
+
+fn run_playground(move Window window) returns Int {
+    new Image atlas = images.load_rgba8("../assets/atlas.rgba", 64, 16) on error {
+        output("Could not load assets/atlas.rgba. Run from examples/canvas-playground/linux.")
+        return 1
+    }
+    new Color background = color(12, 20, 34, 255)
+    new Color hud_panel = color(25, 40, 60, 255)
+    new ImageFilter filter = ImageFilter.Nearest
+    new Int sprite_count = 256
+    new Text sprite_label = to_text(sprite_count)
+    new Text filter_label = "Nearest"
+    new Text fps_label = "..."
+    new Time started = now()
+    new Time sample_start = started
+    new i64 previous_shown = 0
+    new SpriteDraw List commands = []
+    while true {
+        Canvas frame = window.get_framebuffer() on error failure {
+            if failure.reason == ErrorReason.Closed {
+                break
+            }
+            output(failure)
+            return 2
+        }
+        new Input controls = window.input
+        new ButtonState escape = controls.key(Key.Escape)
+        new ButtonState more = controls.key(Key.Up)
+        new ButtonState fewer = controls.key(Key.Down)
+        new ButtonState nearest = controls.key(Key.N)
+        new ButtonState linear = controls.key(Key.L)
+        if escape.pressed {
+            break
+        }
+        new Int next_count = sprite_count
+        new ImageFilter next_filter = filter
+        if more.pressed and sprite_count < 4096 {
+            next_count = sprite_count + 64
+        }
+        if fewer.pressed and sprite_count > 64 {
+            next_count = sprite_count - 64
+        }
+        new ButtonState preset_1 = controls.key(Key.Digit1)
+        if preset_1.pressed {
+            next_count = 256
+        }
+        new ButtonState preset_2 = controls.key(Key.Digit2)
+        if preset_2.pressed {
+            next_count = 512
+        }
+        new ButtonState preset_3 = controls.key(Key.Digit3)
+        if preset_3.pressed {
+            next_count = 1024
+        }
+        new ButtonState preset_4 = controls.key(Key.Digit4)
+        if preset_4.pressed {
+            next_count = 2048
+        }
+        new ButtonState preset_5 = controls.key(Key.Digit5)
+        if preset_5.pressed {
+            next_count = 4096
+        }
+        if nearest.pressed {
+            next_filter = ImageFilter.Nearest
+        }
+        if linear.pressed {
+            next_filter = ImageFilter.Linear
+        }
+        if next_count != sprite_count or next_filter != filter {
+            sprite_count = next_count
+            filter = next_filter
+            sprite_label = to_text(sprite_count)
+            filter_label = "Nearest"
+            if filter == ImageFilter.Linear {
+                filter_label = "Linear"
+            }
+            fps_label = "..."
+            sample_start = now()
+            previous_shown = window.presented_frames()
+        }
+        frame.clear(background)
+        draw_batch_sprites(edit frame, view atlas, edit commands, sprite_count, elapsed(started) / 1s, filter)
+        frame.fill_rect(rect(12, 12, 330, 82), hud_panel)
+        frame.text({x = 24, y = 22}, "SKADI / SPRITE PLAYGROUND", Color.white, 2)
+        frame.text({x = 24, y = 47}, "FPS", Color.terminal_cyan)
+        frame.text({x = 52, y = 45}, fps_label, Color.white, 2)
+        frame.text({x = 125, y = 47}, "SPRITES", Color.terminal_cyan)
+        frame.text({x = 178, y = 45}, sprite_label, Color.white, 2)
+        frame.text({x = 263, y = 47}, filter_label, Color.terminal_cyan)
+        frame.text({x = 24, y = 73}, "1-5 / Up/Down: sprites  N/L: filter  Esc: close", Color.white)
+        window.publish(move frame)
+        new Time sampled_at = now()
+        new Duration sample = sampled_at - sample_start
+        if sample >= 500ms {
+            new i64 shown = window.presented_frames()
+            fps_label = to_text((shown - previous_shown) * 1000000000 div as_nanoseconds(sample))
+            sample_start = sampled_at
+            previous_shown = shown
+        }
+    }
+    return 0
+}
+
+new Int status = window.run("Skadi - Sprite Playground", 960, 540, run_playground) on error failure {
+    output(failure)
+    return 3
+}
+
+return status

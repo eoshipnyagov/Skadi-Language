@@ -1,0 +1,10 @@
+[package]
+name = "canvas_simple"
+version = "0.1.0"
+edition = "2025"
+
+[build]
+entry = "src/main.skd"
+
+[native]
+optimization = 2

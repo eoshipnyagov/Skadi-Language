@@ -1,0 +1,30 @@
+fn draw_stick(edit Canvas frame, Stick stick) {
+    new Vec2 center = {x = stick.cx, y = stick.cy}
+    frame.circle(center, stick.radius, color(255, 255, 255, 80))
+    frame.circle(center, stick.radius - 10.0, color(255, 255, 255, 34))
+    new Float kx = stick.cx + stick.value.x * (stick.radius - 22.0)
+    new Float ky = stick.cy + stick.value.y * (stick.radius - 22.0)
+    new Vec2 knob = {x = kx, y = ky}
+    frame.fill_circle(knob, 13.0, color(255, 255, 255, 170))
+}
+
+fn draw_hud(edit Canvas frame, Player player, Stick left, Stick right, Float fps) {
+    new Color ink = color(255, 255, 255, 200)
+    frame.line({x = 474.0, y = 270.0}, {x = 486.0, y = 270.0}, ink)
+    frame.line({x = 480.0, y = 264.0}, {x = 480.0, y = 276.0}, ink)
+    draw_stick(edit frame, left)
+    draw_stick(edit frame, right)
+    new Text List parts = [
+        "fps",
+        to_text(round(fps)),
+        "x",
+        to_text(round(player.x)),
+        "y",
+        to_text(round(player.y)),
+        "z",
+        to_text(round(player.z))
+    ]
+    new Text info = join(parts, " ")
+    frame.text({x = 12.0, y = 10.0}, info, color(255, 255, 255, 220), 2)
+    frame.text({x = 316.0, y = 512.0}, "WASD + arrows  |  F fly  |  drag sticks", color(255, 255, 255, 150), 1)
+}

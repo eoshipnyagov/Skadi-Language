@@ -55,6 +55,10 @@ platform restrictions are listed separately; see the [rollout](unicode-rollout.e
 
 `bool` and `char` are compatibility aliases. `Char` is ASCII-only.
 
+List and struct literals may span several lines: a line break inside `[...]` or
+`{...}` is layout. The formatter keeps short literals on one line and splits
+literals longer than 120 columns into one item per line.
+
 ## Expressions and control flow
 
 | Category | Forms |
@@ -209,8 +213,13 @@ operators are checked, and unary `-` is rejected for unsigned values.
 |---|---|---:|
 | `as_i8`, `as_i16`, `as_i32`, `as_i64` | Checked numeric conversion with `on error`; a float must be finite and integral | Experimental |
 | `as_u8`, `as_u16`, `as_u32`, `as_u64` | Checked numeric conversion with `on error`, without truncation or modulo conversion | Experimental |
+| `as_int` | Checked conversion into the target `Int` with `on error`; a float must be finite, integral, and fit the `Int` width | Experimental |
 | `as_f32` | Checked finite numeric narrowing through declaration/assignment with `on error` | Experimental |
 | `as_f64` | Safe numeric widening to `f64` | Experimental |
+
+A fractional value into `Int` is always explicit: `as_int(floor(...))`,
+`as_int(trunc(...))`, or `as_int(round(...))`; there is no separate truncating
+conversion.
 
 ## Systems surface
 
@@ -250,6 +259,7 @@ requiring on error; fractional nanoseconds round halfway away from zero.
 | Form | Meaning |
 |---|---|
 | `color(r, g, b, a)`, `color_hex("#rrggbb", a)` | RGBA value and hex spelling |
+| `Color.r`, `Color.g`, `Color.b`, `Color.a` | Channels `0..255` as `Int`; assignment validates the range (`SC-RT-330`) |
 | `rect(x, y, width, height)` | Rect value |
 | `canvas(width, height)` | Owning software framebuffer |
 | `canvas.clear(color)`, `canvas.pixel(position, color)` | Clear or draw a pixel |

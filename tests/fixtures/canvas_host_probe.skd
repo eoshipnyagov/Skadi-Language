@@ -1,0 +1,16 @@
+external fn host_probe_init()
+external fn host_probe_draw() returns Bool
+external fn host_probe_consume()
+external fn host_probe_destroy()
+
+fn render_frames() returns Int {
+    while host_probe_draw() {}
+    return 0
+}
+
+host_probe_init()
+Task(Int) drawing = run render_frames()
+host_probe_consume()
+new Int status = wait drawing
+host_probe_destroy()
+return status

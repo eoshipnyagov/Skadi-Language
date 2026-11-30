@@ -1,0 +1,90 @@
+external fn probe_enter(i32 worker)
+external fn probe_leave(i32 worker)
+external fn probe_touch()
+external fn probe_core() returns i32
+external fn probe_observe_tick()
+external fn probe_maximum() returns u32
+external fn probe_cores() returns u32
+external fn probe_overlap() returns u32
+
+fn calculate_pi(i32 worker, Int iterations) returns f64 {
+    probe_enter(worker)
+    output("PI_WORKER_START id=", worker, " core=", probe_core())
+    new f64 sum = 0.0
+    new f64 sign = 1.0
+    new f64 denominator = 1.0
+    new Int index = 0
+    while index < iterations {
+        sum = sum + sign / denominator
+        sign = -sign
+        denominator = denominator + 2.0
+        index = index + 1
+        if index mod 2048 == 0 {
+            probe_touch()
+            sleep(1ms)
+        }
+    }
+    probe_touch()
+    probe_leave(worker)
+    output("PI_WORKER_DONE id=", worker)
+    return 4.0 * sum
+}
+
+fn observe(Channel(Int) ticks) returns Int {
+    new Int handled = 0
+    while handled < 100 {
+        handled = handled + ticks.receive()
+        probe_observe_tick()
+        if handled mod 10 == 0 {
+            output("PI_TIMER_TICKS=", handled)
+        }
+    }
+    return handled
+}
+
+output("SKADI_PI_START")
+new Bool passed = false
+if true {
+    new Time sleep_started = now()
+    sleep(20ms)
+    new Duration slept = elapsed(sleep_started)
+    new Bool sleep_ok = slept >= 20ms
+    output("PI_SLEEP_NS=", as_nanoseconds(slept))
+    output("PI_SLEEP_OK=", sleep_ok)
+
+    Channel(Int) ticks = channel(16)
+    Task(Int) observer = run observe(ticks)
+    Interrupt timer = interrupts.periodic(20ms)
+    on interrupt timer {
+        ticks.try_send(1)
+    }
+
+    new Time started = now()
+    Task(f64) first = run calculate_pi(1, 300000)
+    Task(f64) second = run calculate_pi(2, 400000)
+    Task(f64) third = run calculate_pi(3, 500000)
+
+    new f64 a = wait first
+    new f64 b = wait second
+    new f64 c = wait third
+    new Int handled = wait observer
+    ticks.close()
+
+    new Bool values_ok = abs(a - 3.141592653589793) < 0.00002 and abs(b - 3.141592653589793) < 0.00002 and abs(c - 3.141592653589793) < 0.00002
+    output("PI_RESULT_1=", a)
+    output("PI_RESULT_2=", b)
+    output("PI_RESULT_3=", c)
+    output("PI_VALUES_OK=", values_ok)
+    output("PI_MAX_ACTIVE=", probe_maximum())
+    output("PI_CORE_MASK=", probe_cores())
+    output("PI_OVERLAP_TICKS=", probe_overlap())
+    output("PI_INTERRUPT_RESULT=", handled)
+    output("PI_ELAPSED_NS=", as_nanoseconds(elapsed(started)))
+    passed = sleep_ok and values_ok and probe_maximum() == 3 and probe_cores() == 3 and probe_overlap() > 0 and handled == 100
+}
+output("PI_CLEANUP_DONE")
+if passed {
+    output("SKADI_PI_PASS")
+} else {
+    output("SKADI_PI_FAIL")
+}

@@ -1,0 +1,491 @@
+struct Camera {
+    Float x
+    Float y
+}
+
+fn draw_landing_ground(edit Canvas frame, view Image atlas, view Vec2 List panels, Camera camera) {
+    frame.clear(color_hex("#344741", 255))
+    iterate panels as panel {
+        draw_tile(edit frame, view atlas, 8, panel.x - camera.x - 20, panel.y - camera.y - 20, 40)
+    }
+}
+
+fn draw_panel_preview(edit Canvas frame, view Station List stations, view Vec2 List panels, Camera camera, Vec2 pointer) {
+    new Station module = stations[0]
+    new Int anchor = panel_anchor(view stations, pointer.x + camera.x, pointer.y + camera.y)
+    if anchor >= 0 {
+        new Station target = stations[anchor]
+        new Vec2 center = {x = target.x - camera.x, y = target.y - camera.y}
+        frame.circle(center, panel_range(), Color.terminal_cyan)
+    }
+    new Color edge = Color.terminal_bright_red
+    if module.ore >= 2 and module.quartz >= 1 and panel_site(view stations, view panels, pointer.x + camera.x, pointer.y + camera.y) {
+        edge = Color.terminal_bright_green
+    }
+    frame.rect(rect(pointer.x - 12, pointer.y - 8, 24, 16), edge)
+}
+
+fn draw_landing_hud(edit Canvas frame, view Station List stations, view Vec2 List panels, Bool assembling, Int daylight) {
+    frame.fill_rect(rect(0, 0, 960, 48), color_hex("#14232c", 255))
+    frame.line({x = 0, y = 47}, {x = 959, y = 47}, color_hex("#5c8b84", 255))
+    frame.fill_rect(rect(16, 8, 485, 32), color_hex("#1d303a", 255))
+    frame.fill_rect(rect(514, 8, 430, 32), color_hex("#1d303a", 255))
+    frame.text({x = 28, y = 17}, "Ресурсы", Color.terminal_cyan, 2)
+    frame.text({x = 526, y = 17}, "Энергия", Color.terminal_cyan, 2)
+    new Station module = stations[0]
+    new Int load = 0
+    iterate stations as building {
+        load = load + station_power_request(building)
+    }
+    if assembling {
+        load = load + assembly_load()
+    }
+    frame.text({x = 142, y = 13}, "Грунт", Color.white)
+    frame.text({x = 184, y = 13}, to_text(module.soil), Color.terminal_yellow)
+    frame.text({x = 246, y = 13}, "Железо", Color.white)
+    frame.text({x = 298, y = 13}, to_text(module.ore), Color.terminal_yellow)
+    frame.text({x = 359, y = 13}, "Кварц", Color.white)
+    frame.text({x = 403, y = 13}, to_text(module.quartz), Color.terminal_yellow)
+    frame.text({x = 142, y = 26}, "Руда", Color.white)
+    frame.text({x = 184, y = 26}, to_text(module.raw_iron), Color.terminal_cyan)
+    frame.text({x = 246, y = 26}, "Уголь", Color.white)
+    frame.text({x = 298, y = 26}, to_text(module.coal), Color.terminal_cyan)
+    frame.text({x = 640, y = 13}, "Общая выработка", Color.white)
+    frame.text({x = 754, y = 13}, to_text(len(panels) * solar_output(daylight)), Color.terminal_bright_cyan)
+    frame.text({x = 816, y = 13}, "Нагрузка", Color.white)
+    frame.text({x = 882, y = 13}, to_text(load), Color.terminal_bright_cyan)
+    new Text weather = "День"
+    if daylight == 1 {
+        weather = "Закат"
+    }
+    if daylight == 2 {
+        weather = "Ночь"
+    }
+    if daylight == 3 {
+        weather = "Рассвет"
+    }
+    frame.text({x = 640, y = 26}, weather, Color.terminal_yellow)
+}
+
+fn draw_tile(edit Canvas frame, view Image atlas, Int tile, Float x, Float y, Int size) {
+    frame.draw_image(view atlas, rect(tile * 32, 0, 32, 32), rect(x, y, size, size), 0deg, {x = 0.5, y = 0.5}, ImageFilter.Nearest)
+}
+
+fn draw_trail(edit Canvas frame, Station left, Station right, Camera camera) {
+    new Float ax = left.x - camera.x
+    new Float ay = left.y - camera.y
+    new Float bx = right.x - camera.x
+    new Float by = right.y - camera.y
+    new Float offset = -2.0
+    while offset <= 2.0 {
+        frame.line({x = ax + offset, y = ay}, {x = bx + offset, y = by}, color_hex("#a68b63", 255))
+        frame.line({x = ax, y = ay + offset}, {x = bx, y = by + offset}, color_hex("#a68b63", 255))
+        offset = offset + 1.0
+    }
+}
+
+fn draw_station(edit Canvas frame, view Image atlas, Station station, Camera camera) returns Int {
+    new Float x = station.x - camera.x
+    new Float y = station.y - camera.y
+    if x < -45.0 or x > 1005.0 or y < -54.0 or y > 534.0 {
+        return 0
+    }
+    if station.kind >= 6 {
+        draw_survey_station(edit frame, station, x, y)
+        return 0
+    }
+    if station.kind == 4 {
+        draw_tile(edit frame, view atlas, 6, x - 36, y - 43, 72)
+        frame.text({x = x - 21, y = y + 29}, "Модуль", Color.white)
+        return 0
+    }
+    if station.kind == 5 {
+        draw_tile(edit frame, view atlas, 7, x - 32, y - 35, 64)
+        new Color power = Color.terminal_bright_red
+        if station.powered {
+            power = Color.terminal_bright_green
+        }
+        frame.fill_circle({x = x + 23, y = y - 23}, 4.0, power)
+        frame.text({x = x - 39, y = y + 27}, "Переработчик", Color.white)
+        frame.text({x = x - 28, y = y + 41}, to_text(station.soil), Color.terminal_yellow)
+        frame.text({x = x - 5, y = y + 41}, to_text(station.ore), Color.white)
+        frame.text({x = x + 18, y = y + 41}, to_text(station.quartz), Color.terminal_bright_cyan)
+        return 0
+    }
+    draw_tile(edit frame, view atlas, station.kind + 1, x - 32, y - 35, 64)
+    if station.kind == 1 {
+        frame.text({x = x - 25.0, y = y + 27.0}, "Карьер", Color.white)
+        frame.text({x = x - 6.0, y = y + 41.0}, to_text(station.soil), Color.terminal_yellow)
+        new Color power = Color.terminal_bright_red
+        if station.powered {
+            power = Color.terminal_bright_green
+        }
+        frame.fill_circle({x = x + 23, y = y - 23}, 4.0, power)
+    }
+    if station.kind == 2 {
+        frame.text({x = x - 12.0, y = y + 27.0}, "Цех", Color.white)
+        frame.text({x = x - 16.0, y = y + 41.0}, to_text(station.ore), Color.terminal_yellow)
+        frame.text({x = x + 9.0, y = y + 41.0}, to_text(station.plates), Color.terminal_bright_cyan)
+    }
+    if station.kind == 3 {
+        frame.text({x = x - 20.0, y = y + 27.0}, "Склад", Color.white)
+        frame.text({x = x - 6.0, y = y + 41.0}, to_text(station.plates), Color.terminal_bright_cyan)
+    }
+    return 0
+}
+
+fn draw_minimap(edit Canvas frame, view Station List stations, view Trail List trails, view Robot List robots, Camera camera) {
+    frame.fill_rect(rect(795, 482, 165, 118), color_hex("#22343b", 255))
+    iterate trails as trail {
+        new Station left = stations[trail.left]
+        new Station right = stations[trail.right]
+        frame.line({x = 800.0 + left.x / 16.0, y = 490.0 + left.y / 16.0}, {x = 800.0 + right.x / 16.0, y = 490.0 + right.y / 16.0}, Color.terminal_yellow)
+    }
+    iterate stations as station {
+        frame.fill_rect(rect(799.0 + station.x / 16.0, 489.0 + station.y / 16.0, 3, 3), Color.white)
+    }
+    iterate robots as robot {
+        frame.pixel({x = 800.0 + robot.x / 16.0, y = 490.0 + robot.y / 16.0}, Color.terminal_bright_cyan)
+    }
+    frame.rect(rect(800.0 + camera.x / 16.0, 490.0 + camera.y / 16.0, 60, 30), Color.terminal_cyan)
+}
+
+fn draw_staff(edit Canvas frame, Station building, Camera camera, view Robot List robots, Int selected) {
+    new Float x = building.x - camera.x
+    new Float y = building.y - camera.y
+    new Int count = staff_count(view robots, selected)
+    new Int available = staff_count(view robots, -1)
+    new Color active = color_hex("#36574b", 255)
+    new Color disabled = color_hex("#333e3a", 255)
+    new Color minus = disabled
+    new Color plus = disabled
+    if count > 0 {
+        minus = active
+    }
+    if available > 0 {
+        plus = active
+    }
+    frame.circle({x = x, y = y}, 29.0, Color.terminal_cyan)
+    frame.fill_rect(rect(x - 51, y - 57, 102, 26), color_hex("#14232c", 255))
+    frame.fill_rect(rect(x - 51, y - 57, 26, 26), minus)
+    frame.fill_rect(rect(x + 25, y - 57, 26, 26), plus)
+    frame.text({x = x - 43, y = y - 51}, "-", Color.white, 2)
+    frame.text({x = x - 5, y = y - 51}, to_text(count), Color.white, 2)
+    frame.text({x = x + 32, y = y - 51}, "+", Color.white, 2)
+}
+
+fn toolbar_x(Int mode) returns Int {
+    if mode == 10 {
+        return 570
+    }
+    if mode == 11 {
+        return 650
+    }
+    if mode == 0 {
+        return 16
+    }
+    if mode == 4 {
+        return 84
+    }
+    if mode == 1 {
+        return 166
+    }
+    if mode == 9 {
+        return 242
+    }
+    if mode == 8 {
+        return 362
+    }
+    if mode == 2 {
+        return 438
+    }
+    if mode == 3 {
+        return 496
+    }
+    if mode == 5 {
+        return 16
+    }
+    if mode == 6 {
+        return 96
+    }
+    return 0
+}
+
+fn toolbar_width(Int mode) returns Int {
+    if mode == 10 {
+        return 76
+    }
+    if mode == 11 {
+        return 64
+    }
+    if mode == 0 or mode == 4 {
+        return 64
+    }
+    if mode == 1 or mode == 5 or mode == 8 {
+        return 72
+    }
+    if mode == 9 {
+        return 116
+    }
+    if mode == 2 {
+        return 54
+    }
+    if mode == 3 {
+        return 66
+    }
+    if mode == 6 {
+        return 108
+    }
+    return 0
+}
+
+fn toolbar_y(Int mode) returns Int {
+    if mode == 5 or mode == 6 {
+        return 576
+    }
+    return 543
+}
+
+fn toolbar_height(Int mode) returns Int {
+    if mode == 5 or mode == 6 {
+        return 20
+    }
+    return 28
+}
+
+fn draw_toolbar_button(edit Canvas frame, view Image atlas, Int mode, Bool active, Text caption, Int sprite) {
+    new Int left = toolbar_x(mode)
+    new Int width = toolbar_width(mode)
+    new Int y = toolbar_y(mode)
+    new Int height = toolbar_height(mode)
+    new Color fill = color_hex("#253846", 255)
+    if active {
+        fill = color_hex("#28594f", 255)
+    }
+    frame.fill_rect(rect(left, y, width, height), fill)
+    if active {
+        frame.rect(rect(left, y, width, height), Color.terminal_bright_cyan)
+    }
+    if sprite >= 0 {
+        draw_tile(edit frame, view atlas, sprite, left + 3, 547, 20)
+        frame.text({x = left + 23, y = 553}, caption, Color.white)
+    } else {
+        frame.text({x = left + 7, y = y + (height - 8) div 2}, caption, Color.white)
+    }
+}
+
+fn draw_build_grid(edit Canvas frame, Camera camera) {
+    new Float spacing = building_grid()
+    new Float x = snap_building(camera.x) - camera.x
+    new Float y = snap_building(camera.y) - camera.y
+    new Color line_color = color(183, 211, 192, 32)
+    while x < 960 {
+        frame.line({x = x, y = 0.0}, {x = x, y = 479.0}, line_color)
+        x = x + spacing
+    }
+    while y < 480 {
+        frame.line({x = 0.0, y = y}, {x = 959.0, y = y}, line_color)
+        y = y + spacing
+    }
+}
+
+fn draw_build_preview(edit Canvas frame, view Image atlas, Camera camera, Vec2 pointer, Int kind, Bool valid) {
+    new Float wx = snap_building(pointer.x + camera.x)
+    new Float wy = snap_building(pointer.y + camera.y)
+    new Float x = wx - camera.x
+    new Float y = wy - camera.y
+    new Color outline = Color.terminal_bright_red
+    if valid {
+        outline = Color.terminal_bright_green
+    }
+    new Int tile = kind + 1
+    if kind == 9 {
+        tile = 7
+    }
+    draw_tile(edit frame, view atlas, tile, x - 23.0, y - 23.0, 46)
+    frame.rect(rect(x - 24.0, y - 24.0, 48, 48), outline)
+}
+
+fn draw_trail_targets(edit Canvas frame, view Station List stations, view Trail List trails, Camera camera, Int anchor, Vec2 pointer) {
+    new Station origin = stations[anchor]
+    new Vec2 center = {x = origin.x - camera.x, y = origin.y - camera.y}
+    frame.circle(center, trail_range(origin.kind), color_hex("#8f7855", 255))
+    new Int index = 0
+    iterate stations as station {
+        if trail_status(view stations, view trails, anchor, index) == 0 {
+            new Vec2 target = {x = station.x - camera.x, y = station.y - camera.y}
+            frame.circle(target, 29.0, Color.terminal_bright_green)
+            if station_at(view stations, pointer.x + camera.x, pointer.y + camera.y) == index and pointer.y < 480 {
+                frame.line(center, target, Color.terminal_bright_green)
+            }
+        }
+        index = index + 1
+    }
+}
+
+fn draw_production_markers(edit Canvas frame, view Station List stations, Camera camera, Int smelter_period) {
+    iterate stations as station {
+        new Float x = station.x - camera.x
+        new Float y = station.y - camera.y
+        if station.kind != 3 and x >= -26 and x <= 986 and y >= 0 and y < 425 {
+            new Int state = production_state(station)
+            new Int period = production_period(station.kind, smelter_period)
+            new Color tint = Color.terminal_yellow
+            if state == 1 {
+                tint = Color.terminal_bright_green
+            }
+            if state == 2 {
+                tint = Color.terminal_bright_red
+            }
+            frame.fill_rect(rect(x - 23, y + 53, 46, 4), Color.black)
+            frame.fill_rect(rect(x - 23, y + 53, min(station.process_steps, period) * 46.0 / period, 4), tint)
+            frame.fill_circle({x = x + 28, y = y + 55}, 3.0, tint)
+        }
+    }
+}
+
+fn draw_building_details(edit Canvas frame, Station station, Int paths, Int smelter_period, Bool paused) {
+    new Int state = production_state(station)
+    new Int period = production_period(station.kind, smelter_period)
+    new Text activity = "Хранит пластины"
+    if station.kind == 1 {
+        activity = "Добывает грунт"
+    }
+    if station.kind == 2 {
+        activity = "Выпускает пластины"
+    }
+    if station.kind == 4 {
+        activity = "Сортирует грунт"
+    }
+    if station.kind == 5 {
+        activity = "Извлекает железо и кварц"
+    }
+    if station.kind == 6 {
+        activity = "Сканирует местность"
+    }
+    if station.kind == 7 {
+        activity = "Добывает железную руду"
+    }
+    if station.kind == 8 {
+        activity = "Добывает уголь"
+    }
+    frame.fill_rect(rect(637, 62, 308, 116), color(9, 18, 24, 140))
+    frame.fill_rect(rect(634, 58, 308, 116), color_hex("#14232c", 255))
+    frame.rect(rect(634, 58, 308, 116), Color.terminal_cyan)
+    frame.text({x = 646, y = 68}, activity, Color.white, 2)
+    new Text status = "Готов к приёму грузов"
+    new Color tint = Color.terminal_cyan
+    if state == 1 {
+        status = "До конца цикла:"
+    }
+    if state == 2 {
+        status = "Нет питания"
+    }
+    if state == 3 {
+        status = "Ожидает сырьё"
+    }
+    if state == 4 {
+        status = "Выходной буфер заполнен"
+    }
+    if state == 5 {
+        status = "Сканирование завершено"
+    }
+    if state == 6 {
+        status = "Залежь исчерпана"
+    }
+    if state >= 2 {
+        tint = Color.terminal_yellow
+    }
+    if paused and state == 1 {
+        status = "Пауза, осталось:"
+    }
+    frame.text({x = 646, y = 97}, status, tint)
+    if state == 1 {
+        new Int left = max(1, period - station.process_steps)
+        frame.text({x = 778, y = 97}, to_text(yard_step() * left), Color.white)
+    }
+    if state != 0 {
+        new Float filled = min(station.process_steps, period) * 284.0 / period
+        frame.fill_rect(rect(646, 115, 284, 6), Color.black)
+        frame.fill_rect(rect(646, 115, filled, 6), tint)
+    }
+    frame.text({x = 646, y = 137}, "Тропы:", Color.terminal_cyan)
+    frame.text({x = 702, y = 137}, to_text(paths), Color.white)
+    frame.text({x = 726, y = 137}, "/", Color.terminal_cyan)
+    frame.text({x = 740, y = 137}, to_text(trail_slots(station.kind)), Color.white)
+    frame.text({x = 784, y = 137}, "Дальность:", Color.terminal_cyan)
+    frame.text({x = 863, y = 137}, to_text(trail_range(station.kind)), Color.white)
+    if station.kind == 7 or station.kind == 8 {
+        frame.text({x = 646, y = 154}, "Остаток залежи:", Color.terminal_cyan)
+        frame.text({x = 744, y = 154}, to_text(station.deposit_left), Color.white)
+    }
+}
+
+fn paint(edit Canvas frame, view Image atlas, view Station List stations, view Trail List trails, view Robot List robots, Camera camera, Int selected, Int anchor, Float phase) {
+    frame.clear(color_hex("#344741", 255))
+    paint_world(edit frame, view atlas, view stations, view trails, view robots, camera, selected, anchor, phase)
+}
+
+fn paint_world(edit Canvas frame, view Image atlas, view Station List stations, view Trail List trails, view Robot List robots, Camera camera, Int selected, Int anchor, Float phase) {
+    new Int index = 0
+    while index < 330 {
+        new Float x = index * 419 mod world_width() - camera.x
+        new Float y = index * 683 mod world_height() - camera.y
+        if x >= -14 and x <= 974 and y >= -14 and y <= 494 {
+            if index mod 7 == 0 {
+                frame.fill_circle({x = x + 9, y = y + 2}, 7.0, color_hex("#384b42", 255))
+                frame.fill_circle({x = x, y = y}, 9.0, color_hex("#3d5147", 255))
+                frame.fill_rect(rect(x - 3, y - 2, 7, 3), color_hex("#5b6554", 255))
+                frame.fill_rect(rect(x + 6, y + 4, 3, 2), color_hex("#4e5f50", 255))
+            } else {
+                frame.line({x = x, y = y}, {x = x + 3, y = y - 3}, color_hex("#465c4e", 255))
+                frame.pixel({x = x - 3, y = y + 2}, color_hex("#596958", 255))
+            }
+        }
+        index = index + 1
+    }
+    iterate trails as trail {
+        new Station left = stations[trail.left]
+        new Station right = stations[trail.right]
+        draw_trail(edit frame, left, right, camera)
+    }
+    iterate stations as station {
+        draw_station(edit frame, view atlas, station, camera)
+    }
+    if anchor >= 0 {
+        new Station origin = stations[anchor]
+        frame.circle({x = origin.x - camera.x, y = origin.y - camera.y}, 30.0, Color.terminal_yellow)
+    }
+    iterate robots as robot {
+        new Float x = robot.previous_x + (robot.x - robot.previous_x) * phase - camera.x
+        new Float y = robot.previous_y + (robot.y - robot.previous_y) * phase - camera.y
+        draw_tile(edit frame, view atlas, 5, x - 18.0, y - 19.0, 36)
+        if robot.cargo == 1 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), Color.terminal_yellow)
+        }
+        if robot.cargo == 2 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), Color.terminal_bright_cyan)
+        }
+        if robot.cargo == 3 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), color_hex("#d7a36b", 255))
+        }
+        if robot.cargo == 4 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), Color.terminal_bright_cyan)
+        }
+        if robot.cargo == 5 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), color_hex("#cf9173", 255))
+        }
+        if robot.cargo == 6 {
+            frame.fill_rect(rect(x - 4.0, y - 5.0, 8, 8), color_hex("#25282d", 255))
+        }
+        if robot.gathering == 2 {
+            new Float progress = 24.0 * (scrape_steps() - robot.scrape_left) / scrape_steps()
+            frame.fill_rect(rect(x - 12.0, y - 20.0, 24, 3), Color.black)
+            frame.fill_rect(rect(x - 12.0, y - 20.0, progress, 3), Color.terminal_bright_yellow)
+        }
+    }
+    if selected >= 0 {
+        new Station building = stations[selected]
+        draw_staff(edit frame, building, camera, view robots, selected)
+    }
+}

@@ -14,12 +14,18 @@ experience is required.
 
 ## Materials for Review
 
+- [Learning path and full T01–T14 drafts, except T03](tutorial/README_EN.md).
+- [Technical notes before publication](tutorial/REVIEW_NOTES_EN.md).
 - [Concepts, language forms, and tags for all topics](tutorial/CONCEPTS_EN.md).
 - [T01–T14 outline](tutorial/OUTLINE_EN.md).
 - [Full T04: first program and conversation](tutorial/T04_FIRST_PROGRAM_EN.md).
 - [Full T05: variables and types](tutorial/T05_VARIABLES_TYPES_EN.md).
 
-These are drafts for discussion. The remaining lessons have yet to be written.
+T01–T14 have discussion drafts, except T03: installation is being prepared
+separately. Later topics remain a plan. The main route targets readers aged
+16–24: short steps, quick results and checks after changes. Additional details
+use expandable blocks. Foundation examples are the same on Windows, macOS
+and Ubuntu; terminal differences are in the [running guide](tutorial/RUNNING_EN.md).
 
 ## How each lesson will work
 
@@ -27,7 +33,7 @@ These are drafts for discussion. The remaining lessons have yet to be written.
 - Concepts, forms, and tags: what is introduced and what is substantially
   deepened. Identify keywords, types, builtins, and CLI commands by their
   roles instead of treating them all as keywords.
-- `skadi-cli` commands, expected output, and an explanation of what happened.
+- `skadi` commands, expected output, and an explanation of what happened.
 - An exercise, a typical mistake, and a way to read the resulting diagnostic.
 - An example and a counterexample: what becomes harder or fails without the
   new technique. A counterexample need not be invalid syntax; if it is
@@ -46,6 +52,46 @@ considered correct until it passes `check`, `build`, and a behavior
 check. The tutorial will teach readers to constrain AI to the real language,
 inspect its mistakes, and explain their own code rather than copy an answer.
 
+## Experimental Visual Learning Path
+
+<details markdown="1">
+<summary>Canvas throughout the tutorial: another way to see the result</summary>
+
+Try Canvas as a recurring tutorial feature, not only as a late topic.
+This is an **experimental teaching approach**, not a mandatory second course.
+
+The main path stays self-contained. Hide visual variants in expandable blocks:
+they must not interrupt lessons or require early knowledge of structs,
+borrowing or a window loop.
+
+Start with a ready-made black box: “save everything, change this line,
+observe the result.” Separate the editable part from setup explained later.
+Setup code is not part of the self-check or the list of learned concepts.
+
+| Topics | Possible demonstration | Status |
+|---|---|---|
+| T04 | A greeting on a background with lines on either side; edit the text | [Implemented pilot](tutorial/T04_FIRST_PROGRAM_EN.md#canvas-experiment) |
+| T05–T07 | A variable changes a caption, coordinate or shape size | Idea, not written yet |
+| T08 | A condition selects a color or message | Idea, not written yet |
+| T09 | A loop repeats shapes; later, simple motion | Idea, not written yet |
+| T10–T14 | List elements become bars; sorting changes their order | Idea, not written yet |
+| Later parts | Gradually explain drawing functions, resources, frames and input | Planned, not finished lessons |
+
+Each demonstration explains its current topic, not several new mechanisms.
+An image does not replace checking the result. Do not add Canvas where
+it does not help explain the task.
+
+The windowed pilot is currently Windows only. macOS and Ubuntu keep the complete
+console path: headless drawing is not window support. Windowed variants for
+these systems require their presenters to be implemented and tested first.
+
+Review the teaching effect before extending beyond T04:
+does the black box help students reach a result or distract them?
+Other visual variants are not considered implemented yet.
+
+</details>
+
+
 ## Navigation and Numbering
 
 The proposed scheme has six parts and provisional chapter codes
@@ -63,7 +109,7 @@ this draft, not placeholder pages.
 |---:|---|---|
 | <a id="t01"></a>[T01](#t01) | Language families; Skadi among compiled, interpreted, application, and systems languages; what AI-assisted coding changes | Understand Skadi → C → native program, its strengths, and its current boundaries |
 | <a id="t02"></a>[T02](#t02) | The terminal from scratch: command, flag, argument; files and directories | Open a terminal, run a simple command (such as `ipconfig` on Windows), move to a working directory, and launch a program. Leave exit codes and shell internals for later |
-| <a id="t03"></a>[T03](#t03) | Editor and Skadi installation | Install Skadi, run `skadi-cli doctor`, and optionally run a prepared teaching `.skd` file that still needs to be included in the distribution. Do not ask a beginner to set up a C toolchain manually |
+| <a id="t03"></a>[T03](#t03) | Editor and Skadi installation | Install Skadi, run `skadi doctor`, and optionally run a prepared teaching `.skd` file that still needs to be included in the distribution. Do not ask a beginner to set up a C toolchain manually |
 
 ## Part 2. Foundations
 
@@ -154,7 +200,7 @@ it does not appear fully formed in the last lesson.
   examples, the multi-module project, and the OS metrics C adapters. A topic
   in this plan **does not mean** its teaching files already exist.
 - **Not yet implemented in the language:** built-in CPU/RAM metrics, Canvas
-  text and fonts, and Linux/macOS Canvas window backends. These are valid
+  font loading and shaping, and Linux/macOS Canvas window backends. These are valid
   future goals, not current APIs. The first project version prints numbers
   to the console and draws graphs with shapes.
 - **Platform path:** foundation lessons work on Windows, Linux, and macOS
@@ -168,14 +214,14 @@ it does not appear fully formed in the last lesson.
   platform-specific hint based on `doctor` output, and include the
   teaching example in the distribution.
 
-After the initial project, we can plan labeled graphs with text and fonts,
-plus Linux/macOS window backends. These are desirable next lessons, **not
-working Skadi 1.2 APIs**. We will decide on extra lessons and their
+After the initial project, we can plan labeled graphs using the available
+bitmap `Canvas.text`/`measure_text`. Font loading, shaping, and Linux/macOS window
+backends remain future language features. We will decide on extra lessons and their
 numbers after the plan is approved.
 
 ## Chapter Acceptance Criteria
 
-Each published example must pass `skadi-cli check` and
+Each published example must pass `skadi check` and
 `format --check`; runnable examples must also pass `build/run`
 on the stated platform. An intentionally broken example must name its
 expected diagnostic. RU and EN chapters should stay aligned. Unverified

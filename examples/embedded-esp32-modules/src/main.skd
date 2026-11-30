@@ -1,0 +1,216 @@
+external fn probe_free_heap() returns u32
+external fn probe_largest_block() returns u32
+external fn probe_heap_valid() returns i32
+
+struct Sample {
+    Int sequence
+    ByteSize size
+    Angle heading
+    Duration delay
+}
+
+fn budget(ByteSize payload) returns ByteSize {
+    return payload + 1kb
+}
+
+fn list_worker(Int List values, Channel(Int List) reports) returns Int List {
+    new Int total = 0
+    iterate values as value { total = total + value }
+    values.push(total)
+    reports.send(values)
+    values[0] = 77
+    return values
+}
+
+fn producer(Int id, Channel(Sample) reports) returns Int {
+    new Int index = 0
+    while index < 50 {
+        new Sample sample = {sequence = id * 100 + index, size = 1tb + 1kb * index, heading = 90deg, delay = 2ms}
+        reports.send(sample)
+        index++
+    }
+    return index
+}
+
+fn test_messages() returns Bool {
+    Channel(Sample) reports = channel(8)
+    Task(Int) first = run producer(1, reports)
+    Task(Int) second = run producer(2, reports)
+    new Int next_first = 0
+    new Int next_second = 0
+    new Int received = 0
+    new Bool valid = true
+    while received < 100 {
+        new Sample sample = reports.receive()
+        new Int id = sample.sequence div 100
+        new Int index = sample.sequence mod 100
+        if id == 1 {
+            valid = valid and index == next_first
+            next_first++
+        } else {
+            valid = valid and id == 2 and index == next_second
+            next_second++
+        }
+        valid = valid and sample.size == 1tb + 1kb * index and abs(sin(sample.heading) - 1.0) < 0.00001 and sample.delay == 2ms
+        received++
+    }
+    new Int a = wait first
+    new Int b = wait second
+    reports.close()
+    return valid and a == 50 and b == 50 and next_first == 50 and next_second == 50
+}
+
+fn test_list() returns Bool {
+    new Int List original = [1, 2, 3]
+    Channel(Int List) reports = channel(1)
+    Task(Int List) worker = run list_worker(original, reports)
+    original[0] = 99
+    new Int List result = wait worker
+    new Int List message = reports.receive()
+    reports.close()
+    new Bool valid = len(original) == 3 and original[0] == 99 and len(result) == 4 and result[0] == 77 and result[3] == 6 and message[0] == 1 and message[3] == 6
+    new Int List grown = []
+    new Int index = 0
+    while index < 128 { grown.push(index)
+        index++ }
+    new Int List snapshot = grown
+    grown[0] = -1
+    new Int last = 0
+    last = grown.pop() on error { return false }
+    valid = valid and last == 127 and len(grown) == 127 and len(snapshot) == 128 and snapshot[0] == 0
+    new Int List empty = []
+    new Bool rejected = false
+    last = empty.pop() on error { rejected = true }
+    return valid and rejected
+}
+
+fn test_bytesize() returns Bool {
+    Task(ByteSize) worker = run budget(2kb)
+    new ByteSize capacity = wait worker
+    Channel(ByteSize) sizes = channel(1)
+    sizes.send(1tb / 2)
+    new Bool full = sizes.try_send(1b)
+    sizes.close()
+    new ByteSize half = 0b
+    half = sizes.receive() on error { return false }
+    new ByteSize List checkpoints = [2kb, capacity, half]
+    new Bool drained = false
+    half = sizes.receive_for(0ns) on error { drained = true }
+    new ByteSize negative = 1b - 2b
+    return capacity == 3kb and as_bytes(checkpoints[2]) == 549755813888 and checkpoints[2] / 1tb == 0.5 and as_bytes(negative) == -1 and not full and drained
+}
+
+fn test_angle() returns Bool {
+    new Angle heading = atan2(1.0, 0.0)
+    new Angle wrapped = normalize_angle(heading + 720deg)
+    new Angle negative = normalize_angle(-450deg)
+    new Angle List values = [90deg, deg_to_rad(180.0), wrapped]
+    return abs(sin(values[0]) - 1.0) < 0.00001 and abs(cos(values[1]) + 1.0) < 0.00001 and abs(rad_to_deg(values[2]) - 90.0) < 0.0001 and abs(rad_to_deg(negative) + 90.0) < 0.0001 and abs(as_radians(heading) - 1.5707963) < 0.00001
+}
+
+fn test_vectors() returns Bool {
+    new Vec2 velocity = {x = 3.0, y = 4.0}
+    new Vec2 direction = normalize(velocity)
+    new Vec3 List points = [{x = 1.0, y = 2.0, z = 3.0}]
+    points.push(points[0] * 2)
+    new Vec3 last = {x = 0.0, y = 0.0, z = 0.0}
+    last = points.pop() on error { return false }
+    new Vec4 rotation = {x = 1.0, y = 2.0, z = 3.0, w = 4.0}
+    rotation = rotation * 2
+    return abs(length(velocity) - 5.0) < 0.00001 and abs(direction.x - 0.6) < 0.00001 and abs(direction.y - 0.8) < 0.00001 and last.z == 6.0 and rotation.w == 8.0
+}
+
+fn test_numbers() returns Bool {
+    new u64 maximum = 18446744073709551615
+    new i64 large = 549755813888
+    new u16 flags = 0
+    flags = bit_set(flags, 15)
+    flags = bit_toggle(flags, 3)
+    new u8 sample = 17
+    new Bool rejected = false
+    sample = as_u8(17.5) on error { rejected = true }
+    new f64 precise = 1.0000000000000002
+    return maximum > 18446744073709551614 and large > 2147483647 and bit_is_set(flags, 15) and bit_is_set(flags, 3) and bit_clear(flags, 3) == 32768 and rejected and sample == 17 and precise > as_f64(1)
+}
+
+fn test_text_memory() returns Bool {
+    new Text List words = split("Я|中|🙂", "|") on error { return false }
+    new Text List snapshot = words
+    words[0] = "A"
+    new Bool valid = len(words) == 3 and snapshot[0] == "Я" and words[2] == "🙂"
+    new ByteSize capacity = budget(1kb)
+    Memory arena = memory(capacity) on error { return false }
+    place in arena {
+        new Text text = concat("ESP32 ", "Я中🙂")
+        valid = valid and text == "ESP32 Я中🙂"
+    } on error { valid = false }
+    arena.reset()
+    new Bool invalid_capacity = false
+    new ByteSize zero = 0b
+    Memory invalid = memory(zero) on error { invalid_capacity = true }
+    return valid and invalid_capacity
+}
+
+fn test_time() returns Bool {
+    new Duration List periods = [1ms, 2ms, 3ms]
+    new Duration total = periods[0] + periods[1] + periods[2]
+    new Time started = now()
+    sleep(1ms)
+    new Time ended = now()
+    return as_nanoseconds(total) == 6000000 and total / 2ms == 3.0 and ended >= started and ended - started >= 1ms
+}
+
+fn round_trip() returns Bool {
+    return test_list() and test_bytesize() and test_angle() and test_vectors() and test_numbers() and test_text_memory() and test_time()
+}
+
+output("SKADI_MODULES_START")
+new Bool lists = test_list()
+output("MODULE_LIST_OK=", lists)
+new Bool bytes = test_bytesize()
+output("MODULE_BYTESIZE_OK=", bytes)
+new Bool angles = test_angle()
+output("MODULE_ANGLE_OK=", angles)
+new Bool vectors = test_vectors()
+output("MODULE_VECTOR_OK=", vectors)
+new Bool numbers = test_numbers()
+output("MODULE_NUMBERS_OK=", numbers)
+new Bool text = test_text_memory()
+output("MODULE_TEXT_MEMORY_OK=", text)
+new Bool timing = test_time()
+output("MODULE_TIME_OK=", timing)
+new Bool messages = test_messages()
+output("MODULE_MESSAGES_OK=", messages)
+output("MODULE_UNICODE=Я中🙂")
+output("MODULE_I64=", as_bytes(1tb / 2))
+new u64 output_maximum = 18446744073709551615
+output("MODULE_U64=", output_maximum)
+new Bool passed = lists and bytes and angles and vectors and numbers and text and timing and messages
+// Warm up SDK/runtime paths before comparing heap sizes.
+passed = round_trip() and passed
+sleep(20ms)
+new u32 heap_before = probe_free_heap()
+new u32 block_before = probe_largest_block()
+output("MODULE_HEAP_BEFORE=", heap_before)
+output("MODULE_BLOCK_BEFORE=", block_before)
+new Time stress_started = now()
+new Int rounds = 0
+while passed and elapsed(stress_started) < 10min {
+    passed = round_trip()
+    rounds++
+    if rounds mod 100 == 0 {
+        sleep(20ms)
+        new u32 available = probe_free_heap()
+        passed = passed and available + 1024 >= heap_before and probe_heap_valid() == 1
+        output("MODULE_STRESS_ROUNDS=", rounds, " heap=", available)
+    }
+    sleep(10ms)
+}
+sleep(20ms)
+new u32 heap_after = probe_free_heap()
+output("MODULE_HEAP_AFTER=", heap_after)
+output("MODULE_BLOCK_AFTER=", probe_largest_block())
+output("MODULE_STRESS_ELAPSED_NS=", as_nanoseconds(elapsed(stress_started)))
+output("MODULE_STRESS_TOTAL=", rounds)
+passed = passed and heap_after + 1024 >= heap_before and probe_heap_valid() == 1
+if passed { output("SKADI_MODULES_PASS") } else { output("SKADI_MODULES_FAIL") }

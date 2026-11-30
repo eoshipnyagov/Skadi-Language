@@ -3,7 +3,7 @@
 **Черновик для педагогической вычитки.**
 
 [Назад: T04](T04_FIRST_PROGRAM_RU.md) ·
-[Скелет курса](OUTLINE_RU.md#t05-переменные-и-четыре-базовых-типа) ·
+[Скелет курса](OUTLINE_RU.md#t05) ·
 [Карта понятий](CONCEPTS_RU.md)
 
 В T04 мы сохранили введённое имя в переменной `name`. Теперь разберём,
@@ -11,10 +11,18 @@
 После урока вы сможете выбрать один из четырёх базовых типов и объяснить
 разницу между объявлением и присваиванием.
 
+Команды одинаковы в Windows, macOS и Ubuntu:
+[памятка запуска](RUNNING_RU.md).
+
+<details markdown="1">
+<summary>Понятия и формы урока</summary>
+
 **Впервые подробно:** имя, значение, тип, литерал, объявление и присваивание;
 `new`, `Int`, `Float`, `Bool`, `Text`, `true/false`, `=`.
 **Углубляем:** короткое знакомство из T04 с переменной, типом и выводом значения.
 **Теги:** `#variables #types #literals`.
+
+</details>
 
 ## Имя, тип и значение
 
@@ -71,8 +79,8 @@ output("Likes games: ", likes_games)
 
 Запустите из папки с файлом:
 
-```powershell
-skadi-cli quick-run values.skd
+```sh
+skadi quick-run values.skd
 ```
 
 Вывод программы:
@@ -108,8 +116,8 @@ output("After: ", age)
 
 Сохраните этот пример в `update.skd` и запустите:
 
-```powershell
-skadi-cli quick-run update.skd
+```sh
+skadi quick-run update.skd
 ```
 
 Результат:
@@ -211,4 +219,4 @@ output(age)
 Готовые файлы для сравнения:
 [четыре типа](../../examples/tutorial/t05-values.skd) и
 [присваивание](../../examples/tutorial/t05-update.skd).
-Далее по [скелету курса](OUTLINE_RU.md#t06-работа-с-текстом) — работа с текстом.
+Далее: [T06 — работа с текстом](T06_TEXT_RU.md).

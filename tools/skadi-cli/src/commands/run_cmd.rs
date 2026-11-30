@@ -1,8 +1,14 @@
 use crate::actions;
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let options = actions::parse_build_options(args).map_err(|e| e.to_string())?;
-    let result = actions::run_project(&options).map_err(|e| e.to_string())?;
+    let split = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let (build_args, program_args) = args.split_at(split);
+    let options = actions::parse_build_options(build_args).map_err(|e| e.to_string())?;
+    let result = actions::run_project(&options, program_args.get(1..).unwrap_or_default())
+        .map_err(|e| e.to_string())?;
     if let Some(selected) = result.build.requested_compiler.clone() {
         println!(
             "build ok [{}] (cc={}): {}",

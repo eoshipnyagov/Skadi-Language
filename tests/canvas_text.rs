@@ -308,11 +308,16 @@ fn unicode_window_example_compiles_with_the_presenter() {
 }
 
 #[test]
-fn unicode_window_move_present_and_closed_handler_work() {
+fn unicode_window_move_and_present_error_handlers_work() {
     if !cfg!(windows) {
         return;
     }
     let source = r#"
+external fn fail_next_device_context()
+external fn fail_next_upload()
+external fn retried_dirty_upload() returns Bool
+external fn upload_count() returns i32
+external fn uploaded_glyph_bounds() returns Bool
 fn create() returns Window {
     Window w = windows.open("Canvas text test", 32, 16)
     return move w
@@ -322,12 +327,73 @@ Window first = create()
 Window w = move first
 f.text({x=0.0,y=0.0}, "Ёж", Color.white)
 w.present(edit f)
+f.text({x=0.0,y=0.0}, "   ", Color.white)
+w.present(edit f)
+output(upload_count())
+// Only the empty left column of the exclamation mark is visible.
+f.text({x=31.0,y=0.0}, "!", Color.white)
+w.present(edit f)
+output(upload_count())
+f.text({x=29.0,y=0.0}, "!", Color.white)
+w.present(edit f)
+output(upload_count())
+output(uploaded_glyph_bounds())
+new Vec2 spaces = f.measure_text("   ")
+output(spaces.x == 18.0)
+f.fill_rect(rect(19, 5, 2, 3), Color.white)
+fail_next_device_context()
+w.present(edit f) on error { output("context failed") }
+fail_next_upload()
+w.present(edit f) on error { output("transfer failed") }
+w.present(edit f)
+output(retried_dirty_upload())
 w.close()
 w.present(edit f) on error { output("closed") }
 output("ok")
 "#;
     let program = support::frontend(source).unwrap();
     let c = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default()).unwrap();
+    let seam = "static int64_t sk_window_present(SkWindow *window, SkCanvas *canvas) {";
+    assert_eq!(c.matches(seam).count(), 1);
+    let hook = r#"
+static bool fail_context, fail_upload, retry_pending, retry_matched;
+static int32_t uploads;
+static bool glyph_bounds;
+
+int32_t upload_count(void) { return uploads; }
+bool uploaded_glyph_bounds(void) { return glyph_bounds; }
+void fail_next_device_context(void) { fail_context = true; }
+void fail_next_upload(void) { fail_upload = true; }
+bool retried_dirty_upload(void) { return retry_matched; }
+
+static HDC observe_device_context(HWND hwnd) {
+    if (!fail_context) return GetDC(hwnd);
+    fail_context = false;
+    return NULL;
+}
+
+static int observe_upload(HDC dc, int x, int y, int width, int height,
+        int sx, int sy, int sw, int sh, const void *pixels,
+        const BITMAPINFO *band, UINT use, DWORD operation) {
+    ++uploads;
+    if (fail_upload) {
+        fail_upload = false;
+        retry_pending = true;
+        return (int)GDI_ERROR;
+    }
+    int lines = StretchDIBits(dc, x, y, width, height, sx, sy, sw, sh,
+                              pixels, band, use, operation);
+    glyph_bounds = lines > 0 && x == 31 && y == 0 && width == 1 && height == 7;
+    if (retry_pending) {
+        retry_pending = false;
+        retry_matched = lines > 0 && x == 19 && y == 5 && width == 2 && height == 3;
+    }
+    return lines;
+}
+#define StretchDIBits observe_upload
+#define GetDC observe_device_context
+"#;
+    let c = c.replacen(seam, &format!("{hook}{seam}"), 1);
     let Some(cc) = support::compiler() else {
         return;
     };
@@ -335,7 +401,9 @@ output("ok")
     let exe = support::build(&cc, &c, &workspace.0, &["-lgdi32", "-luser32"]).unwrap();
     support::assert_lines(
         &support::execute(&exe, &workspace.0, &[], ""),
-        &["closed", "ok"],
+        &[
+            "1", "1", "2", "true", "true", "context failed", "transfer failed", "true", "closed", "ok",
+        ],
     );
 }
 
@@ -379,8 +447,10 @@ expected.clear(Color.white)
 output(actual.checksum() == expected.checksum())
 actual.text({x = 300000000.0, y = 0.0}, "A", Color.white)
 output(actual.checksum() == expected.checksum())
+actual.text({x = -300000000.0, y = 0.0}, "A", color(0, 0, 0, 0), 268435455)
+output(actual.checksum() == expected.checksum())
 "#,
-        &["true", "true"],
+        &["true", "true", "true"],
     );
 }
 

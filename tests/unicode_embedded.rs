@@ -18,6 +18,89 @@ fn generate(source: &str, allocation: RuntimeAllocation) -> Result<String, Strin
 }
 
 #[test]
+fn esp_output_evaluates_nested_calls_before_locking() {
+    let c = generate(
+        "fn value() returns Int { output(\"inner\")\nreturn 7 }\noutput(\"outer\", value())",
+        RuntimeAllocation::Static,
+    )
+    .unwrap();
+    let application = &c[c.find("static int sk_unicode_application").unwrap()..];
+    assert!(
+        application.find("__sku_0(").unwrap()
+            < application.find("sk_unicode_output_lock();").unwrap()
+    );
+    assert!(
+        application.find("fflush(stdout)").unwrap()
+            < application.find("sk_unicode_output_unlock();").unwrap()
+    );
+}
+
+#[test]
+fn esp_output_mutex_serializes_fragmented_rows_from_threads() {
+    let Some(cc) = support::compiler() else {
+        return;
+    };
+    let c = format!(
+        r#"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <pthread.h>
+#include <sched.h>
+typedef pthread_mutex_t portMUX_TYPE;
+typedef pthread_mutex_t StaticSemaphore_t;
+typedef pthread_mutex_t *SemaphoreHandle_t;
+#define portMUX_INITIALIZER_UNLOCKED PTHREAD_MUTEX_INITIALIZER
+#define portENTER_CRITICAL(lock) assert(!pthread_mutex_lock(lock))
+#define portEXIT_CRITICAL(lock) assert(!pthread_mutex_unlock(lock))
+#define portMAX_DELAY 0xffffffff
+#define pdTRUE 1
+static SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *storage) {{
+    assert(!pthread_mutex_init(storage, NULL)); return storage;
+}}
+static int xSemaphoreTake(SemaphoreHandle_t mutex, unsigned timeout) {{
+    (void)timeout; return pthread_mutex_lock(mutex) == 0;
+}}
+static int xSemaphoreGive(SemaphoreHandle_t mutex) {{ return pthread_mutex_unlock(mutex) == 0; }}
+{}
+static void *worker(void *argument) {{
+    intptr_t id = (intptr_t)argument;
+    for (int n=0; n<100; ++n) {{
+        sk_unicode_output_lock();
+        printf("row=%ld", (long)id);
+        sched_yield();
+        printf("/%d\n", n);
+        fflush(stdout);
+        sk_unicode_output_unlock();
+    }}
+    return NULL;
+}}
+int main(void) {{
+    pthread_t threads[3];
+    for (intptr_t n=0;n<3;++n) assert(!pthread_create(&threads[n],NULL,worker,(void*)n));
+    for (int n=0;n<3;++n) assert(!pthread_join(threads[n],NULL));
+    return 0;
+}}
+"#,
+        include_str!("../src/codegen/unicode_output_esp32.c")
+    );
+    let workspace = support::Workspace::new();
+    let executable = support::build(&cc, &c, &workspace.0, &["-pthread"]).unwrap();
+    let result = support::execute(&executable, &workspace.0, &[], "");
+    assert!(result.status.success());
+    let output = String::from_utf8(result.stdout).unwrap();
+    let rows: std::collections::HashSet<_> = output.lines().collect();
+    assert_eq!(output.lines().count(), 300);
+    assert_eq!(rows.len(), 300);
+    for id in 0..3 {
+        for sequence in 0..100 {
+            assert!(rows.contains(format!("row={id}/{sequence}").as_str()));
+        }
+    }
+}
+
+#[test]
 fn dynamic_idf_source_has_real_task_queue_timer_gpio_and_unicode_lowering() {
     let c = generate(
         r#"

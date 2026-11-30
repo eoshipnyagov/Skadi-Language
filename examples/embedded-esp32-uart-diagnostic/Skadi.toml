@@ -1,0 +1,16 @@
+[package]
+name = "esp32_uart_diagnostic"
+version = "0.1.0"
+edition = "v1"
+[build]
+entry = "src/main.skd"
+[numeric]
+int = "target"
+[native]
+sources = ["native/uart.c"]
+[embedded]
+chip = "esp32"
+allocation = "static"
+task_stack_bytes = 12288
+task_priority = 2
+task_core = "any"

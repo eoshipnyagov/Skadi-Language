@@ -81,7 +81,13 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
             // Updated for the checked elapsed subtraction, not the mechanical move.
             (1750, 17638763009988160768),
         ),
-        ("time_esp_idf", CTarget::EspIdf, (794, 9193223389848275920)),
+        // Intentional deadline recheck and finite tick chunks; see the simulated
+        // tick-phase/boundary regression test in tests/time_model.rs.
+        (
+            "time_esp_idf",
+            CTarget::EspIdf,
+            (1198, 13385895763062413572),
+        ),
     ] {
         let mut out = String::new();
         emit_time_runtime(&mut out, target);

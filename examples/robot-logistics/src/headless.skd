@@ -1,0 +1,623 @@
+fn verify_assembly() returns Bool {
+    new Station List stations = []
+    new Robot List robots = []
+    new Vec2 List single_panel = [{x = 160.0, y = 205.0}]
+    new Vec2 List two_panels = [{x = 160.0, y = 205.0}, {x = 190.0, y = 160.0}]
+    new Int List orders = [0, 0, 0, 0, 0, 0]
+    new Landing landing = new_landing()
+    new Assembly assembly = new_assembly()
+    seed_landing(edit stations, edit robots)
+    if assembly_button_at(650.0, 230.0) != 1 or assembly_button_at(800.0, 325.0) != 4 or assembly_button_at(633.0, 325.0) != 0 {
+        return false
+    }
+    if queue_assembly(edit assembly, edit orders, edit stations, 1) != 2 or queue_assembly(edit assembly, edit orders, edit stations, 4) != 3 {
+        return false
+    }
+    new Station module = stations[0]
+    module.ore = 10
+    module.quartz = 4
+    stations[0] = module
+    new Bool placed = place_station(edit stations, 400.0, 240.0, 1)
+    new Int order = 0
+    while order < 6 {
+        if queue_assembly(edit assembly, edit orders, edit stations, order mod 3 + 1) != 4 {
+            return false
+        }
+        order = order + 1
+    }
+    module = stations[0]
+    if module.ore != 0 or module.quartz != 0 or queue_assembly(edit assembly, edit orders, edit stations, 1) != 1 {
+        return false
+    }
+    new Int surplus = tick_landing(edit landing, edit stations, view two_panels, assembly_load(), panel_output())
+    tick_assembly(edit assembly, view orders, module, edit robots, surplus)
+    surplus = tick_landing(edit landing, edit stations, view single_panel, assembly_load(), panel_output())
+    tick_assembly(edit assembly, view orders, module, edit robots, surplus)
+    if assembly.powered or assembly.steps != 1 or surplus != 0 {
+        return false
+    }
+    new Int step = 1
+    while step < assembly_period(1) * 6 {
+        tick_assembly(edit assembly, view orders, module, edit robots, 5)
+        step = step + 1
+    }
+    if assembly.count != 0 or assembly.bodies != 2 or assembly.drives != 2 or assembly.electronics != 2 {
+        return false
+    }
+    if queue_assembly(edit assembly, edit orders, edit stations, 4) != 4 or queue_assembly(edit assembly, edit orders, edit stations, 4) != 4 {
+        return false
+    }
+    if assembly.bodies != 0 or assembly.drives != 0 or assembly.electronics != 0 {
+        return false
+    }
+    step = 0
+    while step < assembly_period(4) * 2 {
+        tick_assembly(edit assembly, view orders, module, edit robots, 5)
+        step = step + 1
+    }
+    if len(robots) != 5 or staff_count(view robots, -1) != 5 or assembly.count != 0 {
+        return false
+    }
+    output("Robot Logistics: assembly queue, power interruption and two new robots passed")
+    return true
+}
+
+fn verify_map() returns Int {
+    if research_button_at(230.0, 202.0) != 1 or research_button_at(600.0, 200.0) != 2 or research_button_at(480.0, 309.0) != 3 or research_button_at(480.0, 190.0) != 0 {
+        return 28
+    }
+    new Landing landing = new_landing()
+    new Station List stations = []
+    new Trail List trails = []
+    new Robot List robots = [new_robot(151, 267), new_robot(410, 361)]
+    if not place_station(edit stations, 151, 143, 1) {
+        return 1
+    }
+    if place_station(edit stations, 165, 150, 2) {
+        return 2
+    }
+    if not place_station(edit stations, 410, 251, 2) {
+        return 3
+    }
+    if not place_station(edit stations, 690, 166, 3) {
+        return 4
+    }
+    if not place_station(edit stations, 271, 327, 3) {
+        return 5
+    }
+    if not place_station(edit stations, 2103, 1387, 1) {
+        return 6
+    }
+    if station_at(view stations, 2103, 1387) != 4 {
+        return 7
+    }
+    if not change_staff(edit robots, 0, 1) or not change_staff(edit robots, 2, 1) {
+        return 8
+    }
+    if not link_stations(view stations, edit trails, 0, 3) {
+        return 9
+    }
+    if not link_stations(view stations, edit trails, 3, 1) {
+        return 10
+    }
+    if link_stations(view stations, edit trails, 1, 3) {
+        return 11
+    }
+    if not link_stations(view stations, edit trails, 1, 2) {
+        return 12
+    }
+    if next_hop(view trails, len(stations), 0, 1) != 3 {
+        return 13
+    }
+    if change_staff(edit robots, 0, 1) or staff_count(view robots, -1) != 0 {
+        return 14
+    }
+    new Robot ore = robots[0]
+    new Int tick = 1
+    new Bool visited_midpoint = false
+    while tick <= 1700 {
+        supply_fixture_ore(edit stations, tick)
+        tick_stations(edit stations, smelting_period(false))
+        tick_robots(edit robots, edit stations, view trails, edit landing, robot_step(false))
+        ore = robots[0]
+        if ore.location == 3 and ore.cargo == 1 {
+            visited_midpoint = true
+        }
+        tick = tick + 1
+    }
+    if not verify_construction() or not verify_staffing() or not verify_trail_limits() {
+        return 15
+    }
+    new Station warehouse = stations[2]
+    new Station waypoint = stations[3]
+    if not visited_midpoint or warehouse.plates < 3 or waypoint.plates != 0 {
+        return 16
+    }
+    if not robot_find_asset_root() {
+        return 17
+    }
+    new Image atlas = images.load_rgba8("assets/yard.rgba", 288, 32) on error {
+        return 18
+    }
+    Canvas frame = canvas(960, 600)
+    Canvas reference = canvas(960, 600)
+    new Camera camera = {x = 0.0, y = 0.0}
+    paint(edit frame, view atlas, view stations, view trails, view robots, camera, -1, -1, 0.0)
+    camera.x = 1440.0
+    camera.y = 1120.0
+    paint(edit reference, view atlas, view stations, view trails, view robots, camera, -1, -1, 0.0)
+    if frame.checksum() == reference.checksum() {
+        return 19
+    }
+    camera.x = 0.0
+    camera.y = 0.0
+    paint(edit reference, view atlas, view stations, view trails, view robots, camera, -1, -1, 0.0)
+    draw_build_grid(edit reference, camera)
+    draw_build_preview(edit reference, view atlas, camera, {x = 300.0, y = 85.0}, 1, true)
+    draw_trail_targets(edit reference, view stations, view trails, camera, 0, {x = 410.0, y = 251.0})
+    if frame.checksum() == reference.checksum() {
+        return 26
+    }
+    new Station inspected = stations[0]
+    inspected.powered = true
+    inspected.process_steps = 8
+    draw_production_markers(edit frame, view stations, camera, smelting_period(false))
+    draw_building_details(edit frame, inspected, trail_count(view trails, 0), smelting_period(false), false)
+    output("Robot Logistics: multi-hop delivery and camera check passed; plates = ", warehouse.plates)
+    new Research research = new_research()
+    if research_node(edit research, edit stations, 3) != 2 or stored_plates(view stations) != warehouse.plates {
+        return 20
+    }
+    new Int funds = stored_plates(view stations)
+    if research_node(edit research, edit stations, 2) != 4 or robot_step(research.transport) != 8.0 {
+        return 21
+    }
+    if research_node(edit research, edit stations, 2) != 1 or stored_plates(view stations) != funds - research_cost(2) {
+        return 22
+    }
+    if research_node(edit research, edit stations, 1) != 3 or research.production {
+        return 23
+    }
+    while tick <= 9000 and not research.complete {
+        supply_fixture_ore(edit stations, tick)
+        tick_stations(edit stations, smelting_period(research.production))
+        tick_robots(edit robots, edit stations, view trails, edit landing, robot_step(research.transport))
+        new Int ready = stored_plates(view stations)
+        if not research.production and ready >= research_cost(1) {
+            research.status = research_node(edit research, edit stations, 1)
+        }
+        if research.production and stored_plates(view stations) >= research_cost(3) {
+            research.status = research_node(edit research, edit stations, 3)
+        }
+        tick = tick + 1
+    }
+    if not research.complete or smelting_period(research.production) != 12 or stored_plates(view stations) != 0 {
+        return 24
+    }
+    if research_node(edit research, edit stations, 3) != 1 {
+        return 25
+    }
+    draw_research(edit frame, research)
+    output("Robot Logistics: both upgrades purchased and eight plates shipped")
+    return 0
+}
+
+fn verify_survey() returns Bool {
+    new Station List stations = []
+    new Robot List robots = []
+    new Trail List trails = []
+    new Vec2 List panels = [{x = 160.0, y = 205.0}, {x = 190.0, y = 160.0}, {x = 270.0, y = 160.0}, {x = 150.0, y = 265.0}]
+    new Deposit List deposits = []
+    new Landing landing = new_landing()
+    new Assembly assembly = new_assembly()
+    assembly.bodies = 3
+    assembly.electronics = 1
+    assembly.drives = 2
+    seed_landing(edit stations, edit robots)
+    seed_deposits(edit deposits)
+    if toolbar_at(600.0, 550.0) != 10 or toolbar_at(675.0, 550.0) != 11 {
+        return false
+    }
+    if solar_output(daylight_phase(0)) != 4 or solar_output(daylight_phase(2600)) != 2 or solar_output(daylight_phase(2800)) != 0 or solar_output(daylight_phase(3400)) != 2 or daylight_phase(3600) != 0 {
+        return false
+    }
+    if build_drill(edit stations, view panels, view deposits, edit assembly, 512.0, 256.0) != 18 {
+        return false
+    }
+    if build_tower(edit stations, view panels, view deposits, edit assembly, 352.0, 128.0) != 0 {
+        return false
+    }
+    if not place_station(edit stations, 352.0, 256.0, 1) {
+        return false
+    }
+    new Int granted = tick_landing(edit landing, edit stations, view panels, 4, solar_output(daylight_phase(2600)))
+    tick_survey(edit stations, edit deposits)
+    new Station tower = stations[1]
+    new Station quarry = stations[2]
+    if not quarry.powered or tower.powered or tower.process_steps != 0 or granted != 4 {
+        return false
+    }
+    new Int tick = 0
+    while tick < production_period(6, 0) - 1 {
+        tick_landing(edit landing, edit stations, view panels, 4, panel_output())
+        tick_survey(edit stations, edit deposits)
+        tick = tick + 1
+    }
+    if deposit_at(view deposits, 512.0, 256.0) >= 0 {
+        return false
+    }
+    tick_landing(edit landing, edit stations, view panels, 4, solar_output(daylight_phase(2800)))
+    tick_survey(edit stations, edit deposits)
+    tower = stations[1]
+    if tower.process_steps != production_period(6, 0) - 1 or tower.powered {
+        return false
+    }
+    tick_landing(edit landing, edit stations, view panels, 4, panel_output())
+    tick_survey(edit stations, edit deposits)
+    tower = stations[1]
+    if not tower.survey_done or station_power_request(tower) != 0 or deposit_at(view deposits, 512.0, 256.0) != 0 or deposit_at(view deposits, 448.0, 464.0) != 1 or deposit_at(view deposits, 1056.0, 320.0) >= 0 {
+        return false
+    }
+    if build_drill(edit stations, view panels, view deposits, edit assembly, 512.0, 256.0) != 0 or build_drill(edit stations, view panels, view deposits, edit assembly, 448.0, 464.0) != 0 {
+        return false
+    }
+    if build_drill(edit stations, view panels, view deposits, edit assembly, 512.0, 256.0) != 10 or assembly.bodies != 0 or assembly.drives != 0 {
+        return false
+    }
+    if not link_stations(view stations, edit trails, 0, 3) or not link_stations(view stations, edit trails, 0, 4) {
+        return false
+    }
+    if not change_staff(edit robots, 3, 1) or not change_staff(edit robots, 4, 1) {
+        return false
+    }
+    tick = 0
+    new Station module = stations[0]
+    while tick < 450 and (module.raw_iron == 0 or module.coal == 0) {
+        tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+        tick_survey(edit stations, edit deposits)
+        tick_robots(edit robots, edit stations, view trails, edit landing, 10.0)
+        module = stations[0]
+        tick = tick + 1
+    }
+    if module.raw_iron == 0 or module.coal == 0 {
+        return false
+    }
+    output("Robot Logistics: global power, daylight, survey and drill deliveries passed")
+    return true
+}
+
+fn verify_trail_limits() returns Bool {
+    new Station List stations = []
+    new Trail List trails = []
+    new Bool placed = place_station(edit stations, 480.0, 480.0, 1)
+    placed = place_station(edit stations, 880.0, 480.0, 3)
+    placed = place_station(edit stations, 640.0, 480.0, 3)
+    placed = place_station(edit stations, 320.0, 480.0, 3)
+    placed = place_station(edit stations, 480.0, 320.0, 3)
+    placed = place_station(edit stations, 480.0, 640.0, 3)
+    placed = place_station(edit stations, 640.0, 640.0, 3)
+    placed = place_station(edit stations, 800.0, 640.0, 3)
+    placed = place_station(edit stations, 800.0, 320.0, 3)
+    placed = place_station(edit stations, 640.0, 320.0, 3)
+    if len(stations) != 10 or trail_status(view stations, view trails, 0, 1) != 6 or trail_status(view stations, view trails, 1, 0) != 6 {
+        return false
+    }
+    if not link_stations(view stations, edit trails, 0, 2) or not link_stations(view stations, edit trails, 0, 3) or not link_stations(view stations, edit trails, 4, 0) {
+        return false
+    }
+    if trail_count(view trails, 0) != 3 or trail_status(view stations, view trails, 0, 5) != 14 or trail_status(view stations, view trails, 5, 0) != 15 {
+        return false
+    }
+    if trail_status(view stations, view trails, 2, 0) != 5 {
+        return false
+    }
+    new Int peer = 2
+    while peer <= 8 {
+        if not link_stations(view stations, edit trails, 1, peer) {
+            return false
+        }
+        peer = peer + 1
+    }
+    return trail_count(view trails, 1) == 7 and not link_stations(view stations, edit trails, 1, 9)
+}
+
+fn verify_staffing() returns Bool {
+    new Landing landing = new_landing()
+    new Station List stations = []
+    new Trail List trails = []
+    new Robot List robots = [new_robot(20, 120), new_robot(24, 120)]
+    new Bool placed = place_station(edit stations, 100, 160, 1)
+    placed = place_station(edit stations, 200, 160, 2)
+    new Station quarry = stations[0]
+    quarry.ore = 1
+    stations[0] = quarry
+    new Tool tool = {anchor = -1, mode = 0, selected = -1, status = 0}
+    map_click(edit tool, edit stations, edit trails, edit robots, 100.0, 160.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 136.0, 115.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 200.0, 160.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 236.0, 115.0)
+    if staff_count(view robots, 0) != 1 or staff_count(view robots, 1) != 1 {
+        return false
+    }
+    tick_robots(edit robots, edit stations, view trails, edit landing, 20.0)
+    new Robot first = robots[0]
+    if first.source >= 0 or first.waiting != 2 {
+        return false
+    }
+    new Bool connected = link_stations(view stations, edit trails, 0, 1)
+    tick_robots(edit robots, edit stations, view trails, edit landing, 20.0)
+    first = robots[0]
+    new Robot second = robots[1]
+    if first.source != 0 or second.source >= 0 {
+        return false
+    }
+    new Int tick = 0
+    while tick < 15 and first.cargo == 0 {
+        tick_robots(edit robots, edit stations, view trails, edit landing, 20.0)
+        first = robots[0]
+        tick = tick + 1
+    }
+    if first.cargo != 1 {
+        return false
+    }
+    map_click(edit tool, edit stations, edit trails, edit robots, 100.0, 160.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 64.0, 115.0)
+    first = robots[0]
+    if not first.releasing or staff_count(view robots, -1) != 0 {
+        return false
+    }
+    while tick < 24 {
+        tick_robots(edit robots, edit stations, view trails, edit landing, 20.0)
+        tick = tick + 1
+    }
+    new Station workshop = stations[1]
+    return workshop.ore == 1 and staff_count(view robots, -1) == 1
+}
+
+fn verify_construction() returns Bool {
+    if toolbar_at(260.0, 550.0) != 9 or toolbar_at(390.0, 550.0) != 8 or toolbar_at(260.0, 25.0) != -1 or toolbar_at(238.0, 550.0) != -1 {
+        return false
+    }
+    new Station List stations = []
+    new Trail List trails = []
+    new Robot List robots = []
+    new Tool tool = {anchor = -1, mode = 0, selected = -1, status = 0}
+    change_tool(edit tool, toolbar_at(175.0, 550.0))
+    map_click(edit tool, edit stations, edit trails, edit robots, 109.0, 133.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 155.0, 133.0)
+    if len(stations) != 1 or tool.status != 4 {
+        return false
+    }
+    new Station first = stations[0]
+    if first.kind != 1 or first.x != 112.0 or first.y != 128.0 {
+        return false
+    }
+    change_tool(edit tool, toolbar_at(450.0, 550.0))
+    map_click(edit tool, edit stations, edit trails, edit robots, 300.0, 133.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 620.0, 133.0)
+    if len(stations) != 3 {
+        return false
+    }
+    change_tool(edit tool, toolbar_at(105.0, 550.0))
+    map_click(edit tool, edit stations, edit trails, edit robots, 112.0, 128.0)
+    map_click(edit tool, edit stations, edit trails, edit robots, 624.0, 128.0)
+    if len(trails) != 0 or tool.status != 6 or tool.anchor != 0 {
+        return false
+    }
+    map_click(edit tool, edit stations, edit trails, edit robots, 304.0, 128.0)
+    return len(trails) == 1 and tool.anchor == -1 and toolbar_at(810.0, 550.0) == -1
+}
+
+fn supply_fixture_ore(edit Station List stations, Int tick) {
+    new Station quarry = stations[0]
+    if tick mod 16 == 0 and quarry.ore < 8 {
+        quarry.ore = quarry.ore + 1
+        stations[0] = quarry
+    }
+}
+
+fn verify_landing() returns Bool {
+    new Station List stations = []
+    new Trail List trails = []
+    new Robot List robots = []
+    new Vec2 List panels = []
+    new Vec2 List offline = []
+    new Landing landing = new_landing()
+    seed_landing(edit stations, edit robots)
+    if len(stations) != 1 or len(robots) != 3 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 160.0, 205.0) != 9 {
+        return false
+    }
+    if build_quarry(edit stations, view panels, 400.0, 240.0) != 11 {
+        return false
+    }
+    new Bool assigned = change_staff(edit robots, 0, 1)
+    assigned = change_staff(edit robots, 0, 1)
+    assigned = change_staff(edit robots, 0, 1)
+    new Int tick = 1
+    new Bool saw_scraping = false
+    new Bool saw_cargo = false
+    while tick <= 2000 and landing.sorted < 30 {
+        tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+        tick_robots(edit robots, edit stations, view trails, edit landing, 5.0)
+        new Robot worker = robots[0]
+        if worker.gathering == 2 and worker.cargo == 0 and worker.scrape_left > 0 {
+            saw_scraping = true
+        }
+        if worker.gathering == 3 and worker.cargo == 3 {
+            saw_cargo = true
+        }
+        tick = tick + 1
+    }
+    if not saw_scraping or not saw_cargo or landing.sorted != 30 {
+        return false
+    }
+    if build_quarry(edit stations, view panels, 400.0, 240.0) != 0 or len(panels) != 0 {
+        return false
+    }
+    tick_landing(edit landing, edit stations, view offline, 0, panel_output())
+    new Station unpowered = stations[1]
+    if unpowered.powered or unpowered.soil != 0 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 160.0, 205.0) != 0 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 160.0, 205.0) != 8 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 190.0, 160.0) != 0 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 270.0, 160.0) != 0 {
+        return false
+    }
+    new Station module = stations[0]
+    if module.ore != 0 or module.quartz != 0 {
+        return false
+    }
+    tick_landing(edit landing, edit stations, view offline, 0, panel_output())
+    new Station quarry = stations[1]
+    if quarry.powered or quarry.soil != 0 {
+        return false
+    }
+    new Int mining_step = 0
+    while mining_step < production_period(1, 0) {
+        tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+        mining_step = mining_step + 1
+    }
+    quarry = stations[1]
+    if not quarry.powered or quarry.soil != 1 or landing.mined != 1 {
+        return false
+    }
+    if not link_stations(view stations, edit trails, 0, 1) {
+        return false
+    }
+    new Int end = tick + 300
+    while tick < end and landing.sorted < 36 {
+        tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+        tick_robots(edit robots, edit stations, view trails, edit landing, 5.0)
+        tick = tick + 1
+    }
+    if landing.sorted < 36 {
+        return false
+    }
+    new Int all_soil = landing.sorted
+    iterate stations as building {
+        all_soil = all_soil + building.soil
+    }
+    iterate robots as worker {
+        if worker.cargo == 3 {
+            all_soil = all_soil + 1
+        }
+    }
+    if all_soil != landing.scraped + landing.mined {
+        return false
+    }
+    if not verify_processor() or not verify_global_power() {
+        return false
+    }
+    output("Robot Logistics: landing, solar power, quarry and processor passed")
+    return true
+}
+
+fn verify_global_power() returns Bool {
+    new Station List stations = []
+    new Robot List robots = []
+    new Vec2 List panels = []
+    new Landing landing = new_landing()
+    seed_landing(edit stations, edit robots)
+    new Station module = stations[0]
+    module.ore = 14
+    module.quartz = 7
+    stations[0] = module
+    if build_processor(edit stations, view panels, 960.0, 240.0) != 0 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 650.0, 340.0) != 8 {
+        return false
+    }
+    if build_panel(edit stations, edit panels, 160.0, 205.0) != 0 or build_panel(edit stations, edit panels, 190.0, 160.0) != 0 {
+        return false
+    }
+    tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+    new Station processor = stations[1]
+    if not processor.powered {
+        return false
+    }
+    new Vec2 List one = [{x = 160.0, y = 205.0}]
+    tick_landing(edit landing, edit stations, view one, 0, panel_output())
+    processor = stations[1]
+    return not processor.powered
+}
+
+fn verify_processor() returns Bool {
+    new Station List stations = []
+    new Robot List robots = []
+    new Trail List trails = []
+    new Vec2 List panels = [{x = 160.0, y = 205.0}]
+    new Landing landing = new_landing()
+    seed_landing(edit stations, edit robots)
+    new Station module = stations[0]
+    module.ore = 6
+    module.quartz = 3
+    stations[0] = module
+    new Bool quarry_placed = place_station(edit stations, 400.0, 240.0, 1)
+    if not quarry_placed or build_processor(edit stations, view panels, 320.0, 360.0) != 0 {
+        return false
+    }
+    if not link_stations(view stations, edit trails, 1, 2) {
+        return false
+    }
+    if not change_staff(edit robots, 2, 1) {
+        return false
+    }
+    new Int tick = 1
+    new Station processor = stations[2]
+    while tick < 900 and processor.soil < 6 {
+        tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+        tick_robots(edit robots, edit stations, view trails, edit landing, 10.0)
+        processor = stations[2]
+        tick = tick + 1
+    }
+    if processor.soil < 6 or processor.powered or processor.ore != 0 {
+        return false
+    }
+    new Vec2 List enough = [{x = 160.0, y = 205.0}, {x = 190.0, y = 160.0}]
+    new Int step = 1
+    while step <= 12 {
+        tick_landing(edit landing, edit stations, view enough, 0, panel_output())
+        tick = tick + 1
+        step = step + 1
+    }
+    tick_landing(edit landing, edit stations, view panels, 0, panel_output())
+    processor = stations[2]
+    if processor.process_steps != 12 or processor.powered {
+        return false
+    }
+    step = 1
+    while step <= 20 {
+        tick_landing(edit landing, edit stations, view enough, 0, panel_output())
+        step = step + 1
+    }
+    processor = stations[2]
+    if processor.ore != 4 or processor.quartz != 2 or processor.process_steps != 0 or landing.processed != 6 {
+        return false
+    }
+    if not link_stations(view stations, edit trails, 0, 2) {
+        return false
+    }
+    if not change_staff(edit robots, 0, 1) {
+        return false
+    }
+    tick = 0
+    module = stations[0]
+    while tick < 450 and (module.ore < 4 or module.quartz < 2) {
+        tick_robots(edit robots, edit stations, view trails, edit landing, 10.0)
+        module = stations[0]
+        tick = tick + 1
+    }
+    return module.ore == 4 and module.quartz == 2
+}

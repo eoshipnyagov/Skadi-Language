@@ -1,0 +1,225 @@
+fn ray_grid_width() returns Int {
+    return 320
+}
+
+fn ray_grid_height() returns Int {
+    return 180
+}
+
+fn pixel_scale() returns Int {
+    return 3
+}
+
+fn render_scene(edit Canvas frame, view Int List blocks, view Color List atlas, Player player) {
+    new Int world_w = world_width()
+    new Int world_h = world_height()
+    new Int world_d = world_depth()
+    new Int plane = world_w * world_d
+    new Float ox = player.x
+    new Float oy = player.y + eye_height()
+    new Float oz = player.z
+    new Int base_cell_x = 0
+    new Int base_cell_y = 0
+    new Int base_cell_z = 0
+    base_cell_x = as_int(floor(ox)) on error {
+        base_cell_x = 0
+    }
+    base_cell_y = as_int(floor(oy)) on error {
+        base_cell_y = 0
+    }
+    base_cell_z = as_int(floor(oz)) on error {
+        base_cell_z = 0
+    }
+    new Float base_x = base_cell_x
+    new Float base_y = base_cell_y
+    new Float base_z = base_cell_z
+    new Float frac_x = ox - base_x
+    new Float frac_y = oy - base_y
+    new Float frac_z = oz - base_z
+    new Int base_index = base_cell_x + base_cell_z * world_w + base_cell_y * plane
+    new Float sy = sin(player.yaw)
+    new Float cy = cos(player.yaw)
+    new Float sp = sin(player.pitch)
+    new Float cp = cos(player.pitch)
+    new Float fx = cp * sy
+    new Float fy = sp
+    new Float fz = cp * cy
+    new Float rx = cy
+    new Float rz = 0.0 - sy
+    new Float ux = 0.0 - sp * sy
+    new Float uy = cp
+    new Float uz = 0.0 - sp * cy
+    new Float spread = 0.7002
+    new Float aspect = 1.7777778
+    new Color List sky = sky_rows(player.pitch)
+    iterate range(ray_grid_height()) as row {
+        frame.fill_rect(rect(0, row * pixel_scale(), 960, pixel_scale()), sky[row])
+    }
+    new Color fog = fog_color()
+    new Float fog_near = 16.0
+    new Float fog_far = 34.0
+    iterate range(ray_grid_height()) as py {
+        new Float ndc_y = (1.0 - (py + 0.5) * 2.0 / 180.0) * spread
+        iterate range(ray_grid_width()) as px {
+            new Float ndc_x = ((px + 0.5) * 2.0 / 320.0 - 1.0) * spread * aspect
+            new Float dx = fx + rx * ndc_x + ux * ndc_y
+            new Float dy = fy + uy * ndc_y
+            new Float dz = fz + rz * ndc_x + uz * ndc_y
+            new Float dir_len = sqrt(dx * dx + dy * dy + dz * dz)
+            dx = dx / dir_len
+            dy = dy / dir_len
+            dz = dz / dir_len
+            new Int step_x = 0
+            new Int step_y = 0
+            new Int step_z = 0
+            new Float t_delta_x = 100000.0
+            new Float t_delta_y = 100000.0
+            new Float t_delta_z = 100000.0
+            if dx > 0.00001 {
+                step_x = 1
+                t_delta_x = 1.0 / dx
+            } else if dx < -0.00001 {
+    step_x = -1
+    t_delta_x = -1.0 / dx
+}
+            if dy > 0.00001 {
+                step_y = 1
+                t_delta_y = 1.0 / dy
+            } else if dy < -0.00001 {
+    step_y = -1
+    t_delta_y = -1.0 / dy
+}
+            if dz > 0.00001 {
+                step_z = 1
+                t_delta_z = 1.0 / dz
+            } else if dz < -0.00001 {
+    step_z = -1
+    t_delta_z = -1.0 / dz
+}
+            new Float t_max_x = 100000.0
+            new Float t_max_y = 100000.0
+            new Float t_max_z = 100000.0
+            if step_x > 0 {
+                t_max_x = (1.0 - frac_x) / dx
+            } else if step_x < 0 {
+    t_max_x = frac_x / -dx
+}
+            if step_y > 0 {
+                t_max_y = (1.0 - frac_y) / dy
+            } else if step_y < 0 {
+    t_max_y = frac_y / -dy
+}
+            if step_z > 0 {
+                t_max_z = (1.0 - frac_z) / dz
+            } else if step_z < 0 {
+    t_max_z = frac_z / -dz
+}
+            new Int cell_x = base_cell_x
+            new Int cell_y = base_cell_y
+            new Int cell_z = base_cell_z
+            new Int cell_index = base_index
+            new Bool hit = false
+            new Int axis = 0
+            new Int facing = 0
+            new Float hit_distance = 0.0
+            new Int guard = 0
+            while guard < 128 and not hit {
+                if t_max_x < t_max_y and t_max_x < t_max_z {
+                    cell_x = cell_x + step_x
+                    cell_index = cell_index + step_x
+                    hit_distance = t_max_x
+                    t_max_x = t_max_x + t_delta_x
+                    axis = 0
+                    facing = step_x
+                } else if t_max_y < t_max_z {
+    cell_y = cell_y + step_y
+    cell_index = cell_index + step_y * plane
+    hit_distance = t_max_y
+    t_max_y = t_max_y + t_delta_y
+    axis = 1
+    facing = step_y
+} else {
+    cell_z = cell_z + step_z
+    cell_index = cell_index + step_z * world_w
+    hit_distance = t_max_z
+    t_max_z = t_max_z + t_delta_z
+    axis = 2
+    facing = step_z
+}
+                if cell_x < 0 or cell_x >= world_w or cell_z < 0 or cell_z >= world_d or cell_y < -8 or cell_y >= 64 {
+                    guard = 128
+                } else if cell_y < 0 or cell_y >= world_h {
+    guard = guard + 1
+} else if blocks[cell_index] != 0 {
+    hit = true
+} else {
+    guard = guard + 1
+}
+            }
+            if hit {
+                new Int material = blocks[cell_index]
+                new Float hx = ox + dx * hit_distance
+                new Float hy = oy + dy * hit_distance
+                new Float hz = oz + dz * hit_distance
+                new Float u = 0.0
+                new Float v = 0.0
+                new Int face = 0
+                if axis == 0 {
+                    u = fract(hz)
+                    v = 1.0 - fract(hy)
+                    if facing > 0 {
+                        u = 1.0 - u
+                        face = 1
+                    } else {
+                        face = 0
+                    }
+                } else if axis == 1 {
+    u = fract(hx)
+    v = fract(hz)
+    if facing > 0 {
+        face = 3
+    } else {
+        face = 2
+    }
+} else {
+    u = fract(hx)
+    v = 1.0 - fract(hy)
+    if facing > 0 {
+        u = 1.0 - u
+        face = 5
+    } else {
+        face = 4
+    }
+}
+                new Int texel_u = 0
+                new Int texel_v = 0
+                texel_u = as_int(floor(u * 16.0)) on error {
+                    texel_u = 0
+                }
+                texel_v = as_int(floor(v * 16.0)) on error {
+                    texel_v = 0
+                }
+                if texel_u > 15 {
+                    texel_u = 15
+                }
+                if texel_v > 15 {
+                    texel_v = 15
+                }
+                new Int texel = ((material * 6 + face) * 16 + texel_v) * 16 + texel_u
+                new Color base_color = atlas[texel]
+                new Float fog_amount = (hit_distance - fog_near) / (fog_far - fog_near)
+                if fog_amount < 0.0 {
+                    fog_amount = 0.0
+                }
+                if fog_amount > 1.0 {
+                    fog_amount = 1.0
+                }
+                new Color lit = base_color
+                if fog_amount > 0.01 {
+                    lit = mix_color(base_color, fog, fog_amount)
+                }
+                frame.fill_rect(rect(px * pixel_scale(), py * pixel_scale(), pixel_scale(), pixel_scale()), lit)
+            }
+        }
+    }
+}

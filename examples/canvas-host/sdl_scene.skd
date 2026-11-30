@@ -1,0 +1,23 @@
+external fn sdl_host_init() returns Bool
+external fn sdl_host_draw() returns Bool
+external fn sdl_host_consume() returns Bool
+external fn sdl_host_destroy()
+
+fn render_frames() returns Int {
+    while sdl_host_draw() {
+        sleep(16ms)
+    }
+    return 0
+}
+
+if not sdl_host_init() {
+    return 1
+}
+Task(Int) drawing = run render_frames()
+new Bool shown = sdl_host_consume()
+new Int status = wait drawing
+sdl_host_destroy()
+if not shown {
+    return 2
+}
+return status

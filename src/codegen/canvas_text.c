@@ -83,8 +83,8 @@ static const SkCanvasGlyph sk_canvas_font[] = {
     {109,{0,0,26,21,21,21,21}},
     {110,{0,0,30,17,17,17,17}},
     {111,{0,0,14,17,17,17,14}},
-    {112,{0,30,17,17,30,16,16}},
-    {113,{0,15,17,17,15,1,1}},
+    {112,{0,0,30,17,17,30,16}},
+    {113,{0,0,15,17,17,15,1}},
     {114,{0,0,22,25,16,16,16}},
     {115,{0,0,15,16,14,1,30}},
     {116,{8,8,28,8,8,9,6}},
@@ -92,7 +92,7 @@ static const SkCanvasGlyph sk_canvas_font[] = {
     {118,{0,0,17,17,17,10,4}},
     {119,{0,0,17,17,21,21,10}},
     {120,{0,0,17,10,4,10,17}},
-    {121,{0,17,17,17,15,1,14}},
+    {121,{0,0,17,17,15,1,14}},
     {122,{0,0,31,2,4,8,31}},
     {123,{2,4,4,8,4,4,2}},
     {124,{4,4,4,4,4,4,4}},
@@ -148,11 +148,11 @@ static const SkCanvasGlyph sk_canvas_font[] = {
     {0x43d,{0,0,17,17,31,17,17}},
     {0x43e,{0,0,14,17,17,17,14}},
     {0x43f,{0,0,31,17,17,17,17}},
-    {0x440,{0,30,17,17,30,16,16}},
+    {0x440,{0,0,30,17,17,30,16}},
     {0x441,{0,0,14,17,16,17,14}},
     {0x442,{0,0,31,4,4,4,4}},
-    {0x443,{0,17,17,17,15,1,14}},
-    {0x444,{4,14,21,21,14,4,4}},
+    {0x443,{0,0,17,17,15,1,14}},
+    {0x444,{0,0,14,21,21,14,4}},
     {0x445,{0,0,17,10,4,10,17}},
     {0x446,{0,0,18,18,18,31,1}},
     {0x447,{0,0,17,17,15,1,1}},
@@ -181,8 +181,12 @@ static const uint8_t *sk_canvas_glyph(uint32_t scalar) {
 typedef struct { const unsigned char *data; size_t bytes; } SkCanvasTextView;
 static void sk_canvas_draw_glyph(SkCanvas *canvas, int64_t x, int64_t y,
                                  const uint8_t *rows, SkColor color, int64_t scale) {
-    if (x >= canvas->width || y >= canvas->height || x + 5*scale <= 0 || y + 7*scale <= 0) return;
-    sk_canvas_damage(canvas, x, y, x + 5*scale, y + 7*scale, color);
+    if (!color.a || x >= canvas->width || y >= canvas->height ||
+        x + 5*scale <= 0 || y + 7*scale <= 0) return;
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+    int64_t dirty_left = canvas->width, dirty_top = canvas->height;
+    int64_t dirty_right = 0, dirty_bottom = 0;
+#endif
     for (int row = 0; row < 7; ++row) {
         int64_t top = y + row*scale, bottom = top + scale;
         if (top < 0) top = 0;
@@ -193,11 +197,22 @@ static void sk_canvas_draw_glyph(SkCanvas *canvas, int64_t x, int64_t y,
             int64_t left = x + col*scale, right = left + scale;
             if (left < 0) left = 0;
             if (right > canvas->width) right = canvas->width;
+            if (left >= right) continue;
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+            if (left < dirty_left) dirty_left = left;
+            if (right > dirty_right) dirty_right = right;
+            if (top < dirty_top) dirty_top = top;
+            if (bottom > dirty_bottom) dirty_bottom = bottom;
+#endif
             for (int64_t py = top; py < bottom; ++py)
                 for (int64_t px = left; px < right; ++px)
                     sk_canvas_blend_pixel(canvas, px, py, color);
         }
     }
+#if defined(SK_WIN32_CANVAS_DAMAGE)
+    if (dirty_left < dirty_right)
+        sk_canvas_damage(canvas, dirty_left, dirty_top, dirty_right, dirty_bottom, color);
+#endif
 }
 
 /* Drawing and measurement share the same sequential scalar walk and cell metrics.
@@ -227,7 +242,8 @@ static Vec2 sk_canvas_text_layout(SkCanvas *drawing, int64_t origin_x, int64_t o
             int64_t gx = origin_x + x, gy = origin_y + y;
             if (gx > 2147483647 || gy > 2147483647)
                 sk_visual_panic("text position exceeds coordinate range");
-            sk_canvas_draw_glyph(drawing, gx, gy, sk_canvas_glyph(scalar), color, scale);
+            if (scalar != ' ')
+                sk_canvas_draw_glyph(drawing, gx, gy, sk_canvas_glyph(scalar), color, scale);
         }
         x = next_x;
         if (x > width) width = x;

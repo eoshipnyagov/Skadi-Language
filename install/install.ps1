@@ -17,7 +17,7 @@ function Get-LatestReleaseTag {
 
     $headers = @{
         "Accept" = "application/vnd.github+json"
-        "User-Agent" = "skadi-cli-installer"
+        "User-Agent" = "skadi-installer"
     }
     $release = Invoke-RestMethod `
         -Uri "https://api.github.com/repos/$Repo/releases/latest" `
@@ -48,7 +48,7 @@ function Save-RemoteFile {
         [string]$Destination
     )
 
-    $headers = @{ "User-Agent" = "skadi-cli-installer" }
+    $headers = @{ "User-Agent" = "skadi-installer" }
     Invoke-WebRequest -Uri $Uri -Headers $headers -OutFile $Destination -UseBasicParsing
 }
 
@@ -109,7 +109,7 @@ function Install-BinaryAtomically {
         return
     }
 
-    $backupPath = Join-Path $InstallDir ".skadi-cli.backup.$PID.exe"
+    $backupPath = Join-Path $InstallDir ".skadi.backup.$PID.exe"
     for ($attempt = 1; $attempt -le 10; $attempt++) {
         try {
             [IO.File]::Replace($StagedPath, $BinaryPath, $backupPath, $true)
@@ -164,7 +164,8 @@ $resolvedVersion = if ($Version -eq "latest") {
 $tag = $resolvedVersion.Tag
 $cleanVersion = $resolvedVersion.Version
 $target = "x86_64-pc-windows-msvc"
-$archiveName = "skadi-cli-v$cleanVersion-$target.zip"
+$archiveName = "skadi-v$cleanVersion-$target.zip"
+$legacyArchiveName = "skadi-cli-v$cleanVersion-$target.zip"
 
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) "skadi-install-$PID-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
@@ -176,40 +177,54 @@ try {
         }
         $archive = (Resolve-Path -LiteralPath $ArchivePath).Path
         $checksums = (Resolve-Path -LiteralPath $ChecksumPath).Path
-        if ((Split-Path -Leaf $archive) -ne $archiveName) {
+        if ((Split-Path -Leaf $archive) -notin @($archiveName, $legacyArchiveName)) {
             throw "Local archive must be named '$archiveName'."
         }
     } else {
-        $archive = Join-Path $tempRoot $archiveName
         $checksums = Join-Path $tempRoot "SHA256SUMS"
         $baseUrl = "https://github.com/$Repository/releases/download/$tag"
+        Save-RemoteFile "$baseUrl/SHA256SUMS" $checksums
+        $releaseFiles = @(Get-Content -LiteralPath $checksums | ForEach-Object {
+            ($_.Trim() -split '\s+')[-1].TrimStart('*')
+        })
+        if ($archiveName -notin $releaseFiles -and $legacyArchiveName -in $releaseFiles) {
+            $archiveName = $legacyArchiveName
+        }
+        $archive = Join-Path $tempRoot $archiveName
         Write-Host "Downloading $archiveName"
         Save-RemoteFile "$baseUrl/$archiveName" $archive
-        Save-RemoteFile "$baseUrl/SHA256SUMS" $checksums
     }
 
     Assert-Checksum $archive $checksums
 
     $extractDir = Join-Path $tempRoot "extract"
     Expand-Archive -LiteralPath $archive -DestinationPath $extractDir -Force
-    $sourceBinary = Get-ChildItem -LiteralPath $extractDir -Recurse -File -Filter "skadi-cli.exe" |
+    $sourceBinary = Get-ChildItem -LiteralPath $extractDir -Recurse -File -Filter "skadi.exe" |
         Select-Object -First 1
     if (-not $sourceBinary) {
-        throw "Archive '$archiveName' does not contain skadi-cli.exe."
+        $sourceBinary = Get-ChildItem -LiteralPath $extractDir -Recurse -File -Filter "skadi-cli.exe" |
+            Select-Object -First 1
+    }
+    if (-not $sourceBinary) {
+        throw "Archive '$archiveName' does not contain skadi.exe."
     }
 
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-    $binaryPath = Join-Path $InstallDir "skadi-cli.exe"
-    $stagedPath = Join-Path $InstallDir ".skadi-cli.installing.$PID.exe"
+    $binaryPath = Join-Path $InstallDir "skadi.exe"
+    $stagedPath = Join-Path $InstallDir ".skadi.installing.$PID.exe"
     Copy-Item -LiteralPath $sourceBinary.FullName -Destination $stagedPath -Force
 
     $stagedVersion = (& $stagedPath --version 2>&1 | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $stagedVersion -ne "skadi-cli $cleanVersion") {
+    if ($LASTEXITCODE -ne 0 -or $stagedVersion -notin @("skadi $cleanVersion", "skadi-cli $cleanVersion")) {
         Remove-Item -LiteralPath $stagedPath -Force -ErrorAction SilentlyContinue
         throw "Downloaded binary failed version verification: '$stagedVersion'."
     }
 
     Install-BinaryAtomically $stagedPath $binaryPath $InstallDir
+    $aliasPath = Join-Path $InstallDir "skadi-cli.exe"
+    $aliasStagedPath = Join-Path $InstallDir ".skadi-alias.installing.$PID.exe"
+    Copy-Item -LiteralPath $binaryPath -Destination $aliasStagedPath -Force
+    Install-BinaryAtomically $aliasStagedPath $aliasPath $InstallDir
 
     $pathAdded = $previousManifest -and [bool]$previousManifest.path_added
     if (-not $NoModifyPath -and -not $pathAdded) {
@@ -224,6 +239,7 @@ try {
         version = $cleanVersion
         install_dir = $InstallDir
         binary_path = $binaryPath
+        alias_path = $aliasPath
         path_added = [bool]$pathAdded
     } | ConvertTo-Json | Set-Content -LiteralPath $manifestTemp -Encoding utf8
     Move-Item -LiteralPath $manifestTemp -Destination $ManifestPath -Force
@@ -231,7 +247,7 @@ try {
     & $binaryPath --version
     & $binaryPath doctor
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "skadi-cli doctor reported an incomplete host toolchain."
+        Write-Warning "skadi doctor reported an incomplete host toolchain."
     }
 
     Write-Host ""
@@ -239,7 +255,7 @@ try {
     if ($NoModifyPath) {
         Write-Host "PATH was not modified. Add '$InstallDir' to your user PATH."
     } elseif ($pathAdded) {
-        Write-Host "User PATH updated. Open a new terminal before running skadi-cli."
+        Write-Host "User PATH updated. Open a new terminal before running skadi."
     }
 } finally {
     Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
