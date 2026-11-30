@@ -161,6 +161,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Self access | `my.x` | Stable |
 | Literal | `new Point p = {x = 1.0, y = 2.0}` | Stable |
 | Field punning | `new Point p = {x, y}` | Stable |
+| Поле результата вызова | `controls.key(Key.Escape).pressed`, `make().x` | Experimental; только чтение value-полей, owning-поля требуют именованной переменной |
 | Локальный symbol | `local fn/struct` | Stable |
 | Локальные nominal-типы | `local label Code { Ok = 0 }`, `local tag Status { Ready }` | Stable |
 

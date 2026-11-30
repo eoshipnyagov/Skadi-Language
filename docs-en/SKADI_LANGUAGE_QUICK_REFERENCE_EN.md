@@ -104,6 +104,7 @@ is rejected by semantic analysis.
 | General `tag` | `tag Status { Ready Busy }` | Stable symbolic nominal type |
 | Hidden field/self | `hide Int secret`, `my.secret` | Stable |
 | Struct literal | `{x = 1.0, y = 2.0}`, `{x, y}` | Stable |
+| Call-result field | `controls.key(Key.Escape).pressed`, `make().x` | Experimental; read-only value fields, owning fields require a named value |
 | Relative import | `import "./math.skd"` | Stable |
 | Qualification | `math.add()`, `math.Point`, `math.Error` | Stable |
 | Aliased path import | `import "./x.skd" as x` | Stable; alias is file-local |

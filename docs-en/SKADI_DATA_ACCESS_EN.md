@@ -70,7 +70,8 @@ place. The form is limited to value types without ownership (`Bool`, numbers,
 `ButtonState`, `Vec2/3/4`, `Color`, `Rect`, and structs made only of such
 fields). If the struct contains `Text`, `List`, or another owning type, bind the
 result to a name first: a temporary value must not hide ownership and cleanup.
-Hidden fields (`hide`) stay hidden in this form too.
+Otherwise an owning field would require either a hidden copy or an unclear
+cleanup owner. Hidden fields (`hide`) stay hidden in this form too.
 
 ## Access is checked along the whole path
 

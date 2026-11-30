@@ -126,6 +126,13 @@
 - методы внутри структуры - `Stable`
 - `my.field` внутри методов - `Stable`
 - доступ `obj.field` - `Stable`
+- поле результата вызова `call().field` - `Experimental`
+  - только чтение value-полей (`Bool`, числа, `ButtonState`, `Vec2/3/4`,
+    `Color`, `Rect`, структуры только из таких полей);
+  - owning-поля (`Text`, `List`, `Path`, `File`, `Image`, ...) требуют
+    именованной переменной;
+  - `hide` соблюдается; запись в результат вызова невозможна;
+  - Unicode backend; legacy отклоняет форму с `SC-CG-301`.
 - вызовы `obj.method(...)` - `Stable`
 - struct literals `{field = value, ...}` - `Stable`
 - field punning `{value, status}` - `Stable`
