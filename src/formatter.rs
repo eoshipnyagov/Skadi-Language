@@ -753,6 +753,9 @@ impl Formatter {
             Expression::ViewBorrow(name) => format!("view {name}"),
             Expression::Move(name) => format!("move {name}"),
             Expression::MemberAccess { base, field } => format!("{base}.{field}"),
+            Expression::FieldAccess { base, field } => {
+                format!("{}.{field}", self.render_expression(base, 10))
+            }
             Expression::Call { name, args } => {
                 format!("{name}({})", self.render_arg_list(args))
             }

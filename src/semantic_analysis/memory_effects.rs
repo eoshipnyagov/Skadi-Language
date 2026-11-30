@@ -97,6 +97,7 @@ pub(super) fn calls(expr: &Expression, visit: &mut impl FnMut(&str, &[Expression
             calls(base, visit);
             calls(index, visit);
         }
+        Expression::FieldAccess { base, .. } => calls(base, visit),
         Expression::BinaryOp { left, right, .. } => {
             calls(left, visit);
             if let Some(right) = right {

@@ -26,6 +26,7 @@ impl Effects {
     fn expression(&mut self, expression: &Expression) {
         match expression {
             Expression::EditBorrow(name) | Expression::Move(name) => self.writes |= is_my(name),
+            Expression::FieldAccess { base, .. } => self.expression(base),
             Expression::Call { name, args } => self.call(name, args),
             Expression::RunTask { call_name, args } => self.call(call_name, args),
             Expression::ListLiteral(items) => {

@@ -272,8 +272,11 @@ fn collect_task_entries_from_expr(expression: &Expression, entries: &mut HashSet
         | Expression::EditBorrow(_)
         | Expression::ViewBorrow(_)
         | Expression::Move(_)
-        | Expression::MemberAccess { .. }
-        | Expression::LiteralInt(_)
+        | Expression::MemberAccess { .. } => {}
+        Expression::FieldAccess { base, .. } => {
+            collect_task_entries_from_expr(base, entries);
+        }
+        Expression::LiteralInt(_)
         | Expression::LiteralFloat(_)
         | Expression::LiteralBool(_)
         | Expression::LiteralChar(_)
@@ -690,8 +693,11 @@ fn collect_expression_facts(
         Expression::Stopping
         | Expression::TimedOut
         | Expression::VariableReference(_)
-        | Expression::MemberAccess { .. }
-        | Expression::LiteralInt(_)
+        | Expression::MemberAccess { .. } => {}
+        Expression::FieldAccess { base, .. } => {
+            collect_expression_facts(base, loc, handled, function, task_entries, facts);
+        }
+        Expression::LiteralInt(_)
         | Expression::LiteralFloat(_)
         | Expression::LiteralBool(_)
         | Expression::LiteralChar(_)

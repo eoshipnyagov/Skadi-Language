@@ -73,6 +73,19 @@ impl<'a> ExprParser<'a> {
                 };
                 continue;
             }
+            if tok.kind == TokenKind::OpPunctuation
+                && tok.lexeme == "."
+                && self.idx + 1 < self.end
+                && self.tokens[self.idx + 1].kind == TokenKind::Identifier
+            {
+                let field = self.tokens[self.idx + 1].lexeme.clone();
+                self.idx += 2;
+                lhs = Expression::FieldAccess {
+                    base: Box::new(lhs),
+                    field,
+                };
+                continue;
+            }
             let op = if is_infix_operator(tok) {
                 tok.lexeme.as_str()
             } else {

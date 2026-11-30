@@ -245,6 +245,7 @@ fn expression(expr: &mut Expression) {
         | Expression::LiteralAngle { .. }
         | Expression::Stopping
         | Expression::TimedOut => {}
+        Expression::FieldAccess { base, .. } => expression(base),
     }
 }
 

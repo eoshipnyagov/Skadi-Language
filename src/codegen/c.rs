@@ -1092,6 +1092,7 @@ fn expression_uses_task_surface(expr: &Expression) -> bool {
         | Expression::LiteralDuration { .. }
         | Expression::LiteralByteSize { .. }
         | Expression::LiteralAngle { .. } => false,
+        Expression::FieldAccess { base, .. } => expression_uses_task_surface(base),
     }
 }
 
@@ -1481,6 +1482,17 @@ pub(super) fn ensure_codegen_supported_for_backend(
     options: CodegenOptions,
     recursive_lists: bool,
 ) -> Result<(), String> {
+    if !recursive_lists
+        && program.statements.iter().any(|statement| {
+            stmt_uses_expression(statement, |expr| {
+                matches!(expr, Expression::FieldAccess { .. })
+            })
+        })
+    {
+        return Err(
+            "[SC-CG-301] field access on a call result requires the Unicode backend.".into(),
+        );
+    }
     if !recursive_lists
         && program
             .statements
@@ -8484,6 +8496,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                 }
                 _ => name.clone(),
             }
+        }
+        Expression::FieldAccess { base, field } => {
+            format!("({}).{field}", emit_expr_raw(base, declared))
         }
         Expression::MemberAccess { base, field } => {
             if let Some(value) = input_constant_value(base, field) {

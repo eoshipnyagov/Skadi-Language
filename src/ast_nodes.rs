@@ -359,6 +359,11 @@ pub enum Expression {
         base: String,
         field: String,
     },
+    /// Read-only field access on a value expression such as a call result.
+    FieldAccess {
+        base: Box<Expression>,
+        field: String,
+    },
     Call {
         name: String,
         args: Vec<Expression>,

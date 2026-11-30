@@ -579,7 +579,9 @@ impl Lowerer {
         }
     }
     fn member(&self, base: &str, field: &str) -> Result<Variable, String> {
-        let mut variable = self.variable(base)?;
+        self.member_value(self.variable(base)?, field)
+    }
+    fn member_value(&self, mut variable: Variable, field: &str) -> Result<Variable, String> {
         for part in field.split('.') {
             if variable.ty == Type::Window && part == "input" {
                 variable.code = format!("sk_window_input(&({}))", variable.code);
@@ -1513,6 +1515,19 @@ impl Lowerer {
                 } else {
                     Ok(self.scalar(variable.ty, variable.code))
                 }
+            }
+            Expression::FieldAccess { base, field } => {
+                let value = self.expression(base)?;
+                let variable = Variable {
+                    ty: value.ty,
+                    code: value.code,
+                    external: false,
+                };
+                let member = self.member_value(variable, field)?;
+                if member.ty.managed() {
+                    return Err(self.error("owning field on a temporary result"));
+                }
+                Ok(self.scalar(member.ty, member.code))
             }
             Expression::MemberAccess { base, field } => {
                 if base == "ErrorReason" {

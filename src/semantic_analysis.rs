@@ -2085,6 +2085,7 @@ fn parse_type_name_with_resources(
 
 fn interrupt_safe_expression(expr: &Expression) -> bool {
     match expr {
+        Expression::FieldAccess { .. } => false,
         Expression::LiteralInt(_)
         | Expression::LiteralFloat(_)
         | Expression::LiteralBool(_)
@@ -2247,6 +2248,7 @@ fn collect_task_context_functions(statements: &[Statement]) -> HashSet<String> {
                     visit_expr(arg, out);
                 }
             }
+            Expression::FieldAccess { base, .. } => visit_expr(base, out),
             Expression::Call { args, .. } | Expression::ListLiteral(args) => {
                 for arg in args {
                     visit_expr(arg, out);
@@ -2479,6 +2481,45 @@ fn is_fixed_integer_type(ty: &ValueType) -> bool {
 
 fn is_float_type(ty: &ValueType) -> bool {
     matches!(ty, ValueType::Float | ValueType::F64)
+}
+
+/// Value types that own storage and therefore cannot be read from a temporary.
+fn is_owned_value_type(
+    ty: &ValueType,
+    structs: &HashMap<String, StructInfo>,
+    visiting: &mut Vec<String>,
+) -> bool {
+    match ty {
+        ValueType::Text
+        | ValueType::Path
+        | ValueType::List(_)
+        | ValueType::File
+        | ValueType::Canvas
+        | ValueType::Image
+        | ValueType::Window
+        | ValueType::Channel(_)
+        | ValueType::Task(_)
+        | ValueType::Memory
+        | ValueType::Interrupt
+        | ValueType::ExternalResource(_)
+        | ValueType::Buffer(_) => true,
+        ValueType::Struct(name) => {
+            if visiting.contains(name) {
+                return false;
+            }
+            let Some(info) = structs.get(name) else {
+                return true;
+            };
+            visiting.push(name.clone());
+            let owned = info
+                .fields
+                .values()
+                .any(|field| is_owned_value_type(field, structs, visiting));
+            visiting.pop();
+            owned
+        }
+        _ => false,
+    }
 }
 
 fn checked_numeric_conversion_target(builtin: Builtin) -> Option<ValueType> {
@@ -6596,6 +6637,9 @@ fn record_task_effects_in_expr(
     memory_state: &mut MemoryState,
 ) -> Result<(), String> {
     match expr {
+        Expression::FieldAccess { base, .. } => {
+            record_task_effects_in_expr(stmt, base, scope, memory_state)
+        }
         Expression::WaitTask { task_name, .. } => {
             let Some(task_ty) = scope.get(task_name) else {
                 return Err(err_at_code(
@@ -6738,6 +6782,7 @@ fn apply_task_flow_expression(
     state: &mut TaskFlowState,
 ) -> Result<(), String> {
     match expr {
+        Expression::FieldAccess { base, .. } => apply_task_flow_expression(stmt, base, state),
         Expression::RunTask { .. } => Err(err_at_code(
             stmt,
             SEM_TASK_RULE,
@@ -7564,6 +7609,18 @@ fn infer_expression_type(
                 })?
             };
             places::field_type(owner_ty, field, base, structs)
+        }
+        Expression::FieldAccess { base, field } => {
+            let owner_ty =
+                infer_expression_type(base, scope, memory_state, functions, structs, fn_ctx)?;
+            if is_owned_value_type(&owner_ty, structs, &mut Vec::new()) {
+                return Err(sem_err(
+                    SEM_INVALID_CONTEXT,
+                    "field access on a temporary result is read-only and limited to value-only types; bind the result to a named value for owning fields."
+                        .to_string(),
+                ));
+            }
+            places::field_type(owner_ty, field, "<temporary>", structs)
         }
         Expression::Index { base, index } => {
             let base_ty =
@@ -9938,6 +9995,7 @@ fn infer_expression_memory_provenance(
     }
 
     match expr {
+        Expression::FieldAccess { .. } => Ok(HashSet::new()),
         Expression::VariableReference(name)
         | Expression::EditBorrow(name)
         | Expression::ViewBorrow(name)

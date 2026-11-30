@@ -54,6 +54,24 @@ supported receiver methods, or modify an element. In contrast,
 `new Int List counts = store.stock.counts` creates a copy. See
 [lists](lists.en.md) for nested indexed writes.
 
+## Field of a call result
+
+A non-owning field of a value result can be read directly, without a temporary
+variable:
+
+```skadi
+if controls.key(Key.Escape).pressed {
+    ...
+}
+```
+
+This is read-only. `make().x = 1` is impossible because a call result is not a
+place. The form is limited to value types without ownership (`Bool`, numbers,
+`ButtonState`, `Vec2/3/4`, `Color`, `Rect`, and structs made only of such
+fields). If the struct contains `Text`, `List`, or another owning type, bind the
+result to a name first: a temporary value must not hide ownership and cleanup.
+Hidden fields (`hide`) stay hidden in this form too.
+
 ## Access is checked along the whole path
 
 - A `view Store` cannot mutate `store.stock.counts[0]`, call `push`, or forward
