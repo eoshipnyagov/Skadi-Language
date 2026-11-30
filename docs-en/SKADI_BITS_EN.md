@@ -26,7 +26,7 @@ use exact `i64` storage independently of `Int`.
 
 ## Ordinary integer arithmetic
 
-The `+`, `-`, `*`, `/`, `div`, `mod`, `%`, `^`, unary `-`, and `++/--`
+The `+`, `-`, `*`, `/`, `div`, `mod`, `^`, unary `-`, and `++/--`
 statements are checked. Overflow, division by zero, a negative integer exponent,
 and negating the minimum signed value terminate with `SC-RT-350` instead of
 reaching C undefined behavior. A literal zero divisor or negative integer

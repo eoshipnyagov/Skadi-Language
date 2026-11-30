@@ -9797,7 +9797,13 @@ fn infer_expression_type(
                 }
                 return Ok(ValueType::Bool);
             }
-            if matches!(op.as_str(), "/" | "div" | "mod" | "%")
+            if op == "%" {
+                return Err(op_err(
+                    SEM_TYPE_MISMATCH,
+                    "operator '%' is not supported; use 'mod' for the remainder.".to_string(),
+                ));
+            }
+            if matches!(op.as_str(), "/" | "div" | "mod")
                 && is_integer_type(&lt)
                 && is_integer_type(&rt)
                 && right

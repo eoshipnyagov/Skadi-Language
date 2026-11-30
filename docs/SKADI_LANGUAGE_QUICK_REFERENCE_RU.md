@@ -87,8 +87,8 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 
 | Группа | Формы | Результат/правило |
 |---|---|---|
-| Арифметика | `+ - * / % ^` | Целые операции checked (`SC-RT-350`); вещественные сохраняют IEEE-поведение; specialized types имеют отдельную матрицу |
-| Целочисленные слова | `div`, `mod` | Целочисленные операции |
+| Арифметика | `+ - * / ^` | Целые операции checked (`SC-RT-350`); вещественные сохраняют IEEE-поведение; specialized types имеют отдельную матрицу |
+| Целочисленные слова | `div`, `mod` | Для целых checked; на Float `div` следует `/`, `mod` — `fmod` |
 | Сравнение | `== != < > <= >=` | `Bool` |
 | Логика | `and or xor not` | Канонические word operators |
 | Symbolic logic | `&& \|\| !` | Поддерживается, word forms предпочтительнее |
@@ -269,7 +269,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 
 `wrapping_add`, `wrapping_sub`, `wrapping_mul` и `wrapping_neg` предоставляют
 явную modulo-арифметику только для fixed-width integer типов. Обычные
-`+ - * / div mod % ^` и signed unary `-` проверяют ошибки; unsigned unary `-`
+`+ - * / div mod ^` и signed unary `-` проверяют ошибки; unsigned unary `-`
 запрещён.
 
 | Преобразование | Контракт | Статус |

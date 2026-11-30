@@ -43,7 +43,7 @@ new Angle phase = 0.25rad
 | `Angle / Angle` | `Float` |
 | сравнения двух `Angle` | `Bool` |
 
-Сложение угла с `Int/Float`, scalar делённый на угол, `%`, `div`, `mod` и
+Сложение угла с `Int/Float`, scalar делённый на угол, `div`, `mod` и
 неявные `Float <-> Angle` conversions запрещены. Деление на нулевой scalar не
 получает отдельной runtime-политики в этом MVP и следует поведению C `float`.
 

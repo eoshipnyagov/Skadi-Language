@@ -63,7 +63,7 @@ literals longer than 120 columns into one item per line.
 
 | Category | Forms |
 |---|---|
-| Arithmetic | `+ - * / % ^ div mod`; integers are checked (`SC-RT-350`), floats retain IEEE behavior |
+| Arithmetic | `+ - * / ^ div mod`; integers are checked (`SC-RT-350`), floats retain IEEE behavior |
 | Comparison | `== != < > <= >=` |
 | Logic | `and or xor not`; compatible `&& \|\| !`; single `&`/`\|` are lexer-only |
 | Access | `value.field`, `my.field`, `items[index]` |

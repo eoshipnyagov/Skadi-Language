@@ -63,7 +63,9 @@ new Bool valid = total > 0 and total < 100
 output(total, ": ", valid)
 ```
 
-`div` and `mod` perform integer division and remainder; `^` is exponentiation.
+`div` and `mod` perform division and remainder; for integers they are checked,
+for Float they follow IEEE (`div` like `/`, `mod` like `fmod`). `^` is
+exponentiation; there is no `%` operator.
 Comparisons return `Bool`. Prefer `and`, `or`, `xor`, and `not`; symbolic
 `&&`, `||`, and `!` also work. Ordinary integer arithmetic checks overflow and
 zero divisors.
@@ -75,7 +77,7 @@ Precedence from highest to lowest:
 | Grouping and access | `(expr)`, call, field, index |
 | Unary operations | `-`, `not`, `!` |
 | Exponentiation | `^` |
-| Multiplication and division | `*`, `/`, `%`, `div`, `mod` |
+| Multiplication and division | `*`, `/`, `div`, `mod` |
 | Addition and subtraction | `+`, `-` |
 | Comparison | `==`, `!=`, `<`, `>`, `<=`, `>=` |
 | Logical AND | `and`, `&&` |

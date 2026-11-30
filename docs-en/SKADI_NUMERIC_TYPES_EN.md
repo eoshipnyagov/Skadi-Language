@@ -83,3 +83,17 @@ value on failure.
 Ordinary integer arithmetic checks overflow and division by zero and reports
 runtime code `SC-RT-350`. Intentional overflow is explicit through
 `wrapping_add/sub/mul/neg` and is available only for fixed-width integers.
+
+## Coming from Python
+
+Skadi has no `%` operator; use `mod`.
+
+| Python | Skadi | Note |
+|---|---|---|
+| `a // b` | `a div b` | Python floors, Skadi truncates toward zero: `-7 // 2 == -4`, `-7 div 2 == -3` |
+| `a % b` | `a mod b` | Python's remainder follows the divisor, Skadi's follows the dividend: `-7 % 2 == 1`, `-7 mod 2 == -1` |
+| `a / b` | `a / b` | Two integers also divide to an integer (toward zero) in Skadi; Python returns a float. Float/f64 matches |
+| `a ** b` | `a ^ b` | Integers are checked; a negative integer exponent is an error |
+
+For `Float`, `div` behaves like `/` and `mod` like `fmod`; division by a zero
+Float follows IEEE (`inf`/`nan`) rather than `SC-RT-350`.

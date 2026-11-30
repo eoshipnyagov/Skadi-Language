@@ -255,7 +255,7 @@ field/index assignment (field поддержан и описан, index огра
   `i8/i16/i32/i64/u8/u16/u32/u64`;
 - `Float`/`f32`, `f64`;
 - десятичные, двоичные, восьмеричные, шестнадцатеричные литералы и `_`;
-- арифметика `+ - * / div mod % ^`, unary `-`;
+- арифметика `+ - * / div mod ^`, unary `-`; `%` отсутствует;
 - сравнения, `min`/`max`/`clamp`/`abs`;
 - checked conversions `as_i*`, `as_u*`, `as_f32`, `as_f64`, `as_int`;
 - checked overflow, wrapping fixed-width;
@@ -277,8 +277,7 @@ field/index assignment (field поддержан и описан, index огра
 | `wrapping_*` только fixed-width | numeric-types |
 | `abs` сохраняет тип; `abs(signed min)` — runtime error | math |
 | `min`/`max`/`clamp` сохраняют целый результат, если все аргументы целые | math |
-| `%` входит в арифметику `+ - * / % ^`; `div`/`mod` — целочисленные | quick reference, basics |
-| `div`/`mod` — целочисленные деление и остаток | basics |
+| `div`/`mod` — checked для целых, IEEE для Float; `%` нет | quick reference, basics, numeric-types |
 
 ## 3. Реализация
 
@@ -289,8 +288,8 @@ field/index assignment (field поддержан и описан, index огра
 - runtime: `SC-RT-350` (overflow, zero divisor, abs min, division overflow),
   fixed-width wrapping;
 - `as_int` uses target `Int` width from profile;
-- `%` is parsed as an infix operator, but semantic operation match does not
-  include it.
+- `%` парсится как infix-оператор, но semantic сразу отклоняет его с подсказкой
+  использовать `mod`; в документации `%` больше нет.
 
 ## 4. Тесты
 
@@ -303,6 +302,7 @@ field/index assignment (field поддержан и описан, index огра
 | applied Duration/ByteSize/Angle algebra | `applied_algebra*` |
 | vector/math IEEE edges | `numeric_contracts` |
 | numeric literal/range coverage | `unicode_numeric_sources` |
+| `%` rejection, signed div/mod | `numeric_audit` |
 
 ## 5. Сравнение
 
@@ -312,26 +312,26 @@ field/index assignment (field поддержан и описан, index огра
 | Zig | `@divTrunc`, `@rem`; safety checks | явные builtins/`@intCast` | экспонента |
 | Swift | `/` и `%` усекают; remainder знак делимого; overflow trap | явные initializers, проверяемые | экспонента |
 | C | `/` и `%` усекают; `INT_MIN / -1` и `% 0` — UB | неявные/усекающие | экспонента |
-| Skadi | `div`/`mod` усекают, checked; `%` обещан, но не реализован | checked, без усечения | экспонента не поддержана |
+| Skadi | `div`/`mod` усекают, checked для целых; `%` нет | checked, без усечения | экспонента не поддержана |
 
 Skadi сознательно отличается checked-арифметикой и точными конверсиями.
-`%` и отрицательный remainder — места, где docs и реализация расходятся.
+Отрицательный remainder теперь задокументирован; `%` удалён из docs.
 
 ## 6. Находки
 
 ### U — недокументировано/расхождение
 
-**N1. `%` обещан, но не работает.** *(высокий риск)*
-`7 % 2` даёт `SC-SEM-020` «unsupported type Unknown»; `%` отсутствует в
-semantic operation match, хотя quick reference и basics перечисляют его в
-арифметике. При этом `%` используется в `concurrency_cost_contracts`.
-Нужно решение: реализовать `%` как remainder или убрать из docs и мигрировать
-пример на `mod`.
+**N1. `%` обещан, но не работает.** *(решено: удалён из docs)*
+`7 % 2` давал `SC-SEM-020` «unsupported type Unknown»; `%` отсутствовал в
+semantic operation match, хотя quick reference и basics перечисляли его.
+Решение: `%` не нужен, docs переведены на `mod`; semantic теперь даёт явную
+подсказку «use 'mod' for the remainder», а `concurrency_cost_contracts`
+мигрирован на `mod`.
 
-**N2. Знак `div`/`mod` не описан.**
+**N2. Знак `div`/`mod` не описан.** *(задокументировано)*
 Фактически: `-7 div 2 = -3`, `-7 mod 2 = -1`, `7 mod -2 = 1` — усечение к
-нулю, remainder имеет знак делимого. Это совпадает с Rust/Swift/C, но в
-numeric-types/basics не зафиксировано.
+нулю, remainder имеет знак делимого. Это совпадает с Rust/Swift/C; теперь
+зафиксировано в numeric-types и basics, для Python приведена таблица отличий.
 
 **N3. Смешанные числовые операции не описаны.**
 Фактически:
@@ -362,10 +362,18 @@ Math docs упоминают scientific notation только для вывод�
 подходящий литерал можно записать в fixed-width, но не описывают, как
 литерал участвует в смешанной арифметике.
 
+**N8. `div`/`mod` перегружены для Float, хотя docs называют их
+целочисленными.** *(задокументировано, дизайн-вопрос открыт)*
+`7.5 div 2.0 = 3.75`, `7.5 mod 2.0 = 1.5`; `1.0 div 0.0 = inf`,
+`1.0 mod 0.0 = nan`. Теперь quick reference/basics/numeric-types явно
+разрешают Float и описывают IEEE-поведение. Остаётся вопрос, нужен ли
+отдельный `div` на Float, если он совпадает с `/`.
+
 ### T — пробелы тестов
 
-- T1: нет теста на `%` (N1); текущий docs-контракт вообще не проверяется.
+- T1: нет теста на `%` (N1). **Закрыто:** `numeric_audit::percent_points_to_mod_instead_of_unknown_type`.
 - T2: нет тестов на знак `div`/`mod` для отрицательных значений (N2).
+  **Закрыто:** `numeric_audit::div_and_mod_truncate_toward_zero`.
 - T3: нет тестов на смешанные `Int`/`i32`/`Float`/`f64` сравнения и math (N3).
 - T4: нет теста на различие constant zero divisor vs overflow (N4).
 - T5: нет теста на exponent literals (N5).
@@ -374,8 +382,8 @@ Math docs упоминают scientific notation только для вывод�
 
 ### Q — дизайн-вопросы
 
-- Q1: `%` — реализовать как alias `mod` (совместимость, но два написания) или
-  убрать из docs (один канонический `mod`)? Skadi-way склоняет к `mod`.
+- Q1: `%` — **решено: убрать**. Docs используют `mod`; semantic даёт
+  подсказку; `concurrency_cost_contracts` мигрирован.
 - Q2: нужны ли экспоненциальные литералы, или это осознанное ограничение?
 - Q3: mixed numeric comparisons/math — формализовать таблицу или запретить
   смешивание, кроме Int→Float widening?
@@ -385,24 +393,25 @@ Math docs упоминают scientific notation только для вывод�
 
 | ID | Находка | Решение | Действие |
 |---|---|---|---|
-| B1 | N1 `%` | **needs decision** | реализовать alias или убрать из docs и теста |
-| B2 | N2 sign div/mod | document | зафиксировать truncation/remainder sign |
+| B1 | N1 `%` | **implemented: remove** | docs на `mod`, semantic hint, тест |
+| B2 | N2 sign div/mod | **implemented: document** | numeric-types, basics, Python-таблица |
 | B3 | N3 mixed numeric | document or tighten | таблица правил |
 | B4 | N4 constant zero divisor | document | compile-time vs runtime |
 | B5 | N5 exponent literals | needs decision | поддержать или документировать ограничение |
 | B6 | N6 negative exponent | document | compile-time/runtime правило |
 | B7 | N7 fixed literal arithmetic | document | примеры |
-| B8 | T1–T7 | add tests | узкие тесты |
+| B8 | T1–T7 | add tests | `numeric_audit`; остальные по мере решений |
 
 ## 8. Итог по сегменту
 
 **Skadi-way:** checked-арифметика и точные checked-конверсии — сильная и
 последовательная часть. `div`/`mod` как явные слова читаются лучше C-style
-операторов.
+операторов; `%` убран, для Python-перехода добавлена таблица отличий.
 
-**Главные риски:** `%` — прямой обман docs; отсутствие формальных правил
-смешивания чисел; compile-time/runtime асимметрия zero divisor; отсутствие
-экспоненциальных литералов при наличии scientific notation в выводе.
+**Главные риски:** отсутствие формальных правил смешивания чисел;
+compile-time/runtime асимметрия zero divisor; отсутствие экспоненциальных
+литералов при наличии scientific notation в выводе; перегрузка `div`/`mod`
+для Float.
 
-**Следующий шаг:** решение по Q1 (`%`), затем документация N2–N7 и узкие
-тесты. Q2/Q3 можно вынести в отдельные RFC.
+**Следующий шаг:** решения по Q2–Q4, затем документация N3–N7 и тесты.
+Q2/Q3 можно вынести в отдельные RFC.

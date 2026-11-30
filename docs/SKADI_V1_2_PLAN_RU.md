@@ -491,7 +491,7 @@ vector slice до матриц или transform framework.
 
 Реализовано:
 
-- ordinary integer `+ - * / div mod % ^`, signed unary `-` и `++/--` используют
+- ordinary integer `+ - * / div mod ^`, signed unary `-` и `++/--` используют
   checked lowering без C undefined behavior; runtime failures имеют
   `SC-RT-350`;
 - literal zero divisors и negative integer exponents отклоняются semantic;

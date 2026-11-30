@@ -108,7 +108,7 @@ Fixed literal/pop/write/scope/abs/edit-List defects now run as mandatory regress
 | Assignment `=` | Y | Y | Y | Y | Y | base path |
 | Compound assign `+= -= *= /=` | Y | Y | Y | Y | Y | desugared to ordinary typed binary assignment; formatter expands it |
 | Comparison `== != > < >= <=` | Y | Y | Y | Y | Y | includes text compare lowering |
-| Arithmetic `+ - * / % ^` | Y | Y | Y | Y | Y | broad coverage |
+| Arithmetic `+ - * / ^ div mod` | Y | Y | Y | Y | Y | broad coverage |
 | Indexing `xs[i]`, `t[i]` | Y | Y | Y | Y | Y | fail-soft contract tested |
 | List element assignment `xs[i] = value` | Y | Y | Y | Y | Y | checked write; `SC-RT-351`; edit/view, region lifetime, evaluation order and sorting tested |
 | Function call `f(...)` | Y | Y | Y | Y | Y | includes builtin and user fn |

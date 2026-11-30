@@ -207,7 +207,7 @@ new Int total=0
 new Bool valid=true
 iterate range(320) as i { new Int value=queue.receive()
     new Int producer=value/1000
-    new Int sequence=value%1000
+    new Int sequence=value mod 1000
     if producer < 0 or producer >= 5 { valid=false } else {
         if sequence != seen[producer] { valid=false }
         seen[producer]=seen[producer]+1
