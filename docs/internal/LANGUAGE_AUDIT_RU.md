@@ -1,6 +1,6 @@
 # Аудит языковых сегментов
 
-Статус: **рабочий реестр**, первый сегмент в работе.
+Статус: **рабочий реестр**, второй сегмент в работе.
 Дата: 2026-11-30.
 Назначение: систематически проверять, что язык обещает, что реально делает,
 насколько это skadi-way и чем покрыто. Отдельно фиксируются **недокументированные
@@ -34,7 +34,7 @@
 | Сегмент | Статус | Карточка |
 |---|---|---|
 | Fallible declarations / `on error` | основной проход завершён; A10 и Q2 открыты | ниже |
-| Числа и конверсии | не начат | — |
+| Числа и конверсии | в работе | ниже |
 | Структуры, places, field access | не начат | — |
 | Пути и FS | не начат | — |
 | Списки и Text | не начат | — |
@@ -244,3 +244,165 @@ field/index assignment (field поддержан и описан, index огра
 
 **Следующий шаг:** A10 — отдельный RFC по index assignment. Затем — сегмент
 «числа и конверсии».
+
+---
+
+# Сегмент 2: числа и конверсии
+
+## 1. Формы
+
+- `Int` (ширина из `[numeric] int`, desktop `i32`) и fixed-width
+  `i8/i16/i32/i64/u8/u16/u32/u64`;
+- `Float`/`f32`, `f64`;
+- десятичные, двоичные, восьмеричные, шестнадцатеричные литералы и `_`;
+- арифметика `+ - * / div mod % ^`, unary `-`;
+- сравнения, `min`/`max`/`clamp`/`abs`;
+- checked conversions `as_i*`, `as_u*`, `as_f32`, `as_f64`, `as_int`;
+- checked overflow, wrapping fixed-width;
+- `to_text`/`output` для чисел (форматирование — отдельная граница).
+
+## 2. Что обещают документы
+
+Источники: `SKADI_NUMERIC_TYPES_RU/EN`, `SKADI_MATH_RU/EN`,
+`SKADI_LANGUAGE_BASICS_RU/EN`, quick reference, `SKADI_BITS_*`.
+
+| Обещание | Где |
+|---|---|
+| `Int` настраивается, fixed-width для ABI/битов | numeric-types |
+| полный диапазон i64/u64 в литералах; выход за диапазон target — ошибка | numeric-types |
+| `Int -> Float` — widening; между fixed-width implicit casts нет | numeric-types |
+| checked conversions не усекают: только конечное целое в диапазоне | numeric-types |
+| `as_int` — checked conversion в target Int | numeric-types |
+| overflow/деление на ноль — runtime `SC-RT-350` | numeric-types |
+| `wrapping_*` только fixed-width | numeric-types |
+| `abs` сохраняет тип; `abs(signed min)` — runtime error | math |
+| `min`/`max`/`clamp` сохраняют целый результат, если все аргументы целые | math |
+| `%` входит в арифметику `+ - * / % ^`; `div`/`mod` — целочисленные | quick reference, basics |
+| `div`/`mod` — целочисленные деление и остаток | basics |
+
+## 3. Реализация
+
+- literal parsing/range checks: `src/parser`, numeric literal lowering;
+- semantic: `numeric` operation typing, implicit Int→Float, checked conversion
+  validation, division-by-zero constants;
+- codegen: `numeric_support`, `unicode_lowering`, checked arithmetic helpers;
+- runtime: `SC-RT-350` (overflow, zero divisor, abs min, division overflow),
+  fixed-width wrapping;
+- `as_int` uses target `Int` width from profile;
+- `%` is parsed as an infix operator, but semantic operation match does not
+  include it.
+
+## 4. Тесты
+
+| Область | Файлы |
+|---|---|
+| checked conversions, fractional/NaN/Inf/range | `numeric_contracts` |
+| configured Int width, as_int range, min literal | `configured_numeric_audit` |
+| fixed-width arithmetic/bit failures, zero divisor | `numeric_contracts` |
+| bit operations | `bit_model` |
+| applied Duration/ByteSize/Angle algebra | `applied_algebra*` |
+| vector/math IEEE edges | `numeric_contracts` |
+| numeric literal/range coverage | `unicode_numeric_sources` |
+
+## 5. Сравнение
+
+| Язык | Целочисленное деление/остаток | Преобразования | Литералы |
+|---|---|---|---|
+| Rust | `/` и `%` усекают к нулю; remainder имеет знак делимого; overflow panic в debug | `as` усекает, checked API отдельно | экспонента в float-литералах |
+| Zig | `@divTrunc`, `@rem`; safety checks | явные builtins/`@intCast` | экспонента |
+| Swift | `/` и `%` усекают; remainder знак делимого; overflow trap | явные initializers, проверяемые | экспонента |
+| C | `/` и `%` усекают; `INT_MIN / -1` и `% 0` — UB | неявные/усекающие | экспонента |
+| Skadi | `div`/`mod` усекают, checked; `%` обещан, но не реализован | checked, без усечения | экспонента не поддержана |
+
+Skadi сознательно отличается checked-арифметикой и точными конверсиями.
+`%` и отрицательный remainder — места, где docs и реализация расходятся.
+
+## 6. Находки
+
+### U — недокументировано/расхождение
+
+**N1. `%` обещан, но не работает.** *(высокий риск)*
+`7 % 2` даёт `SC-SEM-020` «unsupported type Unknown»; `%` отсутствует в
+semantic operation match, хотя quick reference и basics перечисляют его в
+арифметике. При этом `%` используется в `concurrency_cost_contracts`.
+Нужно решение: реализовать `%` как remainder или убрать из docs и мигрировать
+пример на `mod`.
+
+**N2. Знак `div`/`mod` не описан.**
+Фактически: `-7 div 2 = -3`, `-7 mod 2 = -1`, `7 mod -2 = 1` — усечение к
+нулю, remainder имеет знак делимого. Это совпадает с Rust/Swift/C, но в
+numeric-types/basics не зафиксировано.
+
+**N3. Смешанные числовые операции не описаны.**
+Фактически:
+- `Int + i32` — ошибка «cannot mix integer types Int and I32»;
+- `Int + Float`, `Float + f64` — работают и дают float-результат;
+- `Int == i32`, `1 == 1.0` — работают;
+- `min(1, 2.0)`/`clamp(1, 0.0, 2.0)` — возвращают Float.
+Docs говорят только про `Int -> Float` widening и отсутствие implicit casts
+между fixed-width; правила сравнений и math-функций не зафиксированы.
+
+**N4. Constant zero divisor — compile-time, overflow — runtime.**
+`1 div 0` — `SC-SEM-020` «zero divisor»; `2147483647 + 1` компилируется и
+падает runtime `SC-RT-350`. Docs говорят про runtime `SC-RT-350` для
+overflow и деления на ноль, не упоминая constant folding.
+
+**N5. Экспоненциальные литералы не поддерживаются.**
+`1.5e2`, `1e40` — parse error `unexpected trailing token ... 'e2'`.
+Math docs упоминают scientific notation только для вывода, не для литералов.
+Нужно либо добавить литералы, либо явно ограничить.
+
+**N6. Отрицательный целый показатель степени.**
+`2 ^ -1` — compile-time semantic error; `2 ^ e` при `e = -1` — runtime
+`SC-RT-350` «negative integer exponent». Docs описывают `^` как степень, но
+не правило для negative exponent.
+
+**N7. Fixed-width literal inference в арифметике не описано.**
+`new i32 b = 2; b + 2` работает; `Int + i32` — нет. Docs говорят, что
+подходящий литерал можно записать в fixed-width, но не описывают, как
+литерал участвует в смешанной арифметике.
+
+### T — пробелы тестов
+
+- T1: нет теста на `%` (N1); текущий docs-контракт вообще не проверяется.
+- T2: нет тестов на знак `div`/`mod` для отрицательных значений (N2).
+- T3: нет тестов на смешанные `Int`/`i32`/`Float`/`f64` сравнения и math (N3).
+- T4: нет теста на различие constant zero divisor vs overflow (N4).
+- T5: нет теста на exponent literals (N5).
+- T6: нет теста на negative exponent constant/variable (N6).
+- T7: нет теста на fixed-width literal в смешанной арифметике (N7).
+
+### Q — дизайн-вопросы
+
+- Q1: `%` — реализовать как alias `mod` (совместимость, но два написания) или
+  убрать из docs (один канонический `mod`)? Skadi-way склоняет к `mod`.
+- Q2: нужны ли экспоненциальные литералы, или это осознанное ограничение?
+- Q3: mixed numeric comparisons/math — формализовать таблицу или запретить
+  смешивание, кроме Int→Float widening?
+- Q4: constant zero divisor — оставить compile-time ошибкой и описать это?
+
+## 7. Решения (предложение)
+
+| ID | Находка | Решение | Действие |
+|---|---|---|---|
+| B1 | N1 `%` | **needs decision** | реализовать alias или убрать из docs и теста |
+| B2 | N2 sign div/mod | document | зафиксировать truncation/remainder sign |
+| B3 | N3 mixed numeric | document or tighten | таблица правил |
+| B4 | N4 constant zero divisor | document | compile-time vs runtime |
+| B5 | N5 exponent literals | needs decision | поддержать или документировать ограничение |
+| B6 | N6 negative exponent | document | compile-time/runtime правило |
+| B7 | N7 fixed literal arithmetic | document | примеры |
+| B8 | T1–T7 | add tests | узкие тесты |
+
+## 8. Итог по сегменту
+
+**Skadi-way:** checked-арифметика и точные checked-конверсии — сильная и
+последовательная часть. `div`/`mod` как явные слова читаются лучше C-style
+операторов.
+
+**Главные риски:** `%` — прямой обман docs; отсутствие формальных правил
+смешивания чисел; compile-time/runtime асимметрия zero divisor; отсутствие
+экспоненциальных литералов при наличии scientific notation в выводе.
+
+**Следующий шаг:** решение по Q1 (`%`), затем документация N2–N7 и узкие
+тесты. Q2/Q3 можно вынести в отдельные RFC.
