@@ -44,6 +44,8 @@ fn semantic_hint(error: &str) -> &'static str {
         } else {
             "check operand and declaration types; Skadi does not convert numeric or text types implicitly."
         }
+    } else if error.contains("use-before-definition") {
+        "the name is used before its declaration; move the declaration earlier or pass the value as a parameter."
     } else if error.contains("[SC-SEM-012]") {
         "the name belongs to a different block; declare it in the outer scope or keep the use in the same block."
     } else if error.contains("[SC-SEM-010]") {

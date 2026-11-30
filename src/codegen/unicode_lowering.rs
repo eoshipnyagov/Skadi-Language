@@ -479,6 +479,7 @@ struct Lowerer {
     aggregate_lists: Vec<Type>,
     channel_payloads: Vec<Type>,
     scopes: Vec<HashMap<String, Variable>>,
+    globals: HashMap<String, Variable>,
     cleanup: Vec<Vec<String>>,
     loop_depths: Vec<usize>,
     temps: Vec<String>,
@@ -719,7 +720,71 @@ impl Lowerer {
             .rev()
             .find_map(|scope| scope.get(name))
             .cloned()
+            .or_else(|| self.globals.get(name).cloned())
             .ok_or_else(|| self.error(format!("binding '{name}' outside its local scope")))
+    }
+
+    fn constant_literal(&self, value: &Expression, ty: &Type) -> Option<String> {
+        let rendered = match value {
+            Expression::LiteralInt(value) => format!("(({}){value})", ty.c()),
+            Expression::LiteralFloat(value) => format!("(({}){value:?})", ty.c()),
+            Expression::LiteralBool(value) => value.to_string(),
+            Expression::LiteralChar(value) => {
+                format!("'{}'", value.escape_default())
+            }
+            Expression::BinaryOp {
+                op,
+                right: Some(inner),
+                ..
+            } if op == "neg" => {
+                let inner = self.constant_literal(inner, ty)?;
+                format!("-{inner}")
+            }
+            _ => return None,
+        };
+        Some(rendered)
+    }
+
+    fn emit_global_constants(&mut self, program: &Program) -> Result<(), String> {
+        for statement in &program.statements {
+            let Statement::VarDecl {
+                name,
+                value,
+                declared_type: Some(declared_type),
+                is_constant: true,
+                on_error: None,
+                ..
+            } = statement
+            else {
+                continue;
+            };
+            let ty = self.parse_type(Some(declared_type))?;
+            if !matches!(
+                ty,
+                Type::Int
+                    | Type::Fixed(_)
+                    | Type::Bool
+                    | Type::Char
+                    | Type::Float
+                    | Type::F64
+            ) {
+                continue;
+            }
+            let Some(literal) = self.constant_literal(value, &ty) else {
+                continue;
+            };
+            let code = self.id();
+            self.write(format!("static const {} {code} = {literal};", ty.c()));
+            self.globals.insert(
+                name.clone(),
+                Variable {
+                    ty,
+                    code,
+                    external: false,
+                },
+            );
+        }
+        Ok(())
     }
     fn bind(&mut self, name: &str, variable: Variable) {
         if self.debug_probes && !self.interrupt_context {
@@ -3471,6 +3536,7 @@ pub(super) fn transpile_unicode_with_canvas_probe(
         aggregate_lists,
         channel_payloads: Vec::new(),
         scopes: Vec::new(),
+        globals: HashMap::new(),
         cleanup: Vec::new(),
         loop_depths: Vec::new(),
         temps: Vec::new(),
@@ -3520,6 +3586,7 @@ pub(super) fn transpile_unicode_with_canvas_probe(
             );
         }
     }
+    lower.emit_global_constants(&program)?;
     for statement in &program.statements {
         if let Statement::FunctionDef { name, params, .. } = statement {
             let function = lower.functions[name].clone();

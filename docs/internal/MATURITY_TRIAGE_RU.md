@@ -83,3 +83,8 @@
   `diagnostics_contracts`, CLI `diagnostics`, `native_failure_hint`.
 - Осталось по Этапу 1: `constant` верхнего уровня, читаемый из функции
   (`SC-CG-301`).
+- 2026-11-30: скалярные `constant` верхнего уровня (`Int`, fixed-width,
+  `Float`/`f64`, `Bool`, `Char`) с литеральным значением выводятся как
+  `static const` C-глобалы и доступны из функций; модульные константы тоже.
+  Ограничение: вычисляемые выражения и `Text`/`List`/struct-константы пока
+  остаются локальными для скрипта. Тест: `tests/global_constants.rs`.
