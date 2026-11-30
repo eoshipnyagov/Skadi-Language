@@ -14,7 +14,7 @@ pub(super) fn emit_integer_literal(value: i128) -> String {
 pub(super) fn signed_integer_literal(expr: &Expression) -> Option<i128> {
     match expr {
         Expression::LiteralInt(value) => Some(*value),
-        Expression::BinaryOp { op, left, right } if op == "neg" => {
+        Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
             signed_integer_literal(right.as_deref().unwrap_or(left)).and_then(i128::checked_neg)
         }
         _ => None,

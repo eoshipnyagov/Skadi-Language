@@ -2388,7 +2388,7 @@ impl Lowerer {
                     })
                 }
             }
-            Expression::BinaryOp { op, left, right } => {
+            Expression::BinaryOp { op, left, right, .. } => {
                 if matches!(op.as_str(), "and" | "or" | "&&" | "||") {
                     let left = self.expression(left)?;
                     if left.ty != Type::Bool && !left.ty.integer() {

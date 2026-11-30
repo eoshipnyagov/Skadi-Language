@@ -92,7 +92,7 @@ fn parses_operator_precedence_in_assignment() {
         panic!("expected Assignment");
     };
 
-    let Expression::BinaryOp { op, left, right } = &**value else {
+    let Expression::BinaryOp { op, left, right, .. } = &**value else {
         panic!("expected top-level BinaryOp");
     };
     assert_eq!(op, "+");
@@ -115,7 +115,7 @@ fn parses_word_logical_operators_precedence() {
     let Statement::VarDecl { value, .. } = &program.statements[0] else {
         panic!("expected Assignment");
     };
-    let Expression::BinaryOp { op, left, right } = &**value else {
+    let Expression::BinaryOp { op, left, right, .. } = &**value else {
         panic!("expected BinaryOp");
     };
     assert_eq!(op, "or");

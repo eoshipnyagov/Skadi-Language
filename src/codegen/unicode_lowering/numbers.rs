@@ -7,7 +7,7 @@ use crate::codegen::numeric_support::{
 pub(super) fn floating_literal(expression: &Expression) -> bool {
     match expression {
         Expression::LiteralFloat(_) => true,
-        Expression::BinaryOp { op, left, right } if op == "neg" => {
+        Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
             floating_literal(right.as_deref().unwrap_or(left))
         }
         _ => false,

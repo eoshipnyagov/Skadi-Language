@@ -667,6 +667,17 @@ fn sem_err(code: &'static str, msg: String) -> String {
     format_diagnostic(DiagnosticKind::Semantic, Some(code), msg, None, None, None)
 }
 
+fn sem_err_at(line: u32, col: u32, code: &'static str, msg: String) -> String {
+    format_diagnostic(
+        DiagnosticKind::Semantic,
+        Some(code),
+        msg,
+        Some(line),
+        Some(col),
+        None,
+    )
+}
+
 fn is_external_abi_type_name(name: &str) -> bool {
     matches!(
         name,
@@ -2521,7 +2532,7 @@ fn integer_literal_fits(value: i128, ty: &ValueType) -> bool {
 fn constant_integer_value(expr: &Expression) -> Option<i128> {
     match expr {
         Expression::LiteralInt(value) => Some(*value),
-        Expression::BinaryOp { op, left, right } if op == "neg" => {
+        Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
             constant_integer_value(right.as_deref().unwrap_or(left)).and_then(i128::checked_neg)
         }
         _ => None,
@@ -9593,7 +9604,8 @@ fn infer_expression_type(
             }
             Ok(ValueType::Bool)
         }
-        Expression::BinaryOp { op, left, right } => {
+        Expression::BinaryOp { op, left, right, line, col } => {
+            let op_err = |code: &'static str, msg: String| sem_err_at(*line, *col, code, msg);
             if op == "neg" {
                 let operand = right.as_deref().unwrap_or(left);
                 let lt = infer_expression_type(
@@ -9605,7 +9617,7 @@ fn infer_expression_type(
                     fn_ctx,
                 )?;
                 if is_unsigned_fixed_integer_type(&lt) {
-                    return Err(sem_err(
+                    return Err(op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "unary '-' is not defined for {:?}; use 'wrapping_neg' for intentional modulo arithmetic.",
@@ -9619,7 +9631,7 @@ fn infer_expression_type(
                 {
                     return Ok(lt);
                 }
-                return Err(sem_err(
+                return Err(op_err(
                     SEM_TYPE_MISMATCH,
                     "unary '-' requires numeric operand.".to_string(),
                 ));
@@ -9637,7 +9649,7 @@ fn infer_expression_type(
                 if lt == ValueType::Bool || is_integer_type(&lt) {
                     return Ok(ValueType::Bool);
                 }
-                return Err(sem_err(
+                return Err(op_err(
                     SEM_TYPE_MISMATCH,
                     "unary 'not' requires bool/int operand.".to_string(),
                 ));
@@ -9655,17 +9667,17 @@ fn infer_expression_type(
                     && matches!(op.as_str(), "==" | "!=") {
                     return Ok(ValueType::Bool);
                 }
-                return Err(sem_err(SEM_TYPE_MISMATCH, "ErrorInfo must be inspected through 'reason' or 'matches'; ErrorReason supports only same-type equality.".into()));
+                return Err(op_err(SEM_TYPE_MISMATCH, "ErrorInfo must be inspected through 'reason' or 'matches'; ErrorReason supports only same-type equality.".into()));
             }
             if lt == ValueType::Symbol || rt == ValueType::Symbol {
                 let Some(rhs) = right.as_deref() else {
-                    return Err(sem_err(
+                    return Err(op_err(
                         SEM_TYPE_MISMATCH,
                         "Symbol operator requires two operands.".to_string(),
                     ));
                 };
                 if !matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
-                    return Err(sem_err(
+                    return Err(op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "operator '{}' is not defined for Symbol; use explicit code conversion for numeric operations.",
@@ -9694,7 +9706,7 @@ fn infer_expression_type(
                 if !can_assign_expression(&ValueType::Symbol, &lt, left)
                     || !can_assign_expression(&ValueType::Symbol, &rt, rhs)
                 {
-                    return Err(sem_err(SEM_TYPE_MISMATCH, "Symbol comparisons require Symbol values or one-scalar literals; Text/Char/numbers are not implicitly converted.".to_string()));
+                    return Err(op_err(SEM_TYPE_MISMATCH, "Symbol comparisons require Symbol values or one-scalar literals; Text/Char/numbers are not implicitly converted.".to_string()));
                 }
                 return Ok(ValueType::Bool);
             }
@@ -9706,7 +9718,7 @@ fn infer_expression_type(
                     .and_then(constant_integer_value)
                     .is_some_and(|value| value == 0)
             {
-                return Err(sem_err(
+                return Err(op_err(
                     SEM_TYPE_MISMATCH,
                     format!("integer operator '{}' has a zero divisor.", op),
                 ));
@@ -9719,7 +9731,7 @@ fn infer_expression_type(
                     .and_then(constant_integer_value)
                     .is_some_and(|value| value < 0)
             {
-                return Err(sem_err(
+                return Err(op_err(
                     SEM_TYPE_MISMATCH,
                     "integer power requires a non-negative exponent.".to_string(),
                 ));
@@ -9755,7 +9767,7 @@ fn infer_expression_type(
                     _ => None,
                 };
                 return result.ok_or_else(|| {
-                    sem_err(
+                    op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "operator '{}' is not defined for {:?} and {:?}.",
@@ -9787,7 +9799,7 @@ fn infer_expression_type(
                     _ => None,
                 };
                 return result.ok_or_else(|| {
-                    sem_err(
+                    op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "operator '{}' is not defined for {:?} and {:?}.",
@@ -9810,7 +9822,7 @@ fn infer_expression_type(
                     _ => None,
                 };
                 return result.ok_or_else(|| {
-                    sem_err(
+                    op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "operator '{}' is not defined for {:?} and {:?}.",
@@ -9839,7 +9851,7 @@ fn infer_expression_type(
                     _ => None,
                 };
                 return result.ok_or_else(|| {
-                    sem_err(
+                    op_err(
                         SEM_TYPE_MISMATCH,
                         format!(
                             "operator '{}' is not defined for {:?} and {:?}.",
@@ -9871,7 +9883,7 @@ fn infer_expression_type(
                         {
                             Ok(rt)
                         } else {
-                            Err(sem_err(
+                            Err(op_err(
                                 SEM_TYPE_MISMATCH,
                                 format!(
                                     "operator '{}' cannot mix integer types {:?} and {:?}; use an explicit checked conversion.",
@@ -9880,7 +9892,7 @@ fn infer_expression_type(
                             ))
                         }
                     } else {
-                        Err(sem_err(
+                        Err(op_err(
                             SEM_TYPE_MISMATCH,
                             format!("operator '{}' requires numeric operands.", op),
                         ))
@@ -9893,7 +9905,7 @@ fn infer_expression_type(
                     {
                         Ok(ValueType::Bool)
                     } else {
-                        Err(sem_err(
+                        Err(op_err(
                             SEM_TYPE_MISMATCH,
                             format!("operator '{}' requires bool/int operands.", op),
                         ))

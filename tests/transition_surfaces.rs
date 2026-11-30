@@ -19,7 +19,7 @@ fn compound_assignment_desugars_without_losing_the_left_operand() {
     assert_eq!(target, "count");
     assert!(matches!(
         value.as_ref(),
-        Expression::BinaryOp { op, left, right: Some(right) }
+        Expression::BinaryOp { op, left, right: Some(right), .. }
             if op == "+"
                 && matches!(left.as_ref(), Expression::VariableReference(name) if name == "count")
                 && matches!(right.as_ref(), Expression::LiteralInt(2))

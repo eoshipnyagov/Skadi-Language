@@ -377,6 +377,9 @@ pub enum Expression {
         op: String, // Operator (+, -, etc.)
         left: Box<Expression>,
         right: Option<Box<Expression>>,
+        // Operator position for diagnostics.
+        line: u32,
+        col: u32,
     },
     StructConstruction {
         fields: HashMap<String, Box<Expression>>,

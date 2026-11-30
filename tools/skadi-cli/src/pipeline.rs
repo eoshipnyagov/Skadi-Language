@@ -20,6 +20,48 @@ use v01::semantic_analysis::semantic_style_warnings;
 
 const IMPORT_CONTRACT_HINT: &str = "module contract: use `import \"./relative_path.skd\"` for project-relative modules or `import \"package/path.skd\"` for a local dependency declared in Skadi.toml; both forms accept local `as alias`.";
 
+fn parse_hint(error: &str) -> &'static str {
+    if error.contains("SC-PARSE-204") {
+        "bind the call result to a named value before reading its field; postfix field access on a call result is not supported yet."
+    } else if error.contains("KeywordLabel") || error.contains("KeywordPass") {
+        "a reserved word cannot be used as a name; rename the declaration or parameter."
+    } else if error.contains("SC-PARSE-140") {
+        "check for a reserved word used as a name or a missing '=' after the identifier."
+    } else {
+        "check statement/block structure near the reported token."
+    }
+}
+
+fn semantic_hint(error: &str) -> &'static str {
+    if error.contains("[SC-SEM-020]") {
+        if error.contains("requires numeric operands") {
+            "Text values are concatenated with concat(left, right); '+' is numeric only."
+        } else if error.contains("cannot assign") || error.contains("cannot mix integer types") {
+            "the value and target types differ; add an explicit checked conversion or change the declared type."
+        } else {
+            "check operand and declaration types; Skadi does not convert numeric or text types implicitly."
+        }
+    } else if error.contains("[SC-SEM-012]") {
+        "the name belongs to a different block; declare it in the outer scope or keep the use in the same block."
+    } else if error.contains("[SC-SEM-010]") {
+        "the name is already declared in the same scope; rename it or reuse the existing binding."
+    } else if error.contains("entrypoint 'main'") {
+        "use either top-level script statements or an automatically invoked main, not both; move reusable logic into an ordinary function."
+    } else if error.contains("Memory.clear() was replaced") {
+        "use region.reset() to reset Memory; clear is an ordinary method of other object types."
+    } else {
+        "inspect the reported source position; the message names the operation or declaration that failed."
+    }
+}
+
+fn codegen_hint(error: &str) -> &'static str {
+    if error.contains("SC-CG-301") {
+        "the referenced binding is not visible in the Unicode backend; keep module constants and shared values reachable from the function scope."
+    } else {
+        "Unicode is the default CLI backend; this form/target may not be migrated yet. No legacy fallback is performed."
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ImportSpec {
     path: String,
@@ -127,7 +169,8 @@ fn compile_entry(
     })?;
     let program = parse_program(&tokens).map_err(|e| {
         format!(
-            "[SC-PARSE-000] stage=parse: {e}\nhint: check statement/block structure near the reported token."
+            "[SC-PARSE-000] stage=parse: {e}\nhint: {}",
+            parse_hint(&e)
         )
     })?;
     // Validate with the same Text/Path policy that emits this whole program.
@@ -143,17 +186,16 @@ fn compile_entry(
     };
     let codegen = generate(&program, codegen_options).map_err(|e| {
         if e.starts_with("Semantic error") {
-            let hint = if e.contains("entrypoint 'main'") {
-                "use either top-level script statements or an automatically invoked main, not both; move reusable logic into an ordinary function."
-            } else if e.contains("Memory.clear() was replaced") {
-                "use region.reset() to reset Memory; clear is an ordinary method of other object types."
-            } else {
-                "follow Unicode Text/Path/Symbol types and handle checked input/read/args/fs.list/split/text_from_utf8/symbol_from_text/symbol_from_code with 'on error'."
-            };
             let e = diagnostic_source_context(&e, &loaded);
-            format!("[SC-SEM-000] stage=semantic: {e}\nhint: {hint}")
+            format!(
+                "[SC-SEM-000] stage=semantic: {e}\nhint: {}",
+                semantic_hint(&e)
+            )
         } else {
-            format!("[SC-CG-000] stage=codegen: {e}\nhint: Unicode is the default CLI backend; this form/target may not be migrated yet. No legacy fallback is performed.")
+            format!(
+                "[SC-CG-000] stage=codegen: {e}\nhint: {}",
+                codegen_hint(&e)
+            )
         }
     })?;
     let warnings = semantic_style_warnings(&program);

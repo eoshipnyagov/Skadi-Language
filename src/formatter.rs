@@ -770,21 +770,21 @@ impl Formatter {
             ),
             Expression::Stopping => "stopping".to_string(),
             Expression::TimedOut => "timed_out".to_string(),
-            Expression::BinaryOp { op, left, right } if op == "neg" => {
+            Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
                 let value = right
                     .as_ref()
                     .map(|expr| self.render_expression(expr, 9))
                     .unwrap_or_else(|| self.render_expression(left, 9));
                 self.wrap_if_needed(format!("-{value}"), 9, parent_precedence)
             }
-            Expression::BinaryOp { op, left, right } if op == "not" => {
+            Expression::BinaryOp { op, left, right, .. } if op == "not" => {
                 let value = right
                     .as_ref()
                     .map(|expr| self.render_expression(expr, 9))
                     .unwrap_or_else(|| self.render_expression(left, 9));
                 self.wrap_if_needed(format!("not {value}"), 9, parent_precedence)
             }
-            Expression::BinaryOp { op, left, right } => {
+            Expression::BinaryOp { op, left, right, .. } => {
                 let precedence = self.infix_precedence(op);
                 let left_text = self.render_expression(left, precedence);
                 let right_text = right

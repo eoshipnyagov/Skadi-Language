@@ -4894,7 +4894,7 @@ fn temporary_expression_entries(expr: &Expression, declared: &HashMap<String, St
                             && expression_contains_call(index, |_| true),
                     )
             }
-            Expression::BinaryOp { left, right, op } => {
+            Expression::BinaryOp { left, right, op, .. } => {
                 temporary_expression_entries(left, declared)
                     + right
                         .as_deref()
@@ -8067,7 +8067,7 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                 ExprKind::Unknown
             }
         }
-        Expression::BinaryOp { op, left, right } => {
+        Expression::BinaryOp { op, left, right, .. } => {
             if matches!(
                 op.as_str(),
                 "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "not"
@@ -8127,7 +8127,7 @@ fn nominal_scalar_expr_type(
                 matches!(ty.as_str(), "Time" | "Duration" | "ByteSize" | "Angle").then_some(ty)
             }),
         },
-        Expression::BinaryOp { op, left, right } if op != "/" => {
+        Expression::BinaryOp { op, left, right, .. } if op != "/" => {
             let left_ty = nominal_scalar_expr_type(left, declared)?;
             let right_ty = right
                 .as_deref()
@@ -9305,7 +9305,7 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
             .map(|(_, call_name)| format!("sk_task_await_result_{call_name}(&{task_name})"))
             .unwrap_or_else(|| "0".to_string()),
         Expression::RunTask { .. } | Expression::WaitTask { .. } => "0".to_string(),
-        Expression::BinaryOp { op, left, right } => {
+        Expression::BinaryOp { op, left, right, .. } => {
             if op == "neg" {
                 if let Some(value) = signed_integer_literal(expr) {
                     return emit_integer_literal(value);
@@ -9478,7 +9478,7 @@ pub(super) fn input_constant_value(base: &str, field: &str) -> Option<i64> {
 
 fn expression_uses_numeric_runtime(expr: &Expression) -> bool {
     match expr {
-        Expression::BinaryOp { op, left, right } => {
+        Expression::BinaryOp { op, left, right, .. } => {
             matches!(
                 op.as_str(),
                 "+" | "-" | "*" | "/" | "div" | "mod" | "%" | "^" | "neg"
@@ -9611,7 +9611,7 @@ fn expression_uses_math_call(expr: &Expression) -> bool {
                     | "cross"
             ) || args.iter().any(expression_uses_math_call)
         }
-        Expression::BinaryOp { op, left, right } => {
+        Expression::BinaryOp { op, left, right, .. } => {
             op == "^"
                 || expression_uses_math_call(left)
                 || right

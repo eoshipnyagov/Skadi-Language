@@ -1115,6 +1115,8 @@ pub fn parse_assignment_statement(tokens: &[Token], start_index: usize) -> Parse
     }
     let target_name = tokens[start_index].lexeme.clone();
     let assignment_op = tokens[start_index + 1].lexeme.clone();
+    let assignment_line = tokens[start_index + 1].line;
+    let assignment_col = tokens[start_index + 1].col;
     let cursor = expression_statement_end(tokens, start_index + 2);
     let mut value = parse_expression_range(tokens, start_index + 2, cursor)?;
     if assignment_op != "=" {
@@ -1125,6 +1127,8 @@ pub fn parse_assignment_statement(tokens: &[Token], start_index: usize) -> Parse
             op: op.to_string(),
             left: Box::new(Expression::VariableReference(target_name.clone())),
             right: Some(Box::new(value)),
+            line: assignment_line,
+            col: assignment_col,
         };
     }
     Ok((
@@ -1376,6 +1380,8 @@ pub fn parse_identifier_led_statement(
                         field: field.to_string(),
                     }),
                     right: Some(Box::new(value)),
+                    line: tokens[cursor].line,
+                    col: tokens[cursor].col,
                 };
             }
             return Ok((
@@ -1650,6 +1656,8 @@ pub fn parse_identifier_led_statement(
                     field: field.clone(),
                 }),
                 right: Some(Box::new(value)),
+                line: tokens[start_index + 3].line,
+                col: tokens[start_index + 3].col,
             };
         }
         return Ok((

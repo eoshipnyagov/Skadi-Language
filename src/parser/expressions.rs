@@ -83,12 +83,15 @@ impl<'a> ExprParser<'a> {
             if l_bp < min_bp {
                 break;
             }
+            let (line, col) = (tok.line, tok.col);
             self.idx += 1;
             let rhs = self.parse_bp(r_bp)?;
             lhs = Expression::BinaryOp {
                 op: op.to_string(),
                 left: Box::new(lhs),
                 right: Some(Box::new(rhs)),
+                line,
+                col,
             };
         }
 
@@ -105,22 +108,28 @@ impl<'a> ExprParser<'a> {
         let tok = &self.tokens[self.idx];
 
         if tok.kind == TokenKind::OpArithmetic && tok.lexeme == "-" {
+            let (line, col) = (tok.line, tok.col);
             self.idx += 1;
             let rhs = self.parse_bp(9)?;
             return Ok(Expression::BinaryOp {
                 op: "neg".to_string(),
                 left: Box::new(Expression::LiteralInt(0)),
                 right: Some(Box::new(rhs)),
+                line,
+                col,
             });
         }
 
         if tok.kind == TokenKind::OpLogical && (tok.lexeme == "!" || tok.lexeme == "not") {
+            let (line, col) = (tok.line, tok.col);
             self.idx += 1;
             let rhs = self.parse_bp(9)?;
             return Ok(Expression::BinaryOp {
                 op: "not".to_string(),
                 left: Box::new(Expression::LiteralInt(1)),
                 right: Some(Box::new(rhs)),
+                line,
+                col,
             });
         }
 
