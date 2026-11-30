@@ -119,6 +119,7 @@ ROUTE_MAP = [
     ("internal/unicode-final-integration", "internal/UNICODE_FINAL_INTEGRATION_RU.md"),
     ("internal/language-ux-sprint", "internal/LANGUAGE_UX_SPRINT_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
+    ("internal/language-audit", "internal/LANGUAGE_AUDIT_RU.md"),
     (
         "internal/rfc-fallible-handler-loop-control",
         "internal/RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md",
@@ -248,6 +249,7 @@ def make_internal_index_ru() -> str:
 ## Основные группы
 
 - [Аудит актуальности и расхождений](internal-docs-audit.md);
+- [Аудит языковых сегментов](language-audit.md);
 - [Аудит поведения и открытые дефекты](behavior-audit.md);
 - [Обзор документации и очередь сверки](documentation-review.md);
 - [Аудит стоимости типов](type-cost-audit.md);
@@ -270,6 +272,7 @@ experimental tracks, and future-track development work.
 ## Main groups
 
 - [Current documentation audit](internal-docs-audit.en.md);
+- [Language segment audit](language-audit.md);
 - [Behavior audit and open defects (RU source)](behavior-audit.en.md);
 - [Documentation review and follow-up checks](documentation-review.en.md);
 - [Type cost audit (RU source)](type-cost-audit.en.md);
