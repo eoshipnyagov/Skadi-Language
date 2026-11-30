@@ -38,11 +38,12 @@ finite, integral, and in range. `as_f32(...) on error` is checked narrowing;
 `as_f64(...)` is safe widening. A fitting integer literal can be written
 directly at the required fixed width.
 
-`as_int(value) on error` is checked narrowing into the target `Int`: the value
-must be finite, integral, and fit the `Int` width selected by `[numeric] int`.
-Its target is exactly `Int`, not a fixed-width type. There is no implicit
-`Float -> Int`: without `as_int` a List index cannot be derived from a real
-coordinate.
+`as_int(value) on error` is a checked conversion into the target `Int`. The
+source is any numeric value: a `Float`/`f64` source must be finite and integral,
+while fixed-width integer sources are range-checked against the `Int` width from
+`[numeric] int`. Its target is exactly `Int`, not a fixed-width type. There is
+no implicit conversion: without `as_int` neither a real coordinate nor an `i32`
+from C can be used as `Int`.
 
 ```skadi
 new Float height = 3.0

@@ -49,9 +49,15 @@ output(target == 42)
 new i64 source = 12
 target = as_int(source) on error { return 2 }
 output(target == 12)
+new i64 negative = -7
+target = as_int(negative) on error { return 3 }
+output(target == -7)
+new i32 wide = 2147483647
+target = as_int(wide) on error { return 4 }
+output(target == 2147483647)
 new u64 huge = 18446744073709551615
 target = as_int(huge) on error { output("unsigned-range") }
-output(target == 12)
+output(target == 2147483647)
 return 0
 }
 probe()
@@ -71,6 +77,8 @@ probe()
                 "infinite",
                 "true",
                 "range",
+                "true",
+                "true",
                 "true",
                 "true",
                 "true",
