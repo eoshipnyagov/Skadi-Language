@@ -23,7 +23,10 @@ const IMPORT_CONTRACT_HINT: &str = "module contract: use `import \"./relative_pa
 fn parse_hint(error: &str) -> &'static str {
     if error.contains("SC-PARSE-204") {
         "bind the call result to a named value before reading its field; postfix field access on a call result is not supported yet."
-    } else if error.contains("KeywordLabel") || error.contains("KeywordPass") {
+    } else if error.contains("KeywordLabel")
+        || error.contains("KeywordPass")
+        || error.contains("reserved word")
+    {
         "a reserved word cannot be used as a name; rename the declaration or parameter."
     } else if error.contains("SC-PARSE-140") {
         "check for a reserved word used as a name or a missing '=' after the identifier."
@@ -822,7 +825,7 @@ pub fn compile_c_to_exe_detailed_with_native(
         Err("no compiler candidates were generated".to_string())
     } else {
         Err(format!(
-            "no working C compiler for target '{}'. attempts:\n- {}",
+            "C compiler/linker failed for target '{}'. attempts:\n- {}",
             target,
             errs.join("\n- ")
         ))

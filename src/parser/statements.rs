@@ -411,21 +411,41 @@ fn parse_function_declaration_inner(
                 type_index += 1;
             }
 
-            if let Some((param_type, name_index)) = parse_type_name_at(tokens, type_index)
-                && name_index < tokens.len()
-                && tokens[name_index].kind() == TokenKind::Identifier
-                && (name_index + 1 >= tokens.len()
-                    || tokens[name_index + 1].lexeme == ","
-                    || tokens[name_index + 1].lexeme == ")")
-                && tokens[type_index].lexeme != tokens[name_index].lexeme
-            {
-                params.push(FunctionParam {
-                    param_type: Some(param_type),
-                    name: tokens[name_index].lexeme.clone(),
-                    borrow,
-                });
-                current_index = name_index + 1;
-                continue;
+            if tokens[current_index].kind().is_keyword() && type_index == current_index {
+                return Err(parse_err(
+                    "SC-PARSE-140",
+                    format!(
+                        "reserved word '{}' cannot be used as a parameter name.",
+                        tokens[current_index].lexeme
+                    ),
+                ));
+            }
+
+            if let Some((param_type, name_index)) = parse_type_name_at(tokens, type_index) {
+                if name_index < tokens.len()
+                    && tokens[name_index].kind() == TokenKind::Identifier
+                    && (name_index + 1 >= tokens.len()
+                        || tokens[name_index + 1].lexeme == ","
+                        || tokens[name_index + 1].lexeme == ")")
+                    && tokens[type_index].lexeme != tokens[name_index].lexeme
+                {
+                    params.push(FunctionParam {
+                        param_type: Some(param_type),
+                        name: tokens[name_index].lexeme.clone(),
+                        borrow,
+                    });
+                    current_index = name_index + 1;
+                    continue;
+                }
+                if name_index < tokens.len() && tokens[name_index].kind().is_keyword() {
+                    return Err(parse_err(
+                        "SC-PARSE-140",
+                        format!(
+                            "reserved word '{}' cannot be used as a parameter name.",
+                            tokens[name_index].lexeme
+                        ),
+                    ));
+                }
             }
 
             if tokens[current_index].kind() == TokenKind::Identifier {
@@ -1800,12 +1820,21 @@ fn parse_variable_declaration(
     // new i32 List xs = [1, 2, 3]
     if let Some((type_name, next)) = parse_type_name_at(tokens, idx)
         && next + 1 < tokens.len()
-        && tokens[next].kind() == TokenKind::Identifier
         && tokens[next + 1].kind() == TokenKind::OpAssignment
         && tokens[next + 1].lexeme == "="
     {
-        declared_type = Some(type_name);
-        idx = next;
+        if tokens[next].kind() == TokenKind::Identifier {
+            declared_type = Some(type_name);
+            idx = next;
+        } else if tokens[next].kind().is_keyword() {
+            return Err(parse_err(
+                "SC-PARSE-140",
+                format!(
+                    "reserved word '{}' cannot be used as a variable name.",
+                    tokens[next].lexeme
+                ),
+            ));
+        }
     }
 
     if declared_type
@@ -2435,17 +2464,34 @@ fn parse_struct_method(
             borrow = BorrowMode::Move;
             type_index += 1;
         }
-        if let Some((param_type, name_index)) = parse_type_name_at(tokens, type_index)
-            && name_index < end
-            && tokens[name_index].kind() == TokenKind::Identifier
-        {
-            params.push(FunctionParam {
-                param_type: Some(param_type),
-                name: tokens[name_index].lexeme.clone(),
-                borrow,
-            });
-            current_index = name_index + 1;
-            continue;
+        if tokens[current_index].kind().is_keyword() && type_index == current_index {
+            return Err(parse_err(
+                "SC-PARSE-140",
+                format!(
+                    "reserved word '{}' cannot be used as a parameter name.",
+                    tokens[current_index].lexeme
+                ),
+            ));
+        }
+        if let Some((param_type, name_index)) = parse_type_name_at(tokens, type_index) {
+            if name_index < end && tokens[name_index].kind() == TokenKind::Identifier {
+                params.push(FunctionParam {
+                    param_type: Some(param_type),
+                    name: tokens[name_index].lexeme.clone(),
+                    borrow,
+                });
+                current_index = name_index + 1;
+                continue;
+            }
+            if name_index < end && tokens[name_index].kind().is_keyword() {
+                return Err(parse_err(
+                    "SC-PARSE-140",
+                    format!(
+                        "reserved word '{}' cannot be used as a parameter name.",
+                        tokens[name_index].lexeme
+                    ),
+                ));
+            }
         }
         if tokens[current_index].kind() == TokenKind::Identifier {
             params.push(FunctionParam {

@@ -1473,6 +1473,23 @@ pub fn ensure_project_entry_file(root: &Path) -> Result<PathBuf, ActionError> {
     ensure_entry_file_at(root, &manifest.entry).map_err(|e| ActionError::new(FailureSource::Io, e))
 }
 
+fn native_failure_hint(error: &str, default: &'static str) -> &'static str {
+    let locked_output = [
+        "Permission denied",
+        "cannot open output file",
+        "Access is denied",
+        "LNK1104",
+        "being used by another process",
+    ]
+    .iter()
+    .any(|needle| error.contains(needle));
+    if locked_output {
+        "the linker cannot overwrite the output executable; close the running program and rebuild."
+    } else {
+        default
+    }
+}
+
 fn compile_native(
     c_path: &Path,
     exe_path: &Path,
@@ -1502,7 +1519,7 @@ fn compile_native(
                 "C toolchain error: {}\n{}\nhint: {}\ninstall: {}\nprobe: try 'gcc --version', 'clang --version', and '{}'",
                 e,
                 compiler_info,
-                target_hint(profile.triple),
+                native_failure_hint(&e, target_hint(profile.triple)),
                 os_install_hint(),
                 shell_probe_hint(),
             ),
@@ -1782,7 +1799,21 @@ fn extract_leading_number(s: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FailureSource, parse_build_options, parse_diagnostics, parse_format_options};
+    use super::{
+        FailureSource, native_failure_hint, parse_build_options, parse_diagnostics,
+        parse_format_options,
+    };
+
+    #[test]
+    fn native_failure_hint_distinguishes_locked_output() {
+        let default = "install a supported compiler";
+        let locked = native_failure_hint(
+            "ld: cannot open output file app.exe: Permission denied",
+            default,
+        );
+        assert!(locked.contains("close the running program"), "{locked}");
+        assert_eq!(native_failure_hint("gcc: command not found", default), default);
+    }
 
     #[test]
     fn parse_build_options_reports_usage_errors() {

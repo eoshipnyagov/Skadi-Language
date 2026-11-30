@@ -60,6 +60,43 @@ pub enum TokenKind {
     NewLine,    // A newline character
 }
 
+impl TokenKind {
+    pub fn is_keyword(&self) -> bool {
+        matches!(
+            self,
+            TokenKind::KeywordFn
+                | TokenKind::KeywordExternal
+                | TokenKind::KeywordStruct
+                | TokenKind::KeywordLabel
+                | TokenKind::KeywordTag
+                | TokenKind::KeywordIf
+                | TokenKind::KeywordElse
+                | TokenKind::KeywordWhen
+                | TokenKind::KeywordIs
+                | TokenKind::KeywordFor
+                | TokenKind::KeywordIn
+                | TokenKind::KeywordWhile
+                | TokenKind::KeywordLoop
+                | TokenKind::KeywordBreak
+                | TokenKind::KeywordContinue
+                | TokenKind::KeywordPass
+                | TokenKind::KeywordReturn
+                | TokenKind::KeywordNew
+                | TokenKind::KeywordConstant
+                | TokenKind::KeywordHide
+                | TokenKind::KeywordLocal
+                | TokenKind::KeywordMy
+                | TokenKind::KeywordEdit
+                | TokenKind::KeywordView
+                | TokenKind::KeywordMove
+                | TokenKind::KeywordOnError
+                | TokenKind::KeywordOnInterrupt
+                | TokenKind::KeywordOnErrorBlock
+                | TokenKind::KeywordOperatorName
+        )
+    }
+}
+
 /// Represents a single token found during lexical analysis.
 #[derive(Debug, Clone)]
 pub struct Token {
