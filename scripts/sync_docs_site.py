@@ -119,6 +119,10 @@ ROUTE_MAP = [
     ("internal/unicode-final-integration", "internal/UNICODE_FINAL_INTEGRATION_RU.md"),
     ("internal/language-ux-sprint", "internal/LANGUAGE_UX_SPRINT_RU.md"),
     ("internal/language-backlog", "internal/LANGUAGE_BACKLOG_RU.md"),
+    (
+        "internal/rfc-fallible-handler-loop-control",
+        "internal/RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md",
+    ),
     ("internal/text-unicode-list-cost", "internal/TEXT_UNICODE_LIST_COST_RU.md"),
     ("internal/text-unicode-source-io", "internal/TEXT_UNICODE_SOURCE_IO_RU.md"),
     ("internal/text-unicode-filesystem", "internal/TEXT_UNICODE_FILESYSTEM_RU.md"),

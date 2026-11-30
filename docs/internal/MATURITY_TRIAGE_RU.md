@@ -107,3 +107,7 @@
   без `chdir` и автопоиска ресурсов. Legacy backend отклоняет. Тесты:
   `tests/fs_directories.rs`; документация: io-files RU/EN, quick reference,
   syntax status, LG-ERG-016.
+- 2026-11-30: написан RFC по loop-control в обработчиках fallible-объявлений
+  ([RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md](RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md)).
+  Проверено, что fallible-присваивание с `continue` уже работает; ограничение
+  объявления — только в `block_guarantees_termination`.
