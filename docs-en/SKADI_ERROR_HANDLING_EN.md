@@ -117,7 +117,7 @@ skipped and the program prints `7`.
 | Form | Use | On failure |
 |---|---|---|
 | `value = operation() on error { ... }` | Update an existing variable | Its previous value is preserved; the handler may continue or return |
-| `new Type value = operation() on error { return ... }` | Create a variable after success | The new binding does not exist inside the handler; that path must terminate |
+| `new Type value = operation() on error { return ... }` | Create a variable after success | The new binding does not exist inside the handler; that path must terminate with `return`/`return error` or, inside a loop, `break`/`continue` |
 | `operation() on error { ... }` | An operation without a result, such as `write` | Run the handler; its statements determine the next action |
 
 ### Assign an existing variable
@@ -150,6 +150,23 @@ used in the handler. At the program's top level, `return 1` exits with a nonzero
 status. Inside a function, `return` exits that function and must match its result
 type. An empty handler or a fallback assignment does not replace terminating
 this declaration's failure path.
+
+When the declaration is inside a loop, the handler may terminate the path with
+`continue` (next iteration) or `break` (exit the loop):
+
+```skadi
+while i < count {
+    new Int value = read_value(i) on error {
+        continue
+    }
+    total = total + value
+    i = i + 1
+}
+```
+
+Loop control must target the loop that contains the declaration. A `continue`
+inside a nested loop of the handler does not terminate its path; `break` and
+`continue` outside a loop are still rejected.
 
 ### An operation without a result
 

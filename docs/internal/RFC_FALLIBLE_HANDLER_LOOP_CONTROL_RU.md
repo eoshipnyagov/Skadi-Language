@@ -1,6 +1,6 @@
 # RFC: loop control в обработчиках fallible-объявлений
 
-Статус: **draft** (обсуждение).
+Статус: **accepted and implemented** (2026-11-30).
 Дата: 2026-11-30.
 Связано: [LG-ERG-013](LANGUAGE_BACKLOG_RU.md), находка Робоколонии
 `LG-ERG-013`/микромайнкрафт.
@@ -167,29 +167,34 @@ while outer {
 }
 ```
 
-## 4. Статический анализ
+## 4. Статический анализ (реализовано)
 
-Минимальное изменение — добавить в `statement_guarantees_termination`:
+Нельзя просто добавить `break`/`continue` в глобальный
+`statement_guarantees_termination`: этот предикат также используется для тел
+циклов, чтобы решить, нужна ли проверка сохранения владения
+(`ensure_loop_preserves_ownership`). Если тело цикла заканчивается
+`continue`, такая проверка всё равно нужна, поэтому loop-control не должен
+считаться «выходом из функции».
 
-```rust
-Statement::BreakStatement { .. } | Statement::ContinueStatement { .. } => true,
-```
+Реализация:
 
-Этого достаточно, потому что:
+- `block_guarantees_exit(block, allow_loop_control)` — общий обход;
+- `block_guarantees_termination(block)` — `allow_loop_control = false`
+  (danger fn, тела циклов, прежняя семантика);
+- `block_guarantees_handler_exit(block)` — `allow_loop_control = true`;
+- fallible-объявления используют только `block_guarantees_handler_exit`.
 
-- существующая проверка loop-control отдельно отклоняет `break`/`continue`
-  вне цикла (`SC-SEM-...`);
-- `block_guarantees_termination` не рекурсирует в тела `while`/`for`/
-  `iterate`, поэтому `break`/`continue` внутри вложенного цикла не делает
-  обработчик завершённым;
-- `if`/`when`/обычный блок уже рекурсируются, поэтому ветви
+Свойства сохраняются:
+
+- проверка loop-control отдельно отклоняет `break`/`continue` вне цикла;
+- обход не рекурсирует в тела `while`/`for`/`iterate`, поэтому loop-control
+  внутри вложенного цикла не делает обработчик завершённым;
+- `if`/`when`/обычный блок рекурсируются, поэтому ветви
   `continue`/`break`/`return` анализируются одинаково.
 
-Более точный вариант — передавать в анализ глубину цикла и требовать, чтобы
-loop-control относился к циклу не глубже объявления. Это усложняет API,
-но даёт лучшую диагностику для случая «continue во вложенном цикле».
-Предлагается начать с минимального варианта и добавить глубину, если
-появятся ложные приёмы.
+Глубину цикла не передаём: отсутствие рекурсии в тела циклов уже даёт
+консервативный и достаточный результат. Отдельная диагностика «continue
+относится к вложенному циклу» остаётся открытым вопросом.
 
 ## 5. Диагностика
 
@@ -207,8 +212,8 @@ targets the loop that contains the declaration».
 
 ## 6. Codegen
 
-Новых конструкций C не требуется. Fallible-объявление уже использует
-`recovery_attempt`:
+Реализовано и проверено на обоих backend’ах. Новых конструкций C не
+требуется. Fallible-объявление уже использует `recovery_attempt`:
 
 - при ошибке `propagate_failure` переходит в handler-блок;
 - `cleanup_since(depth)` для `continue`/`break` выполняет очистку до уровня

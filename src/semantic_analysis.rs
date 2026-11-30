@@ -3948,12 +3948,12 @@ fn analyze_statement(
                         ),
                         in_loop,
                     )?;
-                    if !block_guarantees_termination(on_error) {
+                    if !block_guarantees_handler_exit(on_error) {
                         return Err(err_at_code(
                             stmt,
                             SEM_INVALID_CONTEXT,
                             format!(
-                                "fallible declaration '{}' requires its 'on error' handler to terminate with return or return error; the binding does not exist on failure.",
+                                "fallible declaration '{}' requires its 'on error' handler to terminate with return, return error, break, or continue; the binding does not exist on failure.",
                                 name
                             ),
                         ));
@@ -4025,12 +4025,12 @@ fn analyze_statement(
                         fn_ctx.clone(),
                         in_loop,
                     )?;
-                    if !block_guarantees_termination(on_error) {
+                    if !block_guarantees_handler_exit(on_error) {
                         return Err(err_at_code(
                             stmt,
                             SEM_INVALID_CONTEXT,
                             format!(
-                                "fallible declaration '{}' requires its 'on error' handler to terminate with return or return error; the binding does not exist on failure.",
+                                "fallible declaration '{}' requires its 'on error' handler to terminate with return, return error, break, or continue; the binding does not exist on failure.",
                                 name
                             ),
                         ));
@@ -10100,15 +10100,30 @@ fn infer_expression_memory_provenance(
 }
 
 fn block_guarantees_termination(block: &BlockStatement) -> bool {
-    let Some(last) = block.statements.last() else {
-        return false;
-    };
-    statement_guarantees_termination(last)
+    block_guarantees_exit(block, false)
+}
+
+fn block_guarantees_handler_exit(block: &BlockStatement) -> bool {
+    block_guarantees_exit(block, true)
 }
 
 fn statement_guarantees_termination(stmt: &Statement) -> bool {
+    statement_guarantees_exit(stmt, false)
+}
+
+fn block_guarantees_exit(block: &BlockStatement, allow_loop_control: bool) -> bool {
+    let Some(last) = block.statements.last() else {
+        return false;
+    };
+    statement_guarantees_exit(last, allow_loop_control)
+}
+
+fn statement_guarantees_exit(stmt: &Statement, allow_loop_control: bool) -> bool {
     match stmt {
         Statement::ReturnStatement { .. } | Statement::ReturnError { .. } => true,
+        Statement::BreakStatement { .. } | Statement::ContinueStatement { .. } => {
+            allow_loop_control
+        }
         Statement::IfStatement {
             then_block,
             else_block,
@@ -10117,18 +10132,21 @@ fn statement_guarantees_termination(stmt: &Statement) -> bool {
             let Some(else_block) = else_block else {
                 return false;
             };
-            block_guarantees_termination(then_block) && block_guarantees_termination(else_block)
+            block_guarantees_exit(then_block, allow_loop_control)
+                && block_guarantees_exit(else_block, allow_loop_control)
         }
         Statement::WhenBlock { cases, else_block: Some(else_block), .. } => {
-            block_guarantees_termination(else_block)
-                && cases.iter().all(|(_, block)| block_guarantees_termination(block))
+            block_guarantees_exit(else_block, allow_loop_control)
+                && cases
+                    .iter()
+                    .all(|(_, block)| block_guarantees_exit(block, allow_loop_control))
         }
         Statement::BlockStatement { statements, .. }
         | Statement::OnErrorBlock { statements, .. } => {
             let Some(last) = statements.last() else {
                 return false;
             };
-            statement_guarantees_termination(last)
+            statement_guarantees_exit(last, allow_loop_control)
         }
         _ => false,
     }

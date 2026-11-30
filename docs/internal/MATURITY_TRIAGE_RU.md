@@ -111,3 +111,9 @@
   ([RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md](RFC_FALLIBLE_HANDLER_LOOP_CONTROL_RU.md)).
   Проверено, что fallible-присваивание с `continue` уже работает; ограничение
   объявления — только в `block_guarantees_termination`.
+- 2026-11-30: RFC реализован: `break`/`continue` в обработчике
+  fallible-объявления завершают путь, если относятся к внешнему циклу.
+  Введён отдельный `block_guarantees_handler_exit`, чтобы не ослабить
+  проверку владения в телах циклов. Тесты:
+  `tests/fallible_handler_loop_control.rs` (Unicode и legacy), включая
+  `pass`, loop-control вне цикла и вложенный цикл.

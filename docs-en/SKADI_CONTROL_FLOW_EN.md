@@ -58,7 +58,9 @@ iterate values as value {
 ```
 
 `for value in values`, `while condition`, and `loop` also work. Use `break`,
-`continue`, and `pass` where appropriate.
+`continue`, and `pass` where appropriate. In a fallible declaration handler,
+`break`/`continue` also terminate the path when they target the loop containing
+the declaration; see [error handling](error-handling.en.md).
 
 C-style `for (init; condition; update)` is compatibility syntax and is rejected
 by semantic analysis.
