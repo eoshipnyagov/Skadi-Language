@@ -403,9 +403,8 @@ target = reject() on error {{ output(target) }}
 }
 
 #[test]
-fn zero_errorcode_keeps_legacy_success_behavior_without_leaking_result_owners() {
-    run(
-        r#"
+fn zero_errorcode_is_rejected_as_success_status() {
+    let source = r#"
 label ErrorCode { Ok = 0 Failed = 7 }
 danger fn empty() returns Text {
     new Text owned = concat("unused", " owner")
@@ -414,7 +413,10 @@ danger fn empty() returns Text {
 new Text target = "previous"
 target = empty() on error { output("unexpected") }
 output(len(target))
-"#,
-        &["0"],
+"#;
+    let error = support::frontend(source).unwrap_err();
+    assert!(
+        error.contains("ErrorCode value 0 is the success status"),
+        "{error}"
     );
 }

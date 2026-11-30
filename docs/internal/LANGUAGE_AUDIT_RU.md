@@ -137,13 +137,12 @@
 
 ### U — недокументировано, найдено
 
-**U1. `return error Ok` — это успех, а не ошибка.**
+**U1. `return error Ok` — это успех, а не ошибка.** *(решено: отклонять)*
 `Ok = 0`; codegen считает статус 0 успехом. `danger fn f() { return error Ok }`
-возвращает успешный результат, handler не вызывается. Есть тест
-`unicode_recovery_lowering::zero_errorcode_keeps_legacy_success_behavior...`,
-но в docs этого нет. Это выглядит как C-status, а не семантика ошибки.
-Кандидат: **reject** `return error Ok` в semantic (`SC-SEM`), либо явно
-задокументировать legacy-поведение. Склоняюсь к reject.
+возвращал успешный результат, handler не вызывался. Это выглядело как C-status,
+а не семантика ошибки. Теперь semantic отклоняет `return error` для любого
+варианта `ErrorCode` со значением `0`:
+«ErrorCode value 0 is the success status; return a value instead.»
 
 **U2. Fallible declaration требует непосредственного `danger fn` call.**
 `new Int value = make() + 1 on error { ... }` отклоняется:
@@ -197,6 +196,8 @@ an out parameter» используют implementation-лексику.**
 - T3: нет негативного теста на index assignment с `on error` (U5).
 - T4: нет теста на `return error Ok` как **документированного** контракта;
   текущий тест кодирует legacy-поведение, но docs молчат (U1).
+  **Закрыто:** `tests/return_error_contracts.rs` проверяет отказ, а
+  `unicode_recovery_lowering` обновлён на негативный сценарий.
 - T5: нет теста, что `ErrorInfo` можно передать в обычную функцию/скопировать
   (docs обещают; U7).
 - T6: нет теста на named handler для `place in`/`memory`/`wait` в runtime
@@ -204,8 +205,8 @@ an out parameter» используют implementation-лексику.**
 
 ### Q — дизайн-вопросы
 
-- Q1: `return error Ok` — reject или документировать? Это главный вопрос
-  сегмента.
+- Q1: `return error Ok` — **решено: reject**. Semantic отклоняет вариант
+  `ErrorCode` со значением 0; docs и тесты обновлены.
 - Q2: нужен ли `.code` у `ErrorInfo` для диагностики/логирования, или
   `reason`+`matches` достаточно?
 - Q3: field/index assignment с `on error` — расширять index или явно
@@ -217,7 +218,7 @@ an out parameter» используют implementation-лексику.**
 
 | ID | Находка | Решение | Действие |
 |---|---|---|---|
-| A1 | U1 `return error Ok` | **needs decision** | предпочтительно reject; иначе документировать legacy |
+| A1 | U1 `return error Ok` | **implemented: reject** | semantic отклоняет вариант со значением 0; тест `return_error_contracts` |
 | A2 | U2 direct call | document | добавить фразу в error-handling |
 | A3 | U3 constant | document + reword | убрать «out parameter» из диагностики |
 | A4 | U4 field assignment | document + test | добавить в таблицу форм и тест сохранения |
@@ -234,9 +235,9 @@ an out parameter» используют implementation-лексику.**
 binding только после success, declaration требует завершения пути. Это
 последовательная и читаемая модель.
 
-**Главные риски:** `return error Ok` (скрытый success), C-ABI-лексика в
-диагностике constant, недокументированные ограничения ErrorInfo и асимметрия
-field/index assignment.
+**Главные риски:** C-ABI-лексика в диагностике constant, недокументированные
+ограничения ErrorInfo и асимметрия field/index assignment. `return error Ok`
+больше не риск: semantic отклоняет его.
 
-**Следующий шаг:** принять решение по Q1 (`return error Ok`), затем
-документационные правки A2–A8 и узкие тесты A9. A10 — отдельный RFC.
+**Следующий шаг:** документационные правки A2–A8 и узкие тесты A9. A10 —
+отдельный RFC по index assignment. Затем — сегмент «числа и конверсии».

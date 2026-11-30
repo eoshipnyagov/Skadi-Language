@@ -91,7 +91,7 @@ is rejected by semantic analysis.
 | Local numeric label | `local label Code { Ok = 0 }` | Stable |
 | Local symbolic tag | `local tag Status { Ready Busy }` | Stable |
 | Return | `return value`, `return` | Stable |
-| Error return | `return error Missing` | Stable in `danger fn` |
+| Error return | `return error Missing` | Stable in `danger fn`; a variant with value `0` (`Ok`) is rejected |
 | Error label | `label ErrorCode { Ok = 0 Missing = 1 }` | Stable |
 | Recovery | `value = danger_call() on error { ... }` | Stable |
 | Fallible declaration | `new Type value = create() on error { return ... }` | Experimental; handler must terminate (`return`/`return error`, or `break`/`continue` in a loop), binding exists only on success |

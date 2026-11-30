@@ -117,3 +117,10 @@
   проверку владения в телах циклов. Тесты:
   `tests/fallible_handler_loop_control.rs` (Unicode и legacy), включая
   `pass`, loop-control вне цикла и вложенный цикл.
+- 2026-11-30: начат аудит языковых сегментов
+  ([LANGUAGE_AUDIT_RU.md](LANGUAGE_AUDIT_RU.md)); первый сегмент —
+  fallible declarations/`on error`. Найдено недокументированное поведение
+  `return error Ok` (успех); по решению оно теперь отклоняется semantic
+  (LG-ERR-017, `tests/return_error_contracts.rs`). Остальные находки
+  (direct call, constant, field/index assignment, shadowing, ErrorInfo surface)
+  записаны с решениями в аудите.

@@ -89,7 +89,9 @@ checked = require_positive(10) on error {
 ```
 
 `ErrorCode` must start with `Ok`. `return error` is valid only in `danger fn`,
-and a danger call requires visible `on error` recovery.
+and a danger call requires visible `on error` recovery. `Ok = 0` is success, so
+`return error Ok` and any variant with value `0` are rejected; use `return value`
+for success.
 
 On error applies to danger calls and explicitly checked operations, including
 read, write, input, args, fs.list, split, checked conversions and File methods.

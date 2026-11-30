@@ -192,10 +192,12 @@ failure проходит через caller cleanup перед завершени
 остается non-recoverable, не ловится как ErrorCode/OOM и не получает второй,
 неверный memory diagnostic при передаче из callee.
 
-Совместимость с редким `return error Ok`: zero ErrorCode трактуется как success,
-с пустым/нулевым result и cleanup, как при legacy zero status. Это не рекомендуемая
-форма обычного возврата; новый semantic запрет этим slice не введен. Syntax
-отрицательных discriminants в parser также не расширен.
+Ранее редкий `return error Ok` трактовался как success с пустым/нулевым result
+(legacy zero status). С 2026-11-30 semantic отклоняет `return error` для любого
+варианта `ErrorCode` со значением `0`: `Ok = 0` — статус успеха, а не ошибка.
+C-level zero-status branch остаётся для внешних danger ABI, но source-level
+`return error 0` больше не компилируется. Syntax отрицательных discriminants
+в parser также не расширен.
 
 ## Литералы и стоимость
 

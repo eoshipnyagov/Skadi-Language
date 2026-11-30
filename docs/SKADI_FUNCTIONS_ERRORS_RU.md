@@ -101,7 +101,8 @@ danger fn parse_positive(Int value) returns Int {
 ```
 
 Первый вариант `ErrorCode` обязан называться `Ok`. `return error` допустим
-только внутри `danger fn`.
+только внутри `danger fn`. `Ok = 0` — успех, поэтому `return error Ok` (и
+любой вариант со значением `0`) запрещён: для успеха используйте `return value`.
 
 Вызывающая сторона задаёт recovery block:
 

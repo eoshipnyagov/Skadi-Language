@@ -203,7 +203,9 @@ setting = checked_setting(-1) on error {
 
 This explicitly maps the inner failure to `InvalidInput`. The outer function's
 caller also needs `on error`; failure is not automatically propagated without
-a handler. `return error` is valid only inside a `danger fn`.
+a handler. `return error` is valid only inside a `danger fn`. `Ok = 0` is the
+success status; `return error Ok`, and any `ErrorCode` variant with value `0`,
+is rejected. Use `return value` for success.
 
 ## Supported operations
 

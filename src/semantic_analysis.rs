@@ -169,6 +169,7 @@ struct MemoryState {
     views: HashSet<String>,
     labels: HashMap<String, HashSet<String>>,
     tags: HashMap<String, HashSet<String>>,
+    error_code_values: HashMap<String, i64>,
 }
 
 fn is_movable_resource(ty: &ValueType) -> bool {
@@ -1374,6 +1375,15 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
             .iter()
             .map(|(name, variants)| (name.clone(), variants.iter().cloned().collect()))
             .collect(),
+        error_code_values: labels
+            .get("ErrorCode")
+            .map(|variants| {
+                variants
+                    .iter()
+                    .map(|variant| (variant.name.clone(), variant.discriminant))
+                    .collect()
+            })
+            .unwrap_or_default(),
         ..MemoryState::default()
     };
     analyze_statements(
@@ -4688,6 +4698,7 @@ fn analyze_statement(
             let mut fn_memory_state = MemoryState {
                 labels: memory_state.labels.clone(),
                 tags: memory_state.tags.clone(),
+                error_code_values: memory_state.error_code_values.clone(),
                 ..MemoryState::default()
             };
             for (index, p) in params.iter().enumerate() {
@@ -6261,6 +6272,16 @@ fn analyze_statement(
                     format!("unknown ErrorCode variant: '{}'.", code),
                 ));
             }
+            if memory_state.error_code_values.get(variant).copied() == Some(0) {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_ERRORCODE_RULE,
+                    format!(
+                        "return error '{}' is not allowed: ErrorCode value 0 is the success status; return a value instead.",
+                        variant
+                    ),
+                ));
+            }
             Ok(())
         }
         Statement::ReturnStatement { value, .. } => {
@@ -6419,6 +6440,7 @@ fn analyze_statement(
                 let mut method_memory_state = MemoryState {
                     labels: memory_state.labels.clone(),
                     tags: memory_state.tags.clone(),
+                    error_code_values: memory_state.error_code_values.clone(),
                     ..MemoryState::default()
                 };
                 method_scope.insert("my".to_string(), ValueType::Struct(name.clone()));

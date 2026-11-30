@@ -116,7 +116,7 @@ Escapes `Char`: `\n`, `\r`, `\t`, `\0`, `\'`, `\\`.
 | Mutable C buffer | `external danger fn fill(edit Buffer(u8) data)` | Experimental; `T *` + `size_t` |
 | Legacy return type | `fn add(...) Int { ... }` | Compatibility |
 | Возврат | `return value`, `return` | Stable |
-| Код ошибки | `return error MissingFile` | Stable, только в `danger fn` |
+| Код ошибки | `return error MissingFile` | Stable, только в `danger fn`; вариант со значением `0` (`Ok`) запрещён |
 | Числовая метка | `label ErrorCode { Ok = 0 MissingFile = 1 }` | Stable; дискриминанты обязательны |
 | Символический набор | `tag Status { Ready Busy }` | Stable; числовой контракт отсутствует |
 | Danger recovery | `value = load(path) on error { ... }` | Stable |

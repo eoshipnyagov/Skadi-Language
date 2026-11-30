@@ -343,6 +343,22 @@ Unicode codegen; legacy backend отклоняет форму с `SC-CG-301`. Т
 Осталось: решить, должен ли `skadi build` копировать `assets/` рядом с EXE или
 это остаётся контрактом проекта. Это вопрос поставки, не языка.
 
+## LG-ERR-017: `return error Ok` трактовался как успех
+
+Статус: **реализовано**; найдено аудитом сегмента fallible declarations,
+2026-11-30.
+
+Пробел: `Ok = 0`, а C-статус 0 означает success. Поэтому `return error Ok`
+возвращал успешный результат, не вызывая handler. Это legacy zero-status
+поведение, но в исходнике выглядело как ошибка.
+
+Решение: semantic отклоняет `return error` для любого варианта `ErrorCode`
+со значением `0`:
+«ErrorCode value 0 is the success status; return a value instead.»
+Внешний danger ABI с нулевым статусом не затронут. Тесты:
+`tests/return_error_contracts.rs`; docs: error-handling, functions-errors,
+quick reference, syntax status, `TEXT_UNICODE_SOURCE_ABI`.
+
 ## LG-SYMBOL-002: рабочая форма Symbol List и массовые конверсии
 
 Статус: **массовые конверсии отложены**; обычный Symbol List уже поддержан
