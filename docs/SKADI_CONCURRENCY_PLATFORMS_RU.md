@@ -1,80 +1,69 @@
-# Многопоточность: платформы и ограничения
+# Многопоточность: платформы в Skadi
 
-Дополнение к [задачам](concurrency.md), [каналам](channels.md) и
-[прерываниям](interrupts.md). Эти детали нужны при выборе target и нагрузке.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>Task</code><code>Channel</code>
+  </div>
+  <p class="skadi-hero__lead">Реализация на Windows/POSIX и experimental target ESP32. Один Task — один native thread.</p>
+</div>
 
-## Платформенная реализация
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-Текущий C backend:
+## Сводка {#summary}
 
-- Windows: `CreateThread`, Win32 synchronization primitives и thread-local task
-  context;
-- Linux и другие поддерживаемые POSIX host: `pthread_create`, `pthread_join`,
-  mutex/condition variable и thread-local context;
-- один `Task` отображается на один native thread;
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Windows</td><td><code>CreateThread</code> + Win32 primitives</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>POSIX</td><td><code>pthread_create</code>/<code>pthread_join</code> + mutex/cond</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>ESP32</td><td>FreeRTOS tasks/queues + GPTimer</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>stop</code></td><td>потокобезопасно, будит Channel ожидание без polling</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем эта страница {#why}
+
+Детали реализации и ограничения нужны при выборе target и нагрузке. Это
+implementation detail текущего backend, а не вечное обещание языка.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Один Task = один thread.</strong> Thread pool и work-stealing пока отсутствуют — тысячи коротких задач не рекомендуются.</li>
+    <li><strong>Нет гарантий affinity/priority/scheduling.</strong> На многоядерном host ОС может выполнять задачи одновременно.</li>
+  </ul>
+</div>
+
+## Платформенная реализация {#impl}
+
+- Windows: `CreateThread`, Win32 synchronization primitives, thread-local task context;
+- POSIX host: `pthread_create`, `pthread_join`, mutex/condition variable;
 - `Channel` использует mutex и condition variables;
-- `stop` публикуется потокобезопасно и будит зарегистрированное Channel
-  ожидание без polling.
+- `stop` публикуется потокобезопасно и будит ожидание без polling.
 
-Это implementation detail текущего backend, а не вечное обещание языка. На
-одноядерной системе задачи конкурентны, но не исполняются физически параллельно.
-На многоядерном host ОС может выполнять их одновременно. Skadi пока не даёт
-гарантий affinity, priority, stack size или real-time scheduling.
+## ESP32 и микроконтроллеры {#esp32}
 
-## ESP32 и микроконтроллеры
-
-`esp32-idf` теперь является экспериментальным target официального CLI. Это не
-перекомпиляция POSIX backend через pthread compatibility: generated C напрямую
-использует FreeRTOS tasks, queues и ESP-IDF GPTimer. Обычный Skadi-код при этом
+`esp32-idf` — experimental target официального CLI: generated C использует FreeRTOS
+tasks/queues и ESP-IDF GPTimer напрямую, а не pthread compatibility. Skadi-код
 сохраняет `Task`, `Channel`, `Duration` и `on interrupt`.
 
-Первый vertical slice поддерживает:
+Первый slice поддерживает `app_main`, bounded Channel, cooperative stop, timed wait,
+GPTimer/GPIO interrupts, ISR-safe `try_send` и manifest-настройки. Hardware smoke
+ещё не входит в release gate — backend не обещает hard real-time или production
+readiness.
 
-- `app_main`, FreeRTOS Task и bounded Channel;
-- cooperative stop, обычный и timed wait;
-- закрытие Channel с drain ранее отправленных значений и проверкой не реже
-  одного RTOS tick;
-- hardware periodic interrupt через GPTimer и GPIO edge/level interrupts;
-- ISR-safe `try_send` как bridge в normal task context;
-- manifest-настройки chip, allocation, Task stack/priority/core;
-- статическое размещение пользовательских Task и Channel;
-- `embedded prepare/build/flash/monitor` и примеры
-  `examples/embedded-esp32-blink`, `examples/embedded-esp32-gpio`.
+<details class="skadi-spoiler" markdown="1">
+<summary>Текущие ограничения</summary>
 
-ESP-IDF build входит в CI, но hardware smoke ещё не входит в release gate.
-Static policy ограничивает heap для пользовательских Task/Channel, но пока не
-покрывает все ESP-IDF services и Interrupt context. Поэтому backend не обещает
-hard real-time или production readiness. На одноядерном ESP32 задачи
-конкурентны без физического parallel execution; на многоядерном фактический
-параллелизм определяется scheduler.
-
-Следующий platform slice должен добавить реальную плату в release gate,
-emulator/HIL smoke и последовательно расширить bounded/static policy на прочие
-platform resources. Bare-metal и другие MCU family остаются future work.
-
-## Текущие ограничения
-
-Пока отсутствуют:
-
-- task groups и structured-concurrency sugar;
-- thread pool, work stealing и async/await;
-- detached tasks;
-- hard kill;
-- `select`, `try_receive`;
-- отмена файлового и произвольного платформенного I/O;
-- general-purpose scheduler beyond typed `interrupts.periodic` и ESP32 GPIO;
-- release-tested ESP32 hardware matrix и bare-metal backend;
-- гарантии hard real-time.
-
-## Куда смотреть дальше
-
-- [Справочник языка](language-reference.md)
-- [Showcase-программы](showcases.md)
-- `benchmarks/bench_11_task_channel_pipeline.skd`
-- `benchmarks/bench_12_systems_pipeline.skd`
-- `examples/concurrency/01_five_workers.skd`
-- `examples/concurrency/02_restart_task.skd`
-- `examples/concurrency/03_cancel_blocked_channel.skd`
-- `examples/concurrency/04_timed_channel.skd`
-- `examples/concurrency/05_timed_task_wait.skd`
-- `examples/embedded-esp32-blink`
+Пока нет task groups, thread pool/work-stealing, async/await, detached tasks,
+`select`/`try_receive`, отмены файлового I/O и гарантий hard real-time. Примеры:
+`examples/concurrency/01_five_workers.skd` … `05_timed_task_wait.skd`,
+`benchmarks/bench_11_task_channel_pipeline.skd`.
+</details>

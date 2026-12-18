@@ -1,32 +1,7 @@
 # Skadi: быстрая справка по языку
 
-`operation() on error failure { ... }` связывает неизменяемый ErrorInfo внутри
-handler. `failure.reason` — ErrorReason; `failure.matches(ErrorCode.X)` проверяет
-собственную ошибку, а `output(failure)` печатает описание без временного Text.
-Имя необязательно. Правила: [обработка ошибок](error-handling.md).
-
-Программа либо выполняет верхнеуровневый код без main, либо автоматически
-запускает main без соседних исполняемых инструкций и переменных. Явный вызов
-main запрещён: [точка входа](functions-errors.md).
-`output` также печатает [вложенные List](lists.md) без копии
-списка и промежуточного Text. `to_text(List)` не добавлен.
-
-Это полный компактный каталог публичных языковых форм текущего компилятора.
-Он предназначен и как памятка, и как карта для сверки дизайна с реализацией.
-
-CLI использует Unicode backend. Перечисленные ниже реализованные core surfaces
-подключены к нему; будущие формы и платформенные ограничения отмечены отдельно.
-См. [актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text включены
-scalar len/index/iterate/slice/find/contains, checked split, join и явные Symbol conversions;
-replace и UTF-8 byte conversions также подключены. Scalar fixed integers, f32/f64, Angle, math, checked numeric casts,
-bit_* и wrapping_* уже перенесены. Векторы Vec2/3/4 и POD Lists для чисел,
-Bool, units и VecN также поддержаны. Task/Channel принимают эти value-safe типы,
-поддержанные List и structs с ними как независимые snapshots.
-Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on error также
-подключены, включая List/Channel forms. Units поддерживают компактный вывод;
-для выбора единицы явно используйте преобразования и арифметику размерностей.
-Старый Rust reference backend сохраняет байтовую семантику.
-[Передача payloads в задачах и каналах](SKADI_CONCURRENCY_PAYLOADS_RU.md).
+Полный компактный каталог публичных языковых форм текущего компилятора —
+памятка и карта для сверки дизайна с реализацией.
 
 Статусы:
 
@@ -36,6 +11,29 @@ Time/Duration/ByteSize и вычисляемая dynamic Memory capacity с on e
 - **Reserved** — форма удерживается для отдельного контракта, но не является
   компилируемой пользовательской поверхностью;
 - **Future** — описано в планах, но отсутствует в языке.
+
+Быстрые правила:
+
+- **Точка входа** — либо верхнеуровневый код без `main`, либо один `main` без
+  соседних исполняемых инструкций и переменных; явный вызов `main` запрещён —
+  [функции](functions-errors.md).
+- **Ошибки** — `operation() on error failure { ... }` даёт неизменяемый
+  `ErrorInfo`; `failure.reason` (тип `ErrorReason`) и `failure.matches(ErrorCode.X)`
+  разбирают причину — [обработка ошибок](error-handling.md).
+- **Вывод** — `output` печатает вложенные List без копии списка и промежуточного
+  Text — [списки](lists.md).
+
+CLI использует Unicode backend; перечисленные ниже реализованные core surfaces
+подключены к нему, будущие формы и платформенные ограничения отмечены отдельно —
+[актуальный статус](SKADI_UNICODE_ROLLOUT_RU.md). Для Text включены
+`len`/`index`/`iterate`/`slice`/`find`/`contains`, checked `split`, `join` и явные
+Symbol-преобразования; `replace` и UTF-8 byte-конверсии подключены. Fixed integers,
+`f32/f64`, `Angle`, math, проверяемые числовые приведения, `bit_*` и `wrapping_*`
+перенесены. Векторы `Vec2/3/4` и POD Lists для чисел, `Bool`, units и `VecN`
+поддержаны. `Task`/`Channel` принимают value-safe типы, поддержанные List и structs
+с ними как независимые snapshots. `Time`/`Duration`/`ByteSize` и вычисляемая dynamic
+Memory capacity с `on error` подключены, включая List/Channel forms —
+[передача payloads](SKADI_CONCURRENCY_PAYLOADS_RU.md).
 
 ## Файлы и объявления
 
@@ -378,9 +376,9 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `Matrix2D`, Canvas ordered events/text input и non-Windows Window | Future |
 | Generics, decorators, operator overloading | Conscious non-goals текущего языка |
 
-Подробности: [полная справка](language-reference.md) и
+Подробности: [полная справка](language-quick-reference.md) и
 [точный статус синтаксиса](syntax-status.md).
 
 Подробные правила: [передача аргументов](argument-passing.md),
-[изменение полей](data-access.md), [Symbol](symbols.md), [UTF-8-байты](text-bytes.md),
+[изменение полей](data-access.md), [Symbol](symbols.md), [UTF-8-байты](text-path.md),
 [Path](paths.md), [значения Task/Channel](concurrency-payloads.md).

@@ -171,10 +171,10 @@ markdown_extensions:
       pygments_lang_class: true
   - pymdownx.superfences
   - toc:
-      permalink: true
+      permalink: false
 
 extra_css:
-  - assets/extra.css
+  - assets/skadi-theme.css
 
 nav:
   - Главная: index.md
@@ -187,7 +187,6 @@ nav:
           - Повседневные команды: user/cli-quick-start.md
           - Справочник CLI/TUI: user/cli-reference.md
       - Справочник языка:
-          - Темы справочника: user/language-reference.md
           - Быстрая справка: user/language-quick-reference.md
           - Основы языка:
               - Объявления и выражения: user/language-basics.md
@@ -201,7 +200,6 @@ nav:
               - Обзор данных: user/data-model.md
               - Text: user/text-path.md
               - Symbol и Char: user/symbols.md
-              - Text и UTF-8-байты: user/text-bytes.md
               - Path и пути ОС: user/paths.md
               - Списки: user/lists.md
               - Структуры и методы: user/structs.md
@@ -227,6 +225,7 @@ nav:
               - Прерывания: user/interrupts.md
               - Платформы и ограничения: user/concurrency-platforms.md
           - Словарь терминов: user/glossary.md
+      - Статус и совместимость:
           - Статус синтаксиса: user/syntax-status.md
           - Статус текущей сборки: user/unicode-rollout.md
       - Платформы и интеграция:

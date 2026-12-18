@@ -1,24 +1,60 @@
-# Числовые типы и преобразования
+# Числовые типы в Skadi
 
-После [основ](language-basics.md) используйте эту страницу, когда важны
-разрядность, точность и преобразования чисел. Для битовых операций см.
-[целые и биты](bits.md).
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>Int</code><code>Float</code><code>f64</code>
+  </div>
+  <p class="skadi-hero__lead">Разрядность, точность и проверяемые преобразования чисел. Fixed-width типы — для ABI, FFI и протоколов.</p>
+</div>
 
-## Размеры и точность
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Stable</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
+
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>Int</code></td><td>ширина target profile; настраивается в <code>[numeric] int</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td>Fixed-width</td><td><code>i8..i64</code>, <code>u8..u64</code> — всегда указанная ширина</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>Float</code> / <code>f32</code></td><td>32 бита</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>f64</code></td><td>явный, 64 бита, double-точность</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td>Преобразования</td><td><code>as_i8..as_i64</code>, <code>as_u8..as_u64</code>, <code>as_int</code>, <code>as_f32</code>, <code>as_f64</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td>Переполнение</td><td>checked, <code>SC-RT-350</code>; явное — <code>wrapping_*</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем числовые типы {#why}
+
+Разные задачи требуют разной ширины и точности. `Int` удобен для счётчиков и
+индексов, fixed-width типы — для ABI, FFI, протоколов и битовых операций.
+Проверяемые преобразования исключают скрытое усечение и переполнение.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Нет неявных преобразований.</strong> Между fixed-width целыми и <code>Int</code> нет implicit casts — только проверяемые <code>as_*</code> с <code>on error</code>.</li>
+    <li><strong>Нет скрытого усечения.</strong> <code>as_int</code> не усекает дробную часть, а проверяет целостность.</li>
+  </ul>
+</div>
+
+## Размеры и точность {#sizes}
 
 `Int` имеет ширину target profile и настраивается в `skadi.toml` через
-`[numeric] int = "target|i8|i16|i32|i64"`; desktop default — `i32`. Для ABI,
-FFI, протоколов и битовых операций используйте fixed-width типы. `Float` и
-`f32` являются 32-битными, `f64` всегда задаётся явно и сохраняет double-точность
-литералов и математики. Двоичные, восьмеричные и
-шестнадцатеричные литералы записываются как `0b1010`, `0o755`, `0xff`; внутри
-числа разрешён `_`. Десятичные вещественные литералы поддерживают экспоненту:
-`1e3`, `1.5e-2`, `1.5E+2`. `1e3` — вещественный литерал; если значение не
-помещается в `Float/f32`, объявите его как `f64`.
+`[numeric] int = "target|i8|i16|i32|i64"`; desktop default — `i32`. `Float` и
+`f32` — 32-битные, `f64` всегда задаётся явно и сохраняет double-точность.
+Двоичные, восьмеричные и шестнадцатеричные литералы: `0b1010`, `0o755`, `0xff`;
+внутри числа разрешён `_`. Вещественные литералы поддерживают экспоненту:
+`1e3`, `1.5e-2`. `1e3` — вещественный литерал; если не помещается в `Float/f32`,
+объявите его как `f64`.
 
-## Целые литералы и границы
-
-Поддерживается полный диапазон `i64` и `u64`, включая крайние литералы:
+## Целые литералы и границы {#literals}
 
 ```skadi
 new i64 minimum = -9223372036854775808
@@ -27,27 +63,11 @@ new u64 mask = 0xffff_ffff_ffff_ffff
 output(minimum, ": ", maximum)
 ```
 
-Для хранения и арифметики таких значений указывайте fixed-width тип явно;
-обычный `Int` не расширяется автоматически. Выход за диапазон целевого типа
-является ошибкой. Внутреннее широкое представление литералов в компиляторе
-не добавляет тип `i128` в язык.
+Поддерживается полный диапазон `i64`/`u64`. Для хранения и арифметики таких
+значений указывайте fixed-width тип явно; обычный `Int` не расширяется
+автоматически, выход за диапазон — ошибка.
 
-## Проверяемые преобразования
-
-`Int -> Float` является поддержанным widening. Между fixed-width integer
-переменными implicit casts нет: используйте `as_i8..as_i64` или
-`as_u8..as_u64` с `on error`. Эти преобразования принимают и вещественные
-значения, но только конечные, целые и помещающиеся в target. Для `f32` есть
-проверяемый `as_f32(...) on error`, а `as_f64(...)` выполняет безопасное
-расширение. Подходящий целый литерал можно записывать сразу в нужный
-fixed-width тип.
-
-`as_int(value) on error` — проверяемая конверсия в целевой `Int`. Источник —
-любое numeric-значение: для `Float`/`f64` требуется конечное целое значение,
-целые fixed-width источники проверяются по диапазону `Int` из `[numeric] int`.
-Это третий случай checked conversion: target — ровно `Int`, а не fixed-width
-тип. Неявного преобразования нет: без `as_int` ни вещественную координату, ни
-`i32` из C нельзя использовать как `Int`.
+## Проверяемые преобразования {#conversions}
 
 ```skadi
 new Float height = 3.0
@@ -58,8 +78,15 @@ new Int List tops = [0, 1, 2, 3]
 output(tops[cell])
 ```
 
-Дробное значение требует явного выбора округления: `as_int` не усекает и не
-округляет, а проверяет целостность. Канонические формы:
+| Функция | Назначение |
+|---|---|
+| `as_i8..as_i64`, `as_u8..as_u64` | проверяемое сужение в fixed-width тип, `on error` |
+| `as_int` | проверяемое преобразование в целевой `Int` |
+| `as_f32` | проверяемое сужение в `f32`, `on error` |
+| `as_f64` | безопасное расширение |
+
+`Int -> Float` — поддержанное widening. `as_int` не усекает и не округляет, а
+проверяет целостность. Канонические формы округления:
 
 ```skadi
 new Int down = as_int(floor(value)) on error { down = 0 }   // вниз, к -∞
@@ -67,36 +94,21 @@ new Int cut = as_int(trunc(value)) on error { cut = 0 }     // к нулю
 new Int near = as_int(round(value)) on error { near = 0 }   // ближайшее
 ```
 
-Отдельной «усекающей» конверсии нет намеренно: она была бы вторым написанием
-`as_int(trunc(...))` и прятала бы потерю дробной части.
-
-Проверяемое преобразование поддерживает обе формы:
-
-```skadi
-new f64 source = 42.0
-new i64 number = as_i64(source) on error { return 1 }
-number = as_i64(source) on error { output("conversion failed") }
-```
-
-В fallible-объявлении тип обязателен, а handler должен завершать путь через
-return/return error: новый binding существует только после успеха. В assignment
-при отказе сохраняется прежнее значение.
-
-## Переполнение
+## Переполнение {#overflow}
 
 Обычная целочисленная арифметика проверяет переполнение и деление на ноль;
-runtime-ошибка имеет код `SC-RT-350`. Намеренное переполнение выражается явно
-через `wrapping_add/sub/mul/neg` и доступно только fixed-width типам.
+runtime-ошибка — `SC-RT-350`. Намеренное переполнение — явно через
+`wrapping_add/sub/mul/neg`, доступно только fixed-width типам.
 
-## Если вы пришли из Python
+## Если вы пришли из Python {#python}
 
-Оператора `%` в Skadi нет; используйте `mod`.
+Оператора `%` нет; используйте `mod`.
 
 | Python | Skadi | Важно |
 |---|---|---|
 | `a // b` | `a div b` | Python округляет вниз, Skadi усекает к нулю: `-7 // 2 == -4`, `-7 div 2 == -3` |
-| `a % b` | `a mod b` | Python remainder имеет знак делителя, Skadi — знак делимого: `-7 % 2 == 1`, `-7 mod 2 == -1` |
-| `a / b` | `a / b` | Для двух целых Skadi тоже делит нацело (к нулю), Python даёт float; для Float/f64 поведение совпадает |
+| `a % b` | `a mod b` | Python remainder имеет знак делителя, Skadi — делимого: `-7 % 2 == 1`, `-7 mod 2 == -1` |
+| `a / b` | `a / b` | Для двух целых Skadi тоже делит нацело (к нулю), Python даёт float |
 | `a ** b` | `a ^ b` | Целые checked; отрицательный целый показатель — ошибка |
 
 Для Float `div` ведёт себя как `/`, а `mod` — как `fmod`; деление на нулевой

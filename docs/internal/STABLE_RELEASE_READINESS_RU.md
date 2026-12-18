@@ -43,9 +43,9 @@ File/Path/fs, Time/Duration/Angle/Vec, затем Memory, Task/Channel, Canvas.
    стабильная фича работала только на одном backend без пометки.
    Compatibility-формы должны иметь одну каноническую форму.
 3. **Contract inventory.** Каждый enabled builtin и каждая обещанная форма
-   должны иметь behavior contract. Сейчас известен пробел: у `atan2` и
-   `images.load_rgba8` нет contract-кейсов, из-за чего inventory gate не
-   зелёный. Закрыть или явно отключить/пометить.
+   должны иметь behavior contract. Пробел `atan2`/`images.load_rgba8` закрыт
+   contract-кейсами (`builtin_contracts` 5/5, см. `e720c9f`); inventory gate
+   зелёный.
 4. **Verification gate.** Полный `cargo test --workspace` (по отдельной
    команде), e2e/O0-O2, sanitizer-проходы, `cargo clippy --workspace
    --all-targets -- -D warnings`, `cargo fmt --all --check`, docs

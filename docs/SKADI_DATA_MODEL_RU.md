@@ -15,6 +15,6 @@
 действия. [Владение](ownership.md) объясняет выбор формы передачи, а
 [Memory](memory.md) — размещение данных и срок жизни региона.
 
-Уточнения по данным: [Symbol](symbols.md), [UTF-8-байты](text-bytes.md),
+Уточнения по данным: [Symbol](symbols.md), [UTF-8-байты](text-path.md),
 [Path](paths.md). Общие правила: [передача аргументов](argument-passing.md),
 [доступ к данным](data-access.md).

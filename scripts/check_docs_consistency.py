@@ -92,6 +92,8 @@ def main() -> int:
         "SKADI_DOCS_INTERNAL_RU.md",
         "SKADI_DOCS_USER_RU.md",  # Used directly for the generated user overview.
         "SKADI_TUTORIAL_RU.md",  # Tutorial publishing is maintained separately.
+        "SKADI_TEXT_BYTES_RU.md",  # Merged into text-path during the reference rollout.
+        "SKADI_LANGUAGE_REFERENCE_RU.md",  # Superseded by the nav + user overview.
     }
     for path in sorted((ROOT / "docs").glob("*.md")):
         if path.name not in routed_source_names and path.name not in intentionally_unrouted:
@@ -102,7 +104,6 @@ def main() -> int:
         "user/getting-started",
         "user/cli-reference",
         "user/language-quick-reference",
-        "user/language-reference",
         "user/language-basics",
         "user/control-flow",
         "user/functions-errors",

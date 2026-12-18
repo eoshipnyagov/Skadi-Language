@@ -1,17 +1,47 @@
 # Размеры памяти в Skadi
 
-Статус: experimental `ByteSize` MVP текущей линии `v1.2`.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>ByteSize</code>
+  </div>
+  <p class="skadi-hero__lead">Nominal-тип количества байтов с бинарными множителями. Не алиас <code>Int</code>.</p>
+</div>
 
-Checkpoint 2026-10-14: scalar ByteSize, функции/поля/Task и вычисляемая dynamic
-Memory capacity с on error доступны в default Unicode CLI, включая ByteSize List.
-ByteSize Channel, memory.child и memory.static также подключены. Static capacity
-должна быть compile-time literal, child резервирует storage у активного parent.
-[Статус backend](SKADI_UNICODE_ROLLOUT_RU.md) уточняет платформенные ограничения.
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-`ByteSize` - nominal-тип количества байтов. Он не является alias для `Int` и не
-смешивается с обычными числами неявно.
+## Сводка {#summary}
 
-## Быстрый пример
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Литералы</td><td><code>64b</code>, <code>4kb</code>, <code>8mb</code>, <code>1gb</code>, <code>1tb</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Арифметика</td><td><code>ByteSize ± ByteSize</code>, <code>* / integer</code>, <code>ByteSize / ByteSize → Float</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>memory(ByteSize)</code></td><td>вычисляемая ёмкость с on error</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Передача</td><td>value-safe в struct/List/Task/Channel</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем ByteSize {#why}
+
+Отдельный nominal-тип делает «количество байтов» видимым в коде: литералы читаются
+в бинарных единицах, а `memory(...)` принимает именно `ByteSize`, а не `Int`.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Бинарные множители.</strong> <code>kb</code> = 1024 байта, <code>mb</code> = 1024² и т. д. — без неоднозначности decimal <code>kB</code>.</li>
+    <li><strong>Точный <code>as_bytes</code>.</strong> Читаемое представление (1536b → 1.5kb) не меняет тип хранения.</li>
+  </ul>
+</div>
+
+## Быстрый пример {#quick}
 
 ```skadi
 new ByteSize payload = 2kb
@@ -21,9 +51,7 @@ new Bool enough = capacity >= 2kb
 Memory scratch_memory = memory(capacity)
 ```
 
-## Литералы
-
-Поддерживаются целочисленные joined literals:
+## Литералы {#literals}
 
 ```skadi
 new ByteSize header = 64b
@@ -33,46 +61,32 @@ new ByteSize archive = 1gb
 new ByteSize dataset = 1tb
 ```
 
-Множители бинарные:
-
 | Единица | Байты |
-|---|---:|
+|---|---|
 | `b` | 1 |
 | `kb` | 1 024 |
 | `mb` | 1 048 576 |
 | `gb` | 1 073 741 824 |
 | `tb` | 1 099 511 627 776 |
 
-Литерал пишется слитно. `1.5kb` и самостоятельное `1 kb` не входят в текущий
-контракт. Старый `memory(8 mb)` принимается только как compatibility-вход Memory
-MVP и formatter канонизирует его в `memory(8mb)`.
+Литерал пишется слитно (`1.5kb` и `1 kb` не входят). Компилятор проверяет
+переполнение при переводе в signed `i64`.
 
-Compiler проверяет переполнение при переводе literal во внутреннее signed `i64`
-представление.
-
-## Арифметика
-
-Разрешены:
+## Арифметика {#arithmetic}
 
 | Выражение | Результат |
 |---|---|
-| `ByteSize + ByteSize` | `ByteSize` |
-| `ByteSize - ByteSize` | `ByteSize` |
-| `-ByteSize` | `ByteSize`; проверка переполнения i64 |
-| `ByteSize * integer`, `integer * ByteSize` | `ByteSize`; Int или fixed-width integer |
-| `ByteSize / integer` | `ByteSize`, целочисленное деление байтов |
+| `ByteSize + ByteSize`, `ByteSize - ByteSize` | `ByteSize` |
+| `-ByteSize` | `ByteSize` |
+| `ByteSize * integer` | `ByteSize` |
+| `ByteSize / integer` | `ByteSize` |
 | `ByteSize / ByteSize` | `Float` |
 | сравнения двух `ByteSize` | `Bool` |
 
-Сложение/вычитание с `Int/Float`, scalar-операции с `Float` и неявные
-conversions запрещены. `as_bytes(ByteSize) returns i64` явно возвращает точное
-количество байтов.
-Вычитание может дать отрицательный `ByteSize`; такое значение допустимо для
-промежуточного расчёта, но не является валидной ёмкостью `Memory`.
+`as_bytes(ByteSize) returns i64` возвращает точное число байтов. Вычитание может
+дать отрицательный `ByteSize` — он допустим для расчёта, но не как ёмкость Memory.
 
-## Связь с Memory
-
-`memory(...)` теперь принимает выражение типа `ByteSize`:
+## Связь с Memory {#memory}
 
 ```skadi
 fn with_overhead(ByteSize payload) returns ByteSize {
@@ -85,20 +99,10 @@ Memory assets_memory = memory(capacity) on error {
 }
 ```
 
-Нулевая или отрицательная вычисленная ёмкость обрабатывается тем же runtime
-failure path, что и ошибка выделения: выполняется trailing `on error`, а без него
-runtime завершает программу диагностикой Memory.
+`allow grow` принимает `ByteSize` как размер первого chunk; `memory.child(size)`
+резервирует ёмкость в parent; `memory.static(size)` требует compile-time literal.
 
-Расширенные Memory forms используют тот же nominal `ByteSize`:
-
-- `allow grow` принимает исходную `ByteSize` capacity как размер первого chunk;
-- `memory.child(size)` резервирует указанную ёмкость в parent-region;
-- `memory.static(size)` требует положительный compile-time `ByteSize` literal.
-
-## Контейнеры и concurrency
-
-`ByteSize` является value-safe типом. Его можно использовать в structs, Lists,
-function arguments/results, `Task(ByteSize)` и `Channel(ByteSize)`.
+## Контейнеры {#containers}
 
 ```skadi
 fn calculate() returns ByteSize {
@@ -110,14 +114,9 @@ new ByteSize capacity = wait calculation_task
 new ByteSize List options = [2kb, capacity]
 ```
 
-Output(ByteSize) и to_text(ByteSize) выбирают компактную бинарную единицу,
-например 1536b -> 1.5kb; точное число байтов возвращает as_bytes.
+<details class="skadi-spoiler" markdown="1">
+<summary>Ограничения MVP</summary>
 
-## Ограничения MVP
-
-- нет decimal `kB/MB` и отдельной IEC-нотации `KiB/MiB`;
-- нет fractional literals;
-- нет общей dimensional algebra;
-- allocator policies описаны в отдельном Memory contract.
-
-Проверяемый showcase: `benchmarks/bench_14_byte_size_budget.skd`.
+Нет decimal `kB/MB`, нет IEC-нотации `KiB/MiB`, нет дробных литералов и общей
+dimensional algebra. Проверяемый пример: `benchmarks/bench_14_byte_size_budget.skd`.
+</details>

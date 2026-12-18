@@ -15,7 +15,7 @@ This page is a directory of detailed topics.
 - [Data overview](data-model.en.md)
 - [Text](text-path.en.md)
 - [Symbol and Char](symbols.en.md)
-- [Text and UTF-8 bytes](text-bytes.en.md)
+- [Text and UTF-8 bytes](text-path.en.md)
 - [Path and OS paths](paths.en.md)
 - [Lists](lists.en.md)
 - [Structs and methods](structs.en.md)

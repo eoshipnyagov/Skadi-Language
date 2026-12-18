@@ -61,7 +61,7 @@ The following features are not available yet:
 
 ## Further reading
 
-- [Language Reference](language-reference.md)
+- [Language Reference](language-quick-reference.md)
 - [Showcase Programs](showcases.md)
 - `benchmarks/bench_11_task_channel_pipeline.skd`
 - `benchmarks/bench_12_systems_pipeline.skd`

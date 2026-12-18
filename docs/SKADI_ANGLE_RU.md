@@ -1,14 +1,50 @@
 # Углы в Skadi
 
-Статус: experimental `Angle` MVP текущей линии `v1.2`.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>Angle</code>
+  </div>
+  <p class="skadi-hero__lead">Nominal-тип угла. Хранится как <code>f32</code> радианы, но в коде пишется в градусах: <code>90deg</code>.</p>
+</div>
 
-`Angle` - nominal-тип угла. В пользовательском коде удобно писать `90deg` и
-читать результат через `as_degrees(angle)`; знание радиан для этих операций не
-требуется. Он хранится как `f32` radians, но не является alias
-для `Float`: единица и назначение значения остаются видимыми в исходном коде и
-проверяются semantic pass.
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-## Быстрый пример
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Литералы</td><td><code>90deg</code>, <code>0.25rad</code>; слитно</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Арифметика</td><td><code>Angle ± Angle</code>, <code>* / Int/Float</code>, <code>Angle / Angle → Float</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Преобразования</td><td><code>deg_to_rad</code>, <code>rad_to_deg</code>, <code>as_degrees</code>, <code>as_radians</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Тригонометрия</td><td><code>sin/cos/tan(Angle)</code>, <code>asin/acos/atan → Angle</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Кратчайший поворот</td><td><code>angle_delta</code>, <code>lerp_angle</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Передача</td><td>value-safe в struct/List/Task/Channel</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем Angle {#why}
+
+Единица и назначение значения остаются видимыми в коде и проверяются semantic pass:
+`Angle` не алиас `Float`. В пользовательском коде градусы удобнее радиан — знание
+радиан для записи и чтения не требуется.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Градусы в коде, радианы внутри.</strong> Хранится как <code>f32</code> radians, но литералы пишутся в <code>deg</code>/<code>rad</code>.</li>
+    <li><strong>Нет неявных <code>Float ↔ Angle</code>.</strong> Обычный numeric аргумент не считается неявными радианами.</li>
+  </ul>
+</div>
+
+## Быстрый пример {#quick}
 
 ```skadi
 new Angle heading = 45deg
@@ -18,36 +54,29 @@ new Angle measured = atan2(y, x)
 new Float measured_degrees = as_degrees(measured)
 ```
 
-## Литералы
-
-Поддерживаются целые и дробные joined literals:
+## Литералы {#literals}
 
 ```skadi
 new Angle quarter_turn = 90deg
 new Angle phase = 0.25rad
 ```
 
-Литерал пишется слитно. `90 deg` и `0.25 rad` не входят в контракт. Значение
-должно помещаться в finite `f32`; `NaN` и infinity не создаются literal parser.
-Отрицательный угол записывается обычным unary minus: `-45deg`.
+Литерал пишется слитно (`90 deg` не входит). Значение должно помещаться в finite
+`f32`. Отрицательный угол — обычный унарный минус: `-45deg`.
 
-## Арифметика
+## Арифметика {#arithmetic}
 
 | Выражение | Результат |
 |---|---|
-| `Angle + Angle` | `Angle` |
-| `Angle - Angle` | `Angle` |
+| `Angle + Angle`, `Angle - Angle` | `Angle` |
 | `Angle * Int/Float` | `Angle` |
-| `Int/Float * Angle` | `Angle` |
 | `Angle / Int/Float` | `Angle` |
 | `Angle / Angle` | `Float` |
 | сравнения двух `Angle` | `Bool` |
 
-Сложение угла с `Int/Float`, scalar делённый на угол, `div`, `mod` и
-неявные `Float <-> Angle` conversions запрещены. Деление на нулевой scalar не
-получает отдельной runtime-политики в этом MVP и следует поведению C `float`.
+`div`, `mod` и неявные `Float ↔ Angle` conversions запрещены.
 
-## Создание и преобразование
+## Создание и преобразование {#conversions}
 
 ```skadi
 new Angle literal = 30deg
@@ -56,23 +85,56 @@ new Angle measured = atan2(1.0, 1.0)
 new Float degrees = rad_to_deg(measured)
 ```
 
-- `deg_to_rad(Int/Float)` возвращает `Angle`;
-- `atan2(Float, Float)` возвращает `Angle`;
-- `rad_to_deg(Angle)` возвращает `Float` в градусах;
-- `as_degrees(Angle)` возвращает тот же результат под более прямым именем;
-- `as_radians(Angle)` возвращает `Float` в радианах;
-- literal `...rad` создаёт `Angle` непосредственно из radians.
+<div class="skadi-builtins__head">
+<span>Функция</span>
+<span>Аргументы</span>
+<span>Результат</span>
+<span>Назначение</span>
+</div>
 
-`sin(Angle)`, `cos(Angle)` и `tan(Angle)` возвращают `Float`. Обычный numeric
-аргумент не считается неявными радианами. `asin`, `acos` и `atan` принимают
-numeric и возвращают `Angle`; `normalize_angle(Angle)` приводит угол к диапазону
-`[-PI, PI)`.
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">deg_to_rad</span>
+<span><code>Int</code>/<code>Float</code></span>
+<span><code>Angle</code></span>
+<span>градусы в угол</span>
+</summary>
+</details>
 
-Обычные math domain failures следуют IEEE 754 / C `math.h`: например,
-`asin(2.0)` возвращает `NaN`. Результат проверяется через `is_nan`, `is_finite`
-или `is_infinite`, без обязательного `on error`.
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">rad_to_deg</span>
+<span><code>Angle</code></span>
+<span><code>Float</code></span>
+<span>угол в градусы</span>
+</summary>
 
-## Кратчайший поворот
+То же под именем `as_degrees`.
+</details>
+
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">as_radians</span>
+<span><code>Angle</code></span>
+<span><code>Float</code></span>
+<span>угол в радианы</span>
+</summary>
+</details>
+
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">normalize_angle</span>
+<span><code>Angle</code></span>
+<span><code>Angle</code></span>
+<span>к диапазону [-PI, PI)</span>
+</summary>
+</details>
+
+`sin(Angle)`, `cos(Angle)`, `tan(Angle)` возвращают `Float`; `asin`, `acos`, `atan`
+принимают numeric и возвращают `Angle`. Доменные ошибки следуют IEEE 754 / `math.h`
+(`asin(2.0)` → `NaN`), проверяются через `is_nan`/`is_finite`/`is_infinite`.
+
+## Кратчайший поворот {#delta}
 
 ```skadi
 new Angle turn = angle_delta(350deg, 10deg)
@@ -81,18 +143,11 @@ output(as_degrees(turn))   // около 20 градусов
 output(as_degrees(middle)) // около 0 градусов
 ```
 
-`angle_delta(from, to)` возвращает кратчайшую знаковую разницу target-source.
-`lerp_angle(from, to, t)` идёт по этому пути; t не ограничивается 0..1, поэтому
-экстраполяция допустима. Оба результата нормализованы в `[-180deg, 180deg)`.
-Ровно половина оборота выбирает `-180deg`. Это означает, что при t=0 результат
-эквивалентен исходному направлению, но может иметь другую числовую запись:
-350deg нормализуется примерно в -10deg. IEEE NaN/Infinity следуют math policy.
-Радианный эквивалент диапазона — [-PI, PI); это не требование писать код в радианах.
+`angle_delta(from, to)` — кратчайшая знаковая разница; `lerp_angle` идёт по этому
+пути, `t` не ограничен (экстраполяция допустима). Результаты нормализованы в
+`[-180deg, 180deg)`; ровно половина оборота — `-180deg`.
 
-## Контейнеры и concurrency
-
-`Angle` является value-safe типом. Его можно использовать в structs, Lists,
-function arguments/results, `Task(Angle)` и `Channel(Angle)`.
+## Контейнеры {#containers}
 
 ```skadi
 fn calculate() returns Angle {
@@ -104,14 +159,9 @@ new Angle result = wait calculation_task
 new Angle List headings = [45deg, result]
 ```
 
-`output(Angle)` и `to_text(Angle)` используют компактные градусы с deg;
-`as_degrees`/`as_radians` явно возвращают число в выбранной единице.
+<details class="skadi-spoiler" markdown="1">
+<summary>Ограничения MVP</summary>
 
-## Ограничения MVP
-
-- нет общей dimensional algebra и angular velocity;
-- нет implicit `Float <-> Angle` conversions;
-- нет special fixed-point/embedded representation;
-- runtime-результаты scalar arithmetic не получают отдельной finite-проверки.
-
-Проверяемый showcase: `benchmarks/bench_15_angle_navigation.skd`.
+Нет общей dimensional algebra и angular velocity, нет специального fixed-point
+представления. Проверяемый пример: `benchmarks/bench_15_angle_navigation.skd`.
+</details>

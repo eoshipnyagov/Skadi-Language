@@ -9,7 +9,7 @@
 
 Если нужен полный и точный справочник, опирайтесь на:
 
-- [Справочник языка](language-reference.md)
+- [Справочник языка](language-quick-reference.md)
 - [Статус синтаксиса](syntax-status.md)
 - [Showcase-программы](showcases.md)
 - [Каноническая матрица синтаксиса](../internal/syntax-canonical-matrix.md)
@@ -34,7 +34,7 @@ Skadi в этом репозитории сейчас:
 
 Всегда:
 
-- используйте только конструкции, которые уже есть в `language-reference`,
+- используйте только конструкции, которые уже есть в `language-quick-reference`,
   `syntax-status` и showcase-программах;
 - предпочитайте канонический стиль из syntax matrix;
 - пишите маленькие, прозрачные функции;
@@ -308,7 +308,7 @@ fn list_dirs(Path root) {
 Пиши только валидный Skadi из текущего репозитория.
 Не придумывай новые ключевые слова, builtins, типы и конструкции.
 Используй канонический стиль: Bool/Char, iterate ... as ..., new Type x = expr.
-Если не уверен в синтаксисе, опирайся на syntax-status, language-reference,
+Если не уверен в синтаксисе, опирайся на syntax-status, language-quick-reference,
 syntax-canonical-matrix и showcase-программы.
 Предпочитай маленькие, явные, проверяемые решения без скрытой магии.
 ```
@@ -339,4 +339,3 @@ syntax-canonical-matrix и showcase-программы.
 
 Если код выглядит как смесь Skadi с другим языком, это плохой результат, даже
 если идея задачи сама по себе разумная.
-

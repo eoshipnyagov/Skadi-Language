@@ -27,11 +27,11 @@ The [glossary](glossary.en.md) explains unfamiliar terms.
 |---|---|
 | Find a command, flag, diagnostic, or TUI mode | [CLI/TUI reference](cli-reference.en.md) |
 | Look up syntax or a builtin | [Quick reference](language-quick-reference.en.md) |
-| Understand language rules | [Reference topics](language-reference.en.md) |
+| Understand language rules | [Reference topics](language-quick-reference.en.md) |
 | Choose script mode or main | [Entrypoint](functions-errors.en.md#entrypoint) |
 | Organize project files and imports | [Modules and visibility](modules.en.md) |
 | Choose a copy, read access, or mutation of the original | [Argument passing](argument-passing.en.md), [data access](data-access.en.md) |
-| Understand scalars and encoding | [Symbol](symbols.en.md), [UTF-8 bytes](text-bytes.en.md) |
+| Understand scalars and encoding | [Symbol](symbols.en.md), [UTF-8 bytes](text-path.en.md) |
 | Work with text, structs, and lists | [Struct, Text, and List](data-model.en.md) |
 | Handle a failure, choose a fallback, or return an error | [on error](error-handling.en.md) |
 | Read and write files | [I/O and files](io-files.en.md) |

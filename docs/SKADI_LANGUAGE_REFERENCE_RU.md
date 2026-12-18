@@ -15,7 +15,7 @@
 - [Данные: обзор](data-model.md)
 - [Text](text-path.md)
 - [Symbol и Char](symbols.md)
-- [Text и UTF-8-байты](text-bytes.md)
+- [Text и UTF-8-байты](text-path.md)
 - [Path и пути ОС](paths.md)
 - [Списки](lists.md)
 - [Структуры и методы](structs.md)

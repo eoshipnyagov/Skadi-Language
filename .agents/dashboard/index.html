@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 18:36:13 · branch <code>docs/tutorial-draft</code> · HEAD <code>13ebfeb</code></p>
+<p class="sub">Generated 2026-12-18 18:45:08 · branch <code>docs/tutorial-draft</code> · HEAD <code>ed7963d</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -102,13 +102,29 @@ Python-трио (true division / floor / sign-divisor remainder) не реали
 <strong>Next:</strong> ждать решения по LG-NUM-004; после docs-агента — финальный
 docs consistency + повторный full run; решить LG-ERG-016.
 <strong>Waiting for:</strong> docs-agent (pending docs), user (LG-NUM-004).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
-<p><strong>Updated:</strong> unknown
-<strong>Now:</strong> Статус ещё не записан в dashboard. В рабочем дереве есть изменения
-документации/docs-скриптов; код-агент их не трогает.
-<strong>Next:</strong> Синхронизировать pending-пункты, публичную инструкцию VS Code и
-stable readiness.
-<strong>Waiting for:</strong> —
-<strong>Note:</strong> docs-agent может перезаписать этот файл своим статусом.</p></div></article></div>
+<p><strong>Updated:</strong> 2026-12-18 18:45
+<strong>Now:</strong> Раскатка reference-страниц и тема завершены; жду решения по LG-NUM-004,
+чтобы внести numeric-пункты.
+<strong>Done:</strong>
+- 33 пользовательские reference-страницы переведены в новый формат
+  (hero/meta/сводка/«зачем»/карточки/spoiler/термин). Источник правды —
+  <code>docs/internal/REFERENCE_PAGE_GUIDELINE_RU.md</code>; провенанс заполняется в 33
+  страницах.
+- Тема <code>docs/assets/skadi-theme.css</code>: компоненты + нормализация plain-text к
+  14–16px (была инфляция ~37% из-за Material <code>html { font-size: 137.5% }</code>);
+  шрифты переведены на px.
+- Оглавление: секция «Статус и совместимость», слияние <code>text-bytes</code> →
+  <code>text-path</code>, удаление «Темы справочника» (<code>language-reference</code>), правка всех
+  ссылок RU/EN (22 файла).
+- Пайплайн зелёный: <code>check_docs_consistency</code> passed (172 файла / 145 маршрутов),
+  <code>mkdocs build --strict</code> exit 0.
+<strong>Next:</strong> внести пункты из <code>.agents/PENDING_DOCS_RU.md</code> после LG-NUM-004
+(numeric N3–N8, <code>/</code>/<code>div</code>/<code>mod</code>), VS Code VSIX-инструкцию, BOM/TUI/help-сценарии
+(если подтверждены), сверку <code>STABLE_RELEASE_READINESS_RU.md</code> (atan2 /
+images.load_rgba8).
+<strong>Waiting for:</strong> user — решение по LG-NUM-004 (итоговая семантика <code>/</code>/<code>div</code>/<code>mod</code>).
+<strong>Note:</strong> изменения не закоммичены; diff в рабочем дереве <code>v01/</code> (docs/,
+docs-en/, scripts/, mkdocs.yml, тема).</p></div></article></div>
 
 <h2>Messages</h2>
 <article class="card"><h3>2026-12-18-1830-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
@@ -409,14 +425,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>13ebfeb 2026-12-18 Record Rust formatting debt in test report
+<pre>ed7963d 2026-12-18 Add agent status dashboard MVP
+13ebfeb 2026-12-18 Record Rust formatting debt in test report
 24d207d 2026-12-18 Record TUI check and VSIX status
 c3392a1 2026-12-18 Record successful full test run
 54d9b67 2026-12-18 Record window resize fix
 bae0f1f 2026-12-18 [unapproved] Clear window resize flag and align damage expectation
 61eee72 2026-12-18 Record TUI help fix
-cdee963 2026-12-18 [unapproved] Preserve TUI-specific help
-e20c390 2026-12-18 Update agent logs after UX fixes</pre>
+cdee963 2026-12-18 [unapproved] Preserve TUI-specific help</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

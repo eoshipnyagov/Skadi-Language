@@ -74,4 +74,4 @@ comparison do not automatically perform Unicode normalization.
 
 NUL is valid Text/Symbol content with code 0; it does not terminate Text.
 [OS paths](paths.en.md) have different restrictions.
-See [UTF-8 and bytes](text-bytes.en.md) for encoding and decoding.
+See [UTF-8 and bytes](text-path.en.md) for encoding and decoding.

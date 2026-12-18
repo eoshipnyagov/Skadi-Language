@@ -1,6 +1,50 @@
-# Ветвления и циклы
+# Ветвления и циклы в Skadi
 
-## `if / else`
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>if</code><code>when</code><code>iterate</code>
+  </div>
+  <p class="skadi-hero__lead">Условия, выбор ветки по значению и обход коллекций. C-style <code>for</code> не используется.</p>
+</div>
+
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Stable</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
+
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>if / else</code></td><td>условие типа <code>Bool</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>when / is</code></td><td>выбор ветки по равенству значению</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>iterate</code> / <code>for … in</code></td><td>обход коллекции</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>range</code></td><td>числовой диапазон без списка</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>while</code> / <code>loop</code></td><td>условный и бесконечный циклы</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>break</code> / <code>continue</code> / <code>pass</code></td><td>управление циклом и пустой statement</td><td><span class="skadi-pill">Stable</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем эти формы {#why}
+
+`when` выбирает ветку по равенству значению, а не разбирает структуру по шаблону —
+это явное и последовательное ветвление. `iterate`/`range` — канонический обход без
+материализации списка.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong><code>range</code> не создаёт List.</strong> Служебное хранение O(1); нужные элементы добавляют в список явно.</li>
+    <li><strong>Нет проваливания в <code>when</code>.</strong> После совпадения выполняется одна ветка, <code>break</code> не нужен.</li>
+  </ul>
+</div>
+
+## if / else {#if}
 
 ```skadi
 if temperature > 30 {
@@ -14,10 +58,7 @@ if temperature > 30 {
 
 Условие должно иметь тип `Bool`.
 
-## when / is: выбор одной ветки
-
-`when` выбирает ветку по равенству значению. Это не разбор структуры объекта
-по шаблону. Несколько вариантов одной ветки перечисляются через запятую:
+## when / is {#when}
 
 ```skadi
 new Int status = 2
@@ -28,51 +69,23 @@ when status {
 }
 ```
 
-Программа печатает `working`. Значение после when вычисляется один раз.
-Варианты проверяются последовательно; после совпадения выполняется одна ветка,
-оставшиеся варианты и ветки не вычисляются. Проваливания в следующую ветку нет,
-поэтому отдельный break для завершения when не требуется.
+Значение после `when` вычисляется один раз; варианты проверяются последовательно.
+`else` — действие при отсутствии совпадения; без него выполнение продолжается после
+`when`. Для label/tag можно писать краткие варианты в контексте их типа.
 
-`else` задаёт действие, если ни один вариант не подошёл. Без else при отсутствии
-совпадения выполнение просто продолжается после when. Для функции с результатом
-при этом всё равно нужен корректный путь возврата. `break` и `continue` внутри
-when относятся к окружающему циклу, а не означают «следующий case».
-
-Для label/tag можно писать краткие варианты в контексте их типа:
-
-```skadi
-tag State { Idle Working }
-new State state = State.Working
-when state {
-    is Idle { output("idle") }
-    is State.Working { output("working") }
-}
-```
-
-Краткое и квалифицированное имя обозначают вариант того же типа; варианты
-разных nominal-типов не смешиваются с ним или с Int. См. [label/tag](tags-labels.md).
-Не рассчитывайте на автоматическую полную проверку всех вариантов вместо
-продуманного else или завершающего пути; возможности анализа — в [CLI](cli-reference.md).
-
-## Циклы
-
-Канонический обход коллекции:
+## Циклы {#loops}
 
 ```skadi
 iterate values as value {
     output(value)
 }
-```
 
-Рабочая альтернативная форма:
-
-```skadi
 for value in values {
     output(value)
 }
 ```
 
-### Числовой диапазон без списка
+### Числовой диапазон {#range}
 
 ```skadi
 iterate range(5) as i {
@@ -87,36 +100,15 @@ iterate range(10, 0, -2) as i {
 ```
 
 | Форма | Начало | Конец (не включён) | Шаг |
-| --- | --- | --- | --- |
-| range(stop) | 0 | stop | 1 |
-| range(start, stop) | start | stop | 1 |
-| range(start, stop, step) | start | stop | step |
+|---|---|---|---|
+| `range(stop)` | 0 | stop | 1 |
+| `range(start, stop)` | start | stop | 1 |
+| `range(start, stop, step)` | start | stop | step |
 
-Range работает только непосредственно в iterate или for-in. Он не создаёт
-List: `new Int List values = range(5)` запрещено. Нужные элементы можно явно
-добавить в собственный список внутри цикла. Служебное хранение занимает O(1),
-память на все числа заранее не выделяется.
+Аргументы вычисляются один раз до входа в цикл. Нулевой literal-шаг — semantic
+error; вычисленный нулевой шаг останавливает программу с `SC-RT-350`.
 
-Аргументы вычисляются ровно один раз, слева направо, до входа в цикл и до
-создания его переменной. Изменение исходной границы или переменной i в теле не
-меняет продвижение диапазона. Переменная цикла локальна; break/continue и return
-работают как в обходе коллекции, с обычным освобождением локальных ресурсов.
-
-Аргументы — Int либо signed fixed-width integer одного типа (i8/i16/i32/i64).
-Подходящие целые literals принимают этот тип; переменная цикла сохраняет его.
-Все literals без typed-аргументов дают Int с шириной текущей платформы/профиля.
-Float, Bool, unsigned и неявное смешивание ширин запрещены; для unsigned count
-сначала используйте проверяемое as_i64, если значение помещается.
-
-Нулевой literal-шаг — semantic error; вычисленный нулевой шаг останавливает
-программу с SC-RT-350, даже для пустого диапазона. Это ошибка программы, не
-восстанавливаемый on error. При неверном направлении или равных границах тело
-не выполняется; range(-3) также пуст. Последний шаг не вызывает переполнения:
-значение вне диапазона не вычисляется. Конец остаётся исключённым.
-
-### While и бесконечный цикл
-
-Остальные циклы:
+### while и loop {#while}
 
 ```skadi
 while cursor < len(values) {
@@ -130,19 +122,15 @@ loop {
 }
 ```
 
-Внутри цикла доступны `break` и `continue`. `pass` задаёт намеренно пустой
-statement или branch. В обработчике fallible-объявления `break`/`continue`
-тоже завершают путь, если относятся к циклу, содержащему объявление; это
-описано в [обработке ошибок](error-handling.md).
+<details class="skadi-spoiler" markdown="1">
+<summary>Что не использовать</summary>
 
-## Что не использовать
+C-style форма читается для совместимости, но semantic отклоняет её через
+`SC-SEM-040`. Новый код — `iterate`, `for … in` или `while`.
 
 ```skadi
 for (i = 0; i < 10; i++) {
     output(i)
 }
 ```
-
-C-style форма сохраняется для чтения и форматирования старого кода, но semantic
-отклоняет её через `SC-SEM-040`. Новый код должен использовать `iterate`,
-`for ... in` или `while`.
+</details>

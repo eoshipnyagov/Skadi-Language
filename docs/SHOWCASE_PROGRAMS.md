@@ -65,4 +65,4 @@ ESP32 использует [embedded-команды](embedded.md), а не deskt
 ## Дальше
 
 [Короткие примеры](language-examples.md) показывают отдельные конструкции.
-Подробные правила ищите в [темах справочника](language-reference.md).
+Подробные правила ищите в [темах справочника](language-quick-reference.md).

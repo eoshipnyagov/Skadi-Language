@@ -1,13 +1,46 @@
-# Остановка и таймауты
+# Остановка и таймауты в Skadi
 
-После [задач](concurrency.md) и [каналов](channels.md) прочитайте эту страницу
-для ограниченного ожидания и корректного завершения. Время задаётся
-[Duration](time-duration.md). Фрагменты используют worker и channels вашего
-приложения; каждый живой Task должен завершаться через wait.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>stop</code><code>timed_out</code>
+  </div>
+  <p class="skadi-hero__lead">Кооперативная остановка задач и ограниченное ожидание с <code>Duration</code>.</p>
+</div>
 
-## Кооперативная остановка
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-`stop` публикует запрос на остановку, а `stopping` читает его внутри task entry:
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>stop</code> / <code>stopping</code></td><td>кооперативный запрос остановки</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>send_for</code> / <code>receive_for</code></td><td>канал с таймаутом, <code>on error</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>wait task for Duration</code></td><td>ограниченное ожидание задачи</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем остановка {#why}
+
+Остановка — кооперативная, а не принудительное убийство потока: задача сама доходит
+до проверки `stopping`. После `stop` всё равно обязателен `wait`.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong><code>stop</code> не принудительный.</strong> Заблокированная в канале задача будится, и операция переходит в <code>on error</code>.</li>
+    <li><strong>Порядок причин прост.</strong> <code>stopping</code> → <code>timed_out</code> → закрытый канал.</li>
+  </ul>
+</div>
+
+## Кооперативная остановка {#stop}
 
 ```skadi
 fn worker() {
@@ -22,11 +55,6 @@ stop worker_task
 wait worker_task
 ```
 
-`stop` не является принудительным убийством потока. Вычислительная задача должна
-сама снова дойти до проверки `stopping`. Если task заблокирована в Channel
-`send/receive`, runtime будит ожидание и переводит операцию в `on error`. После
-`stop` всё равно обязателен `wait`.
-
 ```skadi
 fn consume(Channel(Int) jobs) returns Int {
     new Int job = 0
@@ -36,22 +64,14 @@ fn consume(Channel(Int) jobs) returns Int {
         }
         return 1
     }
-
     return job
 }
 ```
 
-Cancellation не закрывает Channel и не очищает его буфер. Отменённый `send` не
-добавляет значение, отменённый `receive` не забирает значение. Если операция
-успела изменить очередь до `stop`, результат считается успешным и не
-откатывается. Файловый I/O пока не является cancellation point.
+`stopping` разрешён только внутри функции, запущенной через `run`. Повторный `stop`
+одного handle — semantic error. Cancellation не закрывает Channel и не очищает буфер.
 
-`stopping` разрешён только внутри функции, которую текущая программа запускает
-через `run`. Повторный `stop` одного handle является semantic error.
-
-## Ограниченное ожидание
-
-`send_for` и `receive_for` принимают `Duration` и требуют `on error`:
+## Ограниченное ожидание {#timeout}
 
 ```skadi
 new Int value = 0
@@ -68,19 +88,10 @@ value = jobs.receive_for(250ms) on error {
 }
 ```
 
-Порядок причин намеренно прост:
+Если операция возможна сразу, она выполняется даже при `0ms`. Timeout не закрывает
+канал и не меняет очередь.
 
-- `stopping` означает cooperative cancellation текущей task;
-- `timed_out` означает истечение переданного `Duration`;
-- оставшийся путь означает закрытый Channel.
-
-Если операция возможна сразу, она выполняется даже при `0ms`. Неположительный
-timeout не ждёт изменения состояния. Timeout не закрывает канал, не добавляет и
-не извлекает сообщения. Ложные пробуждения не продлевают deadline.
-
-## Timed wait задачи
-
-`wait task for Duration on error { ... }` ограничивает ожидание завершения:
+## Timed wait задачи {#wait-for}
 
 ```skadi
 Task(Int) worker_task = run calculate()
@@ -94,17 +105,5 @@ result = wait worker_task for 250ms on error {
 }
 ```
 
-Здесь lifecycle намеренно path-sensitive:
-
-- при успехе timed wait выполняет join, получает результат и поглощает handle;
-- при timeout управление входит в `on error`, а handle остаётся живым;
-- timeout-handler обязан завершить живой путь через `wait` либо `stop` + `wait`;
-- после handler нельзя безусловно использовать handle: на success-пути он уже
-  поглощён;
-- `0ms` выполняет немедленную проверку: уже завершённая task считается успехом,
-  иначе возникает timeout.
-
-`timed_out` внутри такого handler всегда означает именно истечение deadline.
-Runtime не убивает task и не теряет её результат. Windows использует bounded
-thread wait, POSIX — condition variable завершения и обычный `pthread_join`
-после успеха.
+Lifecycle path-sensitive: при timeout handle остаётся живым, и handler обязан
+завершить путь через `wait` либо `stop` + `wait`. `0ms` — немедленная проверка.

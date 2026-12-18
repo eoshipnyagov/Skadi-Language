@@ -76,7 +76,7 @@ Slice clamps bounds to [0, len]; a reversed interval yields empty Text.
 Related boundaries:
 
 - [Symbol and Char](symbols.en.md) — indexing, iteration, and explicit conversions.
-- [Text and UTF-8 bytes](text-bytes.en.md) — text_bytes and checked text_from_utf8.
+- [Text and UTF-8 bytes](text-path.en.md) — text_bytes and checked text_from_utf8.
 - [Path](paths.en.md) — OS bytes and filesystem paths.
 
 ## Values and original bindings

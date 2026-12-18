@@ -101,5 +101,5 @@ These statements need no trailing semicolons.
 
 - [Language basics](language-basics.en.md) — declarations, types, expressions, and scope.
 - [Everyday commands](cli-quick-start.en.md) — check, format, and run.
-- [Reference topics](language-reference.en.md) — choose a feature.
+- [Reference topics](language-quick-reference.en.md) — choose a feature.
 - [Short examples](language-examples.en.md) — recipes after the basics.

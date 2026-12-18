@@ -1,14 +1,48 @@
-# Memory: размещение и срок жизни данных
+# Memory в Skadi
 
-Memory задаёт область для динамических данных с явным бюджетом.
-Она полезна для временных результатов, которые нужно освободить вместе.
-Начните с [данных](data-model.md) и [владения](ownership.md); размер бюджета
-записывается типом [ByteSize](byte-size.md).
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>Memory</code>
+  </div>
+  <p class="skadi-hero__lead">Область для динамических данных с явным бюджетом. Для временных результатов, которые освобождаются вместе.</p>
+</div>
 
-Статус: experimental `v1.2`. Создание региона, размещение и очистка — основной
-маршрут; дополнительные политики разобраны [отдельно](memory-advanced.md).
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-## Регион
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>memory(ByteSize)</code></td><td>создать регион с бюджетом</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>place in</code></td><td>разместить payload в регионе</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>Memory.reset()</code></td><td>очистить регион, сохранив бюджет</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Освобождение</td><td>при break/continue — в обратном порядке</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем Memory {#why}
+
+Memory задаёт область с явным бюджетом. Это capability: его нельзя копировать,
+класть в `List`/struct, передавать через `Channel` или возвращать как обычное
+значение.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Пообъектного <code>free()</code> нет.</strong> Повторное использование бюджета — через <code>reset()</code> всего региона.</li>
+    <li><strong><code>Memory.reset()</code>, а не <code>clear()</code>.</strong> <code>clear</code> освобождено для обычных методов (например, <code>Canvas.clear(Color)</code>).</li>
+  </ul>
+</div>
+
+## Регион {#region}
 
 ```skadi
 label ErrorCode {
@@ -21,11 +55,7 @@ Memory scratch = memory(8kb) on error {
 }
 ```
 
-`memory` принимает `ByteSize`. `Memory` является capability: его нельзя
-копировать, класть в `List/struct`, передавать через `Channel` или возвращать как
-обычное значение.
-
-## Размещение
+## Размещение {#place}
 
 ```skadi
 place in scratch {
@@ -37,95 +67,27 @@ place in scratch {
 ```
 
 Внутри `place in` динамический payload (`Text`, `List` и содержащие их struct)
-связан с активным регионом. Semantic запрещает опасный escape в более долгоживущий
-owner.
+связан с активным регионом; semantic запрещает опасный escape в долгоживущий owner.
 
-## Очистка
-
-Метод сброса региона называется `Memory.reset()`. Прежняя запись
-`Memory.clear()` отклоняется с подсказкой перейти на `reset()`, без alias.
-Сброс не закрывает регион: его бюджет можно использовать повторно. Пообъектного
-`free()` нет. Имя `.clear()` теперь свободно для обычных методов: например,
-`Canvas.clear(Color)` и пользовательского `clear()`. Это не добавляет List.clear().
+## Очистка {#reset}
 
 ```skadi
 scratch.reset()
 ```
 
-После `reset()` старые region-owned значения использовать нельзя. Очистка
-активного региона внутри его `place in` также запрещена.
+После `reset()` старые region-owned значения использовать нельзя. Очистка активного
+региона внутри его `place in` запрещена. Правила действуют и через функции.
 
-Эти правила действуют и через функции: если `reset(scratch)` может вызвать
-`scratch.reset()`, прежние значения региона становятся недоступны. Анализ
-учитывает также методы, вложенные вызовы и продолжающиеся `on error`.
-Новый результат после повторного размещения разрешён; старый не оживает.
-Самостоятельная копия, сделанная вне региона до очистки, остаётся доступной.
+## Выход из цикла {#loop}
 
-Не смешивайте чтение регионального значения и очистку его памяти в аргументах
-одного выражения. В повторяющемся цикле создавайте региональные значения
-внутри каждой итерации, а не до цикла, который очищает их память.
-Условная очистка проверяется консервативно: `SC-SEM-061` отклоняет опасное
-использование, даже если конкретный вызов мог бы не выполнить очистку.
+При `break`/`continue` локальные ресурсы покидаемых блоков освобождаются в обратном
+порядке объявления; внешние остаются доступными. Локальный List освобождает backing
+и собственные Text/Path-снимки при выходе из scope, `return`, `break` и `continue`.
 
+<details class="skadi-spoiler" markdown="1">
+<summary>Что пока отсутствует</summary>
 
-## Как пользоваться бюджетом повторно
-
-После выхода из `place in` выполните `reset()`, когда старые данные уже не нужны.
-Освобождение отдельного region-owned значения не возвращает его место в бюджет:
-для повторного использования нужна очистка всего региона.
-
-## Выход из цикла
-
-При `break` и `continue` инициализированные локальные ресурсы покидаемых
-блоков освобождаются в обратном порядке объявления. Внешние ресурсы остаются
-доступными. Это относится к локальным List, owning Text/Path, File, Canvas, Window, Interrupt
-и Memory; правила создания owning Channel внутри цикла остаются ограниченными.
-
-```skadi
-Memory scratch = memory(4kb)
-place in scratch {
-    new Int i = 0
-    while i < 3 {
-        i = i + 1
-        new Text message = concat("hel", "lo")
-        if i < 3 { continue }
-        output(message)
-        break
-    }
-    // scratch remains the active region here.
-}
-scratch.reset()
-```
-
-Цикл внутри `place in` не сбрасывает его активный регион. Если выход из цикла
-покидает один или несколько вложенных `place in`, прежние регионы восстанавливаются.
-Освобождение region-owned Text не возвращает место в регионе по отдельности:
-для повторного использования его бюджета нужен `reset()` после выхода из placement.
-
-Локальный List освобождает backing storage и собственные Text/Path snapshots
-при обычном выходе из scope, `return`, `return error`, `break` и `continue`.
-Region storage при этом не возвращается в бюджет поэлементно.
-
-
-## Значения и ресурсы
-
-Самостоятельность обычного значения и его размещение — разные правила.
-Копирование Text, List и struct описано на [страницах данных](data-model.md).
-`view`/`edit` дают доступ к оригиналу, `move` передаёт владение ресурсом:
-см. [владение](ownership.md). Для Task/Channel дополнительно действуют
-[ограничения передачи сообщений](channels.md).
-
-## Следующие темы
-
-- [Расширенная Memory](memory-advanced.md) — рост, дочерние и статические регионы, восстановление после отказа.
-- [Внутреннее хранение значений](../internal/value-storage.md) — snapshots, allocators и стоимость.
-
-## Что пока отсутствует
-
-- embedded allocator contract;
-- полный lifetime/borrow calculus и first-class references;
-- автоматическое управление произвольными OS resources.
-
-Подробные positive/negative сценарии находятся в
-[Memory examples](../internal/memory-model-examples.md), а исходный замысел — во
-[внутреннем Memory Draft](../internal/memory-model-draft.md).
+embedded allocator contract; полный lifetime/borrow calculus и first-class
+references; автоматическое управление произвольными OS resources. Подробности —
+[Memory examples](../internal/memory-model-examples.md) и [Memory Draft](../internal/memory-model-draft.md).
+</details>

@@ -14,6 +14,6 @@ Copying an ordinary value and accessing its original with `view`/`edit` are
 different operations. [Ownership](ownership.en.md) explains passing forms;
 [Memory](memory.en.md) explains placement and region lifetime.
 
-Related data topics: [Symbol](symbols.en.md), [UTF-8 bytes](text-bytes.en.md),
+Related data topics: [Symbol](symbols.en.md), [UTF-8 bytes](text-path.en.md),
 [Path](paths.en.md). Shared rules: [argument passing](argument-passing.en.md),
 [data access](data-access.en.md).

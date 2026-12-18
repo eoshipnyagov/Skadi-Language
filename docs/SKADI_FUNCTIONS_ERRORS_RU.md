@@ -1,13 +1,48 @@
-# Функции, видимость и обработка ошибок
+# Функции в Skadi
+
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>fn</code><code>danger fn</code>
+  </div>
+  <p class="skadi-hero__lead">Объявление и вызов функций, точка входа <code>main</code> и явные ошибки.</p>
+</div>
+
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Stable</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
+
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Точка входа</td><td><code>fn main() returns Int</code> — авто-вызов один раз</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td>Функция</td><td><code>fn name(params) returns T { … }</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>local fn</code></td><td>видна только в текущем файле</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>danger fn</code></td><td>объявляет возможность отказа</td><td><span class="skadi-pill">Stable</span></td></tr>
+    <tr><td><code>return error</code></td><td>только внутри <code>danger fn</code></td><td><span class="skadi-pill">Stable</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем функции {#why}
+
+Функции описывают работу, выполняемую при вызове. Два режима программы —
+верхнеуровневый скрипт или единственный `main` — взаимоисключающие.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Канонический <code>returns</code>.</strong> Legacy-форма <code>fn name(...) Type</code> принимается только для совместимости.</li>
+    <li><strong>Ошибки явные.</strong> Отказ объявляется через <code>danger fn</code>, а не скрытый exception flow.</li>
+  </ul>
+</div>
 
 ## Точка входа {#entrypoint}
-
-Есть два взаимоисключающих режима программы:
-
-- Без `main` верхнеуровневые инструкции выполняются по порядку: это скрипт.
-- При наличии `main` весь исполняемый код находится внутри функций. Рядом
-  разрешены объявления функций, struct, label и tag, но не переменные, даже
-  constant с литеральным инициализатором. Импорты не обходят это ограничение.
 
 ```skadi
 fn main() returns Int {
@@ -17,49 +52,27 @@ fn main() returns Int {
 }
 ```
 
-`main` вызывается автоматически ровно один раз. Это обычная функция без
-параметров, не `danger` и не `external`; она возвращает Int (код завершения)
-или ничего. Явный вызов `main()`, рекурсия через main и `run main()` запрещены.
-Повторно используемый код вынесите в другую функцию. Одноимённый метод struct
-не является точкой входа и остаётся обычным методом.
+`main` вызывается автоматически ровно один раз. Это обычная функция без параметров,
+не `danger` и не `external`; возвращает `Int` (код завершения) или ничего. Явный
+вызов `main()`, рекурсия через main и `run main()` запрещены.
 
-Смешанная программа не выполняется: компилятор просит перенести инструкцию или
-инициализатор в main либо убрать main для режима скрипта. Выбор входного файла
-через `build.entry` и `quick-run` не меняется. Регистрация `on interrupt` пока
-допускается только на верхнем уровне, поэтому для неё используйте режим скрипта.
-
-Для `on error` есть отдельное [руководство по обработке ошибок](error-handling.md):
-запасное значение, объявление новой переменной, `return error` и checked I/O.
-
-## Функции
+## Функции {#functions}
 
 ```skadi
 fn add(Int left, Int right) returns Int {
     return left + right
 }
 
-fn announce(Text message) returns Int {
-    output(message)
-    return 0
-}
-```
-
-Параметры типизированы. Канонический возвращаемый тип записывается через
-`returns`. Legacy-форма `fn name(...) Type` принимается только для
-совместимости и переписывается formatter.
-
-`local fn` видна только в текущем файле:
-
-```skadi
 local fn normalize_name(Text raw) returns Text {
     return raw
 }
 ```
 
-## Вызов и результат
+Параметры типизированы. Канонический возврат — через `returns`; legacy-форма
+`fn name(...) Type` принимается для совместимости и переписывается formatter.
+`local fn` видна только в текущем файле.
 
-Объявление функции само по себе не запускает её. Вызов передаёт аргументы
-по позициям, а `returns` задаёт тип результата:
+## Вызов и результат {#call}
 
 ```skadi
 fn add(Int left, Int right) returns Int {
@@ -69,22 +82,11 @@ new Int total = add(2, 3)
 output(total) // 5
 ```
 
-`return value` завершает текущую функцию, а не только ближайший if или цикл.
-Для результата предусмотрите все продолжающиеся пути. Функция без `returns`
-не предоставляет полезного значения; её вызывают отдельным оператором, а вызов
-нельзя использовать в выражении или присваивании. В такой функции (и в `main`
-без `returns`) допустим ранний выход `return` без значения: он завершает
-функцию, не создавая результата. В функции с `returns` нужен `return value`;
-смешивать формы нельзя.
-На верхнем уровне программы `return 1` задаёт ненулевой код завершения.
+`return value` завершает текущую функцию. Для результата предусмотрите все
+продолжающиеся пути. Функция без `returns` вызывается отдельным оператором;
+в такой функции допустим ранний `return` без значения.
 
-Обычный параметр, `view`, `edit` и `move` имеют разные правила. Полный пример
-с копией и изменением оригинала: [передача аргументов](argument-passing.md).
-Ограничения `constant` и вложенных полей: [доступ к данным](data-access.md).
-
-## Кратко об ошибках
-
-Ошибки функции объявляются явно:
+## Кратко об ошибках {#errors}
 
 ```skadi
 label ErrorCode {
@@ -100,37 +102,21 @@ danger fn parse_positive(Int value) returns Int {
 }
 ```
 
-Первый вариант `ErrorCode` обязан называться `Ok`. `return error` допустим
-только внутри `danger fn`. `Ok = 0` — успех, поэтому `return error Ok` (и
-любой вариант со значением `0`) запрещён: для успеха используйте `return value`.
-
-Вызывающая сторона задаёт recovery block:
+Первый вариант `ErrorCode` обязан называться `Ok`. `return error` — только внутри
+`danger fn`; вариант со значением `0` запрещён. Вызывающая сторона задаёт
+recovery block:
 
 ```skadi
-new Int source = 10
-new Int parsed = 0
 parsed = parse_positive(source) on error {
     output("invalid input")
 }
 ```
 
-Для danger-функции без полезного результата:
+Полный контракт обработки: [on error](error-handling.md).
 
-```skadi
-save_state() on error {
-    output("save failed")
-}
-```
-
-`on error` применяется к danger-вызовам и явно checked operations, включая
-`read`, `write`, `input`, `args`, `fs.list`, `split`, checked conversions и File methods.
-`write` не возвращает значение и используется как checked statement. Обычный
-non-danger вызов не принимает этот обработчик. Это не универсальный
-try/catch: неверный индекс List/Text завершает выполнение с диагностикой
-`SC-RT-351`/`SC-RT-355`, а не возвращает значение по умолчанию.
-
-## Практический принцип
-
-Используйте `danger fn`, когда caller действительно обязан выбрать recovery
-path. Не превращайте `ErrorCode` в скрытый exception mechanism: control flow
-должен оставаться видимым в месте вызова.
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Практический принцип</div>
+  <ul>
+    <li>Используйте <code>danger fn</code>, когда caller обязан выбрать recovery path. Не превращайте <code>ErrorCode</code> в скрытый exception mechanism.</li>
+  </ul>
+</div>

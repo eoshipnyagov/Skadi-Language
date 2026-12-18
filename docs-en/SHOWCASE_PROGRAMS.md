@@ -65,4 +65,4 @@ and the full list of 19 showcases.
 ## Continue
 
 [Short examples](language-examples.en.md) demonstrate individual constructs.
-Use [reference topics](language-reference.en.md) for detailed rules.
+Use [reference topics](language-quick-reference.en.md) for detailed rules.

@@ -1,12 +1,46 @@
-# Прерывания и передача событий
+# Прерывания в Skadi
 
-Перед этой страницей прочитайте [каналы](channels.md) и
-[Duration](time-duration.md). Handler передаёт короткое событие, обычная задача
-выполняет основную работу.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>on interrupt</code>
+  </div>
+  <p class="skadi-hero__lead">Handler передаёт короткое событие в обычную задачу через <code>Channel.try_send</code>.</p>
+</div>
 
-## Периодические interrupts на host
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-Host MVP предоставляет типизированный периодический источник:
+## Сводка {#summary}
+
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>interrupts.periodic</code></td><td>типизированный периодический источник на host</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>on interrupt</code></td><td>handler в строгом interrupt context</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Bridge</td><td><code>Channel.try_send</code> — первый разрешённый bridge</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
+
+## Зачем прерывания {#why}
+
+Handler передаёт короткое событие, а обычная задача выполняет основную работу —
+interrupt context остаётся узким.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Строгий interrupt context.</strong> В handler запрещены allocation, blocking, I/O, <code>sleep</code>, <code>wait</code> и обычные вызовы.</li>
+    <li><strong>Один bridge.</strong> В normal context — только <code>Channel.try_send</code>.</li>
+  </ul>
+</div>
+
+## Периодические interrupts на host {#periodic}
 
 ```skadi
 Channel(Int) ticks = channel(8)
@@ -17,11 +51,5 @@ on interrupt timer {
 }
 ```
 
-Handler работает в строгом interrupt context. В нём запрещены allocation,
-blocking operations, I/O, `sleep/delay`, `wait/stop`, управление ресурсами и
-обычные пользовательские вызовы. Первый разрешённый bridge в normal context —
-`Channel.try_send`. Windows и POSIX backend имитируют interrupt системным
-периодическим потоком; это не hardware IRQ и не hard real-time гарантия.
-
-
-ESP32 GPTimer и GPIO описаны в [Embedded](embedded.md).
+Windows и POSIX имитируют interrupt системным периодическим потоком — это не
+hardware IRQ и не hard real-time гарантия. ESP32 GPTimer и GPIO: [Embedded](embedded.md).

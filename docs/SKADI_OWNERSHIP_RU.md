@@ -1,28 +1,55 @@
-# Владение и передача ресурсов
+# Владение ресурсами в Skadi
 
-Передача обычных значений, view/edit и выбор копии объясняются в
-[аргументах и результатах](argument-passing.md). Эта страница сосредоточена на ресурсах.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>view</code><code>edit</code><code>move</code>
+  </div>
+  <p class="skadi-hero__lead">Ресурсы имеют ровно одного владельца. Доступ к ним — через <code>view</code>/<code>edit</code>, передача — через <code>move</code>.</p>
+</div>
 
-Skadi разделяет обычные значения и owning resources.
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Stable</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-- `Int`, `Float`, `Bool`, `Char`, specialized numeric types и небольшие
-  value-структуры копируются по значению.
-- `Canvas`, `Window`, `File`, `Interrupt`, owning `Channel` и объявленные через
-  `external resource` C handles имеют ровно одного владельца.
-- `Memory` является region capability и не передаётся через `move`.
-- `Task` имеет отдельный lifecycle: owner обязан завершить его через `wait`.
+## Сводка {#summary}
 
-## Посмотреть, изменить или отдать
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Категория</th><th>Правило</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Обычные значения</td><td>копируются по значению</td></tr>
+    <tr><td>Owning ресурсы</td><td>один владелец: Canvas/Window/File/Interrupt/Channel/external resource</td></tr>
+    <tr><td><code>Memory</code></td><td>region capability, не передаётся через move</td></tr>
+    <tr><td><code>Task</code></td><td>owner обязан завершить через <code>wait</code></td></tr>
+  </tbody>
+</table>
+
+## Зачем владение {#why}
+
+Разделение значений и ресурсов делает ownership видимым: маркер `view`/`edit`/`move`
+— часть поведения программы, а не оптимизационная подсказка.
+
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Маркер виден в сигнатуре и в call site.</strong> Читателю ясно, что происходит с ресурсом.</li>
+    <li><strong>Move — окончательно.</strong> Старое имя после передачи недоступно.</li>
+  </ul>
+</div>
+
+## Посмотреть, изменить или отдать {#forms}
 
 ```skadi
 fn fingerprint(view Canvas frame) returns Int {
     return frame.checksum()
 }
-
 fn paint(edit Canvas frame) {
     frame.clear(Color.terminal_blue)
 }
-
 fn consume(move Canvas frame) {
     output(frame.checksum())
 }
@@ -33,83 +60,50 @@ paint(edit frame)
 consume(move frame)
 ```
 
-- `view` даёт read-only borrow на время синхронного вызова.
-- `edit` даёт exclusive mutable borrow на время вызова.
-- `move` окончательно передаёт ownership. Старое имя после вызова недоступно.
+`view` — read-only borrow, `edit` — exclusive mutable borrow, `move` — окончательная
+передача ownership.
 
-Маркер виден и в сигнатуре, и в call site. Это не оптимизационная подсказка, а
-часть поведения программы.
-
-## Новое имя и factory
+## Новое имя и factory {#factory}
 
 ```skadi
 Canvas first = canvas(32, 24)
 Canvas second = move first
 ```
 
-Теперь owner называется `second`; использовать `first` нельзя.
-
-Factory возвращает ресурс только явно:
+Теперь owner называется `second`. Factory возвращает ресурс явно:
 
 ```skadi
 fn make_frame() returns Canvas {
     Canvas frame = canvas(32, 24)
-    frame.clear(Color.terminal_black)
     return move frame
 }
-
-Canvas frame = make_frame()
 ```
 
-Результат функции уже является новым owner value, поэтому в assignment
-дополнительный `move` не нужен.
-
-## Control flow
+## Control flow {#control-flow}
 
 ```skadi
 if hand_off {
     consume(move frame)
 }
-
-output(frame.checksum())
+output(frame.checksum()) // ошибка: frame существует не на всех путях
 ```
 
-Такой код отклоняется: после `if` `frame` существует не на всех продолжающихся
-путях. Передавайте ресурс после ветвления либо полностью завершайте работу с ним
-в каждой ветке.
+Передавайте ресурс после ветвления либо завершайте работу с ним в каждой ветке.
+Move owner из повторяющегося цикла тоже запрещён.
 
-Move owner из повторяющегося `while`, `loop` или `iterate` также запрещён:
-следующая итерация не должна неявно получать уже отданный ресурс. Создайте новый
-owner внутри итерации, верните ресурс или передайте его после цикла.
+## Cleanup и ошибки {#cleanup}
 
-## Cleanup и ошибки
+При выходе из scope runtime освобождает ресурс в обратном порядке создания.
+`File` знает свой destructor и закрывается автоматически; `file.close() on error`
+позволяет освободить дескриптор раньше. Opaque `external resource` обязан покинуть
+scope через явный `move`-вызов.
 
-Если scope всё ещё владеет ресурсом при выходе, generated runtime освобождает
-его автоматически в обратном порядке создания. После `move` cleanup выполняет
-только новый owner.
+Закрытый и moved ресурс различаются: операцию над `closed` можно обработать через
+`on error`; потеря ownership после `move` — статическая ошибка.
 
-Built-in `File` следует общему правилу, но знает свой runtime destructor:
-незакрытый owner автоматически закрывается на выходе из scope. `file.close()
-on error { ... }` позволяет освободить дескриптор раньше. `read_all` и `write`
-допустимы через owner или `edit File`; `view File` не меняет курсор, а закрыть
-borrowed handle нельзя.
-
-Исключение — opaque `external resource`: Skadi не знает чужой destructor и не
-угадывает его по имени. Такой owner обязан покинуть scope через явный вызов с
-`move`; обычно это `external danger fn ...close(move Resource value)` с
-обязательным `on error`.
-
-Fallible factory не требует nullable или заранее фиктивного handle:
-`new Resource value = create() on error { return ... }` создаёт owner только
-при success. В error-handler имя `value` ещё не существует, поэтому handler
-обязан завершить этот путь через `return` или `return error`.
-
-Закрытый ресурс и moved resource различаются:
-
-- операцию над `closed`/`maybe closed` можно обработать через `on error`;
-- потеря ownership после `move` является статической ошибкой и не
-  восстанавливается через `on error`.
-
-Полный набор проверочных сценариев находится во внутреннем
-[Ownership UX Lab](../internal/ownership-ux-lab.md). Рабочий пример:
-`examples/ownership/01_move_canvas_factory.skd`.
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Проверка</div>
+  <ul>
+    <li>Сценарии — внутренний <a href="../internal/ownership-ux-lab.md">Ownership UX Lab</a>; пример: <code>examples/ownership/01_move_canvas_factory.skd</code>.</li>
+  </ul>
+</div>

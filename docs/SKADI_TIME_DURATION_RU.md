@@ -1,25 +1,50 @@
 # Время и длительности в Skadi
 
-Статус: experimental runtime MVP текущей линии `v1.2`.
+<div class="skadi-hero">
+  <div class="skadi-hero__types">
+    <code>Time</code><code>Duration</code>
+  </div>
+  <p class="skadi-hero__lead">Точка на монотонном таймере и разница между точками. Хранятся как <code>i64</code> наносекунд.</p>
+</div>
 
-Checkpoint 2026-10-12: scalar Time/Duration, функции, поля и Task values доступны
-в default Unicode CLI, включая Time/Duration List и Channel.
-[Актуальная поверхность](SKADI_UNICODE_ROLLOUT_RU.md).
+<div class="skadi-meta">
+  <span class="skadi-meta__status">Experimental · v1.2</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
+  <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
+</div>
 
-Этот слой добавляет два nominal-типа:
+## Сводка {#summary}
 
-- `Time` - точка на monotonic clock;
-- `Duration` - длительность или разница между двумя `Time`.
+<table class="skadi-summary">
+  <thead>
+    <tr><th>Возможность</th><th>Кратко</th><th>Статус</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>Time</code></td><td>точка на monotonic clock</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td><code>Duration</code></td><td>длительность / разница двух Time</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Литералы</td><td><code>25ms</code>, <code>2s</code>, <code>3min</code>, <code>1h</code>…</td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Builtins</td><td><code>now</code>, <code>elapsed</code>, <code>duration_from_seconds</code>, <code>sleep</code>, <code>delay</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Арифметика</td><td><code>Time ± Duration</code>, <code>Time − Time</code>, <code>Duration / Duration</code></td><td><span class="skadi-pill">Experimental</span></td></tr>
+    <tr><td>Передача</td><td>value-safe в struct/List/Task/Channel</td><td><span class="skadi-pill">Experimental</span></td></tr>
+  </tbody>
+</table>
 
-Output(Duration) и to_text(Duration) выбирают компактную единицу ns/us/ms/s/min/h:
-1500us печатается как 1.5ms. Это читаемое округлённое представление; точное число
-наносекунд возвращает as_nanoseconds. [Правила вывода](math.md).
-Унарный -Duration разрешён с checked i64 negation (SC-RT-350 при переполнении).
-Унарный минус для Time запрещён: точка времени не является интервалом.
+## Зачем Time и Duration {#why}
 
-Они не являются aliases для `Int` и не смешиваются с обычными числами неявно.
+Два nominal-типа отделяют «точку времени» от «интервала»: `Time` — точка на
+monotonic clock, `Duration` — длительность или разница между двумя `Time`. Они не
+алиасы `Int` и не смешиваются с обычными числами неявно.
 
-## Быстрый пример
+<div class="skadi-rationale">
+  <div class="skadi-rationale__label">Причины ключевых решений</div>
+  <ul>
+    <li><strong>Monotonic clock.</strong> Значение подходит для интервалов и deadline, но не является Unix timestamp и не даёт календарную дату.</li>
+    <li><strong>Унарный минус только у Duration.</strong> Точка времени — не интервал, поэтому <code>-Time</code> запрещён.</li>
+  </ul>
+</div>
+
+## Быстрый пример {#quick}
 
 ```skadi
 new Time started_at = now()
@@ -29,148 +54,110 @@ new Bool completed = measured >= 5ms
 output(completed)
 ```
 
-## Литералы `Duration`
-
-Первый MVP поддерживает целочисленные literals:
+## Литералы Duration {#literals}
 
 ```skadi
 new Duration debounce = 25ms
 new Duration timeout = 2s
 new Duration maintenance = 3min
-new Duration hardware_tick = 1ns
 new Duration sensor_pulse = 10us
 new Duration session = 1h
 ```
 
-Число и единица пишутся слитно. `1.5s` и `1 s` не входят в текущий контракт.
+Число и единица пишутся слитно (`1.5s` и `1 s` не входят). Единицы: `ns`, `us`,
+`ms`, `s`, `min`, `h`. Компилятор проверяет переполнение при переводе литерала.
 
-Поддерживаемые единицы:
+## Внутреннее представление {#repr}
 
-- `ns` - наносекунды;
-- `us` - микросекунды (`us` используется как переносимая ASCII-запись);
-- `ms` - миллисекунды;
-- `s` - секунды;
-- `min` - минуты;
-- `h` - часы.
+`Time` и `Duration` понижаются в signed `i64` наносекунд. Наносекунда — точность
+представления, не обещание физической точности: `sleep(1ns)` округляется до
+разрешения таймера платформы.
 
-Compiler проверяет переполнение при переводе literal во внутреннее представление.
+## Builtins {#builtins}
 
-## Внутреннее представление
+<div class="skadi-builtins__head">
+<span>Функция</span>
+<span>Аргументы</span>
+<span>Результат</span>
+<span>Назначение</span>
+</div>
 
-`Time` и `Duration` понижаются в signed `i64` nanoseconds. Это implementation
-contract текущего runtime, но не разрешение использовать обычный `Int` вместо
-этих типов.
-
-`Time` использует monotonic clock:
-
-- значение подходит для интервалов, deadline и измерений;
-- значение не является Unix timestamp;
-- из него нельзя получить календарную дату;
-- origin clock намеренно не определён публичным API.
-
-Наносекунда является точностью представления, а не обещанием физической
-точности ожидания. `sleep(1ns)` округляется backend до разрешения системного или
-аппаратного таймера конкретной платформы.
-
-## Builtins
-
-### `now() returns Time`
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">now</span>
+<span>—</span>
+<span><code>Time</code></span>
+<span>текущая точка monotonic clock</span>
+</summary>
 
 ```skadi
 new Time checkpoint = now()
 ```
+</details>
 
-Возвращает текущую точку monotonic clock.
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">elapsed</span>
+<span><code>Time</code></span>
+<span><code>Duration</code></span>
+<span>время с момента</span>
+</summary>
 
-### `elapsed(Time) returns Duration`
+Эквивалент безопасного `now() - started_at`; при нарушении monotonic contract возвращает ноль, а не отрицательное значение.
+</details>
 
-```skadi
-new Time started_at = now()
-new Duration spent = elapsed(started_at)
-```
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">duration_from_seconds</span>
+<span>numeric</span>
+<span><code>Duration</code> · on error</span>
+<span>из дробных секунд</span>
+</summary>
 
-Эквивалентен безопасному измерению `now() - started_at`. Если platform clock
-нарушит monotonic contract, runtime возвращает нулевую длительность, а не
-отрицательное значение.
+Дробные секунды округляются к ближайшей наносекунде; NaN/Infinity и выход за i64 — через `on error`.
+</details>
 
-Если разница с искусственно сдвинутой точкой времени не помещается в i64,
-runtime сообщает SC-RT-320 до вычитания, без signed overflow.
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">sleep / delay</span>
+<span><code>Duration</code></span>
+<span><code>Int</code></span>
+<span>блокирующее ожидание</span>
+</summary>
 
-### `duration_from_seconds(number) returns Duration`
+На desktop host обе блокируют текущий OS thread и при успехе возвращают `0`. Нулевая или отрицательная длительность завершается сразу.
+</details>
 
-```skadi
-new Float seconds = 0.25
-new Duration interval = duration_from_seconds(seconds) on error { return 1 }
-output(as_nanoseconds(interval)) // 250000000
-```
+<details class="skadi-builtin" markdown="1">
+<summary>
+<span class="skadi-builtin__fn">as_nanoseconds</span>
+<span><code>Duration</code></span>
+<span><code>i64</code></span>
+<span>точное число наносекунд</span>
+</summary>
 
-Checked declaration/assignment принимает обычное numeric значение (Float/f64
-или integer), не Duration/Angle/Bool. Требуется on error; отказ присваивания
-сохраняет прежний destination. Дробные секунды округляются к ближайшей
-наносекунде, ровно половина — от нуля. Отрицательные интервалы допустимы;
-NaN, Infinity и выход за i64 nanoseconds вызывают handler до integer cast.
-Integer seconds масштабируются точно с предварительной проверкой диапазона.
-Операция не выделяет память и не обращается к clock/OS. Точность, уже потерянная
-во входном Float, не восстанавливается; для точных counts используйте integer * 1ns.
+Точное явное преобразование; читаемое представление — компактная единица (1500us → 1.5ms).
+</details>
 
-### `sleep(Duration) returns Int` и `delay(Duration) returns Int`
-
-```skadi
-sleep(10ms)
-delay(1s)
-```
-
-На desktop host обе функции блокируют текущий OS thread, сейчас имеют одинаковую
-семантику и при успешном завершении возвращают `0`. Разные embedded-политики для
-cooperative `delay` могут появиться только после отдельного target contract.
-
-Нулевая или отрицательная вычисленная длительность завершается сразу.
-
-## Допустимая арифметика
-
-```skadi
-new Duration frame = 16ms + 500ms
-new Duration remaining = frame - 5ms
-new Duration doubled = remaining * 2
-new Duration half = doubled / 2
-new Float ratio = doubled / frame
-new i64 exact_ns = as_nanoseconds(half)
-
-new Time started_at = now()
-new Time deadline = started_at + remaining
-new Duration window = deadline - started_at
-new Time earlier = deadline - 1ms
-```
-
-Текущий контракт:
+## Допустимая арифметика {#arithmetic}
 
 | Выражение | Результат |
 |---|---|
-| `Duration + Duration` | `Duration` |
-| `Duration - Duration` | `Duration` |
-| `Duration * integer`, `integer * Duration` | `Duration`; Int или fixed-width integer |
-| `Duration / integer` | `Duration`, целочисленное деление наносекунд |
+| `Duration + Duration`, `Duration - Duration` | `Duration` |
+| `Duration * integer` | `Duration` |
+| `Duration / integer` | `Duration` |
 | `Duration / Duration` | `Float` |
 | `Time + Duration` | `Time` |
-| `Duration + Time` | `Time` |
 | `Time - Duration` | `Time` |
 | `Time - Time` | `Duration` |
 
-Сравнения `==`, `!=`, `<`, `<=`, `>`, `>=` разрешены между двумя `Time` или
-между двумя `Duration`.
+Сравнения `== != < <= > >=` разрешены между двумя `Time` или двумя `Duration`.
+`Time + Time` и сложение `Duration` с обычным числом не поддерживаются.
 
-Не поддерживаются:
+## Контейнеры {#containers}
 
-- `Time + Time`;
-- сложение/вычитание `Duration` и обычного числа;
-- scalar-операции с `Float`;
-- возведение длительности в степень;
-- неявное присваивание `Int -> Duration` или `Duration -> Time`.
-
-## Функции, списки и concurrency
-
-`Time` и `Duration` являются value-safe types. Их можно использовать в полях
-структур, списках, аргументах, return values, `Task(T)` и `Channel(T)`:
+`Time` и `Duration` — value-safe: поля структур, списки, аргументы, результаты,
+`Task(T)` и `Channel(T)`.
 
 ```skadi
 fn measure(Duration budget) returns Duration {
@@ -181,33 +168,16 @@ fn measure(Duration budget) returns Duration {
 
 Task(Duration) measurement_task = run measure(5ms)
 new Duration measured = wait measurement_task
-
-Channel(Duration) samples = channel(1)
-samples.send(measured)
-new Duration received = samples.receive()
 ```
 
-## Platform runtime
+<details class="skadi-spoiler" markdown="1">
+<summary>Platform runtime и ограничения</summary>
 
-Текущий C backend использует:
+C backend: Windows — `QueryPerformanceCounter`/`Sleep`; POSIX — `clock_gettime(CLOCK_MONOTONIC)`
+и retry вокруг `nanosleep`; ESP-IDF — `esp_timer_get_time` и `vTaskDelay`. Отказ
+монотонного таймера или sleep — `SC-RT-320`.
 
-- Windows: `QueryPerformanceCounter` и `Sleep`;
-- POSIX: `clock_gettime(CLOCK_MONOTONIC)` и interrupt-safe retry вокруг `nanosleep`.
-- ESP-IDF: `esp_timer_get_time` и `vTaskDelay` с округлением до RTOS tick.
-
-Runtime failure monotonic clock или sleep завершается диагностикой `SC-RT-320`.
-ESP-IDF timing является experimental и пока не обещает hard-real-time latency.
-
-## Текущие ограничения
-
-- нет wall-clock, calendar/date/timezone API;
-- нет `Timer`;
-- нет fractional duration literals;
-- нет general units algebra;
-- прямой output(Time) отклоняется: Time используется в сравнениях и разностях;
-- Duration выводится с компактной единицей; точные counts доступны через as_nanoseconds;
-- `as_nanoseconds(Duration) returns i64` является точным явным преобразованием;
-- `send_for`, `receive_for` и `wait task for Duration` используют один nominal
-  тип длительности и обязательную явную timeout-границу.
-
-Проверяемый пример: `benchmarks/bench_13_time_budget.skd`.
+Нет wall-clock/calendar/date/timezone API, нет `Timer`, нет дробных литералов.
+`output(Time)` отклоняется; `Duration` выводится компактной единицей. Проверяемый
+пример: `benchmarks/bench_13_time_budget.skd`.
+</details>

@@ -294,9 +294,9 @@ Standalone `on error { ... }`, channel
 `select`, `try_receive`, async/await, Matrix2D, ordered Canvas events,
 text input/images, and non-Windows window presenters are not implemented.
 
-See the [topic reference](language-reference.en.md) and
+See the [topic reference](language-quick-reference.en.md) and
 [syntax status](syntax-status.en.md).
 
 Detailed rules: [argument passing](argument-passing.en.md),
-[data access](data-access.en.md), [Symbol](symbols.en.md), [UTF-8 bytes](text-bytes.en.md),
+[data access](data-access.en.md), [Symbol](symbols.en.md), [UTF-8 bytes](text-path.en.md),
 [Path](paths.en.md), [Task/Channel values](concurrency-payloads.en.md).

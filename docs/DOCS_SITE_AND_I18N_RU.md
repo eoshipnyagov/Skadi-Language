@@ -91,8 +91,8 @@
 
 Пример:
 
-- `language-reference.md`
-- `language-reference.en.md`
+- `language-quick-reference.md`
+- `language-quick-reference.en.md`
 
 ## 6. Политика перевода
 

@@ -17,7 +17,6 @@ ROUTE_MAP = [
     ('user/argument-passing', 'SKADI_ARGUMENT_PASSING_RU.md'),
     ('user/data-access', 'SKADI_DATA_ACCESS_RU.md'),
     ('user/symbols', 'SKADI_SYMBOLS_RU.md'),
-    ('user/text-bytes', 'SKADI_TEXT_BYTES_RU.md'),
     ('user/paths', 'SKADI_PATHS_RU.md'),
     ('user/text-path', 'SKADI_TEXT_PATH_RU.md'),
     ('user/lists', 'SKADI_LISTS_RU.md'),
@@ -39,7 +38,6 @@ ROUTE_MAP = [
     ("user/cli-quick-start", "SKADI_CLI_QUICK_START_RU.md"),
     ("user/cli-reference", "SKADI_CLI_REFERENCE_RU.md"),
     ("user/language-quick-reference", "SKADI_LANGUAGE_QUICK_REFERENCE_RU.md"),
-    ("user/language-reference", "SKADI_LANGUAGE_REFERENCE_RU.md"),
     ("user/language-basics", "SKADI_LANGUAGE_BASICS_RU.md"),
     ("user/control-flow", "SKADI_CONTROL_FLOW_RU.md"),
     ("user/functions-errors", "SKADI_FUNCTIONS_ERRORS_RU.md"),
@@ -290,76 +288,8 @@ experimental tracks, and future-track development work.
 
 
 def make_extra_css() -> str:
-    return """.md-container {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100vh - 3rem);
-}
-
-.md-typeset {
-  font-size: 0.88rem;
-  line-height: 1.68;
-}
-
-.md-typeset h1,
-.md-typeset h2,
-.md-typeset h3,
-.md-typeset h4 {
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  margin-top: 1.3em;
-}
-
-.md-typeset p,
-.md-typeset ul,
-.md-typeset ol,
-.md-typeset blockquote,
-.md-typeset table {
-  margin-top: 0.85em;
-  margin-bottom: 0.85em;
-}
-
-.md-typeset code,
-.md-typeset pre code {
-  font-size: 0.94em;
-}
-
-.md-typeset pre {
-  border-radius: 0.75rem;
-}
-
-.md-main {
-  flex: 1 0 auto;
-}
-
-.md-main__inner {
-  min-height: 100%;
-}
-
-.md-content {
-  padding-bottom: 2rem;
-}
-
-.md-content__inner {
-  padding-top: 1rem;
-}
-
-.md-footer {
-  display: none;
-}
-
-.md-sidebar__scrollwrap {
-  overflow-y: auto;
-  max-height: calc(100vh - 4rem);
-  padding-bottom: 100px;
-}
-
-.md-sidebar__inner::after {
-  content: "";
-  display: block;
-  height: 100px;
-}
-"""
+    """Read the theme stylesheet from the docs source tree (single source of truth)."""
+    return (DOCS_RU / "assets" / "skadi-theme.css").read_text(encoding="utf-8")
 
 
 def make_en_placeholder(route: str, ru_rel: str) -> str:
@@ -430,7 +360,7 @@ def main() -> None:
     write_text(BUILD / "user" / "index.en.md", make_user_index_en())
     write_text(BUILD / "internal" / "index.md", make_internal_index_ru())
     write_text(BUILD / "internal" / "index.en.md", make_internal_index_en())
-    write_text(BUILD / "assets" / "extra.css", make_extra_css())
+    write_text(BUILD / "assets" / "skadi-theme.css", make_extra_css())
 
     for route, ru_rel in ROUTE_MAP:
         ru_source = find_ru_source(ru_rel)
