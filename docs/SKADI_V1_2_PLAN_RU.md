@@ -1,19 +1,19 @@
-# Skadi v1.2 Plan (RU)
+# Skadi v1.3 Plan (RU)
 
 Дата: 2026-09-30
 Уточнение 2026-10-14: неработающий `allow drop` удалён; старые checkpoints
 ниже сохраняют историю. Матрица ошибок, view-подсказки и учебный бюджет задач:
 [следующий UX sprint](internal/LANGUAGE_UX_SPRINT_RU.md).
-Статус: контрольная версия `v1.2.0-rc.4`; release hardening продолжается,
+Статус: контрольная версия `v1.3.0`; release hardening продолжается,
 документационный checkpoint завершён; Memory,
 ownership, Task/Channel, Time/Duration, ByteSize, Angle, Vector, Interrupt и
-Canvas slices исполняемы и остаются experimental API текущей линии `v1.2`.
+Canvas slices исполняемы и остаются experimental API текущей линии `v1.3`.
 
 ## 1. Идентичность релиза
 
-`v1.2` - это первый системный experimental release поверх стабильного `v1.1` toolchain.
+`v1.3` - это первый системный experimental release поверх стабильного `v1.1` toolchain.
 
-Если `v1.1` сделал Skadi цельным продуктовым прототипом с CLI, TUI, formatter, math core, diagnostics и документацией, то `v1.2` проверяет следующую большую гипотезу языка:
+Если `v1.1` сделал Skadi цельным продуктовым прототипом с CLI, TUI, formatter, math core, diagnostics и документацией, то `v1.3` проверяет следующую большую гипотезу языка:
 
 ```text
 Memory        где живут данные
@@ -21,11 +21,11 @@ Task/Channel  как течёт работа и сообщения
 Time/Duration как выражаются интервалы и monotonic-время
 ```
 
-Главная цель `v1.2` - не объявить все системные слои stable, а довести их до честного, тестируемого и хорошо документированного состояния.
+Главная цель `v1.3` - не объявить все системные слои stable, а довести их до честного, тестируемого и хорошо документированного состояния.
 
 ## 2. Stable base
 
-`v1.2` наследует stable base из `v1.1`:
+`v1.3` наследует stable base из `v1.1`:
 
 - `skadi` и `skadi tui`;
 - `check`, `build`, `run`, `quick-run`, `format`, `doctor`, `target list`;
@@ -39,7 +39,7 @@ Time/Duration как выражаются интервалы и monotonic-вре
 
 Эта база не должна ломаться ради experimental tracks.
 
-## 3. Что уже входит в текущий `v1.2` develop
+## 3. Что уже входит в текущий `v1.3` develop
 
 ### Memory MVP
 
@@ -90,7 +90,7 @@ API, а не из-за отсутствующего backend.
 
 ## 4. Release goals
 
-Для `v1.2` важно довести до coherence именно системный слой:
+Для `v1.3` важно довести до coherence именно системный слой:
 
 - Memory MVP должен оставаться end-to-end: `Skadi -> C -> native`;
 - Task/Channel должен иметь ясный frontend contract и исполняемый backend;
@@ -101,7 +101,7 @@ API, а не из-за отсутствующего backend.
 
 ## 5. Non-goals
 
-Не входит в обязательный scope `v1.2`:
+Не входит в обязательный scope `v1.3`:
 
 - полноценный OS-thread scheduler;
 - async/await;
@@ -115,7 +115,7 @@ API, а не из-за отсутствующего backend.
 - Git/registry dependencies, transitive package resolver, lock-файл и re-exports
   поверх реализованных path-imports, aliases и local `[dependencies]` slice.
 
-Эти направления можно держать как drafts и future contracts, но не смешивать со стабильным обещанием `v1.2`.
+Эти направления можно держать как drafts и future contracts, но не смешивать со стабильным обещанием `v1.3`.
 
 ## 6. Milestones
 
@@ -165,15 +165,15 @@ Acceptance:
 - syntax highlighting знает canonical Task/Channel surface;
 - до появления runtime `SC-CG-301` не позволял принять frontend support за готовую feature.
 
-### Milestone 3: v1.2 product framing - выполнен
+### Milestone 3: v1.3 product framing - выполнен
 
 Цель: сделать состояние проекта понятным новому участнику.
 
 Deliverables:
 
-- `v1.1 stable base` и `v1.2 experimental tracks` разведены в docs;
+- `v1.1 stable base` и `v1.3 experimental tracks` разведены в docs;
 - project overview, syntax status, language reference и coverage matrix синхронизированы;
-- docs site menu содержит актуальный v1.2 plan;
+- docs site menu содержит актуальный v1.3 plan;
 - README кратко отражает текущую линию разработки.
 
 Acceptance:
@@ -270,7 +270,7 @@ Acceptance:
 - `SC-RT-311..313` закрепляют allocation/capacity/synchronization failures;
 - официальный CLI smoke и `bench_11_task_channel_pipeline.skd` используют Channel.
 
-### Milestone 6: v1.2 release hardening - выполнен
+### Milestone 6: v1.3 release hardening - выполнен
 
 Цель: превратить systems slice в честный release candidate.
 
@@ -599,9 +599,9 @@ callbacks, destructor metadata/автоматический cleanup и header ge
   status/out ABI и создаёт единственного owner только при success;
 - parser/semantic/formatter/C-shape tests и native `examples/c-abi` smoke.
 
-### Завершённый спринт: v1.2 Distribution & Release Candidate
+### Завершённый спринт: v1.3 Distribution & Release Candidate
 
-Статус на 2026-07-29: выполнен. `v1.2.0-rc.1` зафиксирован annotated tag,
+Статус на 2026-07-29: выполнен. `v1.3.0-rc.1` зафиксирован annotated tag,
 собран в draft prerelease и прошёл основной CI, Docs Site и отдельный release
 gate.
 
@@ -627,19 +627,19 @@ Release evidence:
 
 Цель: превратить завершённую функциональную линию в воспроизводимый
 дистрибутив, который устанавливается без клонирования репозитория и без Rust.
-Первая контрольная версия — `v1.2.0-rc.1`; следующая после расширения systems
-и Canvas slices — `v1.2.0-rc.4`. Финальный `v1.2.0` требует отдельного решения.
+Первая контрольная версия — `v1.3.0-rc.1`; следующая после расширения systems
+и Canvas slices — `v1.3.0`. Финальный `v1.3.0` требует отдельного решения.
 
 Обязательный scope:
 
 - синхронизировать package/version identity в Cargo metadata, `skadi`,
   TUI, документации и generated site;
-- полностью обновить корневой `README.md` под фактический `v1.2`: статус,
+- полностью обновить корневой `README.md` под фактический `v1.3`: статус,
   реализованные Memory/Task/Channel/Time/ByteSize/Angle/Vector slices,
   installation quick start, CLI/TUI workflow, ссылки на HTML-документацию и
   честные experimental/deferred границы;
 - сохранить `skadi` как установленное имя команды на этом release cycle;
-- добавить `CHANGELOG.md` и краткую миграцию `v1.1 -> v1.2`;
+- добавить `CHANGELOG.md` и краткую миграцию `v1.1 -> v1.3`;
 - собирать versioned release archives для Windows, Linux и macOS;
 - публиковать SHA-256 checksum manifest рядом с артефактами;
 - добавить user-local installer и uninstaller для PowerShell и POSIX shell;
@@ -793,11 +793,11 @@ platform resources и bare metal являются следующими slices, �
 
 ### Контрольный RC4 gate
 
-- Тег `v1.2.0-rc.2` не прошёл Windows distribution smoke: MSVC не получил
+- Тег `v1.3.0-rc.2` не прошёл Windows distribution smoke: MSVC не получил
   `user32.lib` при сборке Canvas showcase. Публичный релиз не создан;
-- `v1.2.0-rc.3` прошёл полный release matrix, но остался draft до проверки
+- `v1.3.0-rc.3` прошёл полный release matrix, но остался draft до проверки
   editor/tooling parity;
-- CLI, compiler и установочные инструкции используют `1.2.0-rc.4`;
+- CLI, compiler и установочные инструкции используют `1.3.0`;
 - VS Code extension `0.3.11` и HTML-lexer синхронизированы с актуальными
   imports, Char literals, операторами и builtin-поверхностью;
 - CLI help и smoke-проверка закрепляют реальные команды и аргументы;
@@ -814,7 +814,7 @@ platform resources и bare metal являются следующими slices, �
 
 `v1.1` сделал Skadi удобным прототипом языка и инструментария.
 
-`v1.2` должен показать, что Skadi может расти в сторону системного языка без потери своей главной силы: ясной, спокойной и проверяемой модели кода.
+`v1.3` должен показать, что Skadi может расти в сторону системного языка без потери своей главной силы: ясной, спокойной и проверяемой модели кода.
 
 ## 9. Unicode Text: реализованный контракт и интеграция
 

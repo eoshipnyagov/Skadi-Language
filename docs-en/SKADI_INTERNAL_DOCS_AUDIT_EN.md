@@ -2,7 +2,7 @@
 
 Initial review: 2026-09-30. Desktop status reviewed: 2026-11-10.
 
-Baseline: `v1.2.0-rc.4`, post-audit snapshot `b1875a0`.
+Baseline: `v1.3.0`, post-audit snapshot `b1875a0`.
 See the [integration log](unicode-final-integration.md) for evidence and scope.
 
 ## Source-of-truth order
@@ -45,10 +45,10 @@ feature by itself.
 
 | Area | Current state |
 |---|---|
-| Compiler/CLI/backend references | Living and aligned to `v1.2.0-rc.4` |
+| Compiler/CLI/backend references | Living and aligned to `v1.3.0` |
 | `v1` Text/List/error/style contracts | Accepted historical baseline |
 | `v1.1` plans | Historical and completed |
-| `v1.2` plan | Living release ledger |
+| `v1.3` plan | Living release ledger |
 | Memory and Task/Channel MVP contracts | Executable experimental runtime MVP |
 | Time, ByteSize, Angle, Vector contracts | Executable experimental runtime MVP |
 | Systems Additions | Time/units and owning File implemented; Port, Socket, and device APIs remain future |

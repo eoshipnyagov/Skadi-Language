@@ -6,7 +6,7 @@
 Статусы:
 
 - **Stable** — рабочая база `v1.1`;
-- **Experimental** — исполняемый `v1.2` MVP с незамороженным API;
+- **Experimental** — исполняемый `v1.3` MVP с незамороженным API;
 - **Compatibility** — читается для совместимости, но не рекомендуется;
 - **Reserved** — форма удерживается для отдельного контракта, но не является
   компилируемой пользовательской поверхностью;
@@ -330,7 +330,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 Смешивание specialized type с голым `Int/Float` запрещено, кроме явно
 перечисленных scalar operations.
 
-## Canvas v0 (`v1.2`, experimental)
+## Canvas v0 (`v1.3`, experimental)
 
 | Форма | Назначение |
 |---|---|

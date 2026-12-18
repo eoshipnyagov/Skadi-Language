@@ -2,7 +2,7 @@
 
 Дата: 2026-07-29
 Статус: living implementation reference; Memory, Task/Channel, Time/Duration,
-ByteSize, Angle и Vector slices реализованы как experimental `v1.2` runtime MVP.
+ByteSize, Angle и Vector slices реализованы как experimental `v1.3` runtime MVP.
 Назначение: зафиксировать ближайший practical-first контракт для набора системных дополнений к Skadi, которые логично развивают оси `Memory`, `Task/Channel`, `Canvas`.
 
 Связанный design-документ:
@@ -12,7 +12,7 @@ ByteSize, Angle и Vector slices реализованы как experimental `v1.
 ## 1. Назначение
 
 Этот документ не расширяет stable `v1.1` scope. Часть зафиксированного здесь
-контракта уже реализована как experimental `v1.2` runtime MVP:
+контракта уже реализована как experimental `v1.3` runtime MVP:
 `Time/Duration`, `ByteSize`, `Angle` и `Vec2/Vec3/Vec4`. Остальные разделы
 остаются future contract и не являются обещанием текущего компилятора.
 
@@ -332,4 +332,4 @@ big plugin/runtime framework
 или просто раздувает язык?
 ```
 
-Именно в этом его главная ценность для `v1.2` и следующих версий.
+Именно в этом его главная ценность для `v1.3` и следующих версий.

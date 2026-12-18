@@ -1,6 +1,6 @@
 # Byte Sizes in Skadi
 
-Status: experimental `ByteSize` MVP in the current `v1.2` line.
+Status: experimental `ByteSize` MVP in the current `v1.3` line.
 
 Checkpoint 2026-10-14: scalar ByteSize, functions/fields/Task values and computed
 dynamic Memory capacity with on error are supported by the default Unicode CLI.

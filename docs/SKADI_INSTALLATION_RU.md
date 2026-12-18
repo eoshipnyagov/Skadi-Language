@@ -1,6 +1,6 @@
 # Установка Skadi CLI
 
-Версия исходников: `v1.2.0-rc.4`. Skadi пока не готов к production-использованию.
+Версия исходников: `v1.3.0`. Skadi пока не готов к production-использованию.
 
 **Основная команда новой сборки — `skadi`:**
 
@@ -43,9 +43,9 @@ cargo run -p skadi-cli --bin skadi -- --version
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.ps1 `
   -OutFile $installer
-& $installer -Version 1.2.0-rc.4
+& $installer -Version 1.3.0
 ```
 
 По умолчанию бинарник устанавливается в:
@@ -71,8 +71,8 @@ skadi doctor
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.sh \
-  | sh -s -- --version 1.2.0-rc.4
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
+  | sh -s -- --version 1.3.0
 ```
 
 По умолчанию устанавливается статически собранный musl-бинарник:
@@ -84,7 +84,7 @@ curl -fsSL \
 Поддерживаемые архитектуры: `x86_64` и `aarch64`. Для системной установки:
 
 ```bash
-sh install.sh --version 1.2.0-rc.4 --system
+sh install.sh --version 1.3.0 --system
 ```
 
 Установщик использует `sudo` только при явном `--system`. Для пользовательской
@@ -112,8 +112,8 @@ sudo apk add build-base
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.sh \
-  | sh -s -- --version 1.2.0-rc.4
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
+  | sh -s -- --version 1.3.0
 ```
 
 Доступны отдельные архивы для Intel (`x86_64`) и Apple Silicon (`aarch64`).
@@ -170,8 +170,8 @@ Windows:
 
 ```powershell
 .\install.ps1 `
-  -Version 1.2.0-rc.4 `
-  -ArchivePath .\skadi-v1.2.0-rc.4-x86_64-pc-windows-msvc.zip `
+  -Version 1.3.0 `
+  -ArchivePath .\skadi-v1.3.0-x86_64-pc-windows-msvc.zip `
   -ChecksumPath .\SHA256SUMS
 ```
 
@@ -179,8 +179,8 @@ Linux/macOS:
 
 ```bash
 sh install.sh \
-  --version 1.2.0-rc.4 \
-  --archive ./skadi-v1.2.0-rc.4-x86_64-unknown-linux-musl.tar.gz \
+  --version 1.3.0 \
+  --archive ./skadi-v1.3.0-x86_64-unknown-linux-musl.tar.gz \
   --checksum-file ./SHA256SUMS
 ```
 
@@ -193,7 +193,7 @@ Windows:
 ```powershell
 $uninstaller = Join-Path $env:TEMP "skadi-uninstall.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/uninstall.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.ps1 `
   -OutFile $uninstaller
 & $uninstaller
 ```
@@ -202,7 +202,7 @@ Linux/macOS:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/uninstall.sh \
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.sh \
   | sh
 ```
 

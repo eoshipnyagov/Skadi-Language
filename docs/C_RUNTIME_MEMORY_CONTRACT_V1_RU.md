@@ -4,7 +4,7 @@
 Статус: зафиксированный контракт для `v1` (`Skadi -> C`).
 
 Это исторический контракт. Его process-lifetime допущения не описывают
-текущий runtime `v1.2`, в котором уже есть lexical cleanup и передача owner
+текущий runtime `v1.3`, в котором уже есть lexical cleanup и передача owner
 при возврате. Для актуальной модели см.
 [bounded memory contract](memory-model-mvp.md) и
 [реестр остающихся дефектов](behavior-audit.md).

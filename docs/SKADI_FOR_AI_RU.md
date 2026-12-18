@@ -20,7 +20,7 @@ Skadi в этом репозитории сейчас:
 
 - компилируется по цепочке `Skadi -> C -> native exe`;
 - имеет хорошо тестируемую stable поверхность `v1.1` и исполняемые experimental
-  Memory, Task/Channel, Time/Duration, ByteSize, Angle и Vector slices `v1.2`;
+  Memory, Task/Channel, Time/Duration, ByteSize, Angle и Vector slices `v1.3`;
 - предпочитает канонический и предсказуемый синтаксис;
 - не любит “догадки по аналогии” с Rust, Python, Go, TypeScript или Kotlin;
 - требует использовать только реально поддержанные конструкции и builtins.

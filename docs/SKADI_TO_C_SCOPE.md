@@ -4,7 +4,7 @@
 
 Дата сверки: 2026-07-29
 
-Stable base `v1.1` и experimental systems slices `v1.2` проходят общий pipeline:
+Stable base `v1.1` и experimental systems slices `v1.3` проходят общий pipeline:
 
 ```text
 Skadi -> lexer -> parser -> semantic -> C codegen -> host C compiler -> binary
@@ -77,7 +77,7 @@ Math core понижается через `math.h` и generated helper expressio
 - `dot`, `length`, `length_sq`, `normalize`, `distance`, `distance_sq`, `cross`;
 - оператор степени `^` через `pow`.
 
-## Memory runtime (`v1.2`, experimental)
+## Memory runtime (`v1.3`, experimental)
 
 - `Memory name = memory(size)` создаёт fixed-capacity region по умолчанию;
 - `allow grow` добавляет новые chunks без `realloc` существующих buffers;
@@ -91,7 +91,7 @@ Math core понижается через `math.h` и generated helper expressio
 - runtime одинаково используется обычным кодом и native tasks без global race;
 - dynamic/growth storage освобождается автоматически текущим scope owner.
 
-## Ownership transfer (`v1.2`, experimental)
+## Ownership transfer (`v1.3`, experimental)
 
 - `move` lower'ится для `Canvas`, `Window`, `File`, `Interrupt` и owning `Channel`;
 - move-helper извлекает handle и обнуляет moved-from binding;
@@ -104,7 +104,7 @@ Built-in `File` lowering использует `SkFile { FILE *handle; }`, nomina
 обнулением source и идемпотентный scope destructor. Это переносимый stdio слой
 для Windows/POSIX, не stream API и не platform-specific async I/O.
 
-## Task/Channel runtime (`v1.2`, experimental)
+## Task/Channel runtime (`v1.3`, experimental)
 
 - `Task`, `Task(T)`, `run`, `wait`, `stop`, `stopping`;
 - Win32 threads и pthread backend;
@@ -117,7 +117,7 @@ Built-in `File` lowering использует `SkFile { FILE *handle; }`, nomina
 
 CLI добавляет platform link flags, включая `-pthread` на POSIX.
 
-## Time runtime (`v1.2`, experimental)
+## Time runtime (`v1.3`, experimental)
 
 - `Time` и `Duration` lower'ятся в signed `i64` nanoseconds;
 - literals `ns`, `us`, `ms`, `s`, `min`, `h` вычисляются и overflow-check'ятся до C codegen;
@@ -126,7 +126,7 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - `sleep`/`delay` используют `Sleep` или retry вокруг `nanosleep`;
 - runtime failure имеет код `SC-RT-320`.
 
-## ByteSize runtime (`v1.2`, experimental)
+## ByteSize runtime (`v1.3`, experimental)
 
 - literals `b`, `kb`, `mb`, `gb`, `tb` вычисляются с бинарными множителями и
   overflow-check'ятся до C codegen;
@@ -136,7 +136,7 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - non-positive capacity отклоняется до преобразования signed значения к `size_t`;
 - structs, Lists, Task и Channel используют value-safe `int64_t` representation.
 
-## Fixed-width bit runtime (`v1.2`, experimental)
+## Fixed-width bit runtime (`v1.3`, experimental)
 
 - `Int` width comes from `[numeric] int`, but bit builtins reject `Int`;
 - `i8/i16/i32/i64` and `u8/u16/u32/u64` lower to width-specific helpers;
@@ -144,7 +144,7 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - right shift is logical for both signed and unsigned values;
 - dynamic indexes are checked before C shifts and fail with `SC-RT-340`.
 
-## Angle runtime (`v1.2`, experimental)
+## Angle runtime (`v1.3`, experimental)
 
 - `deg/rad` literals вычисляются и finite-check'ятся до C codegen;
 - `Angle` lower'ится в `float` radians;
@@ -153,7 +153,7 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - `deg_to_rad` и `rad_to_deg` lower'ятся в явные expressions с `M_PI`;
 - Lists, Task и Channel используют value-safe `float` representation.
 
-## Vector runtime (`v1.2`, experimental)
+## Vector runtime (`v1.3`, experimental)
 
 - `Vec2`, `Vec3`, `Vec4` lower'ятся в C structs из `float` components;
 - typed structural literals становятся designated initializers;
@@ -163,7 +163,7 @@ CLI добавляет platform link flags, включая `-pthread` на POSIX
 - `cross` генерируется только для `Vec3`;
 - Lists, Task и Channel используют value-safe struct representation.
 
-## Canvas runtime (`v1.2`, experimental)
+## Canvas runtime (`v1.3`, experimental)
 
 - `Color` lower'ится в RGBA8 struct, `Rect` — в четыре `float`;
 - `Canvas` является owning software framebuffer и освобождается
@@ -199,7 +199,7 @@ staging и build/flash/monitor flow реализованы, но реальна�
 - hardware interrupt sources кроме ESP-IDF GPTimer и GPIO;
 - wall-clock/calendar/timezone API;
 - task groups и `select`; cancellation, Duration-bounded Channel operations и
-  path-sensitive timed Task wait реализованы как расширение `v1.2`;
+  path-sensitive timed Task wait реализованы как расширение `v1.3`;
 - shared mutable state primitives;
 - Canvas ordered events, text input, images, font loading/shaping, transforms,
   Matrix2D и non-Windows presenters;

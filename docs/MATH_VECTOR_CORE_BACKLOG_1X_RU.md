@@ -1,7 +1,7 @@
 # Math/Vector Core: реализованная база и backlog 1.x
 
 Статус: базовый math slice реализован в `v1.1`; Angle и bounded Vector MVP
-реализованы в `v1.2`; остальное является backlog
+реализованы в `v1.3`; остальное является backlog
 
 Дата: 2026-07-29
 Контекст: направление gamedev/embedded после стабилизации текущего systems layer.
@@ -69,7 +69,7 @@
 `Stable`: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
 `normalize_angle`, `deg_to_rad`, `rad_to_deg`, `as_radians`.
 
-`Experimental v1.2`: nominal `Angle`, literals `deg/rad`, angle arithmetic и
+`Experimental v1.3`: nominal `Angle`, literals `deg/rad`, angle arithmetic и
 value-safe container/concurrency boundaries.
 
 - `sin`, `cos`, `tan`

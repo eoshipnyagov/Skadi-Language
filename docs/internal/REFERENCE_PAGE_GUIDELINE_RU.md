@@ -67,8 +67,8 @@
 ### `skadi-meta` — метаданные
 ```html
 <div class="skadi-meta">
-  <span class="skadi-meta__status">Experimental · v1.2</span>
-  <span class="skadi-meta__field"><b>Появилось</b> v1.2</span>
+  <span class="skadi-meta__status">Experimental · v1.3</span>
+  <span class="skadi-meta__field"><b>Появилось</b> v1.3</span>
   <span class="skadi-meta__field"><b>Обновлено</b> <!--@updated--></span>
   <span class="skadi-meta__field"><b>Коммит</b> <!--@commit--></span>
 </div>

@@ -1,6 +1,6 @@
 # Vectors in Skadi
 
-Status: experimental `Vec2/Vec3/Vec4` MVP in the current `v1.2` line.
+Status: experimental `Vec2/Vec3/Vec4` MVP in the current `v1.3` line.
 
 Checkpoint 2026-10-12: the scalar vector API, functions/fields/Task values and
 VecN Lists are supported by the default Unicode CLI. Length uses hypotf;

@@ -1,6 +1,6 @@
 # Embedded Platform Status
 
-Skadi `v1.2` includes its first experimental ESP32/ESP-IDF target. This is a
+Skadi `v1.3` includes its first experimental ESP32/ESP-IDF target. This is a
 working compiler and CLI slice, but not yet a hardware release-tested MCU
 toolchain.
 

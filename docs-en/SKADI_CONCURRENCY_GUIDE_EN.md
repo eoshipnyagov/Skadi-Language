@@ -3,7 +3,7 @@
 See [cross-task values](concurrency-payloads.en.md) for List/struct copying,
 permitted types, and costs.
 
-Status: experimental `v1.2` systems surface available in the current compiler and
+Status: experimental `v1.3` systems surface available in the current compiler and
 C backend.
 
 Skadi uses tasks and message passing. Programs work with `Task` and `Channel(T)`,

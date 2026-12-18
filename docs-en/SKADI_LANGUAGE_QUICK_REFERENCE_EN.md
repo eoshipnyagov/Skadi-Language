@@ -18,7 +18,7 @@ Lists and value-safe Task/Channel boundaries are supported. Future APIs and
 platform restrictions are listed separately; see the [rollout](unicode-rollout.en.md).
 
 - **Stable**: the `v1.1` base;
-- **Experimental**: executable `v1.2` MVP with an unfrozen API;
+- **Experimental**: executable `v1.3` MVP with an unfrozen API;
 - **Compatibility**: accepted for old source, not recommended;
 - **Reserved**: held for a separate contract but not part of the compilable surface;
 - **Future**: design only.

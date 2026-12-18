@@ -1,6 +1,6 @@
 # Skadi: технический справочник проекта
 
-Desktop-сверка: 2026-11-10, `v1.2.0-rc.4`.
+Desktop-сверка: 2026-11-10, `v1.3.0`.
 
 Этот документ описывает фактическую архитектуру репозитория. Детали конкретного
 синтаксиса находятся в [справочнике языка](../user/language-quick-reference.md), а
@@ -212,7 +212,7 @@ native layer; собственный machine debugger не является це
 - math core;
 - CLI/TUI, formatter, diagnostics и docs/showcase workflow.
 
-### Experimental line `v1.2`
+### Experimental line `v1.3`
 
 - bounded Memory runtime с fixed/grow/child/static regions;
 - call-scoped `view`/`edit` и explicit resource `move`;
@@ -281,6 +281,6 @@ CI проверяет:
 - static policy для остальных embedded resources и hardware CI/HIL;
 - non-Windows и embedded Canvas presentation backends.
 
-Актуальный порядок работ фиксируется в [плане v1.2](v1-2-plan.md), а найденные
+Актуальный порядок работ фиксируется в [плане v1.3](v1-2-plan.md), а найденные
 расхождения между design-документами и реализацией собраны в
 [аудите внутренней документации](internal-docs-audit.md).

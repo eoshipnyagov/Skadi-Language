@@ -1,7 +1,7 @@
 # Token/Construct Coverage Matrix (current `develop`)
 
 Date: 2026-10-02
-Purpose: traceability across stable `v1.1` and experimental `v1.2` systems surface.
+Purpose: traceability across stable `v1.1` and experimental `v1.3` systems surface.
 
 Legend:
 - `Y` = covered by current tests

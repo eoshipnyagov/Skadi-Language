@@ -1,7 +1,7 @@
 # Skadi V1.1 Roadmap (Stability-First)
 
 Date: 2026-07-19
-Status: historical close-out; the active development line is `v1.2`
+Status: historical close-out; the active development line is `v1.3`
 
 ## Summary
 
@@ -41,7 +41,7 @@ Design baseline for visibility:
 5. Improve `doctor` with OS-specific actionable checks.
 6. Add path-import-compatible module ergonomics: `import module_name` and `as alias` on top of deterministic visibility rules.
 
-## Could (deferred to 1.2 by default)
+## Could (deferred to 1.3 by default)
 
 1. Re-export model.
 2. `skadi docs` offline HTML and generated LLM guide.
@@ -58,4 +58,4 @@ Design baseline for visibility:
 
 The release-blocking scope/visibility, diagnostic, struct-lowering, CLI, math, and documentation work is implemented. Module-name imports and aliases remain explicitly deferred; the current stable module surface is relative path imports plus `module.symbol` qualification.
 
-Further runtime work is tracked in the [v1.2 plan](v1-2-plan.md).
+Further runtime work is tracked in the [v1.3 plan](v1-2-plan.md).

@@ -1,6 +1,6 @@
 # Angles in Skadi
 
-Status: experimental `Angle` MVP in the current `v1.2` line.
+Status: experimental `Angle` MVP in the current `v1.3` line.
 
 `Angle` is a nominal angle type stored as `f32` radians. It is not an alias for
 `Float`; source units and semantic intent remain explicit.

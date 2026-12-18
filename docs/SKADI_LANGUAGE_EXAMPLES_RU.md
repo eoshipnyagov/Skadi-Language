@@ -155,10 +155,10 @@ new Float safe_heading = clamp(heading_degrees, 0.0, 360.0)
 ```
 
 Math core и константы `PI`, `TAU`, `E`, `EPSILON` входят в stable base `v1.1`.
-Nominal `Angle` и literals `deg/rad` относятся к experimental `v1.2`; полный
+Nominal `Angle` и literals `deg/rad` относятся к experimental `v1.3`; полный
 контракт описан на странице [Углы](angle.md).
 
-## Canvas v0 (`v1.2`, experimental)
+## Canvas v0 (`v1.3`, experimental)
 
 ```skadi
 Canvas frame = canvas(64, 48)
@@ -177,7 +177,7 @@ output(frame.checksum())
 `window.present(edit frame)`. API, палитра и resource rules описаны на
 странице [Canvas и Visual Core](canvas.md).
 
-## Векторы (`v1.2`, experimental)
+## Векторы (`v1.3`, experimental)
 
 ```skadi
 new Vec2 position = {x = 2.0, y = 1.0}
@@ -191,7 +191,7 @@ output(route_length)
 Размерность входит в тип, components имеют `f32` representation. Полный
 контракт и список builtins описаны на странице [Векторы](vectors.md).
 
-## Время и длительности (`v1.2`, experimental)
+## Время и длительности (`v1.3`, experimental)
 
 ```skadi
 new Duration budget = 5ms
@@ -205,7 +205,7 @@ new Bool completed = measured >= budget
 поддерживаются целые literals `ns`, `us`, `ms`, `s`, `min`, `h`. Полный контракт описан на
 странице [Время и длительности](time-duration.md).
 
-## Размеры памяти (`v1.2`, experimental)
+## Размеры памяти (`v1.3`, experimental)
 
 ```skadi
 new ByteSize payload = 2kb
@@ -220,7 +220,7 @@ Memory scratch_memory = memory(capacity)
 literals `b`, `kb`, `mb`, `gb`, `tb`; `memory(...)` принимает полноценное выражение
 `ByteSize`. Полный контракт описан на странице [Размеры памяти](byte-size.md).
 
-## Memory (`v1.2`, experimental)
+## Memory (`v1.3`, experimental)
 
 ```skadi
 Memory scratch_memory = memory(16kb) on error {
@@ -241,7 +241,7 @@ scratch_memory.reset()
 Region имеет фиксированную ёмкость. Dynamic payload из локальной `Memory` нельзя
 возвращать или переносить в более долгоживущий owner.
 
-## Task с результатом (`v1.2`, experimental)
+## Task с результатом (`v1.3`, experimental)
 
 ```skadi
 fn load_status() returns Text {
@@ -256,7 +256,7 @@ output(status)
 Handle нельзя игнорировать: каждый owning `Task` должен ровно один раз дойти до
 `wait` на всех путях выполнения.
 
-## Channel между задачами (`v1.2`, experimental)
+## Channel между задачами (`v1.3`, experimental)
 
 ```skadi
 fn produce(Channel(Int) values) {

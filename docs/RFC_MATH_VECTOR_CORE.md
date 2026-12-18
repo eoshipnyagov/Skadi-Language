@@ -1,6 +1,6 @@
 # RFC: Math + Vector Core
 
-Status: Historical proposal; math core accepted in v1.1, bounded vectors implemented experimentally in v1.2
+Status: Historical proposal; math core accepted in v1.1, bounded vectors implemented experimentally in v1.3
 Date: 2026-05-22
 Owner: Skadi core
 

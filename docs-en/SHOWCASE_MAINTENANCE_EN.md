@@ -36,10 +36,10 @@ They serve three roles:
 10. `bench_10_v1_1_toolbox.skd`
     Combined `v1.1` showcase for danger calls, lists, structs, `when`, and math.
 11. `bench_11_task_channel_pipeline.skd`
-    Executable `v1.2` concurrency showcase with `Task`, `Task(Float)`, a bounded
+    Executable `v1.3` concurrency showcase with `Task`, `Task(Float)`, a bounded
     capacity-one `Channel(Reading)`, backpressure, and blocking send/receive.
 12. `bench_12_systems_pipeline.skd`
-    Combined `v1.2` systems showcase for fixed-capacity `Memory`, `place in`,
+    Combined `v1.3` systems showcase for fixed-capacity `Memory`, `place in`,
     Task/Channel, thread-local runtime contexts, and safe region boundaries.
 13. `bench_13_time_budget.skd`
     Monotonic time-budget showcase with `Time`, `Duration`, `now`, `elapsed`,

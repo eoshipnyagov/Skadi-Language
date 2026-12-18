@@ -1,6 +1,6 @@
 # Обзор проекта Skadi
 
-Desktop-сверка: 2026-11-10, `v1.2.0-rc.4`.
+Desktop-сверка: 2026-11-10, `v1.3.0`.
 
 ## 1. Что это за репозиторий
 
@@ -23,8 +23,8 @@ Desktop-сверка: 2026-11-10, `v1.2.0-rc.4`.
 - полноэкранный `skadi tui` как полноценный интерактивный путь работы;
 - formatter для поддерживаемой поверхности языка;
 - math/core срез `v1.1`;
-- strict Memory MVP как experimental `v1.2` systems layer;
-- Task/Channel runtime MVP как experimental `v1.2` systems layer;
+- strict Memory MVP как experimental `v1.3` systems layer;
+- Task/Channel runtime MVP как experimental `v1.3` systems layer;
 - Time/Duration, ByteSize, Angle и bounded Vector runtime MVP;
 - typed periodic host/ESP-IDF Interrupt и строгий `on interrupt` context;
 - experimental ESP-IDF target с FreeRTOS Task/Channel, GPTimer и
@@ -105,9 +105,9 @@ GitHub Pages.
 - работа через TUI;
 - showcase-программы как ориентир по стилю и реальным сценариям.
 
-## 8. Что считать текущей рабочей линией `v1.2`
+## 8. Что считать текущей рабочей линией `v1.3`
 
-`v1.2` развивается поверх stable base `v1.1`.
+`v1.3` развивается поверх stable base `v1.1`.
 
 - Memory runtime проходит parser/semantic/codegen/runtime путь для fixed,
   segmented-growing, child и root-static regions.
@@ -127,7 +127,7 @@ GitHub Pages.
 Пользовательский контракт и практические шаблоны собраны в
 [руководстве по многопоточности](../user/concurrency.md).
 
-Подробная рамка находится в [Плане v1.2](v1-2-plan.md).
+Подробная рамка находится в [Плане v1.3](v1-2-plan.md).
 
 ## 9. Что пока не стоит считать завершённым продуктовым слоем
 

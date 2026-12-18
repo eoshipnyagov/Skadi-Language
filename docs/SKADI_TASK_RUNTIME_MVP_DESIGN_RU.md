@@ -1,4 +1,4 @@
-# Skadi v1.2: Task Runtime MVP Design
+# Skadi v1.3: Task Runtime MVP Design
 
 Дата: 2026-07-29
 Статус: implemented experimental runtime design; historical implementation ledger.

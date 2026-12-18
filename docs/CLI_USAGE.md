@@ -18,7 +18,7 @@
 - `cargo run -- --input program.skd --emit-c out.c`
 - `cargo run -- --input program.skd --emit-exe out.exe`
 
-Для обычного пользовательского потока в `v1.2` используйте:
+Для обычного пользовательского потока в `v1.3` используйте:
 
 - `new`
 - `init`

@@ -11,7 +11,7 @@
 - [Task MVP Contract](task-model-mvp.md)
 
 > Примечание о статусе: этот draft сохраняет ранние варианты решений. Текущий
-> `v1.2` MVP-контракт строже: ignored `run` является hard error, а owning handle
+> `v1.3` MVP-контракт строже: ignored `run` является hard error, а owning handle
 > должен быть `wait`-нут на всех путях.
 
 ## 1. Основная идея

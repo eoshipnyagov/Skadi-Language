@@ -97,6 +97,7 @@ plugins:
             Быстрый старт: Quick Start
             Быстрый старт CLI: CLI Quick Start
             Справочник CLI/TUI: CLI/TUI Reference
+            Манифест Skadi.toml: Project Manifest
             Быстрая справка: Quick Reference
             Полная справка: Complete Reference
             Типы, литералы и выражения: Types, Literals, and Expressions
@@ -186,6 +187,7 @@ nav:
       - Инструменты:
           - Повседневные команды: user/cli-quick-start.md
           - Справочник CLI/TUI: user/cli-reference.md
+          - Манифест Skadi.toml: user/manifest.md
       - Справочник языка:
           - Быстрая справка: user/language-quick-reference.md
           - Основы языка:

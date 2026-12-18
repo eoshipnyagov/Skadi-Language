@@ -1,6 +1,6 @@
 # Installing Skadi CLI
 
-Source version: `v1.2.0-rc.4`. Skadi is not production-ready yet.
+Source version: `v1.3.0`. Skadi is not production-ready yet.
 
 **The main command in the new build is `skadi`:**
 
@@ -43,9 +43,9 @@ Open PowerShell:
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.ps1 `
   -OutFile $installer
-& $installer -Version 1.2.0-rc.4
+& $installer -Version 1.3.0
 ```
 
 The default binary location is:
@@ -68,8 +68,8 @@ Use either MSVC Build Tools (`cl`) or MSYS2/MinGW-w64 (`gcc`) for native builds.
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.sh \
-  | sh -s -- --version 1.2.0-rc.4
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
+  | sh -s -- --version 1.3.0
 ```
 
 The default installation is a statically linked musl binary at
@@ -100,8 +100,8 @@ Use the same POSIX installer:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.sh \
-  | sh -s -- --version 1.2.0-rc.4
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
+  | sh -s -- --version 1.3.0
 ```
 
 Separate archives are provided for Intel (`x86_64`) and Apple Silicon
@@ -139,8 +139,8 @@ Windows:
 
 ```powershell
 .\install.ps1 `
-  -Version 1.2.0-rc.4 `
-  -ArchivePath .\skadi-v1.2.0-rc.4-x86_64-pc-windows-msvc.zip `
+  -Version 1.3.0 `
+  -ArchivePath .\skadi-v1.3.0-x86_64-pc-windows-msvc.zip `
   -ChecksumPath .\SHA256SUMS
 ```
 
@@ -148,8 +148,8 @@ Linux/macOS:
 
 ```bash
 sh install.sh \
-  --version 1.2.0-rc.4 \
-  --archive ./skadi-v1.2.0-rc.4-x86_64-unknown-linux-musl.tar.gz \
+  --version 1.3.0 \
+  --archive ./skadi-v1.3.0-x86_64-unknown-linux-musl.tar.gz \
   --checksum-file ./SHA256SUMS
 ```
 
@@ -162,7 +162,7 @@ Windows:
 ```powershell
 $uninstaller = Join-Path $env:TEMP "skadi-uninstall.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/uninstall.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.ps1 `
   -OutFile $uninstaller
 & $uninstaller
 ```
@@ -171,7 +171,7 @@ Linux/macOS:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/uninstall.sh \
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.sh \
   | sh
 ```
 

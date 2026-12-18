@@ -3,7 +3,7 @@
 This section contains instructions for using `skadi` and a reference for writing
 programs. Start with installation and a first run, then read by task.
 
-The documentation describes the new build from current sources (`v1.2.0-rc.4`).
+The documentation describes the new build from current sources (`v1.3.0`).
 Skadi is not production-ready. The new build uses `skadi` as its main command and
 `skadi tui` as its interactive interface; `skadi-cli` remains for older scripts.
 The published release has not been updated yet. See [installation](installation.en.md)

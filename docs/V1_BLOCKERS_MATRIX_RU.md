@@ -4,7 +4,7 @@
 Назначение: зафиксировать обязательные решения до стабильного `v1`-релиза транспилятора `Skadi -> C`.
 
 Статус документа: исторический close-out. Все P0 ниже закрыты для контракта `v1`;
-актуальная работа ведётся в плане `v1.2`.
+актуальная работа ведётся в плане `v1.3`.
 
 ## P0 (блокирует релиз v1)
 
@@ -66,7 +66,7 @@
 
 1. Согласовать потоковую модель `read/write`
 - Сейчас: практичный `read(path)` / `write(path, data)` + `args()`.
-- Historical note: stream API обсуждался как возможное развитие, но `v1.1/v1.2`
+- Historical note: stream API обсуждался как возможное развитие, но `v1.1/v1.3`
   сознательно стабилизируют текущую I/O модель и не обещают stream redesign.
 
 2. Диагностики и коды ошибок
@@ -96,7 +96,7 @@
   - runtime hooks for `List/Text/fs/io`,
   - statement-only `i++/i--` lowering.
 - Added negative compile e2e guard for known semantic/codegen mismatch shape (`output(concat(...))`).
-- На момент addendum sanitizer run был optional; текущий `v1.2` CI заменил это
+- На момент addendum sanitizer run был optional; текущий `v1.3` CI заменил это
   обязательным dedicated TSan job для Task/Channel runtime.
 
 ## V1.1 Scope/Visibility Close-out (2026-07-19)

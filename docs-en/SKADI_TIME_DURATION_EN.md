@@ -1,6 +1,6 @@
 # Time and Duration in Skadi
 
-Status: experimental runtime MVP in the current `v1.2` line.
+Status: experimental runtime MVP in the current `v1.3` line.
 
 Checkpoint 2026-10-12: scalar Time/Duration, functions, fields and Task values
 are available in the default Unicode CLI, including Time/Duration Lists.

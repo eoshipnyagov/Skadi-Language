@@ -42,7 +42,7 @@ The [behavior registry](behavior-audit.en.md) and
 Older reports describe their own dates, so later fixes should not rewrite their
 historical results.
 
-The package version remains `1.2.0-rc.4`. Distinguish changes in the working
+The package version remains `1.3.0`. Distinguish changes in the working
 tree, reviewed commits, and installed release archives. After the bug fixes,
 review the final code and tests, update corresponding RU/EN pages together,
 then run documentation consistency checks and a strict MkDocs build.

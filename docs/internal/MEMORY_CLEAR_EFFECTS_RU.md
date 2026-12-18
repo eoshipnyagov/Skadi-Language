@@ -1,7 +1,12 @@
-# Memory.clear: эффекты вызовов и время жизни
+# Memory.reset: эффекты вызовов и время жизни
 
 Checkpoint 2026-10-12. KR-048 закрыт в Rust frontend для Unicode и legacy
 reference. Runtime региона и пользовательский синтаксис не меняются.
+
+Примечание: пользовательский вызов был переименован из `Memory.clear()` в
+`Memory.reset()` (обычный `clear()` остался вызовом метода по типу). Здесь
+`clear` в идентификаторах кода (`cleared_memory_params`, `clear_generation`) —
+внутренние имена, а не пользовательский API.
 
 ## Контракт
 

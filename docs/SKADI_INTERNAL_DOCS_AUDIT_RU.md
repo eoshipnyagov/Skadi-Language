@@ -2,7 +2,7 @@
 
 Первичная сверка: 2026-09-30. Desktop-статусы уточнены 2026-11-10.
 
-Контрольная версия: `v1.2.0-rc.4`, снимок после аудита стоимости `b1875a0`.
+Контрольная версия: `v1.3.0`, снимок после аудита стоимости `b1875a0`.
 Результаты интеграционной проверки отделены от исторических в
 [журнале интеграции](unicode-final-integration.md).
 
@@ -69,16 +69,16 @@ Draft описывает направление мысли, но не являе
 | Test Coverage Matrix | Карта доказательств | Действующая, ручная | Даты и перечень showcase легко устаревают |
 | Token/Construct Matrix | Трассировка форм | Действующая, ручная | Не считать lexer-only token частью языка |
 | Diagnostics Style/Codes | Контракт сообщений | Действующий | `SC-CG` и `SC-CGEN` являются разными стадиями |
-| Text/List/on error/runtime memory v1 | Замороженная база | Historical accepted | Не расширять задним числом под `v1.2` |
+| Text/List/on error/runtime memory v1 | Замороженная база | Historical accepted | Не расширять задним числом под `v1.3` |
 | Scope/Visibility v1.1 | Реализованный контракт | Accepted | Module aliases и re-export в него не входят |
 | Plans v1/v1.1 | История релиза | Historical | Не использовать как текущий backlog |
-| Plan v1.2 | Текущий release ledger | Living | Реализованные milestones остаются историей выполнения |
+| Plan v1.3 | Текущий release ledger | Living | Реализованные milestones остаются историей выполнения |
 | Memory MVP | Experimental runtime contract | Реализованный bounded runtime slice | Есть fixed/grow/child/static regions; полная lifetime theory из Draft не реализована |
 | Task/Channel MVP | Experimental runtime contract | Реализованный bounded MVP | Есть close/drain/try_send, timed Channel и timed Task wait; нет async, select и task groups |
 | Time/Duration, ByteSize, Angle, Vector | Experimental user/runtime contracts | Реализованы end-to-end | API ещё не объявлен stable |
 | Systems Additions MVP | Смешанный implementation/future ledger | Частично реализован | Time/units и owning File реализованы; Port, Socket и device APIs остаются future |
 | Visual Core Draft/MVP | Draft + accepted Canvas v0 | Реализованы software drawing, bitmap text/measure_text, Win32 Window/Input | Ordered events, text input/images, transforms и Linux/macOS presenters впереди |
-| Math/Vector RFC | Исторический proposal | Частично принят | Math реализован в `v1.1`, vectors в `v1.2`, Matrix2D отложен |
+| Math/Vector RFC | Исторический proposal | Частично принят | Math реализован в `v1.1`, vectors в `v1.3`, Matrix2D отложен |
 
 ## 4. Расхождения исходных идей и текущей реализации
 

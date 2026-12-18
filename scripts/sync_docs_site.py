@@ -37,6 +37,7 @@ ROUTE_MAP = [
     ("user/getting-started", "SKADI_GETTING_STARTED_RU.md"),
     ("user/cli-quick-start", "SKADI_CLI_QUICK_START_RU.md"),
     ("user/cli-reference", "SKADI_CLI_REFERENCE_RU.md"),
+    ("user/manifest", "SKADI_MANIFEST_RU.md"),
     ("user/language-quick-reference", "SKADI_LANGUAGE_QUICK_REFERENCE_RU.md"),
     ("user/language-basics", "SKADI_LANGUAGE_BASICS_RU.md"),
     ("user/control-flow", "SKADI_CONTROL_FLOW_RU.md"),

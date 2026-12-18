@@ -11,7 +11,7 @@ Date: 2026-08-25
 - relative path imports, direct-import visibility, qualified symbols;
 - I/O, filesystem, scalar math, constants, formatter, CLI, and TUI.
 
-## Experimental executable `v1.2`
+## Experimental executable `v1.3`
 
 - fixed, segmented-growing, child, and root-static Memory regions;
 - native Task/Channel on Win32/pthread;

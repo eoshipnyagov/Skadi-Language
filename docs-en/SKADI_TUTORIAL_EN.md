@@ -5,8 +5,8 @@ a multi-module program. This page is a **chapter plan**, not a completed
 tutorial: the lessons, exercises, and final project will be added in stages.
 **Status: draft for discussion. Chapter contents, order, and numbers are not
 yet approved.**
-The technical baseline is the Skadi 1.2 line; the currently published release
-candidate is `v1.2.0-rc.4`.
+The technical baseline is the Skadi 1.3 line; the currently published release
+candidate is `v1.3.0`.
 
 The reference answers "what forms exist?" The tutorial should answer "how do
 I build a working program and understand its behavior?" No prior programming

@@ -4,7 +4,7 @@ Memory gives dynamic data an explicit allocation budget. It is useful for
 intermediate results that should be released together. Read [data](data-model.en.md)
 and [ownership](ownership.en.md) first; budgets use [ByteSize](byte-size.en.md).
 
-Status: experimental `v1.2`. Create a region, place data, then clear it when no
+Status: experimental `v1.3`. Create a region, place data, then clear it when no
 longer needed. Additional policies have a [separate page](memory-advanced.en.md).
 
 ## Create, place, and reset

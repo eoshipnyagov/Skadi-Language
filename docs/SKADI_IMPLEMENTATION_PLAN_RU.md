@@ -10,7 +10,7 @@
 Последняя сверка статусов: 2026-08-17
 
 Документ сохраняет историю этапов. Текущая release-линия и открытые решения
-ведутся в [плане v1.2](v1-2-plan.md).
+ведутся в [плане v1.3](v1-2-plan.md).
 
 ## Цель
 
@@ -231,7 +231,7 @@ Reference:
 
 - `docs/SKADI_V1_1_PLAN_RU.md`
 
-## Этап 9 — Экспериментальный трек `v1.2`
+## Этап 9 — Экспериментальный трек `v1.3`
 
 Статус: release hardening завершён; systems API остаётся experimental
 
@@ -249,7 +249,7 @@ Reference:
 - typed host Interrupt и Canvas v0 с Win32/headless backend;
 - переходные формы закрыты compatibility policy или hard diagnostics;
 - Windows/Linux/macOS archives, installers, checksums и release workflow;
-- `v1.2.0-rc.1` опубликован как draft prerelease.
+- `v1.3.0-rc.1` опубликован как draft prerelease.
 
 Открытые задачи и границы текущего этапа ведутся в `docs/SKADI_V1_2_PLAN_RU.md`.
 Завершённые runtime slices: cancellation blocking Channel operations,

@@ -1,6 +1,6 @@
 # Canvas and Visual Core
 
-Status: **experimental Canvas v0** in the `v1.2` line.
+Status: **experimental Canvas v0** in the `v1.3` line.
 
 Canvas v0 is a small immediate-mode 2D layer:
 

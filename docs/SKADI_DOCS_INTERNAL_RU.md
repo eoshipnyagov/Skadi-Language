@@ -68,7 +68,7 @@
 - [Закрытие roadmap v1.1](v1-1-roadmap.md)
   - исторический close-out scope/visibility и CI-гейтов `v1.1`.
 
-- [План v1.2](v1-2-plan.md)
+- [План v1.3](v1-2-plan.md)
   - текущая рабочая линия после `v1.1`: Memory, Task/Channel, Time/Duration,
     ByteSize, Angle и следующие specialized-type slices.
 
@@ -81,7 +81,7 @@
 - [Сайт документации и i18n](docs-site-and-i18n.md)
   - устройство HTML-сайта документации и двуязычного контура.
 
-## 4. Текущие experimental tracks `v1.2`
+## 4. Текущие experimental tracks `v1.3`
 
 ### Memory
 
