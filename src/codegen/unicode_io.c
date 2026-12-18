@@ -1,4 +1,13 @@
 /* Source I/O boundaries: all Text producers validate once, before committing. */
+#ifndef ESP_PLATFORM
+#ifdef _WIN32
+static void sk_unicode_output_lock(void) { _lock_file(stdout); }
+static void sk_unicode_output_unlock(void) { _unlock_file(stdout); }
+#else
+static void sk_unicode_output_lock(void) { flockfile(stdout); }
+static void sk_unicode_output_unlock(void) { funlockfile(stdout); }
+#endif
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>

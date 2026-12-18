@@ -2279,8 +2279,8 @@ impl Lowerer {
                 ))
             }
             Expression::Call { name, args } if name == "output" => {
-                let locked = self.options.target == CTarget::EspIdf;
-                let prepared = if locked {
+                let esp_output = self.options.target == CTarget::EspIdf;
+                let prepared = if esp_output {
                     if args.iter().any(|arg| self.output_may_edit(arg)) {
                         return Err(self.error("mutating ESP-IDF output arguments; use separate output statements"));
                     }
@@ -2289,10 +2289,10 @@ impl Lowerer {
                 } else { Vec::new() };
                 let status = self.id();
                 self.write(format!("SkInt {status} = 0;"));
-                if locked { self.write("sk_unicode_output_lock();"); }
+                self.write("sk_unicode_output_lock();");
                 let mut prepared = prepared.into_iter();
                 for arg in args {
-                    let value = if locked { prepared.next().unwrap() } else { self.expression_read(arg)? };
+                    let value = if esp_output { prepared.next().unwrap() } else { self.expression_read(arg)? };
                     match value.ty {
                         Type::Path => {
                             let argument = self.argument(&value);
@@ -2349,10 +2349,10 @@ impl Lowerer {
                     }
                 }
                 self.write(format!("if (putchar('\\n') == EOF) {status} = 1;"));
-                if locked {
+                if esp_output {
                     self.write(format!("if (fflush(stdout) == EOF) {status} = 1;"));
-                    self.write("sk_unicode_output_unlock();");
                 }
+                self.write("sk_unicode_output_unlock();");
                 Ok(Value {
                     ty: Type::Int,
                     code: status,
