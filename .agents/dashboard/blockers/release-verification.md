@@ -13,7 +13,8 @@
 - syntax highlighting 6/6, release packaging tests 7/7;
 - Windows archive 1.3.0 упакован и установлен локально;
 - 19/19 showcase/benchmark зелёные;
-- release workflow default 1.3.0; tag/release assets ещё не опубликованы.
+- release workflow default 1.3.0; локальный tag `v1.3.0` создан, remote
+  push/release assets ещё не выполнены.
 
 Не входит в preview-gate (или проверяется release CI): ignored/sanitizer
 прогоны, Linux/macOS installer smoke, stable-readiness N3/N4/N6/N7 и

@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-19 00:51:54 · branch <code>docs/tutorial-draft</code> · HEAD <code>1576bcc</code></p>
+<p class="sub">Generated 2026-12-19 00:52:46 · branch <code>master</code> · HEAD <code>2737c82</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -52,7 +52,8 @@ a { color:var(--accent); }
 <li>syntax highlighting 6/6, release packaging tests 7/7;</li>
 <li>Windows archive 1.3.0 упакован и установлен локально;</li>
 <li>19/19 showcase/benchmark зелёные;</li>
-<li>release workflow default 1.3.0; tag/release assets ещё не опубликованы.</li>
+<li>release workflow default 1.3.0; локальный tag <code>v1.3.0</code> создан, remote
+  push/release assets ещё не выполнены.</li>
 </ul>
 <p>Не входит в preview-gate (или проверяется release CI): ignored/sanitizer
 прогоны, Linux/macOS installer smoke, stable-readiness N3/N4/N6/N7 и
@@ -114,11 +115,13 @@ Text/record-элементы, loop-control и qualified places.</p>
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
-<p><strong>Updated:</strong> 2026-12-19 00:55
-<strong>Now:</strong> 1.3.0 preview release candidate готов: <code>full-test-11</code>, docs/packaging
-и showcase gates зелёные; осталось влить ветку в master, поставить tag и
-опубликовать release assets.
+<p><strong>Updated:</strong> 2026-12-19 01:05
+<strong>Now:</strong> 1.3.0 preview RC: local <code>master</code> обновлён fast-forward до
+<code>2737c82</code>, создан локальный tag <code>v1.3.0</code>; осталось push в origin и
+публикация draft release.
 <strong>Done:</strong>
+- master fast-forward: <code>origin/master</code> -&gt; <code>docs/tutorial-draft</code> (tutorial
+  branch остаётся отдельной; docs/ассеты включены);
 - release prep: <code>CHANGELOG [1.3.0]</code>, installer URLs на 1.3.0, release
   workflow default 1.3.0, syntax highlighting fix, docs/mkdocs green;
 - <code>README.md</code>/<code>Cargo.toml</code>/<code>Cargo.lock</code>: <code>v1.3.0</code>; README консолидирован,
@@ -609,14 +612,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>1576bcc 2026-12-18 Update syntax highlighting checks for removed percent operator
+<pre>2737c82 2026-12-19 Record 1.3.0 preview release gates
+1576bcc 2026-12-18 Update syntax highlighting checks for removed percent operator
 6bd9df9 2026-12-18 Prepare 1.3.0 preview release notes and installer URLs
 5742573 2026-12-18 docs: version 1.3.0 + Skadi.toml manifest reference
 8bf7e64 2026-12-18 Set release workflow default to 1.3.0
 f57b753 2026-12-18 Update installer help version example
 2dad373 2026-12-18 Record 1.3.0 version and docs handoff
-d398689 2026-12-18 Bump source version to 1.3.0 and refresh README
-78f9aa9 2026-12-18 Record README review for docs handoff</pre>
+d398689 2026-12-18 Bump source version to 1.3.0 and refresh README</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>
