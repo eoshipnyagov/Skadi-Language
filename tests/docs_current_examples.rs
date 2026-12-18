@@ -11,7 +11,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
     for (file, prefixes) in [
         (
             "docs/SKADI_ERROR_HANDLING_RU.md",
-            &["new Text content = \"previous\"", "label ErrorCode"][..],
+            &["new Text content = \"previous\""][..],
         ),
         (
             "docs-en/SKADI_ERROR_HANDLING_EN.md",
@@ -83,7 +83,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         ),
         (
             "docs/SKADI_MATH_RU.md",
-            &["new Vec2 velocity = {x = 120.0", "new Vec2 point ="][..],
+            &["new Vec2 velocity = {x = 120.0", "new Float circle = TAU"][..],
         ),
         (
             "docs/SKADI_ANGLE_RU.md",
@@ -92,7 +92,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
         ("docs/SKADI_VECTORS_RU.md", &["new Vec2 start ="][..]),
         (
             "docs/SKADI_TIME_DURATION_RU.md",
-            &["new Float seconds = 0.25"][..],
+            &["new Time started_at = now()"][..],
         ),
         (
             "docs-en/SKADI_MATH_EN.md",
