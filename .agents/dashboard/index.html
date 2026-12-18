@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 18:51:31 · branch <code>docs/tutorial-draft</code> · HEAD <code>0fb3613</code></p>
+<p class="sub">Generated 2026-12-18 18:51:44 · branch <code>docs/tutorial-draft</code> · HEAD <code>c1b9924</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -186,8 +186,16 @@ docs-en/, scripts/, mkdocs.yml, тема).</p></div></article></div>
 </ul>
 <h2>2026-12-18 — UX-находки</h2>
 <ul>
-<li>[x] BOM: внесено в <code>SKADI_LANGUAGE_BASICS_RU.md</code> (раздел «Исходный файл и
-  выполнение»): ведущий UTF-8 BOM в начале файла допустим.</li>
+<li>
+<p>[ ] После <code>ca13bb7</code> семантические ошибки показывают <code>line</code>/<code>col</code> и
+  <code>source: file:line:col</code>; проверить примеры в docs, где показан голый
+  <code>Semantic error:</code> (например, <code>SKADI_TASK_MODEL_MVP_CONTRACT_RU.md</code>), и при
+  необходимости обновить формат.</p>
+</li>
+<li>
+<p>[x] BOM: внесено в <code>SKADI_LANGUAGE_BASICS_RU.md</code> (раздел «Исходный файл и
+  выполнение»): ведущий UTF-8 BOM в начале файла допустим.</p>
+</li>
 <li>[x] VS Code: внесено в <code>SKADI_INSTALLATION_RU.md</code> (раздел «Редактор VS Code»):
   сборка VSIX через <code>npx @vscode/vsce package --allow-missing-repository</code> и
   установка <code>code --install-extension</code>.</li>
@@ -432,14 +440,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>0fb3613 2026-12-18 Update dashboard with semantic location fix
+<pre>c1b9924 2026-12-18 Record diagnostics docs handoff
+0fb3613 2026-12-18 Update dashboard with semantic location fix
 ca13bb7 2026-12-18 Report source locations for semantic diagnostics
 ae42dc4 2026-12-18 docs: reference-page rollout, theme and pending items
 ed7963d 2026-12-18 Add agent status dashboard MVP
 13ebfeb 2026-12-18 Record Rust formatting debt in test report
 24d207d 2026-12-18 Record TUI check and VSIX status
-c3392a1 2026-12-18 Record successful full test run
-54d9b67 2026-12-18 Record window resize fix</pre>
+c3392a1 2026-12-18 Record successful full test run</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

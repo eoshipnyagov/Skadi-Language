@@ -33,6 +33,11 @@
 
 ## 2026-12-18 — UX-находки
 
+- [ ] После `ca13bb7` семантические ошибки показывают `line`/`col` и
+  `source: file:line:col`; проверить примеры в docs, где показан голый
+  `Semantic error:` (например, `SKADI_TASK_MODEL_MVP_CONTRACT_RU.md`), и при
+  необходимости обновить формат.
+
 - [x] BOM: внесено в `SKADI_LANGUAGE_BASICS_RU.md` (раздел «Исходный файл и
   выполнение»): ведущий UTF-8 BOM в начале файла допустим.
 - [x] VS Code: внесено в `SKADI_INSTALLATION_RU.md` (раздел «Редактор VS Code»):
