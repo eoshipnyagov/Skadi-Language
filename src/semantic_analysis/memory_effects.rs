@@ -629,11 +629,12 @@ pub(super) fn apply(
         invalidate(state, &cleared);
     }
     let receiver = match stmt {
-        Statement::FieldAssignment { object, .. } => Some(object),
-        Statement::IndexAssignment { target, .. } => Some(target),
+        Statement::FieldAssignment { object, .. } => Some(object.as_str()),
+        Statement::IndexAssignment { target, .. } => Some(target.as_str()),
         Statement::ListPush { list_name, .. } | Statement::ListPopOnError { list_name, .. } => {
-            Some(list_name)
+            Some(list_name.as_str())
         }
+        Statement::VarDecl { value, .. } => super::list_pop_receiver(value),
         _ => None,
     };
     if let Some(name) = receiver

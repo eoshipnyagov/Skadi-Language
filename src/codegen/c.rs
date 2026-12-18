@@ -4108,6 +4108,9 @@ fn declaration_cleanup_action(
     };
     let ty = declared.get(name)?.clone();
     if matches!(normalize_type_token(&ty).as_str(), "Text" | "Path") {
+        if let Some(owner) = declared.get(&super::texts::owner_key(name)).cloned() {
+            return Some(format!("sk_text_drop({owner});"));
+        }
         let slot = format!("__sk_text_owner_{}", state.next_id());
         if ty.ends_with("@owned")
             && matches!(stmt, Statement::VarDecl { value, .. } if matches!(value.as_ref(), Expression::Call { name, args } if matches!((name.as_str(), args.len()), ("concat" | "fs.join", 2) | ("slice", 3))))
@@ -7060,6 +7063,45 @@ fn emit_statement_body(
                 else {
                     unreachable!("semantic analysis requires a danger call initializer");
                 };
+                if let Some(list_name) = crate::semantic_analysis::list_pop_receiver(value) {
+                    let normalized = normalize_type_token(declared_type);
+                    let c_type = map_skadi_type_to_c(Some(declared_type));
+                    let mut tracked_type = declared_type.to_string();
+                    if matches!(normalized.as_str(), "Text" | "Path") {
+                        let slot = format!("__sk_text_owner_{}", state.next_id());
+                        out.push_str(&format!("{pad}const char *{name} = NULL;\n"));
+                        out.push_str(&format!(
+                            "{pad}SkTextOwner {slot} = sk_text_owner({name}, true);\n"
+                        ));
+                        declared.insert(super::texts::owner_key(name), format!("&{slot}"));
+                        tracked_type.push_str("@owned");
+                    } else if let Some(element) = list_elem_from_decl(declared_type) {
+                        let suffix = list_meta_dynamic(element).1;
+                        out.push_str(&format!("{pad}{c_type} {name} = sk_list_{suffix}_new();\n"));
+                        tracked_type.push_str("@owned");
+                    } else if owned_struct_type(declared_type, declared).is_some() {
+                        out.push_str(&format!("{pad}{c_type} {name} = {{0}};\n"));
+                        out.push_str(&format!("{pad}{name}.__sk_region = sk_mem_current();\n"));
+                        tracked_type.push_str("@owned");
+                    } else {
+                        out.push_str(&format!("{pad}{c_type} {name} = {{0}};\n"));
+                        if matches!(
+                            normalized.as_str(),
+                            "Canvas" | "Window" | "File" | "Interrupt"
+                        ) {
+                            tracked_type.push_str("@owned");
+                        }
+                    }
+                    declared.insert(name.clone(), tracked_type);
+                    let pop = Statement::ListPopOnError {
+                        target: name.clone(),
+                        list_name: list_name.to_string(),
+                        on_error: on_error.clone(),
+                        loc: stmt.location().clone(),
+                    };
+                    emit_statement_body(&pop, out, indent, declared, fn_ctx, place_ctx, state);
+                    return;
+                }
                 if call_name == "as_f32" || integer_conversion_codegen_spec(call_name).is_some() {
                     let temporary = format!("__sk_conversion_result_{}", state.next_id());
                     out.push_str(&format!(

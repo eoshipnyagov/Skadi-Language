@@ -76,6 +76,9 @@ impl Effects {
                 Statement::VarDecl {
                     value, on_error, ..
                 } => {
+                    if let Some(list_name) = crate::semantic_analysis::list_pop_receiver(value) {
+                        self.writes |= is_my(list_name);
+                    }
                     self.expression(value);
                     if let Some(handler) = on_error {
                         self.statements(&handler.statements);

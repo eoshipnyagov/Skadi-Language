@@ -3833,6 +3833,7 @@ fn analyze_statement(
                     ),
                 ));
             }
+            let mut pop_receiver: Option<String> = None;
             let value_ty = if let Some(on_error) = on_error {
                 if *is_constant {
                     return Err(err_at_code(
@@ -3864,6 +3865,39 @@ fn analyze_statement(
                             .to_string(),
                     ));
                 };
+                let list_pop = if let Some(list_name) = list_pop_receiver(value) {
+                    if let Some(kind) = read_only_binding_kind(memory_state, list_name) {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_INVALID_CONTEXT,
+                            format!("{kind} '{}' cannot be modified.", list_name),
+                        ));
+                    }
+                    let list_ty = infer_expression_type(
+                        &places::expression(list_name),
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?;
+                    let element = match list_ty {
+                        ValueType::List(element) => *element,
+                        other => {
+                            return Err(err_at_code(
+                                stmt,
+                                SEM_TYPE_MISMATCH,
+                                format!(
+                                    "fallible declaration pop is supported only for List, got {other:?}."
+                                ),
+                            ));
+                        }
+                    };
+                    pop_receiver = Some(list_name.to_string());
+                    Some(element)
+                } else {
+                    None
+                };
                 let channel_receive = if unicode_sources::enabled() {
                     channels::checked_receive(
                         stmt,
@@ -3878,7 +3912,9 @@ fn analyze_statement(
                 } else {
                     None
                 };
-                let builtin_result = if let Some((element, _)) = &channel_receive {
+                let builtin_result = if let Some(element) = list_pop {
+                    Some(element)
+                } else if let Some((element, _)) = &channel_receive {
                     Some(element.clone())
                 } else if let Some(builtin) = builtin_from_name(call_name)
                     && unicode_sources::result(builtin).is_some()
@@ -4138,6 +4174,7 @@ fn analyze_statement(
                     fn_ctx.as_ref(),
                 )?
             };
+            let pop_element_type = pop_receiver.as_ref().map(|_| value_ty.clone());
             let final_ty = if let Some(tn) = declared_type {
                 let declared = if memory_state.labels.contains_key(tn) {
                     ValueType::Label(tn.clone())
@@ -4226,6 +4263,18 @@ fn analyze_statement(
                 }
                 value_ty
             };
+            if let Some(element_ty) = &pop_element_type
+                && final_ty != *element_ty
+            {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "type mismatch in list pop declaration '{}': cannot assign {element_ty:?} to {final_ty:?}; use the list element type.",
+                        name
+                    ),
+                ));
+            }
             if declared_type.is_none()
                 && matches!(
                     final_ty,
@@ -4322,7 +4371,13 @@ fn analyze_statement(
                     ),
                 ));
             }
-            let source_memory = if matches!(
+            let source_memory = if let Some(list_name) = pop_receiver.as_deref() {
+                memory_state
+                    .variable_memory
+                    .get(places::root(list_name))
+                    .cloned()
+                    .unwrap_or_default()
+            } else if matches!(
                 final_ty,
                 ValueType::List(_) | ValueType::Text | ValueType::Path | ValueType::Struct(_)
             ) && matches!(
@@ -6417,6 +6472,16 @@ fn analyze_statement(
                     SEM_TYPE_MISMATCH,
                     format!(
                         "type mismatch in list pop '{}': cannot assign {:?} to {:?}.",
+                        list_name, elem_ty, target_ty
+                    ),
+                ));
+            }
+            if target_ty != elem_ty {
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TYPE_MISMATCH,
+                    format!(
+                        "type mismatch in list pop '{}': cannot assign {:?} to {:?}; use the list element type.",
                         list_name, elem_ty, target_ty
                     ),
                 ));
@@ -10498,6 +10563,17 @@ fn statement_guarantees_exit(stmt: &Statement, allow_loop_control: bool) -> bool
         }
         _ => false,
     }
+}
+
+pub(crate) fn list_pop_receiver(expr: &Expression) -> Option<&str> {
+    let Expression::Call { name, args } = expr else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    name.strip_suffix(".pop")
+        .filter(|receiver| !receiver.is_empty())
 }
 
 fn contains_variable(expr: &Expression, name: &str) -> bool {

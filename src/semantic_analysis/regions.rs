@@ -263,7 +263,11 @@ impl Contracts<'_> {
                         .as_deref()
                         .map(|ty| parse_declared_type_name(ty, self.structs, self.nominal))
                         .unwrap_or_else(|| self.expr_type(value, flow));
-                    let mut origins = self.expr(value, flow);
+                    let mut origins = if let Some(list_name) = list_pop_receiver(value) {
+                        flow.values.get(list_name).cloned().unwrap_or_default()
+                    } else {
+                        self.expr(value, flow)
+                    };
                     if matches!(value_ty, ValueType::List(_) | ValueType::Struct(_))
                         && !matches!(value.as_ref(), Expression::Call { .. })
                     {

@@ -3100,6 +3100,45 @@ impl Lowerer {
                 on_error: Some(on_error),
                 ..
             } => {
+                if let Some(list_name) = crate::semantic_analysis::list_pop_receiver(value) {
+                    let ty = self.parse_type(Some(declared_type))?;
+                    let list = self.place(list_name)?;
+                    let local = self.id();
+                    if ty.owned() {
+                        self.write(ty.declare_empty(&local, "sk_mem_current()"));
+                        self.cleanup
+                            .last_mut()
+                            .unwrap()
+                            .push(format!("{}(&{local});", ty.helper("drop")));
+                    } else {
+                        self.write(format!("{} {local} = {{0}};", ty.c()));
+                    }
+                    self.recovery_attempt(statement, on_error, |lower| {
+                        let error = lower.id();
+                        lower.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                        lower.write(format!(
+                            "if (!{}(&({}), &({}), &{error})) {{",
+                            list.ty.helper("pop"),
+                            list.code,
+                            local
+                        ));
+                        lower.write(format!(
+                            "sk_unicode_failure = (SkUnicodeFailure){{{error}.kind == SK_UNICODE_TEXT_NO_MEMORY ? SK_UNICODE_FAILURE_MEMORY : {error}.kind == SK_UNICODE_TEXT_BOUNDS ? SK_UNICODE_FAILURE_EMPTY : SK_UNICODE_FAILURE_SOURCE, {error}.kind}};"
+                        ));
+                        lower.propagate_failure();
+                        lower.write("}");
+                        Ok(())
+                    })?;
+                    self.bind(
+                        name,
+                        Variable {
+                            ty,
+                            code: local,
+                            external: false,
+                        },
+                    );
+                    return Ok(());
+                }
                 let ty = self.parse_type(Some(declared_type))?;
                 let local = self.id();
                 if ty.owned() {
