@@ -34,43 +34,29 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 23:33:46 · branch <code>docs/tutorial-draft</code> · HEAD <code>d398689</code></p>
+<p class="sub">Generated 2026-12-19 00:51:54 · branch <code>docs/tutorial-draft</code> · HEAD <code>1576bcc</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
 <h2>Blockers</h2>
-<div class="grid"><article class="card"><h3>P1 · docs-handoff</h3><div class="md"><h1>Docs handoff</h1>
+<div class="grid"><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
 <p><strong>Priority:</strong> P1
-<strong>Status:</strong> waiting on docs-agent
-<strong>Owner:</strong> docs-agent
-<strong>Updated:</strong> 2026-12-18</p>
-<p>Нужно внести пункты из <code>.agents/PENDING_DOCS_RU.md</code>:</p>
-<ul>
-<li>numeric N3–N8 и итоговую семантику после LG-NUM-004;</li>
-<li>публичную инструкцию установки VS Code (VSIX не лежит в git из-за
-  <code>*.vsix</code> в <code>.gitignore</code>);</li>
-<li>BOM/TUI/help-сценарии, если они остаются подтверждёнными;</li>
-<li>сверку <code>STABLE_RELEASE_READINESS_RU.md</code> с текущим полным прогоном.</li>
-</ul>
-<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
-<p><strong>Priority:</strong> P1
-<strong>Status:</strong> in progress
+<strong>Status:</strong> ready for preview; release CI cross-platform smoke pending
 <strong>Owner:</strong> code-agent
-<strong>Updated:</strong> 2026-12-18</p>
-<p>Сделано:</p>
+<strong>Updated:</strong> 2026-12-19</p>
+<p>Сделано для preview 1.3.0:</p>
 <ul>
-<li><code>cargo test --workspace</code> — exit 0 на Windows (лог <code>target/full-test-7.log</code>);</li>
-<li>TUI smoke + 28 unit-тестов;</li>
-<li>VSIX <code>0.3.18</code> локально устанавливается в отдельный profile.</li>
+<li><code>cargo test --workspace --locked</code> — exit 0 (<code>target/full-test-11.log</code>);</li>
+<li><code>cargo fmt --all --check</code>, <code>cargo clippy --workspace --all-targets -- -D warnings</code> — зелёные;</li>
+<li>docs consistency/sync/mkdocs strict — зелёные;</li>
+<li>syntax highlighting 6/6, release packaging tests 7/7;</li>
+<li>Windows archive 1.3.0 упакован и установлен локально;</li>
+<li>19/19 showcase/benchmark зелёные;</li>
+<li>release workflow default 1.3.0; tag/release assets ещё не опубликованы.</li>
 </ul>
-<p>Осталось до предварительного релиза:</p>
-<ul>
-<li><code>cargo test --workspace -- --ignored</code> — не запускался;</li>
-<li>sanitizer-проходы и Linux/macOS target'ы — не проверены;</li>
-<li><code>cargo fmt --all --check</code> — 204 pre-existing diff-файла;</li>
-<li>финальный прогон после закрытия docs-хвостов; LG-NUM-004 уже решён
-  (семантика сохраняется).</li>
-</ul></div></article><article class="card"><h3>P2 · game-check-debug-stack-overflow</h3><div class="md"><h1>game check: debug CLI stack overflow</h1>
+<p>Не входит в preview-gate (или проверяется release CI): ignored/sanitizer
+прогоны, Linux/macOS installer smoke, stable-readiness N3/N4/N6/N7 и
+LG-ERG-016. Debug-бинарник игры stack overflow — отдельный открытый пункт.</p></div></article><article class="card"><h3>P2 · game-check-debug-stack-overflow</h3><div class="md"><h1>game check: debug CLI stack overflow</h1>
 <p><strong>Priority:</strong> P2
 <strong>Status:</strong> open
 <strong>Owner:</strong> code-agent
@@ -96,7 +82,17 @@ debug-сборки.</p></div></article><article class="card"><h3>Resolved · LG-
 <p>Документация: <code>.agents/PENDING_DOCS_RU.md</code> — нужно объяснить смысл <code>div</code>
 и обновить статус аудита N9/B9.</p>
 <p>Детали: <code>docs/internal/LANGUAGE_AUDIT_RU.md</code> (N9/Q5),
-<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article><article class="card"><h3>Resolved · game-list-pop-declaration</h3><div class="md"><h1>robot-logistics: <code>new Type = list.pop() on error</code></h1>
+<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article><article class="card"><h3>Resolved · docs-handoff</h3><div class="md"><h1>Docs handoff</h1>
+<p><strong>Priority:</strong> Resolved
+<strong>Status:</strong> resolved — docs updated to 1.3.0; checks green
+<strong>Owner:</strong> docs-agent
+<strong>Updated:</strong> 2026-12-19</p>
+<p>Docs-агентом обновлены numeric/pop/readiness/installation и версии 1.3.0;
+<code>CHANGELOG [1.3.0]</code>, <code>scripts/release/README.md</code> и installer URLs также
+синхронизированы. Проверки: <code>check_docs_consistency.py</code> (174 Markdown,
+146 routes, 107 builtins), <code>sync_docs_site.py</code>, <code>mkdocs build --strict</code>,
+<code>test_syntax_highlighting.py</code> 6/6.</p>
+<p>Осталось только опубликовать тег <code>v1.3.0</code> и release assets.</p></div></article><article class="card"><h3>Resolved · game-list-pop-declaration</h3><div class="md"><h1>robot-logistics: <code>new Type = list.pop() on error</code></h1>
 <p><strong>Priority:</strong> Resolved
 <strong>Status:</strong> resolved — implemented in <code>1742590</code>; docs handoff pending
 <strong>Owner:</strong> user + code-agent
@@ -118,10 +114,13 @@ Text/record-элементы, loop-control и qualified places.</p>
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
-<p><strong>Updated:</strong> 2026-12-18 23:55
-<strong>Now:</strong> Версия исходников поднята до <code>v1.3.0</code> (<code>d398689</code>), README обновлён;
-<code>cargo check</code> и CLI unit tests зелёные; docs-агент обновит версии в docs.
+<p><strong>Updated:</strong> 2026-12-19 00:55
+<strong>Now:</strong> 1.3.0 preview release candidate готов: <code>full-test-11</code>, docs/packaging
+и showcase gates зелёные; осталось влить ветку в master, поставить tag и
+опубликовать release assets.
 <strong>Done:</strong>
+- release prep: <code>CHANGELOG [1.3.0]</code>, installer URLs на 1.3.0, release
+  workflow default 1.3.0, syntax highlighting fix, docs/mkdocs green;
 - <code>README.md</code>/<code>Cargo.toml</code>/<code>Cargo.lock</code>: <code>v1.3.0</code>; README консолидирован,
   добавлены Unicode backend, diagnostics, List.pop declaration form, VS Code
   extension; installer URLs оставлены на published <code>v1.2.0-rc.4</code>;
@@ -324,13 +323,13 @@ fallible-declaration. Нужно решить: добавить форму в я
   возможностей; добавлены checked Unicode backend, диагностики
   <code>file:line:col</code>, <code>List.pop()</code> declaration form, numeric note про <code>/</code>, <code>div</code>,
   <code>mod</code>, VS Code syntax extension.</li>
-<li>[x] <code>README.md</code>: published-release caveat сохранён; installer URLs пока
-  указывают на фактически опубликованный <code>v1.2.0-rc.4</code>.</li>
-<li>[ ] <code>docs/</code>, <code>docs-en/</code>, <code>tools/skadi-cli/README.md</code>, <code>CHANGELOG.md</code>,
-  <code>scripts/release/README.md</code>: обновить версию <code>1.2.0-rc.4</code> -&gt; <code>1.3.0</code> там,
-  где речь о текущих исходниках. Installer URLs оставить на опубликованном
-  <code>v1.2.0-rc.4</code>, пока тег <code>v1.3.0</code> не выпущен; CHANGELOG добавить запись
-  <code>1.3.0</code>.</li>
+<li>[x] <code>README.md</code>: installer URLs переведены на <code>v1.3.0</code>; сохранён preview-
+  caveat: ссылки работают после публикации тега/ассетов <code>v1.3.0</code>.</li>
+<li>[x] <code>docs/</code>, <code>docs-en/</code>, <code>tools/skadi-cli/README.md</code>, <code>CHANGELOG.md</code>,
+  <code>scripts/release/README.md</code>: версия обновлена на <code>1.3.0</code>; добавлена запись
+  <code>CHANGELOG [1.3.0]</code>, включая preview scope и known limitations.</li>
+<li>[ ] Осталось только опубликовать тег <code>v1.3.0</code> и release assets; installer
+  URLs после этого станут рабочими.</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -478,6 +477,14 @@ fallible-declaration. Нужно решить: добавить форму в я
   README. <code>cargo check --workspace --all-targets</code> зелёный;
   <code>cargo test -p skadi-cli --bins</code> — 111+111 тестов зелёные. Полный suite
   после metadata-bump не перезапускался; <code>full-test-10</code> зелёный до него.</li>
+<li>2026-12-18/19: release-prep gates на <code>6bd9df9</code>/<code>1576bcc</code>:
+  <code>cargo test --workspace --locked</code> — <strong>exit 0</strong> (<code>target/full-test-11.log</code>);
+  <code>cargo fmt --all --check</code> — зелёный;
+  <code>cargo clippy --workspace --all-targets -- -D warnings</code> — зелёный;
+  <code>check_docs_consistency.py</code> — 174 Markdown / 146 routes / 107 builtins;
+  <code>sync_docs_site.py</code> + <code>mkdocs build --strict</code> — зелёные;
+  <code>test_syntax_highlighting.py</code> — 6/6; <code>test_package_release.py</code> — 7/7;
+  <code>package_release.py verify-version --version 1.3.0</code> — ok.</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -602,14 +609,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>d398689 2026-12-18 Bump source version to 1.3.0 and refresh README
-78f9aa9 2026-12-18 Record README review for docs handoff
-c98b882 2026-12-18 Record showcase benchmark verification
-451e36b 2026-12-18 [unapproved] Use List.pop declaration form in push/pop benchmark
-c68bf96 2026-12-18 docs: standalone tutorial build + LG-NUM-004 and List.pop() updates
-acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
-1742590 2026-12-18 Support List.pop() in fallible declarations
-a8fc668 2026-12-18 Document pop declaration gap on dashboard</pre>
+<pre>1576bcc 2026-12-18 Update syntax highlighting checks for removed percent operator
+6bd9df9 2026-12-18 Prepare 1.3.0 preview release notes and installer URLs
+5742573 2026-12-18 docs: version 1.3.0 + Skadi.toml manifest reference
+8bf7e64 2026-12-18 Set release workflow default to 1.3.0
+f57b753 2026-12-18 Update installer help version example
+2dad373 2026-12-18 Record 1.3.0 version and docs handoff
+d398689 2026-12-18 Bump source version to 1.3.0 and refresh README
+78f9aa9 2026-12-18 Record README review for docs handoff</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

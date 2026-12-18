@@ -53,10 +53,10 @@ README обновлён в `d398689`; исходники и `README.md` тепе
   возможностей; добавлены checked Unicode backend, диагностики
   `file:line:col`, `List.pop()` declaration form, numeric note про `/`, `div`,
   `mod`, VS Code syntax extension.
-- [x] `README.md`: published-release caveat сохранён; installer URLs пока
-  указывают на фактически опубликованный `v1.2.0-rc.4`.
-- [ ] `docs/`, `docs-en/`, `tools/skadi-cli/README.md`, `CHANGELOG.md`,
-  `scripts/release/README.md`: обновить версию `1.2.0-rc.4` -> `1.3.0` там,
-  где речь о текущих исходниках. Installer URLs оставить на опубликованном
-  `v1.2.0-rc.4`, пока тег `v1.3.0` не выпущен; CHANGELOG добавить запись
-  `1.3.0`.
+- [x] `README.md`: installer URLs переведены на `v1.3.0`; сохранён preview-
+  caveat: ссылки работают после публикации тега/ассетов `v1.3.0`.
+- [x] `docs/`, `docs-en/`, `tools/skadi-cli/README.md`, `CHANGELOG.md`,
+  `scripts/release/README.md`: версия обновлена на `1.3.0`; добавлена запись
+  `CHANGELOG [1.3.0]`, включая preview scope и known limitations.
+- [ ] Осталось только опубликовать тег `v1.3.0` и release assets; installer
+  URLs после этого станут рабочими.

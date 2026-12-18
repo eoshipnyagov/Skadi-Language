@@ -1,9 +1,12 @@
 # code-agent
 
-**Updated:** 2026-12-18 23:55
-**Now:** Версия исходников поднята до `v1.3.0` (`d398689`), README обновлён;
-`cargo check` и CLI unit tests зелёные; docs-агент обновит версии в docs.
+**Updated:** 2026-12-19 00:55
+**Now:** 1.3.0 preview release candidate готов: `full-test-11`, docs/packaging
+и showcase gates зелёные; осталось влить ветку в master, поставить tag и
+опубликовать release assets.
 **Done:**
+- release prep: `CHANGELOG [1.3.0]`, installer URLs на 1.3.0, release
+  workflow default 1.3.0, syntax highlighting fix, docs/mkdocs green;
 - `README.md`/`Cargo.toml`/`Cargo.lock`: `v1.3.0`; README консолидирован,
   добавлены Unicode backend, diagnostics, List.pop declaration form, VS Code
   extension; installer URLs оставлены на published `v1.2.0-rc.4`;

@@ -91,3 +91,11 @@ UX-находки и быстрые исправления — в
   README. `cargo check --workspace --all-targets` зелёный;
   `cargo test -p skadi-cli --bins` — 111+111 тестов зелёные. Полный suite
   после metadata-bump не перезапускался; `full-test-10` зелёный до него.
+- 2026-12-18/19: release-prep gates на `6bd9df9`/`1576bcc`:
+  `cargo test --workspace --locked` — **exit 0** (`target/full-test-11.log`);
+  `cargo fmt --all --check` — зелёный;
+  `cargo clippy --workspace --all-targets -- -D warnings` — зелёный;
+  `check_docs_consistency.py` — 174 Markdown / 146 routes / 107 builtins;
+  `sync_docs_site.py` + `mkdocs build --strict` — зелёные;
+  `test_syntax_highlighting.py` — 6/6; `test_package_release.py` — 7/7;
+  `package_release.py verify-version --version 1.3.0` — ok.
