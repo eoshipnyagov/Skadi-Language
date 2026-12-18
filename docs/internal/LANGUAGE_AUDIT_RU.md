@@ -385,6 +385,8 @@ Python-трио.** *(дизайн-вопрос)*
 `%` sign divisor, `/` true division) нет. `//` нельзя использовать как
 оператор в Skadi: это начало строкового комментария; `div`/`mod` — естественные
 слова для Python-трио, но менять их семантику нужно отдельным решением/RFC.
+Отмечено как **важный техдолг LG-NUM-004**; блокирует заморозку числового
+контракта.
 
 ### T — пробелы тестов
 
@@ -423,7 +425,7 @@ Python-трио.** *(дизайн-вопрос)*
 | B6 | N6 negative exponent | document | compile-time/runtime правило |
 | B7 | N7 fixed literal arithmetic | document | примеры |
 | B8 | T1–T7 | add tests | `numeric_audit`; остальные по мере решений |
-| B9 | N9 div/true division | needs RFC | решить Python-трио vs C-усечение |
+| B9 | N9 div/true division | **important tech debt** | LG-NUM-004; нужен RFC |
 
 ## 8. Итог по сегменту
 

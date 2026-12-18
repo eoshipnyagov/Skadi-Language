@@ -124,3 +124,8 @@
   (LG-ERR-017, `tests/return_error_contracts.rs`). Остальные находки
   (direct call, constant, field/index assignment, shadowing, ErrorInfo surface)
   записаны с решениями в аудите.
+- 2026-12-18: числовая семантика `/`/`div`/`mod` отмечена как важный техдолг
+  LG-NUM-004 (нужен RFC; текущая C-подобная модель не совпадает с
+  предполагаемым Python-трио). Создан
+  [STABLE_RELEASE_READINESS_RU.md](STABLE_RELEASE_READINESS_RU.md):
+  P0/P1/P2-блокеры стабильного релиза, stable scope, release gates.
