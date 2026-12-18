@@ -23,6 +23,15 @@
   `flockfile`, ESP-IDF — существующий mutex), чтобы два task не склеивали
   checksum-строки. Это исправляет падение `canvas_batch_probe`; изменение
   поведение вывода под concurrency, не согласовано.
+- `827a25c` `[unapproved] Update loop-lifecycle test for allowed handler
+  break`. `new File ... on error { break }` теперь допустим после
+  LG-ERG-013; тест проверяет оставшееся ограничение Channel-in-loop и
+  фиксирует разрешённый break.
+- `9466c58` `[unapproved] Fix BOM handling, subcommand help and project
+  template`. Лексер пропускает ведущий UTF-8 BOM; `new/check/build/format/
+  doctor/target/embedded/tui --help` печатают общую справку и не создают
+  проект; шаблон `skadi new` проходит `format --check`; VS Code grammar
+  больше не подсвечивает удалённый `%`.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
