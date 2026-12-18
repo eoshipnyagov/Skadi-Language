@@ -194,10 +194,10 @@ fn parse_status(bytes: &[u8]) -> Vec<GitChange> {
         let index = entry[0] as char;
         let worktree = entry[1] as char;
         let mut path = display(&String::from_utf8_lossy(&entry[3..]));
-        if matches!(index, 'R' | 'C') || matches!(worktree, 'R' | 'C') {
-            if let Some(original) = entries.next() {
-                path = format!("{} -> {path}", display(&String::from_utf8_lossy(original)));
-            }
+        if (matches!(index, 'R' | 'C') || matches!(worktree, 'R' | 'C'))
+            && let Some(original) = entries.next()
+        {
+            path = format!("{} -> {path}", display(&String::from_utf8_lossy(original)));
         }
         changes.push(GitChange {
             index,

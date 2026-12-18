@@ -750,11 +750,11 @@ impl App {
             return Ok(());
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-            if let Some(pending) = &self.pending {
-                if !pending.cancelled.swap(true, Ordering::Relaxed) {
-                    self.status.text = "Cancelling... Ctrl+C again quits.".into();
-                    return Ok(());
-                }
+            if let Some(pending) = &self.pending
+                && !pending.cancelled.swap(true, Ordering::Relaxed)
+            {
+                self.status.text = "Cancelling... Ctrl+C again quits.".into();
+                return Ok(());
             }
 
             if let Some(session) = &self.debug.session {
@@ -977,15 +977,12 @@ impl App {
                 _ => {}
             }
         }
-        match key.code {
-            KeyCode::Char('q') => {
-                if let Some(session) = &self.debug.session {
-                    let _ = session.terminate();
-                }
-                self.should_quit = true;
-                return Ok(());
+        if let KeyCode::Char('q') = key.code {
+            if let Some(session) = &self.debug.session {
+                let _ = session.terminate();
             }
-            _ => {}
+            self.should_quit = true;
+            return Ok(());
         }
 
         match key.code {
@@ -3233,17 +3230,16 @@ fn render_build_run(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 .last_action
                 .as_ref()
                 .is_some_and(|a| matches!(a.name.as_str(), "build" | "run" | "debug"))
+            && let Some(build) = &app.last_build
         {
-            if let Some(build) = &app.last_build {
-                lines.push(Line::from(format!(
-                    "Executable (last successful build): {}",
-                    build.exe_path.display()
-                )));
-                lines.push(Line::from(format!(
-                    "Debug map: {}",
-                    build.debug_map_path.display()
-                )));
-            }
+            lines.push(Line::from(format!(
+                "Executable (last successful build): {}",
+                build.exe_path.display()
+            )));
+            lines.push(Line::from(format!(
+                "Debug map: {}",
+                build.debug_map_path.display()
+            )));
         }
         let offset = if app.output_follow {
             lines
