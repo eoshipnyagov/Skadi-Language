@@ -33,6 +33,16 @@ fn find_c_compiler() -> Option<&'static str> {
         .copied()
 }
 
+fn canvas_window_supported() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    Command::new("pkg-config")
+        .args(["--exists", "sdl3"])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn compile_and_run(compiler: &str, c_source: &str) -> std::process::Output {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -191,6 +201,9 @@ output("ok")
 
 #[test]
 fn window_input_preserves_fast_edges_and_resets_them_next_frame() {
+    if !canvas_window_supported() {
+        return;
+    }
     let Some(compiler) = find_c_compiler() else {
         eprintln!("Skipping input frame e2e: no C compiler in PATH.");
         return;

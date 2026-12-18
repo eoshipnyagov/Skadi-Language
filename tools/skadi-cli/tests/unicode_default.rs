@@ -50,6 +50,16 @@ fn compiler() -> bool {
     })
 }
 
+fn canvas_windows_available() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    Command::new("pkg-config")
+        .args(["--exists", "sdl3"])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 #[test]
 fn default_cli_composes_unicode_text_and_preserves_failed_symbol_conversions() {
     let workspace = Workspace::new();
@@ -621,6 +631,9 @@ fn canvas_input_example_builds_through_default_cli_and_headless_key_program_runs
     success(&cli(&workspace.0, &["check"]));
     if !compiler() {
         assert!(std::env::var_os("SKADI_REQUIRE_NATIVE_TESTS").is_none());
+        return;
+    }
+    if !canvas_windows_available() {
         return;
     }
     success(&cli(&workspace.0, &["build"]));

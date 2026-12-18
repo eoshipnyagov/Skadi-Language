@@ -73,6 +73,16 @@ fn host_compiler_ready() -> bool {
     })
 }
 
+fn canvas_window_ready() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    Command::new("pkg-config")
+        .args(["--exists", "sdl3"])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 #[test]
 fn experimental_canvas_batch_runs_through_cli() {
     if !host_compiler_ready() {
@@ -301,7 +311,7 @@ fn canvas_input_showcase_checks_formats_and_builds_through_cli() {
             stderr_text(&result)
         );
     }
-    if host_compiler_ready() {
+    if host_compiler_ready() && canvas_window_ready() {
         let build = run_cli(&project, &["build"]);
         assert!(
             build.status.success(),

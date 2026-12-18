@@ -78,6 +78,16 @@ pub fn compiler() -> Option<String> {
     result
 }
 
+pub fn canvas_window_supported() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    Command::new("pkg-config")
+        .args(["--exists", "sdl3"])
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 pub fn build(cc: &str, source: &str, workspace: &Path, flags: &[&str]) -> Result<PathBuf, String> {
     let c = workspace.join("case.c");
     let exe = workspace.join(if cfg!(windows) { "case.exe" } else { "case" });

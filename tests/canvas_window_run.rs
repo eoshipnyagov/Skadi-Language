@@ -10,7 +10,9 @@ fn generate(source: &str) -> Result<String, String> {
 fn drawing_task_api_validates_callback_and_ownership() {
     let source = include_str!("../examples/canvas-task/src/main.skd");
     let c = generate(source).unwrap();
-    if let Some(cc) = support::compiler() {
+    if let Some(cc) = support::compiler()
+        && support::canvas_window_supported()
+    {
         let workspace = support::Workspace::new();
         let flags = if cfg!(windows) {
             vec!["-O2", "-lgdi32", "-luser32"]

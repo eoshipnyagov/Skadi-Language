@@ -60,7 +60,9 @@ fn generated_skadi_batch_matches_sequential_without_a_window() {
         include_bytes!("../examples/canvas-playground/assets/atlas.rgba"),
     )
     .unwrap();
-    let baseline = support::build(&cc, &c, &workspace.0, &["-O0"]).unwrap();
+    // Compare the batch and sequential renderers at the same optimization
+    // level; pixel checksums are not a cross-compiler-flags contract.
+    let baseline = support::build(&cc, &c, &workspace.0, &["-O2"]).unwrap();
     let baseline = support::execute(&baseline, &workspace.0, &[], "");
     assert!(
         baseline.status.success(),

@@ -82,7 +82,9 @@ fn open_and_show_use_the_existing_window_contract() {
     assert!(c.contains("sk_window_try_open("));
     assert!(c.contains("sk_window_present("));
     assert!(c.contains("#include <SDL3/SDL.h>"));
-    if let Some(cc) = support::compiler() {
+    if let Some(cc) = support::compiler()
+        && support::canvas_window_supported()
+    {
         let workspace = support::Workspace::new();
         let flags = if cfg!(windows) {
             vec!["-O2", "-lgdi32", "-luser32"]

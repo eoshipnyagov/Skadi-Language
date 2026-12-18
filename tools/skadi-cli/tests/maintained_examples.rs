@@ -51,6 +51,7 @@ fn maintained_projects_check_build_and_run_with_default_cli() {
     let Some(cc) = support::compiler() else {
         return;
     };
+    let canvas_windows = support::canvas_window_supported();
     let root = root();
     let projects = [
         ("c-abi", Some("Calibrated reading:")),
@@ -69,6 +70,9 @@ fn maintained_projects_check_build_and_run_with_default_cli() {
         ("error-details", Some("UserError(1)")),
     ];
     for (name, expected) in projects {
+        if !canvas_windows && matches!(name, "canvas-input" | "canvas-text") {
+            continue;
+        }
         let workspace = support::Workspace::new();
         let project = if name == "packages/app" {
             copy_project(&root.join("examples/packages"), &workspace.0);
@@ -108,6 +112,7 @@ fn tutorial_programs_run_and_sort_independent_unicode_snapshots() {
     let Some(cc) = support::compiler() else {
         return;
     };
+    let canvas_windows = support::canvas_window_supported();
     let root = root();
     for entry in fs::read_dir(root.join("examples/tutorial")).unwrap() {
         let source = entry.unwrap().path();
@@ -119,6 +124,9 @@ fn tutorial_programs_run_and_sort_independent_unicode_snapshots() {
         // This interactive tutorial waits for the user to close its window.
         // Compile it here, as with the maintained Canvas projects above.
         if name == "t04-canvas-hello.skd" {
+            if !canvas_windows {
+                continue;
+            }
             let project = workspace.0.join("canvas-tutorial");
             success(cli(&workspace.0, &["new", "canvas-tutorial"], ""), name);
             fs::copy(&source, project.join("src/main.skd")).unwrap();

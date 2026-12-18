@@ -295,6 +295,9 @@ fn unicode_window_example_compiles_with_the_presenter() {
     let program = support::frontend(include_str!("../examples/canvas-text/src/main.skd")).unwrap();
     let c = v01::codegen::transpile_unicode_carrier_slice(&program, Default::default()).unwrap();
     assert!(c.contains("StretchDIBits"));
+    if !support::canvas_window_supported() {
+        return;
+    }
     let Some(cc) = support::compiler() else {
         return;
     };
