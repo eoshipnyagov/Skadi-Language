@@ -270,17 +270,15 @@ output(wait third)
 
 #[test]
 fn existing_loop_lifecycle_restrictions_remain_explicit() {
-    for (source, code) in [
-        (
-            "while true { Channel(Int) values = channel(1)\nbreak }",
-            "SC-SEM-080",
-        ),
-        (
-            "while true { new File file = fs.open(\"missing.txt\", FileMode.Read) on error { break } }",
-            "SC-SEM-040",
-        ),
-    ] {
-        let error = support::frontend(source).unwrap_err();
-        assert!(error.contains(code), "{error}");
-    }
+    let error = support::frontend(
+        "while true { Channel(Int) values = channel(1)\nbreak }",
+    )
+    .unwrap_err();
+    assert!(error.contains("SC-SEM-080"), "{error}");
+    // Handler loop control is allowed since LG-ERG-013; owning targets are
+    // covered by fallible_handler_loop_control.
+    support::frontend(
+        "while true { new File file = fs.open(\"missing.txt\", FileMode.Read) on error { break } }",
+    )
+    .expect("handler break is allowed");
 }
