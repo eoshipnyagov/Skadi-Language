@@ -8,4 +8,11 @@
 
 ## Журнал
 
-Пока пусто. Baseline: `cf164f1` (и checkpoint-коммит этого захода).
+- `26ff69c` `[unapproved] Update stale call-result field diagnostic test`.
+  Test ожидал ошибку `bind the call result` для `make().x`, но read-only
+  FieldAccess теперь разрешён для value-only полей. Тест переведён на owning
+  поле `Text` и актуальный текст диагностики. Откат: вернуть старый тест;
+  поведение компилятора не менялось.
+- `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
+  до этого — `cf164f1`.
+
