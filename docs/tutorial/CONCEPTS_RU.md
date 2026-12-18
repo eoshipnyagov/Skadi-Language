@@ -20,8 +20,8 @@
 | T02 | Терминал, команда, флаг, аргумент, рабочий каталог, путь; shell-команда `cd` | Запуск программы | `#terminal #commands #paths` |
 | T03 | Редактор, расширение файла, установка; CLI `doctor` | Команды и рабочий каталог | `#setup #editor #cli` |
 | T04 | Кратко: оператор, переменная, тип (`Int/Float/Bool/Text`); `+ - = ==`; вызов, аргумент, текстовый литерал, порядок инструкций; `input/output`, `new Text`, CLI `quick-run` | Файл и команда запуска | `#first-program #console #text #variables #expressions` |
-| T05 | Подробный разбор объявления и присваивания; числовой и логический литерал; `true/false` | Имя, значение, тип, `new`, `Int/Float/Bool/Text`, `=`, вывод значения | `#variables #types #literals` |
-| T06 | Длина текста и поиск; `len`, `concat`, `contains`; байты и UTF-8 как ограничение измерения | `Text`, литерал, ввод и вывод | `#text #console #encoding` |
+| T05 | Подробный разбор объявления и присваивания; числовой и логический литерал; бит и байт; `true/false` | Имя, значение, тип, `new`, `Int/Float/Bool/Text`, `=`, вывод значения | `#variables #types #literals` |
+| T06 | Длина текста и поиск; `len`, `concat`, `contains`, `byte_len`; скаляры и байты | `Text`, литерал, ввод и вывод | `#text #console #encoding` |
 | T07 | Выражение, приоритет, скобки; `* / div mod`, `!= < > <= >=` | Первое знакомство с арифметикой и сравнением (`+ - ==`), присваивание и числовые типы | `#expressions #arithmetic #comparison` |
 | T08 | Условие, ветвь, блок; `if`, `else`, `and`, `or`, `not` | Логическое значение и сравнение | `#conditions #branching #logic` |
 | T09 | Повторение, счётчик, условие завершения; `while` | `if`, изменение переменной, блок | `#loops #termination` |
@@ -43,7 +43,7 @@
 | T25 | Анализ, отладка, точка остановки; CLI `format/analyze/debug/tui` | Чтение диагностики и проверка поведения | `#tooling #debugging #diagnostics` |
 | T26 | Единицы измерения и прикладная математика; `Time/Duration/ByteSize/Angle`, векторы | Арифметика, точность, выбор типа | `#math #units #vectors` |
 | T27 | Бит, маска, сдвиг; семейство `bit*` | Fixed-width числа и модель состояний | `#bits #numeric-width` |
-| T28 | Регион, размещение, очистка; `Memory`, `place in`, `clear`, experimental `allow grow/drop` | Время жизни, бюджет памяти | `#memory #regions #resources` |
+| T28 | Регион, размещение, очистка; `Memory`, `place in`, `reset`, experimental `allow grow` | Время жизни, бюджет памяти | `#memory #regions #resources` |
 | T29 | Задача, канал, кооперативная остановка, ограниченное ожидание; `Task/Channel`, `run/wait` | Владение, ошибки, интервалы | `#concurrency #channels #cancellation` |
 | T30 | Framebuffer, координаты, цвет, фигура; `Canvas`, `checksum` | Математика и модель данных | `#canvas #graphics #coordinates` |
 | T31 | Окно, кадр, снимок ввода; `Window`, `Input`, `Key` | Canvas, ресурс, отзывчивость цикла | `#window #input #frames` |

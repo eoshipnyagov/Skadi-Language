@@ -1,0 +1,189 @@
+/* ============================================================
+   Тема учебника: «наши стили» + дружелюбная палитра.
+   Все акцентные цвета одной насыщенности (S = 60%), разные тона.
+   База (шрифты, прямые углы, таблицы) — как у справочника.
+   ============================================================ */
+:root {
+  --sat: 60%;
+
+  --ink: #26292e;
+  --muted: #6b7280;
+  --line: #e4e7ec;
+  --row: #eef0f3;
+  --bg: #fbfbfc;
+  --code-bg: #f3f4f6;
+
+  --accent:      hsl(175, var(--sat), 38%);   /* teal — основной, не Material-синий */
+  --accent-soft: hsl(175, var(--sat), 95%);
+  --accent-hover:hsl(175, var(--sat), 92%);
+  --green:       hsl(150, var(--sat), 36%);
+  --green-soft:  hsl(150, var(--sat), 95%);
+  --amber:       hsl(38,  var(--sat), 48%);
+  --amber-soft:  hsl(38,  var(--sat), 95%);
+  --violet:      hsl(265, var(--sat), 52%);
+  --violet-soft: hsl(265, var(--sat), 96%);
+}
+
+/* Перебить индиго и цветовую подсветку кода из Material:
+   всё в нашу палитру (одна насыщенность). */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1c1e22;
+  --md-primary-fg-color--light: #2e3138;
+  --md-primary-fg-color--dark: #0f1013;
+  --md-primary-bg-color: #ffffff;
+  --md-accent-fg-color: hsl(175, 60%, 38%);
+  --md-accent-fg-color--transparent: hsl(175, 60%, 38%, 0.1);
+  --md-accent-bg-color: #ffffff;
+
+  --md-default-fg-color: #26292e;
+  --md-default-fg-color--light: #6b7280;
+  --md-default-fg-color--lighter: #9aa1ab;
+  --md-default-fg-color--lightest: #eef0f3;
+  --md-default-bg-color: #fbfbfc;
+
+  --md-code-fg-color: #26292e;
+  --md-code-bg-color: #f3f4f6;
+  --md-code-hl-color: hsl(175, 60%, 92%);
+  --md-code-hl-number-color: hsl(265, 60%, 52%);
+  --md-code-hl-special-color: hsl(38, 60%, 48%);
+  --md-code-hl-function-color: hsl(38, 60%, 48%);
+  --md-code-hl-constant-color: hsl(175, 60%, 38%);
+  --md-code-hl-keyword-color: hsl(175, 60%, 38%);
+  --md-code-hl-string-color: hsl(150, 60%, 36%);
+  --md-code-hl-name-color: #26292e;
+  --md-code-hl-operator-color: #6b7280;
+  --md-code-hl-punctuation-color: #6b7280;
+  --md-code-hl-comment-color: #9aa1ab;
+  --md-code-hl-generic-color: #26292e;
+  --md-code-hl-variable-color: #26292e;
+}
+
+body { background: var(--bg); }
+
+/* ---- typography: slab headings, heavy weight, clean body ---- */
+.md-typeset {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.md-typeset h5 {
+  font-family: "Roboto Slab", "Noto Serif", Georgia, serif;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.md-typeset code {
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;
+  background: var(--code-bg);
+  border-radius: 0;
+}
+.md-typeset pre {
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  border-radius: 0;
+}
+
+/* ---- links ---- */
+.md-typeset a { color: var(--accent); }
+.md-typeset a:hover { text-decoration: underline; }
+
+/* ---- tables: thin row separators ---- */
+.md-typeset table {
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+}
+.md-typeset table th {
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom: 2px solid var(--accent);
+  padding: 0.6rem 0.85rem;
+}
+.md-typeset table td {
+  border-bottom: 1px solid var(--row);
+  padding: 0.6rem 0.85rem;
+}
+.md-typeset table tr:last-child td { border-bottom: none; }
+
+/* ---- direct corners everywhere ---- */
+.md-typeset pre,
+.md-typeset table,
+.md-typeset .admonition,
+.md-typeset details,
+.md-typeset summary,
+.md-typeset code,
+.md-typeset .tabbed-labels > label {
+  border-radius: 0 !important;
+}
+
+/* ---- collapsible blocks: friendly, keep the chevron ---- */
+.md-typeset details {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  margin: 0.9rem 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: inherit;
+  box-shadow: none;
+}
+.md-typeset details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.85rem;
+  margin: 0;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--accent);
+  list-style: none;
+  background: none;
+  font-size: inherit;
+}
+.md-typeset details > summary::-webkit-details-marker { display: none; }
+.md-typeset details > summary::before {
+  content: "▸";
+  font-size: 0.85em;
+  color: var(--accent);
+  transition: transform 0.15s ease;
+}
+.md-typeset details[open] > summary::before { transform: rotate(90deg); }
+.md-typeset details > summary:hover { background: var(--accent-hover); }
+.md-typeset details > *:not(summary) {
+  margin-left: 0.85rem;
+  margin-right: 0.85rem;
+}
+.md-typeset details[open] > *:not(summary):last-child { margin-bottom: 0.85rem; }
+
+/* Убрать тонкий «карандашик»-скроллбар Material: толще и нейтральнее. */
+.md-sidebar__scrollwrap,
+.md-typeset pre > code,
+.md-search__scrollwrap,
+.md-tooltip2__inner {
+  scrollbar-width: auto;
+  scrollbar-color: var(--muted) transparent;
+}
+.md-sidebar__scrollwrap::-webkit-scrollbar,
+.md-typeset pre > code::-webkit-scrollbar,
+.md-search__scrollwrap::-webkit-scrollbar,
+.md-tooltip2__inner::-webkit-scrollbar {
+  width: 0.55rem;
+  height: 0.55rem;
+}
+.md-sidebar__scrollwrap::-webkit-scrollbar-thumb,
+.md-typeset pre > code::-webkit-scrollbar-thumb,
+.md-search__scrollwrap::-webkit-scrollbar-thumb,
+.md-tooltip2__inner::-webkit-scrollbar-thumb {
+  background-color: var(--muted);
+  border-radius: 0;
+}
+.md-sidebar__scrollwrap::-webkit-scrollbar-thumb:hover,
+.md-typeset pre > code::-webkit-scrollbar-thumb:hover,
+.md-search__scrollwrap::-webkit-scrollbar-thumb:hover,
+.md-tooltip2__inner::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent);
+}

@@ -34,10 +34,11 @@ File/Path/fs, Time/Duration/Angle/Vec, затем Memory, Task/Channel, Canvas.
 
 ## 3. P0 — блокеры стабильного релиза
 
-1. **Numeric contract (LG-NUM-004).** Решить `/` vs `div` vs `mod`:
-   true division, floor division, remainder; результат `/` для целых;
-   mixed numeric rules; Float `div`/`mod`. Без этого числовая поверхность
-   не может быть заморожена.
+1. **Numeric contract (LG-NUM-004).** Решено: текущая C-подобная модель
+   сохраняется — `/` type-directed (Int/fixed-width усекает к нулю, Float
+   полное деление), `div` — явное имя целочисленного деления, `mod` — остаток;
+   смысл `div` задокументирован в numeric-types. Остаются открытыми N3/N4/N6/N7
+   (mixed numeric, zero divisor, exponent, fixed-width literal).
 2. **Stable/experimental map и один backend.** Unicode — основной backend;
    у legacy/reference и embedded должны быть явные границы. Нельзя, чтобы
    стабильная фича работала только на одном backend без пометки.

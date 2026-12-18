@@ -58,19 +58,20 @@ Neither function adds spaces; the required space is inside `"Hello, "`.
 A separate small program:
 
 ```skadi
-output(len("Петя"))
+output(len("Петя"), " | ", byte_len("Петя"))
 ```
 
-It prints `8` for four letters. Current `len(Text)` counts UTF-8 bytes.
-For `Petya`, byte and letter counts coincide; for `Петя`, they do not.
-Do not use this measurement as a universal letter count.
+It prints `4 | 8`. `len(Text)` counts Unicode scalars — four for `Петя`.
+`byte_len(Text)` counts UTF-8 bytes — two per Cyrillic letter.
+For `Petya` both are `5`. Do not use `len` as a universal visible-character
+count: some characters span several scalars.
 
 <details markdown="1">
 <summary>A Little More About Text</summary>
 
 Search is case-sensitive: `"Petya"` and `"petya"` differ.
 `find` locates a fragment and `slice` extracts part of text.
-Their indices are byte-based too; text-processing tasks will need these details.
+Their indices count scalars; text-processing tasks will need these details.
 
 </details>
 

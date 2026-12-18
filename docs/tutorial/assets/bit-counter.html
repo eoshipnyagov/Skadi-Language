@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Счётчик битов</title>
+<style>
+  :root { --ink: #000; --muted: #888; }
+  * { box-sizing: border-box; }
+  body {
+    max-width: 300px; margin: 0 auto; padding: 14px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink); background: #fff;
+    -webkit-user-select: none; user-select: none;
+  }
+  .title { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
+  .bits { display: flex; gap: 8px; }
+  .bit { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .weight { font: 12px ui-monospace, monospace; color: var(--muted); }
+  .cell {
+    width: 54px; height: 54px;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid var(--ink);
+    font: 700 22px ui-monospace, monospace;
+    background: #fff; color: var(--ink);
+    cursor: pointer;
+  }
+  .cell.on { background: var(--ink); color: #fff; }
+  .idx { font: 11px ui-monospace, monospace; color: var(--muted); }
+  .controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .controls .readout { margin: 0; flex: 1; text-align: center; }
+  button {
+    width: 40px; height: 40px;
+    font: 700 20px ui-monospace, monospace;
+    border: 2px solid var(--ink);
+    background: #fff; color: var(--ink);
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #f0f0f0; }
+  button:active:not(:disabled) { background: var(--ink); color: #fff; }
+  button:disabled { opacity: 0.3; cursor: default; }
+  .readout { font: 700 18px ui-monospace, monospace; }
+  .sum { margin-top: 4px; font: 14px ui-monospace, monospace; color: #333; }
+  .hint { margin-top: 8px; font: 13px sans-serif; color: #555; }
+</style>
+</head>
+<body>
+  <p class="title">Счётчик битов</p>
+  <div class="bits" id="bits"></div>
+  <div class="controls">
+    <button id="dec" aria-label="уменьшить на один">−</button>
+    <p class="readout" id="readout"></p>
+    <button id="inc" aria-label="увеличить на один">+</button>
+  </div>
+  <p class="sum" id="sum"></p>
+  <p class="hint" id="hint"></p>
+  <script>
+    const N = 4;
+    const state = new Array(N).fill(0); // index 0 = leftmost (most significant) bit
+    const bitsEl = document.getElementById("bits");
+    const readoutEl = document.getElementById("readout");
+    const sumEl = document.getElementById("sum");
+    const hintEl = document.getElementById("hint");
+    const decBtn = document.getElementById("dec");
+    const incBtn = document.getElementById("inc");
+
+    for (let i = 0; i < N; i++) {
+      const weight = Math.pow(2, N - 1 - i);
+      const bit = document.createElement("div");
+      bit.className = "bit";
+
+      const weightEl = document.createElement("div");
+      weightEl.className = "weight";
+      weightEl.textContent = weight;
+
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.textContent = "0";
+      cell.setAttribute("role", "button");
+      cell.setAttribute("aria-label", "бит " + (N - 1 - i) + ", вес " + weight);
+
+      const idxEl = document.createElement("div");
+      idxEl.className = "idx";
+      idxEl.textContent = "бит " + (N - 1 - i);
+
+      cell.addEventListener("click", () => {
+        state[i] = state[i] ? 0 : 1;
+        render();
+      });
+
+      bit.appendChild(weightEl);
+      bit.appendChild(cell);
+      bit.appendChild(idxEl);
+      bitsEl.appendChild(bit);
+    }
+
+    function getValue() {
+      let v = 0;
+      for (let i = 0; i < N; i++) v = v * 2 + state[i];
+      return v;
+    }
+
+    function setValue(v) {
+      v = Math.max(0, Math.min(Math.pow(2, N) - 1, v));
+      for (let i = N - 1; i >= 0; i--) {
+        state[i] = v % 2;
+        v = Math.floor(v / 2);
+      }
+      render();
+    }
+
+    incBtn.addEventListener("click", () => setValue(getValue() + 1));
+    decBtn.addEventListener("click", () => setValue(getValue() - 1));
+
+    function render() {
+      const value = getValue();
+      const cells = bitsEl.querySelectorAll(".cell");
+      const parts = [];
+      for (let i = 0; i < N; i++) {
+        const weight = Math.pow(2, N - 1 - i);
+        cells[i].textContent = state[i];
+        cells[i].classList.toggle("on", state[i] === 1);
+        if (state[i]) parts.push(weight);
+      }
+      readoutEl.textContent = value + " = " + state.join("");
+      sumEl.textContent = parts.length ? parts.join(" + ") + " = " + value : "0 = 0";
+      hintEl.textContent = N + " бита дают " + Math.pow(2, N) + " значений (от 0 до " + (Math.pow(2, N) - 1) + ").";
+      decBtn.disabled = value === 0;
+      incBtn.disabled = value === Math.pow(2, N) - 1;
+    }
+
+    render();
+  </script>
+</body>
+</html>

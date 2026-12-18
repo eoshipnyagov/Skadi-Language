@@ -224,7 +224,7 @@ is rejected. Use `return value` for success.
 |---|---|
 | Custom `danger fn` | [Functions](functions-errors.en.md) and the example above |
 | `read`, `write`, `input`, `args`, `fs.list`, File methods | [I/O and files](io-files.en.md) |
-| `List.pop()` | [Lists](lists.en.md) |
+| `List.pop()` (declaration and assignment) | [Lists](lists.en.md) |
 | `split` | [Text and Path](text-path.en.md) |
 | Checked conversions `as_i*`, `as_u*`, `as_f32` | [Numeric types](numeric-types.en.md) |
 | Channel operations and bounded Task waits | [Channels](channels.en.md), [stop and timeouts](task-control.en.md) |

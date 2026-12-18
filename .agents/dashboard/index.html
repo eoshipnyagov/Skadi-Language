@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 22:57:00 · branch <code>docs/tutorial-draft</code> · HEAD <code>1742590</code></p>
+<p class="sub">Generated 2026-12-18 23:12:27 · branch <code>docs/tutorial-draft</code> · HEAD <code>acbd5b9</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -139,23 +139,23 @@ Text/record-элементы, loop-control и qualified places.</p>
 docs-агента — финальный docs consistency и проверки. LG-NUM-004 решён,
 LG-ERG-016 (packaging assets) остаётся.
 <strong>Waiting for:</strong> docs-agent (pending docs).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
-<p><strong>Updated:</strong> 2026-12-18 18:52
-<strong>Now:</strong> Pending-пункты внесены; закоммичено и запушено. Осталось numeric N3–N8
-(ждёт LG-NUM-004).
+<p><strong>Updated:</strong> 2026-12-18 23:10
+<strong>Now:</strong> Хендофф по LG-NUM-004 и <code>List.pop()</code> внесён; пайплайн зелёный.
 <strong>Done:</strong>
-- 33 пользовательские reference-страницы переведены в новый формат
-  (hero/meta/сводка/«зачем»/карточки/spoiler/термин). Источник правды —
-  <code>docs/internal/REFERENCE_PAGE_GUIDELINE_RU.md</code>; провенанс в 33 страницах.
-- Тема <code>docs/assets/skadi-theme.css</code>: компоненты + plain-text к 14–16px.
-- Оглавление: секция «Статус и совместимость», слияние <code>text-bytes</code> →
-  <code>text-path</code>, удаление «Темы справочника», правка ссылок RU/EN.
-- Pending docs внесены: STABLE_RELEASE_READINESS P0 item 3 (atan2/load_rgba8
-  закрыт), VS Code VSIX-инструкция, UTF-8 BOM, <code>--help</code> подкоманд, LSP → future.
+- LG-NUM-004: смысл <code>div</code> задокументирован в <code>SKADI_NUMERIC_TYPES_RU/EN</code>
+  (раздел «Деление: /, div и mod»); аудит N9/Q5/B9 в <code>LANGUAGE_AUDIT_RU.md</code>
+  и P0 item 1 в <code>STABLE_RELEASE_READINESS_RU.md</code> помечены решёнными.
+- <code>List.pop()</code> declaration-форма (<code>1742590</code>) задокументирована в
+  <code>SKADI_LISTS_RU/EN</code> и error-handling: изменяемый список, точный тип элемента,
+  terminating handler, оба backend'а.
+- <code>ca13bb7</code>: пример семантической ошибки в
+  <code>SKADI_TASK_MODEL_MVP_CONTRACT_RU.md</code> приведён к формату
+  <code>Semantic error at line N, col M</code> + <code>source: file:line:col</code>.
 - Пайплайн зелёный: <code>check_docs_consistency</code> passed, <code>mkdocs build --strict</code>
-  exit 0. Закоммичено <code>ae42dc4</code>, запушено в <code>origin/docs/tutorial-draft</code>.
-<strong>Next:</strong> numeric N3–N8 в <code>SKADI_NUMERIC_TYPES_RU/EN</code> (и quick reference) —
-  после решения LG-NUM-004 по <code>/</code>/<code>div</code>/<code>mod</code>.
-<strong>Waiting for:</strong> user — решение по LG-NUM-004.</p></div></article></div>
+  exit 0. Изменения не закоммичены.
+<strong>Next:</strong> N3/N4/N6/N7 (mixed numeric, zero divisor, exponent, fixed-width
+literal) — ждут решений; затем commit.
+<strong>Waiting for:</strong> user — решения по N3/N4/N6/N7.</p></div></article></div>
 
 <h2>Messages</h2>
 <article class="card"><h3>2026-12-18-2255-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
@@ -242,75 +242,41 @@ fallible-declaration. Нужно решить: добавить форму в я
 <p>Формат: дата, файл/раздел, что внести, почему, статус.</p>
 <h2>2026-12-18 — числовой аудит</h2>
 <blockquote>
-<p>Решение LG-NUM-004 принято: текущая C-подобная модель сохраняется, менять
-семантику <code>/</code>, <code>div</code>, <code>mod</code> не нужно. Нужно только объяснить смысл <code>div</code>.</p>
+<p>Решение LG-NUM-004 принято: текущая C-подобная модель сохраняется.</p>
 </blockquote>
 <ul>
-<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: объяснить, зачем нужен <code>div</code> при текущей
-  модели. Формулировка-основа:</li>
-<li><code>/</code> type-directed: для <code>Int</code>/fixed-width это целочисленное деление с
-    усечением к нулю, для <code>Float</code>/<code>f64</code> — полное деление;</li>
-<li><code>div</code> — явное имя для целочисленного деления; на целых он совпадает с <code>/</code>,
-    но выражает намерение и образует пару с <code>mod</code>; на <code>Float</code> следует <code>/</code>;</li>
-<li><code>mod</code> — остаток; <code>%</code> в языке нет, <code>//</code> — комментарий;</li>
-<li><code>div</code> не является вторым округлением и не меняет семантику <code>/</code>.</li>
+<li>[x] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: объяснён смысл <code>div</code> (раздел «Деление: /,
+  div и mod»): <code>/</code> type-directed, <code>div</code> — явное целочисленное деление, <code>mod</code> —
+  остаток, <code>%</code> нет, <code>//</code> — комментарий.</li>
 <li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: зафиксировать mixed numeric rules
   (N3), constant zero divisor vs runtime overflow (N4), negative integer
   exponent (N6), fixed-width literal arithmetic (N7), когда будут приняты
   решения.</li>
-<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: N8 — Float <code>div</code>/<code>mod</code> IEEE behavior
-  уже описано в текущих docs; проверить согласованность с решением LG-NUM-004.</li>
+<li>[x] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: N8 — Float <code>div</code>/<code>mod</code> IEEE behavior
+  согласован (раздел «Деление» + Python-таблица).</li>
 </ul>
 <h2>2026-12-18 — стабильный релиз</h2>
 <ul>
-<li>[ ] Внутренний документ готовности и LG-NUM-004: решение принято —
-  семантика сохраняется; обновить статус с «важный техдолг» на
-  «решено/оставить как есть», а в аудите N9/B9 зафиксировать объяснение <code>div</code>.
-  Docs-агенту нужна только эта правка.</li>
+<li>[x] <code>STABLE_RELEASE_READINESS_RU.md</code> P0 item 1: LG-NUM-004 помечен решённым
+  (модель сохраняется); аудит N9/Q5/B9 в <code>LANGUAGE_AUDIT_RU.md</code> помечены
+  решёнными.</li>
 <li>[x] <code>STABLE_RELEASE_READINESS_RU.md</code>, P0 item 3: <code>atan2</code>/<code>images.load_rgba8</code>
-  contract gap закрыт тестами (<code>builtin_contracts</code> 5/5); строку документа
-  обновил 2026-12-18 (пробел помечен закрытым, inventory gate зелёный).</li>
-<li>[ ] Внутренний аудит N9/LG-NUM-004 остаётся открытым; не считать numeric
-  сегмент закрытым до решения по <code>/</code>/<code>div</code>/<code>mod</code>.</li>
+  contract gap закрыт (<code>builtin_contracts</code> 5/5).</li>
+<li>[ ] Numeric-сегмент: N3/N4/N6/N7 остаются открытыми (не div/mod).</li>
 </ul>
 <h2>2026-12-18 — UX-находки</h2>
 <ul>
-<li>
-<p>[ ] После <code>ca13bb7</code> семантические ошибки показывают <code>line</code>/<code>col</code> и
-  <code>source: file:line:col</code>; проверить примеры в docs, где показан голый
-  <code>Semantic error:</code> (например, <code>SKADI_TASK_MODEL_MVP_CONTRACT_RU.md</code>), и при
-  необходимости обновить формат.</p>
-</li>
-<li>
-<p>[x] BOM: внесено в <code>SKADI_LANGUAGE_BASICS_RU.md</code> (раздел «Исходный файл и
-  выполнение»): ведущий UTF-8 BOM в начале файла допустим.</p>
-</li>
-<li>[x] VS Code: внесено в <code>SKADI_INSTALLATION_RU.md</code> (раздел «Редактор VS Code»):
-  сборка VSIX через <code>npx @vscode/vsce package --allow-missing-repository</code> и
-  установка <code>code --install-extension</code>.</li>
-<li>[x] TUI: интерактивный сценарий уже покрыт разделом TUI в
-  <code>SKADI_CLI_REFERENCE_RU.md</code>; новых багов не выявлено — отдельная правка не
-  нужна.</li>
-<li>[x] <code>--help</code>: внесено в <code>SKADI_CLI_REFERENCE_RU.md</code> (после таблицы команд):
-  <code>--help</code> у подкоманд печатает общую справку и не выполняет действие команды.</li>
-<li>[x] <code>skadi new</code> шаблон проходит <code>format --check</code> (исправлено кодом <code>9466c58</code>);
-  docs-правка не нужна.</li>
-<li>[x] LSP/VS Code diagnostics — помечено как будущий этап (раздел «Редактор
-  VS Code»; в <code>SKADI_CLI_REFERENCE_RU.md</code> уже есть «Что запланировано»).</li>
+<li>[x] <code>ca13bb7</code>: обновлён пример в <code>SKADI_TASK_MODEL_MVP_CONTRACT_RU.md</code> —
+  семантические ошибки теперь <code>Semantic error at line N, col M: ...</code> +
+  <code>source: file:line:col</code>.</li>
+<li>[x] BOM, VS Code, TUI, <code>--help</code>, <code>skadi new</code> format, LSP — внесены ранее.</li>
 </ul>
 <h2>2026-12-18 — pop() declaration form</h2>
 <ul>
-<li>[ ] <code>SKADI_LISTS_RU/EN</code> и error-handling: declaration-форма
-  <code>new Type value = values.pop() on error</code> теперь поддержана (<code>1742590</code>).
-  Описать:</li>
-<li>list должна быть изменяемой (локальная/<code>edit</code>, не <code>view</code>/<code>constant</code>);</li>
-<li>объявленный тип должен точно совпадать с типом элемента (не
-    приведения вроде <code>Int -&gt; Float</code>);</li>
-<li>handler обязан завершать путь (<code>return</code>/<code>return error</code>/<code>break</code>/<code>continue</code>),
-    binding в handler не виден и не создаётся при ошибке;</li>
-<li>поддержаны оба backend'а; assignment-форма <code>value = values.pop() on error</code>
-    остаётся.
-  Ранее docs описывали только assignment-форму; игра использовала declaration. </li>
+<li>[x] <code>SKADI_LISTS_RU/EN</code> и error-handling: declaration-форма
+  <code>new Type value = values.pop() on error</code> задокументирована (<code>1742590</code>):
+  изменяемый список, точный тип элемента, terminating handler, binding не
+  виден при ошибке, оба backend'а, assignment-форма остаётся.</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -571,14 +537,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>1742590 2026-12-18 Support List.pop() in fallible declarations
+<pre>acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
+1742590 2026-12-18 Support List.pop() in fallible declarations
 a8fc668 2026-12-18 Document pop declaration gap on dashboard
 06ea619 2026-12-18 Record game list-pop declaration gap
 c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
 59221a3 2026-12-18 Record final green full run
 7e22261 2026-12-18 Record docs example sync in dashboard
-de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
-8315f20 2026-12-18 Update dashboard after formatting and clippy</pre>
+de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

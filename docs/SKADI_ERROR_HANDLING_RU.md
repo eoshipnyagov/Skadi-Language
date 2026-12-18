@@ -114,8 +114,9 @@ danger fn checked_setting(Int raw) returns Int {
 <summary>Какие операции поддерживают on error</summary>
 
 Собственные `danger fn`; `read`/`write`/`input`/`args`/`fs.list`/методы File;
-`List.pop()`; `split`; проверяемые `as_i*`/`as_u*`/`as_f32`; Channel и ожидание Task
-с таймаутом; `memory(...)` и `place in …`. У каждой операции свой контракт отказа.
+`List.pop()` (объявление и присваивание); `split`; проверяемые `as_i*`/`as_u*`/`as_f32`;
+Channel и ожидание Task с таймаутом; `memory(...)` и `place in …`. У каждой операции
+свой контракт отказа.
 
 Для операции без результата можно явно написать `on error { pass }` — скрывает
 отказ от последующего кода; используйте, только когда результат не влияет на

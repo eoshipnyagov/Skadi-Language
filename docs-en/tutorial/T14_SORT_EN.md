@@ -34,7 +34,7 @@ them in that order. This is not sorting yet: first check that the data arrived.
 
 Our criterion is word length. `is_shorter(left, right)` returns `true`
 when the left word is shorter. Use words written in ASCII here:
-their byte counts equal their letter counts.
+their scalar and byte counts are equal.
 
 The pair pear, a is out of order: a is shorter than pear. Swapping them produces
 a, pear. A swap needs a temporary variable, `saved`, to preserve the first value
@@ -142,8 +142,9 @@ Set `count = 0`: there should be no prompts or result lines.
 
 The comparison uses strict `<`. Equal-length words do not swap, so their
 original relative order is preserved. This is called sort stability.
-For non-ASCII text, `len` counts UTF-8 bytes, not letters: we do not present
-this as sorting by character count.
+`len` counts Unicode scalars and `byte_len` counts UTF-8 bytes; visible
+characters (combining marks, emoji) can span several scalars, so we do not
+present this as sorting by visible-character count.
 
 </details>
 

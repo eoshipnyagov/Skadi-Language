@@ -131,8 +131,7 @@ Do not yet promise a beginner exercise that splits a line such as "Petya 13"
 into a name and numeric age: `input()` returns `Text`, and the current
 builtins do not provide a ready-made parser for that record and conversion
 of the age to `Int`. The initial task can use text responses and `Text`
-length. Length is byte-based, so a sorting example must account for UTF-8
-or use ASCII input.
+length (`len` counts Unicode scalars, `byte_len` counts UTF-8 bytes).
 
 ## Part 3. Intermediate Language
 
@@ -161,7 +160,7 @@ or use ASCII input.
 
 | # | Topic | Practical outcome |
 |---:|---|---|
-| <a id="t28"></a>[T28](#t28) | `Memory` regions | Allocate temporary data and understand `place in`, `clear`, and `allow grow/drop` boundaries |
+| <a id="t28"></a>[T28](#t28) | `Memory` regions | Allocate temporary data and understand `place in`, `reset`, and the `allow grow` boundary |
 | <a id="t29"></a>[T29](#t29) | `Task`, `Channel`, cancellation, and timed waits | Send readings between tasks and shut them down without lost handles or an endless wait |
 | <a id="t30"></a>[T30](#t30) | Headless Canvas: colors, shapes, lines, coordinates | Draw bars and a history graph to a framebuffer and check its `checksum()` |
 | <a id="t31"></a>[T31](#t31) | Windows window and input: `Window`, `Input`, frames and responsiveness | Present Canvas without blocking the message loop; read keyboard and mouse input |
@@ -194,7 +193,7 @@ it does not appear fully formed in the last lesson.
 
 - **Available in the current language:** the listed Skadi forms, CLI/TUI, the
   bounded C ABI, Canvas framebuffer, and Win32 Window/Input. Consult the
-  [language reference](SKADI_LANGUAGE_REFERENCE_EN.md) and
+  [language quick reference](SKADI_LANGUAGE_QUICK_REFERENCE_EN.md) and
   [CLI reference](SKADI_CLI_REFERENCE_EN.md) for precise contracts.
 - **Still to be written for this tutorial:** step-by-step lessons, executable
   examples, the multi-module project, and the OS metrics C adapters. A topic

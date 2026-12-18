@@ -86,9 +86,16 @@ Ordinary integer arithmetic checks overflow and division by zero and reports
 runtime code `SC-RT-350`. Intentional overflow is explicit through
 `wrapping_add/sub/mul/neg` and is available only for fixed-width integers.
 
-## Coming from Python
+## Division: /, div and mod
 
-Skadi has no `%` operator; use `mod`.
+`/` is type-directed: for `Int` and fixed-width integers it is integer division
+that truncates toward zero, for `Float`/`f64` it is full division. `div` is the
+explicit name for integer division: on integers it matches `/`, but expresses
+intent and pairs with `mod`; on `Float` it follows `/`. `mod` returns the
+remainder; there is no `%` operator, and `//` is a comment. `div` is not a second
+rounding and does not change the semantics of `/`.
+
+## Coming from Python
 
 | Python | Skadi | Note |
 |---|---|---|

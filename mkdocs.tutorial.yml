@@ -1,0 +1,51 @@
+site_name: Skadi — учебник (черновик)
+site_url: ""
+docs_dir: docs
+site_dir: site-tutorial
+use_directory_urls: false
+
+theme:
+  name: material
+  language: ru
+  palette:
+    - scheme: default
+      primary: black
+      accent: black
+
+extra_css:
+  - tutorial/assets/tutorial-theme.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - def_list
+  - footnotes
+  - tables
+  - pymdownx.superfences
+  - toc:
+      permalink: false
+
+nav:
+  - Маршрут: tutorial/README_RU.md
+  - Уроки:
+      - T01 — Где находится Skadi: tutorial/T01_ORIENTATION_RU.md
+      - T02 — Команды и каталоги: tutorial/T02_TERMINAL_RU.md
+      - T04 — Первая программа: tutorial/T04_FIRST_PROGRAM_RU.md
+      - T05 — Переменные и типы: tutorial/T05_VARIABLES_TYPES_RU.md
+      - T06 — Работа с текстом: tutorial/T06_TEXT_RU.md
+      - T07 — Выражения: tutorial/T07_EXPRESSIONS_RU.md
+      - T08 — Условия: tutorial/T08_CONDITIONS_RU.md
+      - T09 — Цикл while: tutorial/T09_WHILE_RU.md
+      - T10 — Списки и индексы: tutorial/T10_LISTS_RU.md
+      - T11 — Обход iterate as: tutorial/T11_ITERATE_RU.md
+      - T12 — Функции: tutorial/T12_FUNCTIONS_RU.md
+      - T13 — Декомпозиция: tutorial/T13_DECOMPOSITION_RU.md
+      - "T14 — Итог: сортировка": tutorial/T14_SORT_RU.md
+  - Памятка запуска: tutorial/RUNNING_RU.md
+  - Авторские материалы:
+      - Траектория: tutorial/TRAJECTORY_RU.md
+      - Скелет уроков: tutorial/OUTLINE_RU.md
+      - Карта понятий: tutorial/CONCEPTS_RU.md
+      - Заметки к вычитке: tutorial/REVIEW_NOTES_RU.md
+  - Тематический план: SKADI_TUTORIAL_RU.md

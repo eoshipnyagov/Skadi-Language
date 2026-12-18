@@ -39,6 +39,23 @@ empty list, terminate execution with `SC-RT-351`; they do not use `on error`.
 To append, use `push`
 rather than an index equal to the length.
 
+`pop()` supports two forms. Assignment `last = values.pop() on error { ... }`
+keeps the previous value on failure. Declaration
+`new ElementType last = values.pop() on error { ... }` creates the binding only
+on success: inside the handler `last` does not exist, so the handler must
+terminate the path (`return`/`return error`, or `break`/`continue` in a loop).
+The declared type must exactly match the element type — implicit conversions
+(`Int` → `Float`) are not performed. The list must be mutable: a local variable
+or `edit`, not `view`/`constant`.
+
+```skadi
+new Int List queue = [1, 2]
+new Int last = queue.pop() on error {
+    return 1
+}
+output(last) // 2
+```
+
 
 ## Iteration
 

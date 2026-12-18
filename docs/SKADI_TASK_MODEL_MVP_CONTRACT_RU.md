@@ -255,7 +255,8 @@ run worker()
 Например:
 
 ```text
-Semantic error: [SC-SEM-070] task handle ignored
+Semantic error at line 4, col 1: [SC-SEM-070] task handle ignored
+source: main.skd:4:1
 ```
 
 ```text

@@ -77,10 +77,10 @@ the lesson explains their roles.
 
 - **Before:** T05.
 - **Goal:** receive and construct a text result.
-- **Introduced:** text length and search; `len`, `concat`, `contains`. Briefly explain that `Text` length is measured in bytes.
+- **Introduced:** text length and search; `len`, `concat`, `contains`, `byte_len`. Briefly explain `len` (Unicode scalars) vs `byte_len` (bytes).
 - **Deepened:** `Text`, literals, console I/O. Tags: `#text #console #encoding`.
 - **Example:** read a name, store a complete greeting with `concat`, and print it, its length, and a search result.
-- **Counterexample:** counting bytes of Cyrillic text as letters; show actual `len` and its boundary.
+- **Counterexample:** taking `len` as a visible-character count; contrast scalars (`len`), bytes (`byte_len`), and visible characters.
 - **Exercise and outcome:** join two strings and explain constructing text versus printing several arguments.
 - **Boundary:** defer Unicode algorithms, numeric parsing, and memory management.
 

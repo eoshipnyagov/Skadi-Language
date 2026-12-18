@@ -19,7 +19,7 @@ syntax; `Int` and `Text` name types; `input` and `output` are builtins;
 | T03 | Editor, file extension, installation; CLI `doctor` | Commands and working directory | `#setup #editor #cli` |
 | T04 | Briefly: operator, variable, type (`Int/Float/Bool/Text`); `+ - = ==`; call, argument, text literal, statement order; `input/output`, `new Text`, CLI `quick-run` | File and launch command | `#first-program #console #text #variables #expressions` |
 | T05 | Detailed declaration and assignment; numeric and boolean literals; `true/false` | Name, value, type, `new`, `Int/Float/Bool/Text`, `=`, printing values | `#variables #types #literals` |
-| T06 | Text length and search; `len`, `concat`, `contains`; bytes and UTF-8 as a measurement boundary | `Text`, literals, console I/O | `#text #console #encoding` |
+| T06 | Text length and search; `len`, `concat`, `contains`, `byte_len`; scalars and bytes | `Text`, literals, console I/O | `#text #console #encoding` |
 | T07 | Expression, precedence, parentheses; `* / div mod`, `!= < > <= >=` | Initial arithmetic and comparison (`+ - ==`), assignment, numeric types | `#expressions #arithmetic #comparison` |
 | T08 | Condition, branch, block; `if`, `else`, `and`, `or`, `not` | Booleans and comparisons | `#conditions #branching #logic` |
 | T09 | Repetition, counter, termination condition; `while` | `if`, updating a variable, blocks | `#loops #termination` |
@@ -41,7 +41,7 @@ syntax; `Int` and `Text` name types; `input` and `output` are builtins;
 | T25 | Analysis, debugging, breakpoint; CLI `format/analyze/debug/tui` | Reading diagnostics and checking behavior | `#tooling #debugging #diagnostics` |
 | T26 | Measurement units and applied math; `Time/Duration/ByteSize/Angle`, vectors | Arithmetic, precision, choosing types | `#math #units #vectors` |
 | T27 | Bit, mask, shift; `bit*` family | Fixed-width numbers and state models | `#bits #numeric-width` |
-| T28 | Region, placement, clearing; `Memory`, `place in`, `clear`, experimental `allow grow/drop` | Lifetime and memory budgets | `#memory #regions #resources` |
+| T28 | Region, placement, clearing; `Memory`, `place in`, `reset`, experimental `allow grow` | Lifetime and memory budgets | `#memory #regions #resources` |
 | T29 | Task, channel, cooperative cancellation, bounded waits; `Task/Channel`, `run/wait` | Ownership, errors, intervals | `#concurrency #channels #cancellation` |
 | T30 | Framebuffer, coordinate, color, shape; `Canvas`, `checksum` | Math and data models | `#canvas #graphics #coordinates` |
 | T31 | Window, frame, input snapshot; `Window`, `Input`, `Key` | Canvas, resources, responsive loops | `#window #input #frames` |
