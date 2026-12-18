@@ -45,8 +45,11 @@ static size_t fp_strlen(const char *s) {
 static size_t fp_wcslen(const wchar_t *s) {
     size_t n = wcslen(s); if (fp_active) fp_values[5] += n; return n;
 }
+#undef memcpy
 #define memcpy fp_memcpy
+#undef memchr
 #define memchr fp_memchr
+#undef strlen
 #define strlen fp_strlen
 #define wcslen fp_wcslen
 "#;

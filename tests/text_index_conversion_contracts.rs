@@ -209,6 +209,7 @@ static int64_t counted_lengths = 0;
 static size_t counted_strlen(const char *value) {{ ++counted_lengths; return strlen(value); }}
 void reset_counts(void) {{ counted_lengths = 0; }}
 int64_t length_calls(void) {{ return counted_lengths; }}
+#undef strlen
 #define strlen counted_strlen
 {seam}"#
         ),

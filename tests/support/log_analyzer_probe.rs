@@ -56,8 +56,11 @@ static size_t la_strlen(const char *s) { size_t n=strlen(s); la_tick(4,n); retur
 #define malloc la_malloc
 #define calloc la_calloc
 #define free la_free
+#undef memcpy
 #define memcpy la_memcpy
+#undef memmove
 #define memmove la_memmove
+#undef strlen
 #define strlen la_strlen
 "#;
         let seam = "#define SK_UTF8_STRIDE 64u";

@@ -68,6 +68,7 @@ static int tc_clock(clockid_t id,struct timespec *time) { tc_tick(9,1); return c
 #define malloc tc_malloc
 #define calloc tc_calloc
 #define free tc_free
+#undef memcpy
 #define memcpy tc_memcpy
 "#;
     let c = hook(c.to_owned(), "typedef struct SkTask SkTask;", helpers);

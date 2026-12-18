@@ -43,6 +43,7 @@ static void *cost_memcpy(void *d, const void *s, size_t n) { cost_values[5] += n
 #define calloc cost_calloc
 #define realloc cost_realloc
 #define strlen cost_strlen
+#undef memcpy
 #define memcpy cost_memcpy
 "#;
     let c = c.replacen(seam, &format!("{hooks}\n{seam}"), 1);

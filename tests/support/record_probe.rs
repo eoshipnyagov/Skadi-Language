@@ -36,6 +36,7 @@ void rp_end(void) { rp_active=false; memcpy(rp_snapshot,rp_values,sizeof(rp_valu
 int64_t rp_read(int index) { return rp_snapshot[index]; }
 static void rp_tick(size_t index,size_t n) { if (rp_active) rp_values[index]+=n; }
 static void *rp_memcpy(void *d,const void *s,size_t n) { rp_tick(2,n); return memcpy(d,s,n); }
+#undef memcpy
 #define memcpy rp_memcpy
 "#;
     let c = hook(c.to_owned(), "#define SK_UTF8_STRIDE 64u", helpers);

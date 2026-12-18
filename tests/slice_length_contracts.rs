@@ -142,6 +142,7 @@ static size_t watched_strlen(const char *value) {{
 }}
 void reset_counts(void) {{ watched_scans = 0; }}
 int64_t full_scans(void) {{ return watched_scans; }}
+#undef strlen
 #define strlen watched_strlen
 {seam}"#
         ),

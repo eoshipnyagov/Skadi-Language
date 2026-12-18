@@ -12,6 +12,7 @@ static void *cost_memcpy(void *out, const void *source, size_t bytes) { cost_cop
 static void cost_reset(void) { cost_allocations = cost_requests = cost_copied = 0; }
 #define malloc cost_malloc
 #define realloc cost_realloc
+#undef memcpy
 #define memcpy cost_memcpy
 "#;
 

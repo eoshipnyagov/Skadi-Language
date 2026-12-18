@@ -1,5 +1,7 @@
 /* Research prototypes, not Skadi runtime implementations. */
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>

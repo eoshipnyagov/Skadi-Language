@@ -63,6 +63,7 @@ static void *mp_memcpy(void *d, const void *s, size_t n) {
 #define malloc mp_malloc
 #define calloc mp_calloc
 #define free mp_free
+#undef memcpy
 #define memcpy mp_memcpy
 "#;
     let c = insert(

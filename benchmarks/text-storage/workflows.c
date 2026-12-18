@@ -30,6 +30,7 @@ static void tracked_free(void *p) {
 }
 #define malloc tracked_malloc
 #define free tracked_free
+#undef memcpy
 #define memcpy tracked_memcpy
 #endif
 
