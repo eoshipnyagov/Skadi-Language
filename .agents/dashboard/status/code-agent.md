@@ -1,7 +1,8 @@
 # code-agent
 
 **Updated:** 2026-12-18 18:50
-**Now:** Семантические ошибки теперь получают file:line:col; проверяю остальные UX-хвосты.
+**Now:** Семантические ошибки теперь получают file:line:col; workspace
+отформатирован, clippy all-targets зелёный; идёт финальный full run.
 **Done:**
 - полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-7.log`);
 - TUI: стартовый экран и Help в mintty, `--smoke-test` ok, 28 TUI unit-тестов;

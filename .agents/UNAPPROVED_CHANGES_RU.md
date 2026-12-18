@@ -43,6 +43,12 @@
 - Локально (не в git, `*.vsix` игнорируется) собран
   `tools/vscode-skadi-syntax/skadi-syntax-0.3.18.vsix`; установка в отдельный
   `--extensions-dir` проверена. Публичная инструкция — в pending docs.
+- `824d77f` `[unapproved] Format Rust workspace`. `cargo fmt --all` по 49
+  Rust-файлам; только форматирование, без изменения семантики. Теперь
+  `cargo fmt --all --check` зелёный.
+- `c0ecc68` `[unapproved] Fix workspace clippy warnings`. Четыре
+  collapsible-if/single-match в CLI/TUI; `cargo clippy --workspace
+  --all-targets -- -D warnings` теперь зелёный.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 

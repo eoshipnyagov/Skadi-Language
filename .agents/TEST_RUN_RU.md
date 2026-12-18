@@ -58,11 +58,13 @@ UX-находки и быстрые исправления — в
 
 ## Дополнительно
 
-- `cargo fmt --all --check` остаётся красным: 204 diff-файла (широкий
-  pre-existing formatting debt). В этом заходе не форматировал, чтобы не
-  смешивать большой whitespace-diff с функциональными правками.
+- `cargo fmt --all --check` — зелёный после `[unapproved]`-форматирования
+  `824d77f` (49 файлов, только whitespace/formatting).
+- `cargo clippy --workspace --all-targets -- -D warnings` — зелёный после
+  `c0ecc68`.
 - 2026-12-18: после изменения семантических позиций (`ca13bb7`) прогнаны
   `symbol_core`, `diagnostics`, `semantic_smoke`, `error_details`,
   `memory_clear_effects`, `nested_index_assignment`, `unicode_join_symbols`,
   `unicode_replace_bytes`, `unicode_scalar_sources` — все зелёные.
-  Полный suite после этого изменения не перезапускался.
+- Полный suite после `ca13bb7`/format/clippy запущен отдельно (лог
+  `target/full-test-8.log`); статус будет дописан.
