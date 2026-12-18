@@ -83,3 +83,7 @@ UX-находки и быстрые исправления — в
 - `skadi check` на `robot-logistics` release-бинарником: `check ok`.
   Debug-бинарник на этом большом проекте падает stack overflow — отдельный
   blocker `game-check-debug-stack-overflow`.
+- 2026-12-18: после `451e36b` перепрогнаны
+  `cargo test -p skadi-cli --test showcases` и
+  `cargo test --test showcase_builds` — зелёные; все 19 benchmark/showcase
+  программ проходят format/check/build/run и native build.

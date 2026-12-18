@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 23:12:27 · branch <code>docs/tutorial-draft</code> · HEAD <code>acbd5b9</code></p>
+<p class="sub">Generated 2026-12-18 23:20:58 · branch <code>docs/tutorial-draft</code> · HEAD <code>451e36b</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -126,6 +126,9 @@ Text/record-элементы, loop-control и qualified places.</p>
   точный тип элемента, terminating handler; тесты на legacy/Unicode,
   Text/record, loop-control, qualified place; <code>robot-logistics</code> check
   проходит release-бинарником;
+- все 19 showcase/benchmark программ проходят format/check/build/run и
+  native build; <code>bench_05_push_pop.skd</code> обновлён на declaration form
+  (<code>451e36b</code>);
 - найден отдельный debug-only stack overflow при check игры (blocker);
 - полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-10.log</code>);
 - TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
@@ -331,6 +334,9 @@ fallible-declaration. Нужно решить: добавить форму в я
   обновлён на текущие self-contained блоки (убраны <code>label ErrorCode</code> из RU,
   заменены <code>Vec2 point</code>/<code>Float seconds</code>). Полный suite до этой правки упал
   на <code>docs_current_examples</code>.</li>
+<li><code>451e36b</code> <code>[unapproved] Use List.pop declaration form in push/pop benchmark</code>.
+  <code>bench_05_push_pop.skd</code> теперь использует <code>new Int value = stack.pop() on
+  error { break }</code>; showcase CLI и build suites перепрогнаны зелёными.</li>
 <li><code>6fe1a69</code> — checkpoint/handoff (не является изменением языка). Baseline
   до этого — <code>cf164f1</code>.</li>
 </ul></div></details>
@@ -413,6 +419,10 @@ fallible-declaration. Нужно решить: добавить форму в я
 <li><code>skadi check</code> на <code>robot-logistics</code> release-бинарником: <code>check ok</code>.
   Debug-бинарник на этом большом проекте падает stack overflow — отдельный
   blocker <code>game-check-debug-stack-overflow</code>.</li>
+<li>2026-12-18: после <code>451e36b</code> перепрогнаны
+  <code>cargo test -p skadi-cli --test showcases</code> и
+  <code>cargo test --test showcase_builds</code> — зелёные; все 19 benchmark/showcase
+  программ проходят format/check/build/run и native build.</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -537,14 +547,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
+<pre>451e36b 2026-12-18 [unapproved] Use List.pop declaration form in push/pop benchmark
+c68bf96 2026-12-18 docs: standalone tutorial build + LG-NUM-004 and List.pop() updates
+acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
 1742590 2026-12-18 Support List.pop() in fallible declarations
 a8fc668 2026-12-18 Document pop declaration gap on dashboard
 06ea619 2026-12-18 Record game list-pop declaration gap
 c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
-59221a3 2026-12-18 Record final green full run
-7e22261 2026-12-18 Record docs example sync in dashboard
-de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite</pre>
+59221a3 2026-12-18 Record final green full run</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

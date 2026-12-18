@@ -8,6 +8,9 @@
   точный тип элемента, terminating handler; тесты на legacy/Unicode,
   Text/record, loop-control, qualified place; `robot-logistics` check
   проходит release-бинарником;
+- все 19 showcase/benchmark программ проходят format/check/build/run и
+  native build; `bench_05_push_pop.skd` обновлён на declaration form
+  (`451e36b`);
 - найден отдельный debug-only stack overflow при check игры (blocker);
 - полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-10.log`);
 - TUI: стартовый экран и Help в mintty, `--smoke-test` ok, 28 TUI unit-тестов;

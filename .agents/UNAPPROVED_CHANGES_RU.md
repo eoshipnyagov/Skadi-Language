@@ -54,6 +54,9 @@
   обновлён на текущие self-contained блоки (убраны `label ErrorCode` из RU,
   заменены `Vec2 point`/`Float seconds`). Полный suite до этой правки упал
   на `docs_current_examples`.
+- `451e36b` `[unapproved] Use List.pop declaration form in push/pop benchmark`.
+  `bench_05_push_pop.skd` теперь использует `new Int value = stack.pop() on
+  error { break }`; showcase CLI и build suites перепрогнаны зелёными.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
