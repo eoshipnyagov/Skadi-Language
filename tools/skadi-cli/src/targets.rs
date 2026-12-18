@@ -160,6 +160,7 @@ pub fn candidate_invocations(
                     program: "cl".to_string(),
                     args: vec![
                         "/nologo".to_string(),
+                        "/std:c11".to_string(),
                         c.clone(),
                         "gdi32.lib".to_string(),
                         "user32.lib".to_string(),
@@ -233,6 +234,7 @@ pub fn single_compiler_invocation(
                 program: "cl".to_string(),
                 args: vec![
                     "/nologo".to_string(),
+                    "/std:c11".to_string(),
                     c,
                     "gdi32.lib".to_string(),
                     "user32.lib".to_string(),
@@ -418,6 +420,7 @@ mod tests {
                 .any(|arg| arg == "/Fo:temp/script.obj" || arg == "/Fo:temp\\script.obj")
         );
         assert!(invocation.args.iter().any(|arg| arg == "user32.lib"));
+        assert!(invocation.args.iter().any(|arg| arg == "/std:c11"));
     }
 
     #[cfg(windows)]
