@@ -347,10 +347,11 @@ Docs говорят только про `Int -> Float` widening и отсутс�
 падает runtime `SC-RT-350`. Docs говорят про runtime `SC-RT-350` для
 overflow и деления на ноль, не упоминая constant folding.
 
-**N5. Экспоненциальные литералы не поддерживаются.**
-`1.5e2`, `1e40` — parse error `unexpected trailing token ... 'e2'`.
-Math docs упоминают scientific notation только для вывода, не для литералов.
-Нужно либо добавить литералы, либо явно ограничить.
+**N5. Экспоненциальные литералы не поддерживались.** *(решено: реализовано)*
+`1.5e2`, `1e40` ранее давали parse error. Теперь лексер принимает
+`1e3`, `1.5e-2`, `1.5E+2`; литерал с экспонентой считается вещественным.
+`1e40` в `Float/f32` отклоняется semantic с требованием `f64`; в `f64`
+работает. Документировано в numeric-types.
 
 **N6. Отрицательный целый показатель степени.**
 `2 ^ -1` — compile-time semantic error; `2 ^ e` при `e = -1` — runtime
@@ -369,6 +370,22 @@ Math docs упоминают scientific notation только для вывод�
 разрешают Float и описывают IEEE-поведение. Остаётся вопрос, нужен ли
 отдельный `div` на Float, если он совпадает с `/`.
 
+**N9. Замысел `div`/`mod` не записан; текущая семантика C-подобная, не
+Python-трио.** *(дизайн-вопрос)*
+`div`/`mod` присутствуют уже в исходном baseline компилятора (`c810314`);
+`f9a7d6c` («stabilize numeric model and checked arithmetic») формализовал их,
+но не оставил RFC/backlog-записи с обоснованием. Ни в docs, ни в истории не
+найдено записи о намерении «остаток + целочисленное деление как в Python +
+полное деление». Фактически сейчас:
+- `/` на двух целых усекает к нулю (`-7 / 2 == -3`);
+- `div` на целых тоже усекает к нулю (`-7 div 2 == -3`);
+- `mod` имеет знак делимого (`-7 mod 2 == -1`);
+- полного деления для двух целых, возвращающего Float, нет.
+То есть `div` на целых сейчас дублирует `/`, а Python-семантики (`//` floor,
+`%` sign divisor, `/` true division) нет. `//` нельзя использовать как
+оператор в Skadi: это начало строкового комментария; `div`/`mod` — естественные
+слова для Python-трио, но менять их семантику нужно отдельным решением/RFC.
+
 ### T — пробелы тестов
 
 - T1: нет теста на `%` (N1). **Закрыто:** `numeric_audit::percent_points_to_mod_instead_of_unknown_type`.
@@ -376,7 +393,9 @@ Math docs упоминают scientific notation только для вывод�
   **Закрыто:** `numeric_audit::div_and_mod_truncate_toward_zero`.
 - T3: нет тестов на смешанные `Int`/`i32`/`Float`/`f64` сравнения и math (N3).
 - T4: нет теста на различие constant zero divisor vs overflow (N4).
-- T5: нет теста на exponent literals (N5).
+- T5: нет теста на exponent literals (N5). **Закрыто:**
+  `numeric_audit::exponent_literals_are_supported`,
+  `exponent_literal_respects_float_range`.
 - T6: нет теста на negative exponent constant/variable (N6).
 - T7: нет теста на fixed-width literal в смешанной арифметике (N7).
 
@@ -388,6 +407,9 @@ Math docs упоминают scientific notation только для вывод�
 - Q3: mixed numeric comparisons/math — формализовать таблицу или запретить
   смешивание, кроме Int→Float widening?
 - Q4: constant zero divisor — оставить compile-time ошибкой и описать это?
+- Q5: `div`/`/`/`mod` — перейти на Python-семантику (`/` true division,
+  `div` floor, `mod` sign divisor) или оставить C-подобное усечение и
+  задокументировать? `//` недоступен как оператор из-за комментариев.
 
 ## 7. Решения (предложение)
 
@@ -397,10 +419,11 @@ Math docs упоминают scientific notation только для вывод�
 | B2 | N2 sign div/mod | **implemented: document** | numeric-types, basics, Python-таблица |
 | B3 | N3 mixed numeric | document or tighten | таблица правил |
 | B4 | N4 constant zero divisor | document | compile-time vs runtime |
-| B5 | N5 exponent literals | needs decision | поддержать или документировать ограничение |
+| B5 | N5 exponent literals | **implemented: support** | lexer + docs + `numeric_audit` |
 | B6 | N6 negative exponent | document | compile-time/runtime правило |
 | B7 | N7 fixed literal arithmetic | document | примеры |
 | B8 | T1–T7 | add tests | `numeric_audit`; остальные по мере решений |
+| B9 | N9 div/true division | needs RFC | решить Python-трио vs C-усечение |
 
 ## 8. Итог по сегменту
 
@@ -409,9 +432,9 @@ Math docs упоминают scientific notation только для вывод�
 операторов; `%` убран, для Python-перехода добавлена таблица отличий.
 
 **Главные риски:** отсутствие формальных правил смешивания чисел;
-compile-time/runtime асимметрия zero divisor; отсутствие экспоненциальных
-литералов при наличии scientific notation в выводе; перегрузка `div`/`mod`
-для Float.
+compile-time/runtime асимметрия zero divisor; перегрузка `div`/`mod`
+для Float. Экспоненциальные литералы теперь поддержаны.
 
-**Следующий шаг:** решения по Q2–Q4, затем документация N3–N7 и тесты.
-Q2/Q3 можно вынести в отдельные RFC.
+**Следующий шаг:** решения по N3/N4/N6/N7 и Q2–Q4, затем документация и
+тесты. Отдельный вопрос — семантика `div`/`/` в духе Python (floor + true
+division) vs текущая C-подобная checked integer division.

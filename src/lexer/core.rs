@@ -146,6 +146,29 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
+        if matches!(self.peek(), Some('e' | 'E')) {
+            let exponent_starts = match self.peek_next() {
+                Some(c) if c.is_ascii_digit() => true,
+                Some('+' | '-') => self
+                    .chars
+                    .get(self.current_pos + 2)
+                    .is_some_and(|c| c.is_ascii_digit()),
+                _ => false,
+            };
+            if exponent_starts {
+                self.advance();
+                if matches!(self.peek(), Some('+' | '-')) {
+                    self.advance();
+                }
+                while let Some(c) = self.peek() {
+                    if c.is_ascii_digit() || c == '_' {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
         self.lexeme_from_range(start, self.current_pos)
     }
 
@@ -267,8 +290,16 @@ impl<'a> Lexer<'a> {
                 || (c == '.' && self.peek_next().is_some_and(|nc| nc.is_ascii_digit())))
         {
             let lexeme = self.scan_number();
+            let prefixed = lexeme.starts_with("0x")
+                || lexeme.starts_with("0X")
+                || lexeme.starts_with("0b")
+                || lexeme.starts_with("0B")
+                || lexeme.starts_with("0o")
+                || lexeme.starts_with("0O");
             return Some(Ok((
-                if lexeme.contains('.') {
+                if !prefixed
+                    && (lexeme.contains('.') || lexeme.contains('e') || lexeme.contains('E'))
+                {
                     TokenKind::TypeFloat
                 } else {
                     TokenKind::TypeInt

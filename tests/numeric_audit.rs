@@ -31,3 +31,18 @@ fn div_and_mod_truncate_toward_zero() {
     let source = "output(-7 div 2, \"|\", -7 mod 2, \"|\", 7 mod -2)\n";
     run(&unicode(source).unwrap_or_else(|error| panic!("{error}")), &["-3|-1|1"]);
 }
+
+#[test]
+fn exponent_literals_are_supported() {
+    let source = "output(1e3 == 1000.0, \"|\", 1.5E+2 == 150.0, \"|\", 1e-2 == 0.01)\nnew f64 huge = 1e40\noutput(huge > 1e39)\n";
+    run(
+        &unicode(source).unwrap_or_else(|error| panic!("{error}")),
+        &["true|true|true", "true"],
+    );
+}
+
+#[test]
+fn exponent_literal_respects_float_range() {
+    let error = unicode("new Float value = 1e40\noutput(value)\n").unwrap_err();
+    assert!(error.contains("does not fit Float/f32"), "{error}");
+}

@@ -10,7 +10,9 @@ and conversions matter. See [integers and bits](bits.en.md) for bit operations.
 currently default to `i32`. Use fixed-width types for ABI, FFI, protocols, and
 bit operations. `Float`/`f32` are 32-bit; explicit `f64` preserves double
 literal and math precision. Integer literals
-support `0b`, `0o`, `0x`, and `_` separators.
+support `0b`, `0o`, `0x`, and `_` separators. Decimal floating literals support
+exponents: `1e3`, `1.5e-2`, `1.5E+2`. `1e3` is a floating literal; if the value
+does not fit `Float/f32`, declare it as `f64`.
 
 ## Integer literals and bounds
 
