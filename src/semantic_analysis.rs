@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast_nodes::{
@@ -664,8 +665,30 @@ fn statement_loc(stmt: &Statement) -> Option<(u32, u32)> {
     }
 }
 
+thread_local! {
+    static CURRENT_SEMANTIC_LOCATION: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
+}
+
+fn current_semantic_location() -> Option<(u32, u32)> {
+    CURRENT_SEMANTIC_LOCATION.with(|location| location.get())
+}
+
+fn set_semantic_location(location: Option<(u32, u32)>) {
+    CURRENT_SEMANTIC_LOCATION.with(|current| current.set(location));
+}
+
 fn sem_err(code: &'static str, msg: String) -> String {
-    format_diagnostic(DiagnosticKind::Semantic, Some(code), msg, None, None, None)
+    match current_semantic_location() {
+        Some((line, col)) => format_diagnostic(
+            DiagnosticKind::Semantic,
+            Some(code),
+            msg,
+            Some(line),
+            Some(col),
+            None,
+        ),
+        None => format_diagnostic(DiagnosticKind::Semantic, Some(code), msg, None, None, None),
+    }
 }
 
 fn sem_err_at(line: u32, col: u32, code: &'static str, msg: String) -> String {
@@ -3589,7 +3612,9 @@ fn analyze_statements(
     in_loop: bool,
 ) -> Result<(), String> {
     for stmt in statements {
-        analyze_statement(
+        let previous_location = current_semantic_location();
+        set_semantic_location(statement_loc(stmt));
+        let result = analyze_statement(
             stmt,
             scope,
             memory_state,
@@ -3599,7 +3624,9 @@ fn analyze_statements(
             task_context_functions,
             fn_ctx.clone(),
             in_loop,
-        )?;
+        );
+        set_semantic_location(previous_location);
+        result?;
     }
     Ok(())
 }

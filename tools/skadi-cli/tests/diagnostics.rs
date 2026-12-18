@@ -20,6 +20,17 @@ fn check_source(name: &str, source: &str) -> String {
 }
 
 #[test]
+fn semantic_errors_report_line_column_and_source_file() {
+    let error = check_source(
+        "semantic_location",
+        "new Int total = 1\noutput(total + missing_name)\n",
+    );
+    assert!(error.contains("Semantic error at line 2, col 1"), "{error}");
+    assert!(error.contains("missing_name"), "{error}");
+    assert!(error.contains("source:") && error.contains("main.skd:2:1"), "{error}");
+}
+
+#[test]
 fn text_plus_text_hint_points_at_concat() {
     let error = check_source("hint_text_plus", "output(\"a\" + \"b\")\n");
     assert!(error.contains("concat(left, right)"), "{error}");

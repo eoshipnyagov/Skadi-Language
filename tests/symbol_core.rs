@@ -285,7 +285,7 @@ fn symbol_literal_diagnostics_keep_stage_code_and_scalar_count() {
     let error = support::frontend("new Symbol value = \"ab\"").unwrap_err();
     assert_eq!(
         error,
-        "Semantic error: [SC-SEM-020] Symbol literal must contain exactly one Unicode scalar value, got 2."
+        "Semantic error at line 1, col 1: [SC-SEM-020] Symbol literal must contain exactly one Unicode scalar value, got 2."
     );
     let program = support::frontend("new Symbol value = \"A\"").unwrap();
     assert!(v01::semantic_analysis::semantic_style_warnings(&program).is_empty());
