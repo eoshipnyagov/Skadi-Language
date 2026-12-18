@@ -13,6 +13,16 @@
   FieldAccess теперь разрешён для value-only полей. Тест переведён на owning
   поле `Text` и актуальный текст диагностики. Откат: вернуть старый тест;
   поведение компилятора не менялось.
+- `e720c9f` `[unapproved] Refresh runtime fingerprints and builtin contract
+  coverage`. Обновлены Canvas fingerprint'ы после изменений runtime (canvas
+  host/image API) и добавлены contract-кейсы для `images.load_rgba8`; в
+  Unicode-only список добавлены `fs.working_directory`/`fs.executable_directory`.
+  Откат: вернуть fingerprints/список; без этих правок full suite красный.
+- `e1376c1` `[unapproved] Serialize output lines across tasks`. Unicode output
+  теперь держит stdio lock на всю строку (Windows `_lock_file`, POSIX
+  `flockfile`, ESP-IDF — существующий mutex), чтобы два task не склеивали
+  checksum-строки. Это исправляет падение `canvas_batch_probe`; изменение
+  поведение вывода под concurrency, не согласовано.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
