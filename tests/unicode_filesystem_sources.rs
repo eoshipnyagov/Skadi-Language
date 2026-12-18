@@ -338,7 +338,12 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
             "payload",
             Some("2|payload"),
         ),
-        (args_source, "sk_unicode_arguments", long.as_str(), Some(long_line.as_str())),
+        (
+            args_source,
+            "sk_unicode_arguments",
+            long.as_str(),
+            Some(long_line.as_str()),
+        ),
     ] {
         let mut c = generate(source).replace(
             "static void *sk_unicode_memory_allocate(void *context, size_t bytes) {",
@@ -395,7 +400,10 @@ fn directory_and_arguments_unwind_every_partial_allocation_failure() {
                 4
             };
             assert!(success, "{operation} never committed");
-            assert_eq!(failures, expected_failures, "every allocation in {operation}");
+            assert_eq!(
+                failures, expected_failures,
+                "every allocation in {operation}"
+            );
         }
     }
 }

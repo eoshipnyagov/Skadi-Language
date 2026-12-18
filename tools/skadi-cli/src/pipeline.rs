@@ -111,11 +111,27 @@ struct LoadedSource {
 }
 
 fn diagnostic_source_context(message: &str, loaded: &LoadedSource) -> String {
-    let pattern = Regex::new(r"at line ([0-9]+), col ([0-9]+)").expect("static diagnostic position regex");
-    let Some(position) = pattern.captures(message) else { return message.to_string() };
-    let Some(line) = position[1].parse::<usize>().ok().and_then(|line| line.checked_sub(1)) else { return message.to_string() };
-    let Some(origin) = loaded.origins.get(line) else { return message.to_string() };
-    format!("{message}\nsource: {}:{}:{}", origin.path.display(), origin.line, &position[2])
+    let pattern =
+        Regex::new(r"at line ([0-9]+), col ([0-9]+)").expect("static diagnostic position regex");
+    let Some(position) = pattern.captures(message) else {
+        return message.to_string();
+    };
+    let Some(line) = position[1]
+        .parse::<usize>()
+        .ok()
+        .and_then(|line| line.checked_sub(1))
+    else {
+        return message.to_string();
+    };
+    let Some(origin) = loaded.origins.get(line) else {
+        return message.to_string();
+    };
+    format!(
+        "{message}\nsource: {}:{}:{}",
+        origin.path.display(),
+        origin.line,
+        &position[2]
+    )
 }
 
 #[derive(Clone, Debug)]
@@ -172,18 +188,15 @@ fn compile_entry(
             "[SC-LEX-000] stage=lex: {e}\nhint: inspect the reported source position and remove unsupported characters/tokens."
         )
     })?;
-    let program = parse_program(&tokens).map_err(|e| {
-        format!(
-            "[SC-PARSE-000] stage=parse: {e}\nhint: {}",
-            parse_hint(&e)
-        )
-    })?;
+    let program = parse_program(&tokens)
+        .map_err(|e| format!("[SC-PARSE-000] stage=parse: {e}\nhint: {}", parse_hint(&e)))?;
     // Validate with the same Text/Path policy that emits this whole program.
-    let experimental_canvas_batch = match std::env::var("SKADI_EXPERIMENTAL_CANVAS_BATCH").as_deref() {
-        Ok("1") => true,
-        Ok("0") => false,
-        _ => project_canvas_batch.unwrap_or(loaded.experimental_canvas_batch),
-    };
+    let experimental_canvas_batch =
+        match std::env::var("SKADI_EXPERIMENTAL_CANVAS_BATCH").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => project_canvas_batch.unwrap_or(loaded.experimental_canvas_batch),
+        };
     let generate = if experimental_canvas_batch {
         transpile_experimental_canvas_batch_to_c
     } else {
@@ -197,10 +210,7 @@ fn compile_entry(
                 semantic_hint(&e)
             )
         } else {
-            format!(
-                "[SC-CG-000] stage=codegen: {e}\nhint: {}",
-                codegen_hint(&e)
-            )
+            format!("[SC-CG-000] stage=codegen: {e}\nhint: {}", codegen_hint(&e))
         }
     })?;
     let warnings = semantic_style_warnings(&program);
@@ -841,7 +851,9 @@ fn write_canvas_notices(executable: &Path, flags: &[String]) -> Result<(), Strin
     let root = Path::new(library).parent().unwrap().parent().unwrap();
     let mut notices = String::new();
     for name in ["LICENSE-SDL.txt", "THIRD-PARTY-NOTICES.txt"] {
-        notices.push_str(&std::fs::read_to_string(root.join(name)).map_err(|error| error.to_string())?);
+        notices.push_str(
+            &std::fs::read_to_string(root.join(name)).map_err(|error| error.to_string())?,
+        );
         notices.push('\n');
     }
     let output = executable.with_file_name(format!(
@@ -908,7 +920,9 @@ fn apply_native_link_options(
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.eq_ignore_ascii_case("cl") || name.eq_ignore_ascii_case("cl.exe"));
     if native.optimize {
-        invocation.args.push(if is_msvc { "/O2" } else { "-O2" }.to_string());
+        invocation
+            .args
+            .push(if is_msvc { "/O2" } else { "-O2" }.to_string());
     }
     if is_msvc {
         invocation.args.extend(

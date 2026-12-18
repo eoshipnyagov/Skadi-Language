@@ -43,7 +43,8 @@ pub(super) fn emit(payloads: &[Type]) -> String {
                 ty.declare_empty("incoming", "NULL"),
                 format!(
                     "if (status != SK_CHANNEL_OK) {{ {}(value); }}\n    {}",
-                    ty.helper("drop"),ty.reset_empty("*value","NULL")
+                    ty.helper("drop"),
+                    ty.reset_empty("*value", "NULL")
                 ),
                 format!(
                     "bool moved = {}(out,&incoming{extra}); {}(&incoming); return moved ? SK_CHANNEL_OK : SK_CHANNEL_NO_MEMORY;",

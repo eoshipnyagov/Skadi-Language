@@ -202,8 +202,7 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                         "one path boundary check: {line}"
                     );
                     assert_eq!(
-                        m[0],
-                        0,
+                        m[0], 0,
                         "short path conversion and write need no allocation: {line}"
                     );
                 }
@@ -230,8 +229,7 @@ fn operation_budgets_scale_linearly_without_hidden_text_scans() {
                         "only the resulting entries and backing: {line}"
                     );
                     assert_eq!(
-                        m[3],
-                        11,
+                        m[3], 11,
                         "scan the OS argument, not the NUL-terminated names from readdir: {line}"
                     );
                     assert_eq!(

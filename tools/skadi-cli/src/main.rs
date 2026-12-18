@@ -54,7 +54,8 @@ fn main() {
     };
 
     let result = match cmd {
-        "new" | "init" | "check" | "build" | "run" | "format" | "doctor" | "target" | "embedded"
+        "new" | "init" | "check" | "build" | "run" | "format" | "doctor" | "target"
+        | "embedded"
             if args
                 .get(2)
                 .is_some_and(|arg| matches!(arg.as_str(), "--help" | "-h")) =>

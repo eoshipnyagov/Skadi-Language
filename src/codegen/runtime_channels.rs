@@ -411,7 +411,9 @@ fn emit_desktop_channel_runtime(out: &mut String, leased: bool) {
     out.push_str("    channel->tail = (channel->tail + 1) % channel->capacity;\n");
     out.push_str("    channel->count += 1;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n");
+    out.push_str(
+        "    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n",
+    );
     out.push_str("    LeaveCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
     out.push_str("    if ((channel->waiting_receivers && pthread_cond_signal(&channel->not_empty) != 0) || pthread_mutex_unlock(&channel->lock) != 0) sk_channel_panic(\"SC-RT-313\", \"channel send notification failed\");\n");
@@ -511,7 +513,9 @@ static bool sk_channel_payload_can_try_send(SkChannel *channel) {
     out.push_str("    channel->tail = (channel->tail + 1) % channel->capacity;\n");
     out.push_str("    channel->count += 1;\n");
     out.push_str("#if defined(_WIN32)\n");
-    out.push_str("    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n");
+    out.push_str(
+        "    if (channel->waiting_receivers) WakeConditionVariable(&channel->not_empty);\n",
+    );
     out.push_str("    LeaveCriticalSection(&channel->lock);\n");
     out.push_str("#else\n");
     out.push_str("    if (channel->waiting_receivers) pthread_cond_signal(&channel->not_empty);\n");

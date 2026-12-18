@@ -420,8 +420,14 @@ file.close() on error { return 5 }
 
 #[test]
 fn restored_method_values_use_unicode_and_legacy_reference_abi_stays_distinct() {
-    run("struct Row { Symbol List values fn get() returns Symbol List { return my.values } }\nnew Row row = {values = [\"Я\"]}\nnew Symbol List values = row.get()\noutput(values[0])", &["Я"]);
-    run("struct Row { Text name fn get() returns Char { return 'a' } }\nnew Row row = {name = \"old\"}\noutput(row.get())", &["a"]);
+    run(
+        "struct Row { Symbol List values fn get() returns Symbol List { return my.values } }\nnew Row row = {values = [\"Я\"]}\nnew Symbol List values = row.get()\noutput(values[0])",
+        &["Я"],
+    );
+    run(
+        "struct Row { Text name fn get() returns Char { return 'a' } }\nnew Row row = {name = \"old\"}\noutput(row.get())",
+        &["a"],
+    );
     let source = "struct Row { Text name fn get() returns Text { return my.name } }\nnew Row row = {name = \"old\"}\noutput(row.get())";
     let program = parse(source);
     v01::semantic_analysis::semantic_analyze(&program).unwrap();

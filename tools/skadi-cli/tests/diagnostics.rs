@@ -27,7 +27,10 @@ fn semantic_errors_report_line_column_and_source_file() {
     );
     assert!(error.contains("Semantic error at line 2, col 1"), "{error}");
     assert!(error.contains("missing_name"), "{error}");
-    assert!(error.contains("source:") && error.contains("main.skd:2:1"), "{error}");
+    assert!(
+        error.contains("source:") && error.contains("main.skd:2:1"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -50,7 +53,10 @@ fn call_result_field_hint_suggests_binding() {
         "hint_call_field",
         "struct P { Text name }\nfn make() returns P {\n    return {name = \"x\"}\n}\noutput(make().name)\n",
     );
-    assert!(error.contains("bind the result to a named value"), "{error}");
+    assert!(
+        error.contains("bind the result to a named value"),
+        "{error}"
+    );
 }
 
 #[test]

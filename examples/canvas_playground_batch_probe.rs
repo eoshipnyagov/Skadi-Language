@@ -8,7 +8,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let playground = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/canvas-playground");
     let verify_cli = args == ["--prepare-cli-verify"];
     if verify_cli || args == ["--prepare-cli-bench"] {
-        let source = batch_probe_codegen::source_with_sprites(&fs::read_to_string(playground.join("src/main.skd"))?);
+        let source = batch_probe_codegen::source_with_sprites(&fs::read_to_string(
+            playground.join("src/main.skd"),
+        )?);
         let (shared, _) = source
             .split_once("\nfn run_playground(")
             .ok_or("missing Canvas playground script entry")?;
@@ -25,7 +27,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             format!("{shared}\n{driver}\nreturn run_cli_probe({verify_cli})\n"),
         )?;
         fs::copy(playground.join("Skadi.toml"), project.join("Skadi.toml"))?;
-        fs::copy(playground.join("assets/atlas.rgba"), project.join("assets/atlas.rgba"))?;
+        fs::copy(
+            playground.join("assets/atlas.rgba"),
+            project.join("assets/atlas.rgba"),
+        )?;
         println!("{}", project.display());
         return Ok(());
     }

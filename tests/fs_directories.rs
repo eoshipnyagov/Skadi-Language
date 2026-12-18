@@ -8,7 +8,8 @@ use v01::parser::parse_program;
 
 fn unicode(source: &str) -> Result<String, String> {
     let program = parse_program(&lex(source).unwrap()).unwrap();
-    transpile_unicode_program_to_c_with_options(&program, Default::default()).map(|output| output.c_code)
+    transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .map(|output| output.c_code)
 }
 
 fn run(c: &str, expected: &[&str]) {
@@ -16,8 +17,8 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 
@@ -49,8 +50,8 @@ fn directories_preserve_non_ascii_components() {
     let source = "fn probe() returns Int {\n    new Path cwd = fs.working_directory() on error { return 1 }\n    new Path exe = fs.executable_directory() on error { return 2 }\n    output(fs.is_dir(cwd))\n    output(fs.is_dir(exe))\n    return 0\n}\nprobe()\n";
     let c = unicode(source).unwrap_or_else(|error| panic!("{error}"));
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, &c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, &c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     let nested = workspace.0.join("рабочий");
     fs::create_dir(&nested).unwrap();
     let moved = nested.join("app.exe");

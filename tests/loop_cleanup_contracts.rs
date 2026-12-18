@@ -270,10 +270,8 @@ output(wait third)
 
 #[test]
 fn existing_loop_lifecycle_restrictions_remain_explicit() {
-    let error = support::frontend(
-        "while true { Channel(Int) values = channel(1)\nbreak }",
-    )
-    .unwrap_err();
+    let error =
+        support::frontend("while true { Channel(Int) values = channel(1)\nbreak }").unwrap_err();
     assert!(error.contains("SC-SEM-080"), "{error}");
     // Handler loop control is allowed since LG-ERG-013; owning targets are
     // covered by fallible_handler_loop_control.

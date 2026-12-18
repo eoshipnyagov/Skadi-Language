@@ -1,22 +1,22 @@
 //! Checked Unicode Text expression/ABI lowering, including the software Canvas.
 use std::collections::HashMap;
-mod channels;
-mod canvas_batch;
 mod applied;
+mod canvas_batch;
+mod channels;
 mod control;
 mod debug;
 mod display;
 mod error_details;
-mod ranges;
 mod ffi;
 mod guards;
 mod input;
 mod interrupts;
 mod memory;
+pub(super) mod numbers;
+mod ranges;
 mod record_abi;
 mod record_construction;
 mod record_storage;
-pub(super) mod numbers;
 mod text;
 mod units;
 mod vectors;
@@ -763,12 +763,7 @@ impl Lowerer {
             let ty = self.parse_type(Some(declared_type))?;
             if !matches!(
                 ty,
-                Type::Int
-                    | Type::Fixed(_)
-                    | Type::Bool
-                    | Type::Char
-                    | Type::Float
-                    | Type::F64
+                Type::Int | Type::Fixed(_) | Type::Bool | Type::Char | Type::Float | Type::F64
             ) {
                 continue;
             }
@@ -981,7 +976,9 @@ impl Lowerer {
                 task.code
             ));
             if ty.managed() {
-                self.write(ty.reset_empty(&format!("*({}*)({})->result",ty.c(),task.code), "NULL"));
+                self.write(
+                    ty.reset_empty(&format!("*({}*)({})->result", ty.c(), task.code), "NULL"),
+                );
             }
             result
         };
@@ -1289,7 +1286,10 @@ impl Lowerer {
                     self.needs_tasks = true;
                     let frame = self.temporary_type(Type::Canvas, "NULL");
                     let status = self.id();
-                    self.write(format!("int64_t {status} = sk_window_get_framebuffer(&({}), &{frame});", receiver.code));
+                    self.write(format!(
+                        "int64_t {status} = sk_window_get_framebuffer(&({}), &{frame});",
+                        receiver.code
+                    ));
                     self.visual_failure(&status);
                     return Ok(Value {
                         ty: Type::Canvas,
@@ -1531,7 +1531,8 @@ impl Lowerer {
             }
             Expression::MemberAccess { base, field } => {
                 if base == "ErrorReason" {
-                    let code = crate::error_reasons::index(field).ok_or_else(|| self.error("unknown ErrorReason variant"))?;
+                    let code = crate::error_reasons::index(field)
+                        .ok_or_else(|| self.error("unknown ErrorReason variant"))?;
                     return Ok(self.scalar(Type::ErrorReason, code.to_string()));
                 }
                 if let Some(value) = super::c::input_constant_value(base, field) {
@@ -1828,10 +1829,7 @@ impl Lowerer {
                 } else {
                     "sk_unicode_fs_executable_directory"
                 };
-                self.require_source(
-                    format!("{helper}(&{result},&{error})"),
-                    &error,
-                );
+                self.require_source(format!("{helper}(&{result},&{error})"), &error);
                 Ok(Value {
                     ty: Type::Path,
                     code: result,
@@ -1928,8 +1926,16 @@ impl Lowerer {
                 let text = self.argument(&text);
                 let error = self.id();
                 self.write(format!("SkUnicodeTextError {error} = {{0}};"));
-                self.require_source(format!("sk_unicode_write_path({path},{text},&{error})"), &error);
-                Ok(Value { ty: Type::Unit, code: "0".into(), owned: false, literal: false })
+                self.require_source(
+                    format!("sk_unicode_write_path({path},{text},&{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Unit,
+                    code: "0".into(),
+                    owned: false,
+                    literal: false,
+                })
             }
             Expression::Move(name) => {
                 let variable = self.variable(name)?;
@@ -2282,17 +2288,27 @@ impl Lowerer {
                 let esp_output = self.options.target == CTarget::EspIdf;
                 let prepared = if esp_output {
                     if args.iter().any(|arg| self.output_may_edit(arg)) {
-                        return Err(self.error("mutating ESP-IDF output arguments; use separate output statements"));
+                        return Err(self.error(
+                            "mutating ESP-IDF output arguments; use separate output statements",
+                        ));
                     }
                     // Never run a nested call while holding the output lock.
-                    args.iter().map(|arg| self.expression_read(arg)).collect::<Result<Vec<_>, _>>()?
-                } else { Vec::new() };
+                    args.iter()
+                        .map(|arg| self.expression_read(arg))
+                        .collect::<Result<Vec<_>, _>>()?
+                } else {
+                    Vec::new()
+                };
                 let status = self.id();
                 self.write(format!("SkInt {status} = 0;"));
                 self.write("sk_unicode_output_lock();");
                 let mut prepared = prepared.into_iter();
                 for arg in args {
-                    let value = if esp_output { prepared.next().unwrap() } else { self.expression_read(arg)? };
+                    let value = if esp_output {
+                        prepared.next().unwrap()
+                    } else {
+                        self.expression_read(arg)?
+                    };
                     match value.ty {
                         Type::Path => {
                             let argument = self.argument(&value);
@@ -2341,9 +2357,17 @@ impl Lowerer {
                         )),
                         Type::ErrorInfo => {
                             self.needs_error_details = true;
-                            self.write(format!("if (!sk_error_output({})) {status} = 1;", value.code));
+                            self.write(format!(
+                                "if (!sk_error_output({})) {status} = 1;",
+                                value.code
+                            ));
                         }
-                        Type::Angle | Type::Duration | Type::ByteSize | Type::Vec2 | Type::Vec3 | Type::Vec4 => self.output_display(&value, &status)?,
+                        Type::Angle
+                        | Type::Duration
+                        | Type::ByteSize
+                        | Type::Vec2
+                        | Type::Vec3
+                        | Type::Vec4 => self.output_display(&value, &status)?,
                         ty if self.element(ty).is_some() => self.output_list(&value, &status)?,
                         _ => return Err(self.error("output operand type")),
                     }
@@ -2361,7 +2385,9 @@ impl Lowerer {
                 })
             }
             Expression::Call { name, args } => {
-                if let Some(value) = self.error_method(name, args)? { return Ok(value); }
+                if let Some(value) = self.error_method(name, args)? {
+                    return Ok(value);
+                }
                 if let Some(value) = self.interrupt_call(name, args)? {
                     return Ok(value);
                 }
@@ -2493,7 +2519,9 @@ impl Lowerer {
                     })
                 }
             }
-            Expression::BinaryOp { op, left, right, .. } => {
+            Expression::BinaryOp {
+                op, left, right, ..
+            } => {
                 if matches!(op.as_str(), "and" | "or" | "&&" | "||") {
                     let left = self.expression(left)?;
                     if left.ty != Type::Bool && !left.ty.integer() {
@@ -2882,7 +2910,7 @@ impl Lowerer {
                 self.cleanup.push(Vec::new());
                 let local = self.id();
                 if matches!(collection.ty, Type::AggregateList(_)) {
-                    self.write(element.declare_empty(&local,"sk_mem_current()"));
+                    self.write(element.declare_empty(&local, "sk_mem_current()"));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -3075,7 +3103,7 @@ impl Lowerer {
                 let ty = self.parse_type(Some(declared_type))?;
                 let local = self.id();
                 if ty.owned() {
-                    self.write(ty.declare_empty(&local,"sk_mem_current()"));
+                    self.write(ty.declare_empty(&local, "sk_mem_current()"));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -3090,7 +3118,7 @@ impl Lowerer {
                     }
                     lower.write(format!("{local} = {};", value.code));
                     if ty.owned() {
-                        lower.write(ty.reset_empty(&value.code,&ty.region(&value.code)));
+                        lower.write(ty.reset_empty(&value.code, &ty.region(&value.code)));
                     }
                     Ok(())
                 })?;
@@ -3210,7 +3238,7 @@ impl Lowerer {
                     } else {
                         "sk_mem_current()".into()
                     };
-                    self.write(ty.declare_empty(&local,&region));
+                    self.write(ty.declare_empty(&local, &region));
                     self.cleanup
                         .last_mut()
                         .unwrap()
@@ -3297,7 +3325,9 @@ impl Lowerer {
                         return Err(self.error("non-Int List index"));
                     }
                     path.push(self.scalar(index.ty, index.code));
-                    ty = self.element(ty).ok_or_else(|| self.error("non-List nested index assignment"))?;
+                    ty = self
+                        .element(ty)
+                        .ok_or_else(|| self.error("non-List nested index assignment"))?;
                 }
                 let element = self
                     .element(ty)
@@ -3319,18 +3349,22 @@ impl Lowerer {
                     let slot = self.id();
                     self.write(format!(
                         "{} *{slot} = &(({}).data[(size_t){}]);",
-                        target.ty.c(), target.code, prefix.code
+                        target.ty.c(),
+                        target.code,
+                        prefix.code
                     ));
                     target.code = format!("(*{slot})");
                 }
                 self.list_bounds(&target.code, &index.code, index.ty.numeric_unsigned());
                 self.require(format!(
                     "{}(&({}), (size_t){}, {}, NULL)",
-                    target.ty.helper(if matches!(target.ty, Type::AggregateList(_)) && value.owned {
-                        "set_take"
-                    } else {
-                        "set"
-                    }),
+                    target.ty.helper(
+                        if matches!(target.ty, Type::AggregateList(_)) && value.owned {
+                            "set_take"
+                        } else {
+                            "set"
+                        }
+                    ),
                     target.code,
                     index.code,
                     target.ty.slot_source(&value.code)
@@ -3349,11 +3383,13 @@ impl Lowerer {
                 }
                 self.require(format!(
                     "{}(&({}), {}, NULL)",
-                    target.ty.helper(if matches!(target.ty, Type::AggregateList(_)) && value.owned {
-                        "push_take"
-                    } else {
-                        "push"
-                    }),
+                    target.ty.helper(
+                        if matches!(target.ty, Type::AggregateList(_)) && value.owned {
+                            "push_take"
+                        } else {
+                            "push"
+                        }
+                    ),
                     target.code,
                     target.ty.slot_source(&value.code)
                 ));
@@ -3510,12 +3546,18 @@ pub(super) fn transpile_unicode_with_canvas_probe(
     let program = super::names::lower(program);
     let probe_submit = if canvas_probe.is_some() {
         Some(
-            program.statements.iter().find_map(|statement| match statement {
-                Statement::FunctionDef { name, .. }
-                    if super::names::display_name(name) == "submit_probe" => Some(name),
-                _ => None,
-            })
-            .ok_or("Canvas batch probe requires a submit_probe function")?,
+            program
+                .statements
+                .iter()
+                .find_map(|statement| match statement {
+                    Statement::FunctionDef { name, .. }
+                        if super::names::display_name(name) == "submit_probe" =>
+                    {
+                        Some(name)
+                    }
+                    _ => None,
+                })
+                .ok_or("Canvas batch probe requires a submit_probe function")?,
         )
     } else {
         None
@@ -3898,7 +3940,8 @@ pub(super) fn transpile_unicode_with_canvas_probe(
     if lower.needs_vectors {
         super::runtime_vectors::emit_vector_runtime(&mut prelude, lower.needs_vector_lengths);
     }
-    let visual = lower.needs_canvas_image || super::c::program_uses_visual_runtime(&program)
+    let visual = lower.needs_canvas_image
+        || super::c::program_uses_visual_runtime(&program)
         || lower.pod_lists.iter().any(|element| {
             matches!(
                 super::unicode_pod_lists::ELEMENTS[*element],

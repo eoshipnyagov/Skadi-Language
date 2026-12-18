@@ -9,16 +9,16 @@ use crate::builtins::{
     Builtin, builtin_accepts_arity, builtin_arity_description, builtin_from_name,
 };
 use crate::diagnostics::{DiagnosticKind, format_diagnostic};
-mod memory_effects;
-mod channels;
-mod places;
-mod regions;
-mod unicode_sources;
 mod applied_math;
-mod ranges;
+mod channels;
 mod display;
 mod entrypoint;
 mod error_details;
+mod memory_effects;
+mod places;
+mod ranges;
+mod regions;
+mod unicode_sources;
 use regions::Origin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,7 +337,11 @@ fn merge_resource_lifecycles(
             binding.clear_generation = branches
                 .iter()
                 .map(|branch| {
-                    branch.memories.get(name).unwrap_or(original_binding).clear_generation
+                    branch
+                        .memories
+                        .get(name)
+                        .unwrap_or(original_binding)
+                        .clear_generation
                 })
                 .max()
                 .unwrap_or(original_binding.clear_generation);
@@ -1333,10 +1337,23 @@ fn semantic_analyze_impl(program: &Program) -> Result<(), String> {
 
     let resolved_structs = structs.clone();
     for statement in &program.statements {
-        if let Statement::StructDecl { name, methods, fields, .. } = statement {
+        if let Statement::StructDecl {
+            name,
+            methods,
+            fields,
+            ..
+        } = statement
+        {
             if let Some(info) = structs.get_mut(name) {
                 for field in fields {
-                    info.fields.insert(field.name.clone(), parse_declared_type_name(&field.field_type, &resolved_structs, &nominal_types));
+                    info.fields.insert(
+                        field.name.clone(),
+                        parse_declared_type_name(
+                            &field.field_type,
+                            &resolved_structs,
+                            &nominal_types,
+                        ),
+                    );
                 }
             }
             for method in methods {
@@ -1734,7 +1751,11 @@ pub fn semantic_style_warnings(program: &Program) -> Vec<String> {
                     visit_statements(&on_error.statements, user_types, out);
                 }
                 Statement::IndexAssignment {
-                    prefix_indices, index, value, loc, ..
+                    prefix_indices,
+                    index,
+                    value,
+                    loc,
+                    ..
                 } => {
                     for prefix in prefix_indices {
                         visit_expression_style(prefix, loc.line, loc.column, out);
@@ -2336,8 +2357,15 @@ fn collect_task_context_functions(statements: &[Statement]) -> HashSet<String> {
                         visit_block(on_error, out);
                     }
                 }
-                Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-                    for prefix in prefix_indices { visit_expr(prefix, out); }
+                Statement::IndexAssignment {
+                    prefix_indices,
+                    index,
+                    value,
+                    ..
+                } => {
+                    for prefix in prefix_indices {
+                        visit_expr(prefix, out);
+                    }
                     visit_expr(index, out);
                     visit_expr(value, out);
                 }
@@ -2606,7 +2634,9 @@ fn integer_literal_fits(value: i128, ty: &ValueType) -> bool {
 fn constant_integer_value(expr: &Expression) -> Option<i128> {
     match expr {
         Expression::LiteralInt(value) => Some(*value),
-        Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } if op == "neg" => {
             constant_integer_value(right.as_deref().unwrap_or(left)).and_then(i128::checked_neg)
         }
         _ => None,
@@ -3120,15 +3150,25 @@ fn validate_call_args(
 fn expression_moves_owner(expression: &Expression, resource: &str) -> bool {
     match expression {
         Expression::Move(name) => name == resource,
-        Expression::Call { args, .. } | Expression::RunTask { args, .. }
-        | Expression::ListLiteral(args) => args.iter().any(|arg| expression_moves_owner(arg, resource)),
-        Expression::BinaryOp { left, right, .. } => expression_moves_owner(left, resource)
-            || right.as_deref().is_some_and(|right| expression_moves_owner(right, resource)),
-        Expression::Index { base, index } => expression_moves_owner(base, resource)
-            || expression_moves_owner(index, resource),
-        Expression::StructConstruction { fields } => fields.values()
+        Expression::Call { args, .. }
+        | Expression::RunTask { args, .. }
+        | Expression::ListLiteral(args) => {
+            args.iter().any(|arg| expression_moves_owner(arg, resource))
+        }
+        Expression::BinaryOp { left, right, .. } => {
+            expression_moves_owner(left, resource)
+                || right
+                    .as_deref()
+                    .is_some_and(|right| expression_moves_owner(right, resource))
+        }
+        Expression::Index { base, index } => {
+            expression_moves_owner(base, resource) || expression_moves_owner(index, resource)
+        }
+        Expression::StructConstruction { fields } => fields
+            .values()
             .any(|value| expression_moves_owner(value, resource)),
-        Expression::WaitTask { timeout, .. } => timeout.as_deref()
+        Expression::WaitTask { timeout, .. } => timeout
+            .as_deref()
             .is_some_and(|timeout| expression_moves_owner(timeout, resource)),
         _ => false,
     }
@@ -3292,7 +3332,9 @@ fn channel_message_is_safe(
                 return false;
             };
             visiting.push(name.clone());
-            let safe = info.fields.values()
+            let safe = info
+                .fields
+                .values()
                 .all(|field_ty| channel_message_is_safe(field_ty, structs, visiting));
             visiting.pop();
             safe
@@ -3370,7 +3412,9 @@ fn task_boundary_is_safe(
                 return false;
             };
             visiting.push(name.clone());
-            let safe = info.fields.values()
+            let safe = info
+                .fields
+                .values()
                 .all(|field_ty| task_boundary_is_safe(field_ty, structs, false, visiting));
             visiting.pop();
             safe
@@ -3559,7 +3603,9 @@ fn assign_memory_provenance(
     source_memory: HashSet<String>,
     structs: &HashMap<String, StructInfo>,
 ) {
-    if target.contains('.') { return; }
+    if target.contains('.') {
+        return;
+    }
     memory_state.invalidated_values.remove(target);
     if region_relevant(ty, structs) && !source_memory.is_empty() {
         for memory_name in &source_memory {
@@ -3820,7 +3866,13 @@ fn analyze_statement(
                 };
                 let channel_receive = if unicode_sources::enabled() {
                     channels::checked_receive(
-                        stmt, call_name, args, scope, memory_state, functions, structs,
+                        stmt,
+                        call_name,
+                        args,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
                         fn_ctx.as_ref(),
                     )?
                 } else {
@@ -3963,7 +4015,9 @@ fn analyze_statement(
                         return Err(err_at_code(
                             stmt,
                             SEM_TYPE_MISMATCH,
-                            format!("builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."),
+                            format!(
+                                "builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."
+                            ),
                         ));
                     }
                     for arg in args {
@@ -4223,8 +4277,14 @@ fn analyze_statement(
             if matches!(final_ty, ValueType::Task(_))
                 && !matches!(value.as_ref(), Expression::RunTask { .. })
             {
-                return Err(err_at_code(stmt, SEM_TASK_RULE,
-                    format!("Task declaration '{}' requires 'run'; task handles cannot be copied or moved.", name)));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_TASK_RULE,
+                    format!(
+                        "Task declaration '{}' requires 'run'; task handles cannot be copied or moved.",
+                        name
+                    ),
+                ));
             }
             ensure_task_type_allowed(
                 stmt,
@@ -4357,7 +4417,14 @@ fn analyze_statement(
         }
         Statement::Assignment { target, value, .. } => {
             let Some(target_ty) = scope.get(target).cloned() else {
-                return Err(err_at_code(stmt,SEM_USE_BEFORE_DEF,format!("use-before-definition: '{}' is not defined in current scope.",target)));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_USE_BEFORE_DEF,
+                    format!(
+                        "use-before-definition: '{}' is not defined in current scope.",
+                        target
+                    ),
+                ));
             };
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
                 return Err(err_at_code(
@@ -4483,12 +4550,33 @@ fn analyze_statement(
                 ));
             }
             for prefix in prefix_indices {
-                let index_ty = infer_expression_type(prefix, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+                let index_ty = infer_expression_type(
+                    prefix,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?;
                 if !is_integer_type(&index_ty) {
-                    return Err(err_at_code(stmt, SEM_TYPE_MISMATCH, format!("indexed assignment to '{}' requires integer index, got {:?}.", target, index_ty)));
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_TYPE_MISMATCH,
+                        format!(
+                            "indexed assignment to '{}' requires integer index, got {:?}.",
+                            target, index_ty
+                        ),
+                    ));
                 }
                 let ValueType::List(element) = list_ty else {
-                    return Err(err_at_code(stmt, SEM_TYPE_MISMATCH, format!("indexed assignment requires List at every indexed level of '{}'.", target)));
+                    return Err(err_at_code(
+                        stmt,
+                        SEM_TYPE_MISMATCH,
+                        format!(
+                            "indexed assignment requires List at every indexed level of '{}'.",
+                            target
+                        ),
+                    ));
                 };
                 list_ty = *element;
                 record_task_effects_in_expr(stmt, prefix, scope, memory_state)?;
@@ -4555,7 +4643,14 @@ fn analyze_statement(
         }
         Statement::IncDec { target, .. } => {
             places::require_binding_place(target, scope, structs, fn_ctx.as_ref())?;
-            let target_ty = infer_expression_type(&places::expression(target),scope,memory_state,functions,structs,fn_ctx.as_ref())?;
+            let target_ty = infer_expression_type(
+                &places::expression(target),
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
                 return Err(err_at_code(
                     stmt,
@@ -4583,7 +4678,10 @@ fn analyze_statement(
             ..
         } => {
             places::require_binding_place(
-                &format!("{object}.{field}"), scope, structs, fn_ctx.as_ref(),
+                &format!("{object}.{field}"),
+                scope,
+                structs,
+                fn_ctx.as_ref(),
             )?;
             if object != "my"
                 && let Some(kind) = read_only_binding_kind(memory_state, object)
@@ -4657,7 +4755,10 @@ fn analyze_statement(
                 record_task_effects_in_expr(stmt, value, scope, memory_state)?;
                 return Ok(());
             }
-            let owner = match &owner_ty { ValueType::Struct(name) => name.clone(), _ => format!("{:?}", owner_ty) };
+            let owner = match &owner_ty {
+                ValueType::Struct(name) => name.clone(),
+                _ => format!("{:?}", owner_ty),
+            };
             let field_ty = places::field_type(owner_ty, field, object, structs)?;
             let value_ty = infer_expression_type(
                 value,
@@ -4908,7 +5009,14 @@ fn analyze_statement(
             let mut loop_scope = scope.clone();
             let mut loop_memory_state = original_memory_state.clone();
             let range_item_ty = if let Some(collection) = condition {
-                ranges::item_type(collection, scope, memory_state, functions, structs, fn_ctx.as_ref())?
+                ranges::item_type(
+                    collection,
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
+                )?
             } else {
                 None
             };
@@ -4954,7 +5062,9 @@ fn analyze_statement(
                     )?;
                 }
             }
-            if let Some(cond) = condition && range_item_ty.is_none() {
+            if let Some(cond) = condition
+                && range_item_ty.is_none()
+            {
                 let _ = infer_expression_type(
                     cond,
                     &loop_scope,
@@ -5491,9 +5601,20 @@ fn analyze_statement(
             on_error,
             ..
         } => {
-            let resolved_target = places::target_type(target, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            let resolved_target = places::target_type(
+                target,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
-                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{target}' cannot be reassigned.")));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_INVALID_CONTEXT,
+                    format!("{kind} '{target}' cannot be reassigned."),
+                ));
             }
             if let Some((file_name, "read_all")) = call_name.split_once('.')
                 && scope.get(file_name) == Some(&ValueType::File)
@@ -5599,10 +5720,15 @@ fn analyze_statement(
                 );
             }
             if let Some((element_ty, timed)) = channels::checked_receive(
-                stmt, call_name, args, scope, memory_state, functions, structs,
+                stmt,
+                call_name,
+                args,
+                scope,
+                memory_state,
+                functions,
+                structs,
                 fn_ctx.as_ref(),
-            )?
-            {
+            )? {
                 let target_ty = &resolved_target;
                 if !can_assign(target_ty, &element_ty) {
                     return Err(err_at_code(
@@ -5711,7 +5837,9 @@ fn analyze_statement(
                     return Err(err_at_code(
                         stmt,
                         SEM_TYPE_MISMATCH,
-                        format!("builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."),
+                        format!(
+                            "builtin '{call_name}' does not return a value; use '{call_name}(...) on error {{ ... }}' as a statement."
+                        ),
                     ));
                 }
                 if let Some(kind) = read_only_binding_kind(memory_state, target) {
@@ -5891,11 +6019,17 @@ fn analyze_statement(
             }
             if call_name.rsplit_once('.').is_some_and(|(base, method)| {
                 method == "publish" && scope.get(base) == Some(&ValueType::Window)
-            })
-            {
+            }) {
                 infer_expression_type(
-                    &Expression::Call { name: call_name.clone(), args: args.clone() },
-                    scope, memory_state, functions, structs, fn_ctx.as_ref(),
+                    &Expression::Call {
+                        name: call_name.clone(),
+                        args: args.clone(),
+                    },
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx.as_ref(),
                 )?;
                 for arg in args {
                     record_task_effects_in_expr(stmt, arg, scope, memory_state)?;
@@ -5903,11 +6037,20 @@ fn analyze_statement(
                 let mut handler_scope = scope.clone();
                 let mut handler_memory = memory_state.clone();
                 return memory_effects::recovery(
-                    on_error, &mut handler_scope, &mut handler_memory,
-                    memory_state, functions, labels, structs, task_context_functions, fn_ctx, in_loop,
+                    on_error,
+                    &mut handler_scope,
+                    &mut handler_memory,
+                    memory_state,
+                    functions,
+                    labels,
+                    structs,
+                    task_context_functions,
+                    fn_ctx,
+                    in_loop,
                 );
             }
-            if let Some((window, method @ ("present" | "show" | "close"))) = call_name.split_once('.')
+            if let Some((window, method @ ("present" | "show" | "close"))) =
+                call_name.split_once('.')
                 && matches!(scope.get(window), Some(ValueType::Window))
             {
                 require_owned_resource(memory_state, window)?;
@@ -6168,9 +6311,20 @@ fn analyze_statement(
         Statement::ListPush {
             list_name, value, ..
         } => {
-            let list_ty = infer_expression_type(&places::expression(list_name), scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            let list_ty = infer_expression_type(
+                &places::expression(list_name),
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
             if let Some(kind) = read_only_binding_kind(memory_state, list_name) {
-                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", list_name)));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_INVALID_CONTEXT,
+                    format!("{kind} '{}' cannot be modified.", list_name),
+                ));
             }
             let value_ty = infer_expression_type(
                 value,
@@ -6217,13 +6371,35 @@ fn analyze_statement(
             on_error,
             ..
         } => {
-            let target_ty = places::target_type(target, scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            let target_ty = places::target_type(
+                target,
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
             if let Some(kind) = read_only_binding_kind(memory_state, target) {
-                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", target)));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_INVALID_CONTEXT,
+                    format!("{kind} '{}' cannot be modified.", target),
+                ));
             }
-            let list_ty = infer_expression_type(&places::expression(list_name), scope, memory_state, functions, structs, fn_ctx.as_ref())?;
+            let list_ty = infer_expression_type(
+                &places::expression(list_name),
+                scope,
+                memory_state,
+                functions,
+                structs,
+                fn_ctx.as_ref(),
+            )?;
             if let Some(kind) = read_only_binding_kind(memory_state, list_name) {
-                return Err(err_at_code(stmt, SEM_INVALID_CONTEXT, format!("{kind} '{}' cannot be modified.", list_name)));
+                return Err(err_at_code(
+                    stmt,
+                    SEM_INVALID_CONTEXT,
+                    format!("{kind} '{}' cannot be modified.", list_name),
+                ));
             }
             let elem_ty = match list_ty {
                 ValueType::List(elem_ty) => (*elem_ty).clone(),
@@ -6561,10 +6737,16 @@ fn analyze_block(
 ) -> Result<(), String> {
     if let Some(name) = &block.error_binding {
         if !unicode_sources::enabled() {
-            return Err(sem_err(SEM_INVALID_CONTEXT, "named 'on error' handlers require the Unicode backend.".into()));
+            return Err(sem_err(
+                SEM_INVALID_CONTEXT,
+                "named 'on error' handlers require the Unicode backend.".into(),
+            ));
         }
         if scope.contains_key(name) || name == "ErrorInfo" || name == "ErrorReason" {
-            return Err(sem_err(SEM_REDECLARATION, format!("error binding '{name}' conflicts with an existing name.")));
+            return Err(sem_err(
+                SEM_REDECLARATION,
+                format!("error binding '{name}' conflicts with an existing name."),
+            ));
         }
         scope.insert(name.clone(), ValueType::ErrorInfo);
         memory_state.constants.insert(name.clone());
@@ -6945,9 +7127,17 @@ fn statements_use_task_handle(statements: &[Statement], names: &HashSet<String>)
                     .as_deref()
                     .is_some_and(|block| statements_use_task_handle(&block.statements, names))
         }
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(|prefix| expression_uses_task_handle(prefix, names))
-                || expression_uses_task_handle(index, names) || expression_uses_task_handle(value, names)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices
+                .iter()
+                .any(|prefix| expression_uses_task_handle(prefix, names))
+                || expression_uses_task_handle(index, names)
+                || expression_uses_task_handle(value, names)
         }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
@@ -7127,7 +7317,12 @@ fn process_task_flow_statement(
             }
             Ok(outputs)
         }
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
             let mut outputs = Vec::new();
             for mut state in states {
                 for prefix in prefix_indices {
@@ -7479,7 +7674,14 @@ fn infer_expression_type(
         }
         Expression::VariableReference(name) => {
             if name.contains('.') {
-                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
+                return infer_expression_type(
+                    &places::expression(name),
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                );
             }
             if let Some(ty) = builtin_constant_type(name) {
                 Ok(ty)
@@ -7527,7 +7729,14 @@ fn infer_expression_type(
                 ));
             }
             if name.contains('.') {
-                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
+                return infer_expression_type(
+                    &places::expression(name),
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                );
             }
             scope.get(name).cloned().ok_or_else(|| {
                 sem_err(
@@ -7552,7 +7761,14 @@ fn infer_expression_type(
                 ));
             }
             if name.contains('.') {
-                return infer_expression_type(&places::expression(name), scope, memory_state, functions, structs, fn_ctx);
+                return infer_expression_type(
+                    &places::expression(name),
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                );
             }
             scope.get(name).cloned().ok_or_else(|| {
                 sem_err(
@@ -7705,32 +7921,57 @@ fn infer_expression_type(
                 && matches!(method, "clear" | "reset")
                 && places::lookup(receiver, scope, structs) == Some(ValueType::Memory)
             {
-                return Err(sem_err(SEM_INVALID_CONTEXT, if method == "clear" {
-                    "Memory.clear() was replaced by Memory.reset(); use 'reset()' to reset the region.".into()
-                } else {
-                    "Memory.reset() requires a standalone statement with no arguments.".into()
-                }));
+                return Err(sem_err(
+                    SEM_INVALID_CONTEXT,
+                    if method == "clear" {
+                        "Memory.clear() was replaced by Memory.reset(); use 'reset()' to reset the region.".into()
+                    } else {
+                        "Memory.reset() requires a standalone statement with no arguments.".into()
+                    },
+                ));
             }
             if let Some((receiver, method)) = name.rsplit_once('.')
                 && method == "matches"
                 && places::lookup(receiver, scope, structs) == Some(ValueType::ErrorInfo)
             {
                 if args.len() != 1 {
-                    return Err(sem_err(SEM_ARG_COUNT, format!("error method '{name}' expects 1 argument, got {}.", args.len())));
+                    return Err(sem_err(
+                        SEM_ARG_COUNT,
+                        format!(
+                            "error method '{name}' expects 1 argument, got {}.",
+                            args.len()
+                        ),
+                    ));
                 }
-                let ty = infer_expression_type(&args[0], scope, memory_state, functions, structs, fn_ctx)?;
+                let ty = infer_expression_type(
+                    &args[0],
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
+                )?;
                 if ty != ValueType::Label("ErrorCode".into()) {
-                    return Err(sem_err(SEM_ARG_TYPE, format!("error method '{name}' expects an ErrorCode, got {ty:?}.")));
+                    return Err(sem_err(
+                        SEM_ARG_TYPE,
+                        format!("error method '{name}' expects an ErrorCode, got {ty:?}."),
+                    ));
                 }
                 return Ok(ValueType::Bool);
             }
             if let Some((receiver, method)) = name.rsplit_once('.')
                 && matches!(method, "key" | "button")
-                && (receiver == "my" || receiver.starts_with("my.")
+                && (receiver == "my"
+                    || receiver.starts_with("my.")
                     || scope.contains_key(places::root(receiver)))
             {
                 let receiver_ty = infer_expression_type(
-                    &places::expression(receiver), scope, memory_state, functions, structs, fn_ctx,
+                    &places::expression(receiver),
+                    scope,
+                    memory_state,
+                    functions,
+                    structs,
+                    fn_ctx,
                 )?;
                 let expected = match (&receiver_ty, method) {
                     (ValueType::Input, "key") => Some(ValueType::Key),
@@ -7781,17 +8022,33 @@ fn infer_expression_type(
             }
             if name == "window.run" {
                 if args.len() != 4 {
-                    return Err(sem_err(SEM_ARG_COUNT, "window.run expects title, width, height and drawing function.".into()));
+                    return Err(sem_err(
+                        SEM_ARG_COUNT,
+                        "window.run expects title, width, height and drawing function.".into(),
+                    ));
                 }
                 let expected = [ValueType::Text, ValueType::Int, ValueType::Int];
                 for (arg, ty) in args[..3].iter().zip(expected) {
-                    let actual = infer_expression_type(arg, scope, memory_state, functions, structs, fn_ctx)?;
+                    let actual = infer_expression_type(
+                        arg,
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx,
+                    )?;
                     if actual != ty {
-                        return Err(sem_err(SEM_ARG_TYPE, "invalid window.run argument type.".into()));
+                        return Err(sem_err(
+                            SEM_ARG_TYPE,
+                            "invalid window.run argument type.".into(),
+                        ));
                     }
                 }
                 let Expression::VariableReference(callback) = &args[3] else {
-                    return Err(sem_err(SEM_ARG_TYPE, "window.run requires a named drawing function.".into()));
+                    return Err(sem_err(
+                        SEM_ARG_TYPE,
+                        "window.run requires a named drawing function.".into(),
+                    ));
                 };
                 let valid = functions.get(callback).is_some_and(|function| {
                     !function.is_external
@@ -7801,7 +8058,11 @@ fn infer_expression_type(
                         && function.return_type == Some(ValueType::Int)
                 });
                 if !valid {
-                    return Err(sem_err(SEM_ARG_TYPE, "window.run drawing function must accept move Window and return Int.".into()));
+                    return Err(sem_err(
+                        SEM_ARG_TYPE,
+                        "window.run drawing function must accept move Window and return Int."
+                            .into(),
+                    ));
                 }
                 return Ok(ValueType::Int);
             }
@@ -8084,7 +8345,9 @@ fn infer_expression_type(
                             if !matches!(args.as_slice(), [Expression::EditBorrow(_)]) {
                                 return Err(sem_err(
                                     SEM_ARG_TYPE,
-                                    format!("Window.{method} requires explicit 'edit <Canvas>' borrow."),
+                                    format!(
+                                        "Window.{method} requires explicit 'edit <Canvas>' borrow."
+                                    ),
                                 ));
                             }
                             Some((vec![ValueType::Canvas], ValueType::Int))
@@ -8093,7 +8356,10 @@ fn infer_expression_type(
                         (ValueType::Window, "presented_frames") => Some((vec![], ValueType::I64)),
                         (ValueType::Window, "publish") => {
                             if !matches!(args.as_slice(), [Expression::Move(_)]) {
-                                return Err(sem_err(SEM_ARG_TYPE, "Window.publish requires explicit 'move <Canvas>'.".into()));
+                                return Err(sem_err(
+                                    SEM_ARG_TYPE,
+                                    "Window.publish requires explicit 'move <Canvas>'.".into(),
+                                ));
                             }
                             Some((vec![ValueType::Canvas], ValueType::Int))
                         }
@@ -9430,7 +9696,14 @@ fn infer_expression_type(
                                 ),
                             ));
                         }
-                        infer_expression_type(&places::expression(base),scope,memory_state,functions,structs,fn_ctx)?
+                        infer_expression_type(
+                            &places::expression(base),
+                            scope,
+                            memory_state,
+                            functions,
+                            structs,
+                            fn_ctx,
+                        )?
                     };
                     let ValueType::Struct(owner) = owner_ty else {
                         return Err(sem_err(
@@ -9451,7 +9724,12 @@ fn infer_expression_type(
                         ));
                     };
                     if sig.is_danger {
-                        return Err(sem_err(SEM_INVALID_CONTEXT,format!("danger fn call '{name}' requires 'on error'; it cannot be used as an ordinary expression.")));
+                        return Err(sem_err(
+                            SEM_INVALID_CONTEXT,
+                            format!(
+                                "danger fn call '{name}' requires 'on error'; it cannot be used as an ordinary expression."
+                            ),
+                        ));
                     }
                     validate_method_receiver(name, scope, memory_state, structs)?;
                     if args.len() != sig.param_types.len() {
@@ -9718,7 +9996,13 @@ fn infer_expression_type(
             }
             Ok(ValueType::Bool)
         }
-        Expression::BinaryOp { op, left, right, line, col } => {
+        Expression::BinaryOp {
+            op,
+            left,
+            right,
+            line,
+            col,
+        } => {
             let op_err = |code: &'static str, msg: String| sem_err_at(*line, *col, code, msg);
             if op == "neg" {
                 let operand = right.as_deref().unwrap_or(left);
@@ -9740,7 +10024,10 @@ fn infer_expression_type(
                     ));
                 }
                 if is_numeric_type(&lt)
-                    || matches!(lt, ValueType::Angle | ValueType::Duration | ValueType::ByteSize)
+                    || matches!(
+                        lt,
+                        ValueType::Angle | ValueType::Duration | ValueType::ByteSize
+                    )
                     || vector_dimension(&lt).is_some()
                 {
                     return Ok(lt);
@@ -9777,8 +10064,10 @@ fn infer_expression_type(
             if matches!(lt, ValueType::ErrorInfo | ValueType::ErrorReason)
                 || matches!(rt, ValueType::ErrorInfo | ValueType::ErrorReason)
             {
-                if lt == ValueType::ErrorReason && rt == ValueType::ErrorReason
-                    && matches!(op.as_str(), "==" | "!=") {
+                if lt == ValueType::ErrorReason
+                    && rt == ValueType::ErrorReason
+                    && matches!(op.as_str(), "==" | "!=")
+                {
                     return Ok(ValueType::Bool);
                 }
                 return Err(op_err(SEM_TYPE_MISMATCH, "ErrorInfo must be inspected through 'reason' or 'matches'; ErrorReason supports only same-type equality.".into()));
@@ -10190,7 +10479,11 @@ fn statement_guarantees_exit(stmt: &Statement, allow_loop_control: bool) -> bool
             block_guarantees_exit(then_block, allow_loop_control)
                 && block_guarantees_exit(else_block, allow_loop_control)
         }
-        Statement::WhenBlock { cases, else_block: Some(else_block), .. } => {
+        Statement::WhenBlock {
+            cases,
+            else_block: Some(else_block),
+            ..
+        } => {
             block_guarantees_exit(else_block, allow_loop_control)
                 && cases
                     .iter()

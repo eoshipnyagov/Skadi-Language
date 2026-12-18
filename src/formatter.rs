@@ -717,9 +717,7 @@ impl Formatter {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
-                if self.indent.get() * INDENT.len() + single.chars().count()
-                    <= MAX_LITERAL_WIDTH
-                {
+                if self.indent.get() * INDENT.len() + single.chars().count() <= MAX_LITERAL_WIDTH {
                     return single;
                 }
                 let outer = self.indent.get();
@@ -773,21 +771,27 @@ impl Formatter {
             ),
             Expression::Stopping => "stopping".to_string(),
             Expression::TimedOut => "timed_out".to_string(),
-            Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
+            Expression::BinaryOp {
+                op, left, right, ..
+            } if op == "neg" => {
                 let value = right
                     .as_ref()
                     .map(|expr| self.render_expression(expr, 9))
                     .unwrap_or_else(|| self.render_expression(left, 9));
                 self.wrap_if_needed(format!("-{value}"), 9, parent_precedence)
             }
-            Expression::BinaryOp { op, left, right, .. } if op == "not" => {
+            Expression::BinaryOp {
+                op, left, right, ..
+            } if op == "not" => {
                 let value = right
                     .as_ref()
                     .map(|expr| self.render_expression(expr, 9))
                     .unwrap_or_else(|| self.render_expression(left, 9));
                 self.wrap_if_needed(format!("not {value}"), 9, parent_precedence)
             }
-            Expression::BinaryOp { op, left, right, .. } => {
+            Expression::BinaryOp {
+                op, left, right, ..
+            } => {
                 let precedence = self.infix_precedence(op);
                 let left_text = self.render_expression(left, precedence);
                 let right_text = right
@@ -813,18 +817,14 @@ impl Formatter {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
-                if self.indent.get() * INDENT.len() + single.chars().count()
-                    <= MAX_LITERAL_WIDTH
-                {
+                if self.indent.get() * INDENT.len() + single.chars().count() <= MAX_LITERAL_WIDTH {
                     return single;
                 }
                 let outer = self.indent.get();
                 self.indent.set(outer + 1);
                 let rendered = entries
                     .iter()
-                    .map(|(name, value)| {
-                        format!("{name} = {}", self.render_expression(value, 0))
-                    })
+                    .map(|(name, value)| format!("{name} = {}", self.render_expression(value, 0)))
                     .collect::<Vec<_>>();
                 self.indent.set(outer);
                 let item_pad = INDENT.repeat(outer + 1);

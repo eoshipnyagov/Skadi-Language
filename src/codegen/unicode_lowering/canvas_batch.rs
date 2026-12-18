@@ -28,8 +28,7 @@ pub(super) fn emit_probe_submit(
     ] = parameter_types.as_slice()
     else {
         return Err(
-            "Canvas batch probe requires edit Canvas, view Image, view sprite list and Int"
-                .into(),
+            "Canvas batch probe requires edit Canvas, view Image, view sprite list and Int".into(),
         );
     };
     if function.danger || function.result != Type::Unit {
@@ -47,7 +46,10 @@ pub(super) fn emit_probe_submit(
         ("pivot", Type::Vec2),
         ("filter", Type::ImageFilter),
     ] {
-        if !fields.iter().any(|(name, actual)| name == field && *actual == ty) {
+        if !fields
+            .iter()
+            .any(|(name, actual)| name == field && *actual == ty)
+        {
             return Err(format!(
                 "Canvas batch probe sprite record has missing or invalid field '{field}'"
             ));

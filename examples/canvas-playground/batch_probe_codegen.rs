@@ -1,11 +1,14 @@
-use v01::{
-    codegen::transpile_canvas_batch_probe_to_c, lexer::lex, parser::parse_program,
-};
+use v01::{codegen::transpile_canvas_batch_probe_to_c, lexer::lex, parser::parse_program};
 
 pub fn source_with_sprites(source: &str) -> String {
     let source = source.replace("\r\n", "\n");
-    let entry = source.strip_prefix("import \"./sprites.skd\"\n").unwrap_or(&source);
-    format!("{}\n{entry}", include_str!("src/sprites.skd").replace("\r\n", "\n"))
+    let entry = source
+        .strip_prefix("import \"./sprites.skd\"\n")
+        .unwrap_or(&source);
+    format!(
+        "{}\n{entry}",
+        include_str!("src/sprites.skd").replace("\r\n", "\n")
+    )
 }
 
 fn replace_one(text: &mut String, needle: &str, replacement: &str) -> Result<(), String> {
@@ -71,8 +74,10 @@ pub fn generate_probe(
                 "batch_bench_end_headless_frame()",
             )?;
         }
-        let entry = skadi.find("\nnew Image atlas = ")
-            .ok_or("missing Canvas playground driver entry")? + 1;
+        let entry = skadi
+            .find("\nnew Image atlas = ")
+            .ok_or("missing Canvas playground driver entry")?
+            + 1;
         let scene = skadi.split_off(entry);
         skadi.push_str("fn run_probe_scene() returns Int {\n");
         for line in scene.lines() {
@@ -82,10 +87,12 @@ pub fn generate_probe(
         }
         skadi.push_str("    return 0\n}\n\n");
         if !headless_verify && !headless_bench {
-            skadi.push_str(r#"Task(Int) rendering = run run_probe_scene()
+            skadi.push_str(
+                r#"Task(Int) rendering = run run_probe_scene()
 new Int status = wait rendering
 return status
-"#);
+"#,
+            );
         } else {
             skadi.push_str("return run_probe_scene()\n");
         }

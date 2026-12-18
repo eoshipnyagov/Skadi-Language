@@ -16,8 +16,8 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 
@@ -45,19 +45,28 @@ fn owned_target_cleanup_survives_continue() {
 fn nested_loop_control_does_not_terminate_the_handler() {
     let source = "label ErrorCode { Ok = 0 Bad = 1 }\ndanger fn read_value(Int x) returns Int {\n    if x == 2 {\n        return error Bad\n    }\n    return x\n}\nnew Int i = 0\nwhile i < 2 {\n    new Int value = read_value(i) on error {\n        while true {\n            continue\n        }\n    }\n    output(value)\n    i = i + 1\n}\n";
     let error = support::frontend(source).unwrap_err();
-    assert!(error.contains("terminate with return, return error, break, or continue"), "{error}");
+    assert!(
+        error.contains("terminate with return, return error, break, or continue"),
+        "{error}"
+    );
 }
 
 #[test]
 fn pass_still_does_not_terminate_the_handler() {
     let source = "label ErrorCode { Ok = 0 Bad = 1 }\ndanger fn read_value(Int x) returns Int {\n    if x == 2 {\n        return error Bad\n    }\n    return x\n}\nnew Int i = 0\nwhile i < 2 {\n    new Int value = read_value(i) on error {\n        pass\n    }\n    output(value)\n    i = i + 1\n}\n";
     let error = support::frontend(source).unwrap_err();
-    assert!(error.contains("terminate with return, return error, break, or continue"), "{error}");
+    assert!(
+        error.contains("terminate with return, return error, break, or continue"),
+        "{error}"
+    );
 }
 
 #[test]
 fn loop_control_outside_a_loop_is_still_rejected() {
     let source = "label ErrorCode { Ok = 0 Bad = 1 }\ndanger fn read_value(Int x) returns Int {\n    if x == 2 {\n        return error Bad\n    }\n    return x\n}\nnew Int value = read_value(0) on error {\n    continue\n}\noutput(value)\n";
     let error = support::frontend(source).unwrap_err();
-    assert!(error.contains("continue") && error.contains("loop"), "{error}");
+    assert!(
+        error.contains("continue") && error.contains("loop"),
+        "{error}"
+    );
 }

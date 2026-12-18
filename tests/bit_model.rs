@@ -236,9 +236,8 @@ value = as_int(wide) on error {
         "{wrong_target}"
     );
 
-    let wrong_assignment = semantic_err(
-        "new i32 value = 0\nvalue = as_int(42.0) on error {\n    output(\"x\")\n}\n",
-    );
+    let wrong_assignment =
+        semantic_err("new i32 value = 0\nvalue = as_int(42.0) on error {\n    output(\"x\")\n}\n");
     assert!(
         wrong_assignment.contains("conversion target mismatch"),
         "{wrong_assignment}"

@@ -345,7 +345,11 @@ output(target, "|", parts[0], "|", parts[1])
     )
     .unwrap();
     let allocation = "SkUnicodeTextBlock *block = allocator.allocate(allocator.context, size);";
-    assert_eq!(c.matches(allocation).count(), 1, "join fault injection seam");
+    assert_eq!(
+        c.matches(allocation).count(),
+        1,
+        "join fault injection seam"
+    );
     let c = c.replace(allocation, "SkUnicodeTextBlock *block = NULL;");
     run_c(&checked(&c), &["caught", "old value|Я|中🙂"]);
 }

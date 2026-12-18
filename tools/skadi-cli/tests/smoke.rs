@@ -120,10 +120,16 @@ output(frame.checksum() == expected.checksum())
         (true, None, true),
         (true, Some("0"), false),
     ] {
-        let flag = if manifest_on { "experimental_canvas_batch = true\n" } else { "" };
+        let flag = if manifest_on {
+            "experimental_canvas_batch = true\n"
+        } else {
+            ""
+        };
         fs::write(
             dir.join("Skadi.toml"),
-            format!("[package]\nname = \"batch_fixture\"\n[build]\nentry = \"nested/main.skd\"\n{flag}"),
+            format!(
+                "[package]\nname = \"batch_fixture\"\n[build]\nentry = \"nested/main.skd\"\n{flag}"
+            ),
         )
         .unwrap();
         let mut cli = Command::new(cli_bin());
@@ -156,7 +162,10 @@ output(frame.checksum() == expected.checksum())
             .arg("run")
             .output()
             .unwrap();
-        assert!(!out.status.success(), "invalid count {invalid_count} was accepted");
+        assert!(
+            !out.status.success(),
+            "invalid count {invalid_count} was accepted"
+        );
         assert!(
             stderr_text(&out).contains("draw_image batch count is outside the command list"),
             "{}",
@@ -198,11 +207,19 @@ fn native_optimization_manifest_reaches_the_host_compiler() {
         assert!(output.status.success(), "{}", stderr_text(&output));
         assert_eq!(stdout_text(&output).lines().last(), Some(expected));
     }
-    let debug = run_cli_with_input(&dir, &["debug", "--cc", cc, "--break", "main.skd:2"], "continue\n");
+    let debug = run_cli_with_input(
+        &dir,
+        &["debug", "--cc", cc, "--break", "main.skd:2"],
+        "continue\n",
+    );
     assert!(debug.status.success(), "{}", stderr_text(&debug));
     assert!(stdout_text(&debug).lines().any(|line| line == "false"));
 
-    fs::write(dir.join("Skadi.toml"), format!("{manifest}optimization = 1\n")).unwrap();
+    fs::write(
+        dir.join("Skadi.toml"),
+        format!("{manifest}optimization = 1\n"),
+    )
+    .unwrap();
     let invalid = run_cli(&dir, &["check"]);
     assert!(!invalid.status.success());
     assert!(stderr_text(&invalid).contains("native.optimization"));

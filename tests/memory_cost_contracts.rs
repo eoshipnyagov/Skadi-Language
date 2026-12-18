@@ -182,7 +182,10 @@ fn memory_operation_budgets() {
                 }
                 "read_reset" => {
                     assert!(m[0] <= 6 * (n.ilog2() as u64 + 8), "{line}");
-                    assert!(m[2] <= 5*n,"bounded live growth storage across reset cycles: {line}");
+                    assert!(
+                        m[2] <= 5 * n,
+                        "bounded live growth storage across reset cycles: {line}"
+                    );
                     assert_eq!(m[0], m[7], "one host allocation per chunk: {line}");
                     assert_eq!(m[8], 0, "constant-time growth calculation: {line}");
                 }

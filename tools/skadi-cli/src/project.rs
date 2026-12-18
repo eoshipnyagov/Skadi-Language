@@ -100,7 +100,11 @@ pub fn load_manifest_config_at(root: &Path) -> Result<ManifestConfig, String> {
         {
             None | Some("false") => false,
             Some("true") => true,
-            _ => return Err("manifest field 'build.experimental_canvas_batch' must be boolean".into()),
+            _ => {
+                return Err(
+                    "manifest field 'build.experimental_canvas_batch' must be boolean".into(),
+                );
+            }
         },
         int_width: extract_section_string_value(&content, "numeric", "int")
             .unwrap_or_else(|| "target".to_string()),

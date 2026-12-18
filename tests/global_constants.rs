@@ -16,8 +16,8 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 

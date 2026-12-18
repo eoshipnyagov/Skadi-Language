@@ -9,10 +9,19 @@ fn blocks(text: &str) -> impl Iterator<Item = &str> {
 #[test]
 fn io_function_list_and_memory_reference_examples_use_current_backend() {
     for (file, prefixes) in [
-        ("docs/SKADI_ERROR_HANDLING_RU.md", &["new Text content = \"previous\"", "label ErrorCode"][..]),
-        ("docs-en/SKADI_ERROR_HANDLING_EN.md", &["new Text content = \"previous\"", "label ErrorCode"][..]),
+        (
+            "docs/SKADI_ERROR_HANDLING_RU.md",
+            &["new Text content = \"previous\"", "label ErrorCode"][..],
+        ),
+        (
+            "docs-en/SKADI_ERROR_HANDLING_EN.md",
+            &["new Text content = \"previous\"", "label ErrorCode"][..],
+        ),
         ("docs/SKADI_CONTROL_FLOW_RU.md", &["iterate range(5)"][..]),
-        ("docs-en/SKADI_CONTROL_FLOW_EN.md", &["iterate range(5)"][..]),
+        (
+            "docs-en/SKADI_CONTROL_FLOW_EN.md",
+            &["iterate range(5)"][..],
+        ),
         (
             "docs/SKADI_LANGUAGE_EXAMPLES_RU.md",
             &["new Path root", "Memory scratch_memory"][..],
@@ -80,10 +89,7 @@ fn io_function_list_and_memory_reference_examples_use_current_backend() {
             "docs/SKADI_ANGLE_RU.md",
             &["new Angle turn = angle_delta"][..],
         ),
-        (
-            "docs/SKADI_VECTORS_RU.md",
-            &["new Vec2 start ="][..],
-        ),
+        ("docs/SKADI_VECTORS_RU.md", &["new Vec2 start ="][..]),
         (
             "docs/SKADI_TIME_DURATION_RU.md",
             &["new Float seconds = 0.25"][..],

@@ -402,7 +402,16 @@ static int observe_upload(HDC dc, int x, int y, int width, int height,
     support::assert_lines(
         &support::execute(&exe, &workspace.0, &[], ""),
         &[
-            "1", "1", "2", "true", "true", "context failed", "transfer failed", "true", "closed", "ok",
+            "1",
+            "1",
+            "2",
+            "true",
+            "true",
+            "context failed",
+            "transfer failed",
+            "true",
+            "closed",
+            "ok",
         ],
     );
 }

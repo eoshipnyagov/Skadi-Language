@@ -347,11 +347,7 @@ output(len(value))
     )
     .unwrap();
     run_c(&checked(&c), &[("data", &[b'a'; 127])], &["127"]);
-    run_c(
-        &checked(&c),
-        &[("data", &[b'a'; 128])],
-        &["too long", "3"],
-    );
+    run_c(&checked(&c), &[("data", &[b'a'; 128])], &["too long", "3"]);
 }
 
 #[cfg(unix)]

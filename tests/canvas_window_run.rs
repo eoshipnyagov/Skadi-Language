@@ -209,7 +209,10 @@ return status
 "#;
     let mut c = generate(source).unwrap();
     c.insert_str(0, "#include <assert.h>\nstatic int test_published;\n");
-    c = c.replace("pool->pending = slot;", "pool->pending = slot; ++test_published;");
+    c = c.replace(
+        "pool->pending = slot;",
+        "pool->pending = slot; ++test_published;",
+    );
     c = c.replace(
         "    for (;;) {\n        sk_frame_lock(&pool);\n        sk_window_pump();",
         r#"

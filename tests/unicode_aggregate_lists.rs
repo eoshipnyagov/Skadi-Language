@@ -417,7 +417,8 @@ output(tree.name)
 
 #[test]
 fn record_list_queue_drops_unread_snapshots_and_refuses_full_send_without_aliasing() {
-    run(r#"
+    run(
+        r#"
 struct Row { Text name Int List numbers }
 new Row List rows = [{name = concat("Я", "🙂"), numbers = [1,2]}]
 if true {
@@ -434,5 +435,7 @@ if true {
     new Text List List parts = [[concat("A", "B")]]
     messages.send(parts)
 }
-"#, &["false", "changed|9"]);
+"#,
+        &["false", "changed|9"],
+    );
 }

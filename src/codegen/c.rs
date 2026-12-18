@@ -1,7 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::ast_nodes::{BlockStatement, BorrowMode, Expression, Program, Statement};
-use crate::builtins::{Builtin, builtin_from_name};
 use super::numeric_support::{
     emit_integer_literal, float_to_integer_condition, integer_conversion_codegen_spec,
     signed_integer_literal,
@@ -16,6 +14,8 @@ use super::runtime_tasks::emit_task_runtime;
 use super::runtime_time::emit_time_runtime;
 use super::runtime_vectors::{emit_vector_declarations, emit_vector_runtime};
 use super::runtime_visual::emit_visual_runtime;
+use crate::ast_nodes::{BlockStatement, BorrowMode, Expression, Program, Statement};
+use crate::builtins::{Builtin, builtin_from_name};
 
 #[cfg(test)]
 #[path = "runtime_baseline_tests.rs"]
@@ -317,8 +317,15 @@ fn statements_use_vector(statements: &[Statement]) -> bool {
             expression_uses_vector(size)
                 || on_error.as_deref().map(&block_uses_vector).unwrap_or(false)
         }
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(expression_uses_vector) || expression_uses_vector(index) || expression_uses_vector(value)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices.iter().any(expression_uses_vector)
+                || expression_uses_vector(index)
+                || expression_uses_vector(value)
         }
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
@@ -1117,8 +1124,15 @@ fn statement_uses_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_task_surface(value),
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(expression_uses_task_surface) || expression_uses_task_surface(index) || expression_uses_task_surface(value)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices.iter().any(expression_uses_task_surface)
+                || expression_uses_task_surface(index)
+                || expression_uses_task_surface(value)
         }
         Statement::ReturnStatement { value, .. } => value
             .as_deref()
@@ -1293,8 +1307,16 @@ fn statement_uses_deferred_task_surface(stmt: &Statement) -> bool {
         Statement::Assignment { value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_deferred_task_surface(value),
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(expression_uses_deferred_task_surface) || expression_uses_deferred_task_surface(index)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices
+                .iter()
+                .any(expression_uses_deferred_task_surface)
+                || expression_uses_deferred_task_surface(index)
                 || expression_uses_deferred_task_surface(value)
         }
         Statement::ReturnStatement { value, .. } => value
@@ -1744,16 +1766,36 @@ pub(super) fn ensure_codegen_supported_for_backend(
         let mut int_names = inherited_ints.clone();
         for statement in statements {
             if let Statement::IndexAssignment { prefix_indices, .. } = statement
-                && !recursive_lists && !prefix_indices.is_empty() {
-                return Err("[SC-CG-301] nested indexed assignment requires the Unicode backend.".to_string());
+                && !recursive_lists
+                && !prefix_indices.is_empty()
+            {
+                return Err(
+                    "[SC-CG-301] nested indexed assignment requires the Unicode backend."
+                        .to_string(),
+                );
             }
             match statement {
-                Statement::VarDecl { on_error: Some(handler), .. }
-                | Statement::MemoryDecl { on_error: Some(handler), .. }
-                | Statement::PlaceIn { on_error: Some(handler), .. }
-                | Statement::DangerAssignOnError { on_error: handler, .. }
-                | Statement::DangerCallOnError { on_error: handler, .. }
-                | Statement::ListPopOnError { on_error: handler, .. } => {
+                Statement::VarDecl {
+                    on_error: Some(handler),
+                    ..
+                }
+                | Statement::MemoryDecl {
+                    on_error: Some(handler),
+                    ..
+                }
+                | Statement::PlaceIn {
+                    on_error: Some(handler),
+                    ..
+                }
+                | Statement::DangerAssignOnError {
+                    on_error: handler, ..
+                }
+                | Statement::DangerCallOnError {
+                    on_error: handler, ..
+                }
+                | Statement::ListPopOnError {
+                    on_error: handler, ..
+                } => {
                     validate_statements(&handler.statements, width, &int_names, recursive_lists)?;
                 }
                 _ => {}
@@ -1811,7 +1853,12 @@ pub(super) fn ensure_codegen_supported_for_backend(
                 }
                 Statement::StructDecl { methods, .. } => {
                     for method in methods {
-                        validate_statements(&method.body.statements, width, &HashSet::new(), recursive_lists)?;
+                        validate_statements(
+                            &method.body.statements,
+                            width,
+                            &HashSet::new(),
+                            recursive_lists,
+                        )?;
                     }
                 }
                 Statement::IfStatement {
@@ -1819,9 +1866,19 @@ pub(super) fn ensure_codegen_supported_for_backend(
                     else_block,
                     ..
                 } => {
-                    validate_statements(&then_block.statements, width, &int_names, recursive_lists)?;
+                    validate_statements(
+                        &then_block.statements,
+                        width,
+                        &int_names,
+                        recursive_lists,
+                    )?;
                     if let Some(else_block) = else_block {
-                        validate_statements(&else_block.statements, width, &int_names, recursive_lists)?;
+                        validate_statements(
+                            &else_block.statements,
+                            width,
+                            &int_names,
+                            recursive_lists,
+                        )?;
                     }
                 }
                 Statement::ForLoop { body, .. }
@@ -1851,7 +1908,12 @@ pub(super) fn ensure_codegen_supported_for_backend(
         Ok(())
     }
 
-    validate_statements(&program.statements, options.int_width, &HashSet::new(), recursive_lists)
+    validate_statements(
+        &program.statements,
+        options.int_width,
+        &HashSet::new(),
+        recursive_lists,
+    )
 }
 
 fn collect_task_entries_from_expression(expr: &Expression, entries: &mut HashSet<String>) {
@@ -1897,8 +1959,15 @@ fn collect_task_entries_from_statements(statements: &[Statement], entries: &mut 
                     collect_task_entries_from_statements(&on_error.statements, entries);
                 }
             }
-            Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-                for prefix in prefix_indices { collect_task_entries_from_expression(prefix, entries); }
+            Statement::IndexAssignment {
+                prefix_indices,
+                index,
+                value,
+                ..
+            } => {
+                for prefix in prefix_indices {
+                    collect_task_entries_from_expression(prefix, entries);
+                }
                 collect_task_entries_from_expression(index, entries);
                 collect_task_entries_from_expression(value, entries);
             }
@@ -2353,7 +2422,10 @@ pub fn transpile_program_to_c_with_options(
     let needs_math_runtime = program_uses_math_runtime(program);
     let needs_bit_runtime = program_uses_bit_runtime(program);
     let needs_range_runtime = program.statements.iter().any(|statement| {
-        stmt_uses_expression(statement, |expr| matches!(expr, Expression::Call { name, .. } if name == "range"))
+        stmt_uses_expression(
+            statement,
+            |expr| matches!(expr, Expression::Call { name, .. } if name == "range"),
+        )
     });
     let needs_numeric_runtime = program_uses_numeric_runtime(program) || needs_range_runtime;
     let needs_external_buffer = program.statements.iter().any(|statement| {
@@ -2700,7 +2772,9 @@ pub fn transpile_program_to_c_with_options(
     });
     if user_main_present {
         out.push_str("    ");
-        if main_returns_status { out.push_str("SkInt __sk_entry_status = "); }
+        if main_returns_status {
+            out.push_str("SkInt __sk_entry_status = ");
+        }
         out.push_str(&map_function_name("main"));
         out.push_str("();\n");
     }
@@ -2713,7 +2787,11 @@ pub fn transpile_program_to_c_with_options(
         out.push_str("    sk_debug_leave();\n");
     }
     if options.target == CTarget::Desktop {
-        out.push_str(if main_returns_status { "    return (int)__sk_entry_status;\n" } else { "    return 0;\n" });
+        out.push_str(if main_returns_status {
+            "    return (int)__sk_entry_status;\n"
+        } else {
+            "    return 0;\n"
+        });
     }
     out.push_str("}\n");
 
@@ -3303,10 +3381,7 @@ pub(super) fn program_uses_fs_queries(program: &Program) -> bool {
     program.statements.iter().any(|stmt| {
         stmt_uses_expression(stmt, |expr| {
             expression_contains_call(expr, |name| {
-                matches!(
-                    name,
-                    "fs.working_directory" | "fs.executable_directory"
-                )
+                matches!(name, "fs.working_directory" | "fs.executable_directory")
             })
         })
     })
@@ -4925,7 +5000,9 @@ fn temporary_expression_entries(expr: &Expression, declared: &HashMap<String, St
                             && expression_contains_call(index, |_| true),
                     )
             }
-            Expression::BinaryOp { left, right, op, .. } => {
+            Expression::BinaryOp {
+                left, right, op, ..
+            } => {
                 temporary_expression_entries(left, declared)
                     + right
                         .as_deref()
@@ -5371,7 +5448,9 @@ fn emit_statement_body(
             ..
         } => {
             if !prefix_indices.is_empty() {
-                out.push_str("#error SC-CG-301 nested indexed assignment requires the Unicode backend\n");
+                out.push_str(
+                    "#error SC-CG-301 nested indexed assignment requires the Unicode backend\n",
+                );
                 return;
             }
             let elem = declared
@@ -5676,14 +5755,20 @@ fn emit_statement_body(
                 if let Expression::Call { name, args } = coll.as_ref()
                     && name == "range"
                 {
-                    let ty = args.iter().filter(|arg| signed_integer_literal(arg).is_none())
-                        .find_map(|arg| fixed_integer_expr_suffix(arg, declared)).unwrap_or("Int");
+                    let ty = args
+                        .iter()
+                        .filter(|arg| signed_integer_literal(arg).is_none())
+                        .find_map(|arg| fixed_integer_expr_suffix(arg, declared))
+                        .unwrap_or("Int");
                     let c_type = map_skadi_type_to_c(Some(ty));
                     out.push_str(&format!("{pad}{{\n"));
                     let mut values = Vec::new();
                     for arg in args {
                         let value = format!("__sk_range_arg_{}", state.next_id());
-                        out.push_str(&format!("{pad}    {c_type} {value} = {};\n", emit_contextual_expr(arg, Some(ty), declared)));
+                        out.push_str(&format!(
+                            "{pad}    {c_type} {value} = {};\n",
+                            emit_contextual_expr(arg, Some(ty), declared)
+                        ));
                         values.push(value);
                     }
                     let (start, stop, step) = match values.as_slice() {
@@ -6308,7 +6393,8 @@ fn emit_statement_body(
                 out.push_str("}\n");
                 return;
             }
-            if let Some((window, method @ ("present" | "show" | "close"))) = call_name.split_once('.')
+            if let Some((window, method @ ("present" | "show" | "close"))) =
+                call_name.split_once('.')
                 && let Some(window_type) = declared.get(window)
                 && normalize_type_token(window_type.strip_suffix("@borrow").unwrap_or(window_type))
                     == "Window"
@@ -8098,7 +8184,9 @@ fn expr_kind(expr: &Expression, declared: &HashMap<String, String>) -> ExprKind 
                 ExprKind::Unknown
             }
         }
-        Expression::BinaryOp { op, left, right, .. } => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } => {
             if matches!(
                 op.as_str(),
                 "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "not"
@@ -8158,7 +8246,9 @@ fn nominal_scalar_expr_type(
                 matches!(ty.as_str(), "Time" | "Duration" | "ByteSize" | "Angle").then_some(ty)
             }),
         },
-        Expression::BinaryOp { op, left, right, .. } if op != "/" => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } if op != "/" => {
             let left_ty = nominal_scalar_expr_type(left, declared)?;
             let right_ty = right
                 .as_deref()
@@ -9103,7 +9193,12 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
                     }
                     Builtin::Lerp if args.len() == 3 => {
                         if let Some(vector) = vector_expr_type(&args[0], declared) {
-                            return format!("sk_applied_{vector}_lerp({}, {}, {})", emit_expr(&args[0], declared), emit_expr(&args[1], declared), emit_expr(&args[2], declared));
+                            return format!(
+                                "sk_applied_{vector}_lerp({}, {}, {})",
+                                emit_expr(&args[0], declared),
+                                emit_expr(&args[1], declared),
+                                emit_expr(&args[2], declared)
+                            );
                         }
                         let rendered = args
                             .iter()
@@ -9339,7 +9434,9 @@ fn emit_expr_raw(expr: &Expression, declared: &HashMap<String, String>) -> Strin
             .map(|(_, call_name)| format!("sk_task_await_result_{call_name}(&{task_name})"))
             .unwrap_or_else(|| "0".to_string()),
         Expression::RunTask { .. } | Expression::WaitTask { .. } => "0".to_string(),
-        Expression::BinaryOp { op, left, right, .. } => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } => {
             if op == "neg" {
                 if let Some(value) = signed_integer_literal(expr) {
                     return emit_integer_literal(value);
@@ -9512,7 +9609,9 @@ pub(super) fn input_constant_value(base: &str, field: &str) -> Option<i64> {
 
 fn expression_uses_numeric_runtime(expr: &Expression) -> bool {
     match expr {
-        Expression::BinaryOp { op, left, right, .. } => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } => {
             matches!(
                 op.as_str(),
                 "+" | "-" | "*" | "/" | "div" | "mod" | "%" | "^" | "neg"
@@ -9589,11 +9688,23 @@ fn program_uses_numeric_runtime(program: &Program) -> bool {
 
 fn expression_uses_applied_math(expr: &Expression) -> bool {
     match expr {
-        Expression::Call { name, args } => matches!(name.as_str(), "rotate" | "angle_delta" | "lerp_angle" | "duration_from_seconds" | "as_degrees") || args.iter().any(expression_uses_applied_math),
-        Expression::BinaryOp { left, right, .. } => expression_uses_applied_math(left) || right.as_deref().is_some_and(expression_uses_applied_math),
-        Expression::Index { base, index } => expression_uses_applied_math(base) || expression_uses_applied_math(index),
+        Expression::Call { name, args } => {
+            matches!(
+                name.as_str(),
+                "rotate" | "angle_delta" | "lerp_angle" | "duration_from_seconds" | "as_degrees"
+            ) || args.iter().any(expression_uses_applied_math)
+        }
+        Expression::BinaryOp { left, right, .. } => {
+            expression_uses_applied_math(left)
+                || right.as_deref().is_some_and(expression_uses_applied_math)
+        }
+        Expression::Index { base, index } => {
+            expression_uses_applied_math(base) || expression_uses_applied_math(index)
+        }
         Expression::ListLiteral(items) => items.iter().any(expression_uses_applied_math),
-        Expression::StructConstruction { fields } => fields.values().any(|value| expression_uses_applied_math(value)),
+        Expression::StructConstruction { fields } => fields
+            .values()
+            .any(|value| expression_uses_applied_math(value)),
         _ => false,
     }
 }
@@ -9645,7 +9756,9 @@ fn expression_uses_math_call(expr: &Expression) -> bool {
                     | "cross"
             ) || args.iter().any(expression_uses_math_call)
         }
-        Expression::BinaryOp { op, left, right, .. } => {
+        Expression::BinaryOp {
+            op, left, right, ..
+        } => {
             op == "^"
                 || expression_uses_math_call(left)
                 || right
@@ -9704,8 +9817,15 @@ fn stmt_uses_expression(stmt: &Statement, expression_matches: fn(&Expression) ->
                         .any(|stmt| stmt_uses_expression(stmt, expression_matches))
                 })
         }
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(&expression_matches) || expression_matches(index) || expression_matches(value)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices.iter().any(&expression_matches)
+                || expression_matches(index)
+                || expression_matches(value)
         }
         Statement::Assignment { value, .. }
         | Statement::ExpressionStatement { expr: value, .. } => expression_matches(value),
@@ -9799,16 +9919,21 @@ fn stmt_uses_expression(stmt: &Statement, expression_matches: fn(&Expression) ->
                     .unwrap_or(false)
         }
         Statement::DangerAssignOnError {
-            call_name, args, on_error, ..
+            call_name,
+            args,
+            on_error,
+            ..
         }
         | Statement::DangerCallOnError {
-            call_name, args, on_error, ..
+            call_name,
+            args,
+            on_error,
+            ..
         } => {
             expression_matches(&Expression::Call {
                 name: call_name.clone(),
                 args: args.clone(),
-            })
-                || args.iter().any(expression_matches)
+            }) || args.iter().any(expression_matches)
                 || on_error
                     .statements
                     .iter()
@@ -9964,8 +10089,15 @@ fn stmt_uses_time(stmt: &Statement) -> bool {
         | Statement::ExpressionStatement { expr: value, .. }
         | Statement::FieldAssignment { value, .. }
         | Statement::ListPush { value, .. } => expression_uses_time_call(value),
-        Statement::IndexAssignment { prefix_indices, index, value, .. } => {
-            prefix_indices.iter().any(expression_uses_time_call) || expression_uses_time_call(index) || expression_uses_time_call(value)
+        Statement::IndexAssignment {
+            prefix_indices,
+            index,
+            value,
+            ..
+        } => {
+            prefix_indices.iter().any(expression_uses_time_call)
+                || expression_uses_time_call(index)
+                || expression_uses_time_call(value)
         }
         Statement::ReturnStatement { value, .. } => value
             .as_ref()

@@ -6,7 +6,8 @@ use v01::parser::parse_program;
 
 fn unicode(source: &str) -> Result<String, String> {
     let program = parse_program(&lex(source).unwrap()).unwrap();
-    transpile_unicode_program_to_c_with_options(&program, Default::default()).map(|output| output.c_code)
+    transpile_unicode_program_to_c_with_options(&program, Default::default())
+        .map(|output| output.c_code)
 }
 
 fn run(c: &str, expected: &[&str]) {
@@ -14,16 +15,18 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 
-const HEADER: &str = "label ErrorCode { Ok = 0 Bad = 1 }\ndanger fn make() returns Int {\n    return error Bad\n}\n";
+const HEADER: &str =
+    "label ErrorCode { Ok = 0 Bad = 1 }\ndanger fn make() returns Int {\n    return error Bad\n}\n";
 
 #[test]
 fn fallible_declaration_requires_a_direct_danger_call() {
-    let source = format!("{HEADER}new Int value = make() + 1 on error {{ return 1 }}\noutput(value)\n");
+    let source =
+        format!("{HEADER}new Int value = make() + 1 on error {{ return 1 }}\noutput(value)\n");
     let error = unicode(&source).unwrap_err();
     assert!(error.contains("direct danger fn call"), "{error}");
 }
@@ -39,10 +42,14 @@ fn field_assignment_preserves_the_old_value_on_failure() {
 
 #[test]
 fn index_assignment_rejects_on_error_with_a_clear_diagnostic() {
-    let source = format!("{HEADER}new Int List values = [0]\nvalues[0] = make() on error {{ pass }}\n");
+    let source =
+        format!("{HEADER}new Int List values = [0]\nvalues[0] = make() on error {{ pass }}\n");
     let tokens = lex(&source).unwrap();
     let error = parse_program(&tokens).unwrap_err();
-    assert!(error.contains("indexed assignment does not accept 'on error'"), "{error}");
+    assert!(
+        error.contains("indexed assignment does not accept 'on error'"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -54,7 +61,8 @@ fn error_info_can_be_passed_to_an_ordinary_function() {
 
 #[test]
 fn constant_cannot_be_initialized_by_a_fallible_operation() {
-    let source = format!("{HEADER}constant Int value = make() on error {{ return 1 }}\noutput(value)\n");
+    let source =
+        format!("{HEADER}constant Int value = make() on error {{ return 1 }}\noutput(value)\n");
     let error = unicode(&source).unwrap_err();
     assert!(
         error.contains("constant cannot be initialized by an operation that may fail"),

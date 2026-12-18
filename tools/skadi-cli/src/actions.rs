@@ -1812,7 +1812,10 @@ mod tests {
             default,
         );
         assert!(locked.contains("close the running program"), "{locked}");
-        assert_eq!(native_failure_hint("gcc: command not found", default), default);
+        assert_eq!(
+            native_failure_hint("gcc: command not found", default),
+            default
+        );
     }
 
     #[test]

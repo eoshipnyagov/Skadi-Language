@@ -7,9 +7,9 @@ use crate::codegen::numeric_support::{
 pub(super) fn floating_literal(expression: &Expression) -> bool {
     match expression {
         Expression::LiteralFloat(_) => true,
-        Expression::BinaryOp { op, left, right, .. } if op == "neg" => {
-            floating_literal(right.as_deref().unwrap_or(left))
-        }
+        Expression::BinaryOp {
+            op, left, right, ..
+        } if op == "neg" => floating_literal(right.as_deref().unwrap_or(left)),
         _ => false,
     }
 }
@@ -101,11 +101,20 @@ impl Type {
 impl Lowerer {
     pub(super) fn numeric_hint(&self, expr: &Expression) -> Option<Type> {
         match expr {
-            Expression::Index { base, .. } => self.numeric_hint(base).and_then(|ty| self.element(ty)),
+            Expression::Index { base, .. } => {
+                self.numeric_hint(base).and_then(|ty| self.element(ty))
+            }
             Expression::BinaryOp { left, right, .. }
                 if self.numeric_hint(left).is_some_and(Type::vector)
-                    || right.as_deref().and_then(|value| self.numeric_hint(value)).is_some_and(Type::vector) =>
-                self.numeric_hint(left).filter(|ty| ty.vector()).or_else(|| right.as_deref().and_then(|value| self.numeric_hint(value))),
+                    || right
+                        .as_deref()
+                        .and_then(|value| self.numeric_hint(value))
+                        .is_some_and(Type::vector) =>
+            {
+                self.numeric_hint(left)
+                    .filter(|ty| ty.vector())
+                    .or_else(|| right.as_deref().and_then(|value| self.numeric_hint(value)))
+            }
             Expression::VariableReference(name) => self.variable(name).ok().map(|value| value.ty),
             Expression::MemberAccess { base, field } => {
                 self.member(base, field).ok().map(|value| value.ty)
@@ -139,10 +148,16 @@ impl Lowerer {
                     "rotate" => Some(Type::Vec2),
                     "angle_delta" | "lerp_angle" => Some(Type::Angle),
                     "duration_from_seconds" => Some(Type::Duration),
-                    "lerp" if args.first().and_then(|arg| self.numeric_hint(arg)).is_some_and(Type::vector) => self.numeric_hint(&args[0]),
-                    "as_f32" | "sin" | "cos" | "tan" | "rad_to_deg" | "as_radians" | "as_degrees" => {
-                        Some(Type::Float)
+                    "lerp"
+                        if args
+                            .first()
+                            .and_then(|arg| self.numeric_hint(arg))
+                            .is_some_and(Type::vector) =>
+                    {
+                        self.numeric_hint(&args[0])
                     }
+                    "as_f32" | "sin" | "cos" | "tan" | "rad_to_deg" | "as_radians"
+                    | "as_degrees" => Some(Type::Float),
                     "asin" | "acos" | "atan" | "atan2" | "deg_to_rad" | "normalize_angle" => {
                         Some(Type::Angle)
                     }

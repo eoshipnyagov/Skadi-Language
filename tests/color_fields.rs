@@ -16,8 +16,8 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 
@@ -26,8 +26,8 @@ fn run_failure(c: &str, code: &str) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     let run = support::execute(&exe, &workspace.0, &[], "");
     assert!(!run.status.success(), "expected {code}");
     assert!(
@@ -67,7 +67,10 @@ fn color_equality_still_compares_fields() {
 
 #[test]
 fn color_channels_read_and_write_on_legacy_backend() {
-    run(&support::generate(READ_WRITE), &["10|20|30|40", "200|0", "20|255"]);
+    run(
+        &support::generate(READ_WRITE),
+        &["10|20|30|40", "200|0", "20|255"],
+    );
 }
 
 #[test]

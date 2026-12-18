@@ -318,7 +318,10 @@ pub struct BlockStatement {
 
 impl From<Vec<Statement>> for Box<BlockStatement> {
     fn from(statements: Vec<Statement>) -> Self {
-        Box::new(BlockStatement { error_binding: None, statements })
+        Box::new(BlockStatement {
+            error_binding: None,
+            statements,
+        })
     }
 }
 

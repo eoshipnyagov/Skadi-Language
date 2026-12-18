@@ -17,8 +17,8 @@ fn run(c: &str, expected: &[&str]) {
         return;
     };
     let workspace = support::Workspace::new();
-    let exe = support::build(&cc, c, &workspace.0, &["-O2"])
-        .unwrap_or_else(|error| panic!("{error}"));
+    let exe =
+        support::build(&cc, c, &workspace.0, &["-O2"]).unwrap_or_else(|error| panic!("{error}"));
     support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), expected);
 }
 
@@ -42,7 +42,10 @@ fn owning_struct_temporaries_require_a_named_value() {
         "struct Payload {\n    Text name\n    Int size\n}\nfn payload() returns Payload {\n    return {name = \"x\", size = 1}\n}\noutput(payload().size)\n",
     )
     .unwrap_err();
-    assert!(error.contains("read-only and limited to value-only types"), "{error}");
+    assert!(
+        error.contains("read-only and limited to value-only types"),
+        "{error}"
+    );
 }
 
 #[test]

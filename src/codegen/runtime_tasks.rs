@@ -330,7 +330,9 @@ fn emit_desktop_task_runtime(out: &mut String) {
     out.push_str(
         "    task->thread = CreateThread(NULL, 0, sk_task_platform_entry, task, 0, NULL);\n",
     );
-    out.push_str("    if (!task->thread) { DeleteCriticalSection(&task->stop_lock); return false; }\n");
+    out.push_str(
+        "    if (!task->thread) { DeleteCriticalSection(&task->stop_lock); return false; }\n",
+    );
     out.push_str("#else\n");
     out.push_str("    if (pthread_create(&task->thread, NULL, sk_task_platform_entry, task) != 0) { pthread_cond_destroy(&task->completed_cv); pthread_mutex_destroy(&task->stop_mutex); return false; }\n");
     out.push_str("#endif\n");

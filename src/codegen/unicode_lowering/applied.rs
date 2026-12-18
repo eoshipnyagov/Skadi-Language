@@ -28,17 +28,18 @@ impl Lowerer {
         let mut values = Vec::new();
         for arg in args {
             if name == "duration_from_seconds"
-                && let Some(value) = crate::codegen::numeric_support::signed_integer_literal(arg) {
-                    let kind = if value > i128::from(i64::MAX) {
-                        Integer::U64
-                    } else {
-                        Integer::I64
-                    };
-                    values.push(self.scalar(
-                        Type::Fixed(kind),
-                        crate::codegen::numeric_support::emit_integer_literal(value),
-                    ));
-                    continue;
+                && let Some(value) = crate::codegen::numeric_support::signed_integer_literal(arg)
+            {
+                let kind = if value > i128::from(i64::MAX) {
+                    Integer::U64
+                } else {
+                    Integer::I64
+                };
+                values.push(self.scalar(
+                    Type::Fixed(kind),
+                    crate::codegen::numeric_support::emit_integer_literal(value),
+                ));
+                continue;
             }
             let expected = if name == "duration_from_seconds" && numbers::floating_literal(arg) {
                 Some(Type::F64)

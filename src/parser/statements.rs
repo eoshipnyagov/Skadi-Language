@@ -191,14 +191,28 @@ fn parse_braced_block(
 ) -> Result<(Box<BlockStatement>, usize), String> {
     let block_end = find_block_end(tokens, open_brace_index)?;
     let statements = parse_statements_range(tokens, open_brace_index + 1, block_end)?;
-    Ok((Box::new(BlockStatement { error_binding: None, statements }), block_end))
+    Ok((
+        Box::new(BlockStatement {
+            error_binding: None,
+            statements,
+        }),
+        block_end,
+    ))
 }
 
-fn parse_error_header(tokens: &[Token], on_index: usize, code: &str) -> Result<(Option<String>, usize), String> {
+fn parse_error_header(
+    tokens: &[Token],
+    on_index: usize,
+    code: &str,
+) -> Result<(Option<String>, usize), String> {
     let mut open = on_index + 2;
-    let binding = tokens.get(open).filter(|token| token.kind() == TokenKind::Identifier)
+    let binding = tokens
+        .get(open)
+        .filter(|token| token.kind() == TokenKind::Identifier)
         .map(|token| token.lexeme.clone());
-    if binding.is_some() { open += 1; }
+    if binding.is_some() {
+        open += 1;
+    }
     if tokens.get(open).map(|token| token.lexeme.as_str()) != Some("{") {
         let message = if binding.is_some() {
             "on error binding expected '{'."
@@ -1938,7 +1952,13 @@ fn parse_variable_declaration(
         let (error_binding, block_open) = parse_error_header(tokens, on_index, "SC-PARSE-234")?;
         let block_end = find_block_end(tokens, block_open)?;
         let statements = parse_statements_range(tokens, block_open + 1, block_end)?;
-        (Some(Box::new(BlockStatement { error_binding, statements })), block_end + 1)
+        (
+            Some(Box::new(BlockStatement {
+                error_binding,
+                statements,
+            })),
+            block_end + 1,
+        )
     } else {
         (None, cursor)
     };

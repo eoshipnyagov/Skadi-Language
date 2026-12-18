@@ -481,7 +481,9 @@ bool verify_present(void) {
     let batch = include_str!("../src/codegen/canvas_image_batch.c");
     let run = compile_and_run(
         compiler,
-        &format!("{c}\n{raster}\n#define SK_IMAGE_TILE_WIDTH 4\n#define SK_IMAGE_TILE_HEIGHT 4\n{batch}\n{suffix}"),
+        &format!(
+            "{c}\n{raster}\n#define SK_IMAGE_TILE_WIDTH 4\n#define SK_IMAGE_TILE_HEIGHT 4\n{batch}\n{suffix}"
+        ),
     );
     assert!(
         run.status.success(),

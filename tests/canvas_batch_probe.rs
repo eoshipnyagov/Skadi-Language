@@ -15,7 +15,9 @@ struct SpriteDraw { Rect source Rect destination Angle angle Float pivot ImageFi
 fn submit_probe(edit Canvas frame, view Image atlas, view SpriteDraw List commands, Int count) {}
 "#;
     let program = parse_program(&lex(source).unwrap()).unwrap();
-    assert!(codegen::transpile_unicode_program_to_c_with_options(&program, Default::default()).is_ok());
+    assert!(
+        codegen::transpile_unicode_program_to_c_with_options(&program, Default::default()).is_ok()
+    );
     let result = codegen::transpile_canvas_batch_probe_to_c(&program, "");
     assert!(matches!(result, Err(error) if error.contains("missing or invalid field 'pivot'")));
 
@@ -28,8 +30,8 @@ fn submit_probe(edit Canvas frame, view Image atlas, view SpriteDraw List comman
 #[test]
 fn headless_bench_accepts_windows_line_endings() {
     let source = include_str!("../examples/canvas-playground/src/main.skd").replace("\r\n", "\n");
-    let driver = include_str!("../examples/canvas-playground/batch_probe_bench.skd")
-        .replace("\r\n", "\n");
+    let driver =
+        include_str!("../examples/canvas-playground/batch_probe_bench.skd").replace("\r\n", "\n");
     let mode = Some("SK_BATCH_PROBE_HEADLESS_BENCH");
     let expected = batch_probe_codegen::generate_probe(&source, Some(&driver), mode).unwrap();
     let actual = batch_probe_codegen::generate_probe(
@@ -38,7 +40,10 @@ fn headless_bench_accepts_windows_line_endings() {
         mode,
     )
     .unwrap();
-    assert!(actual == expected, "line endings changed generated Skadi or C");
+    assert!(
+        actual == expected,
+        "line endings changed generated Skadi or C"
+    );
 }
 
 #[test]
@@ -69,9 +74,11 @@ fn generated_skadi_batch_matches_sequential_without_a_window() {
         expected[13],
         "Skadi batch probe passed: 13 headless frames match sequential drawing"
     );
-    assert!(expected[..13]
-        .iter()
-        .all(|line| line.parse::<u64>().is_ok()));
+    assert!(
+        expected[..13]
+            .iter()
+            .all(|line| line.parse::<u64>().is_ok())
+    );
     for flags in [
         vec!["-O2"],
         vec!["-O2", "-DSK_BATCH_PROBE_WORKERS=0"],
@@ -132,9 +139,19 @@ return first_status + second_status
     )
     .unwrap();
     let c = format!("#define SK_BATCH_PROBE_HEADLESS 1\n{}", generated.c_code);
-    let exe = support::build(&cc, &c, &workspace.0, &["-O2", "-DSK_BATCH_PROBE_WORKERS=2"]).unwrap();
+    let exe = support::build(
+        &cc,
+        &c,
+        &workspace.0,
+        &["-O2", "-DSK_BATCH_PROBE_WORKERS=2"],
+    )
+    .unwrap();
     let run = support::execute(&exe, &workspace.0, &[], "");
-    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
     let stdout = String::from_utf8(run.stdout).unwrap();
     let mut actual: Vec<_> = stdout.lines().collect();
     let mut both = [expected.as_slice(), expected.as_slice()].concat();
