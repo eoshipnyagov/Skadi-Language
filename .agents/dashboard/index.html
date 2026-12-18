@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skadi Agent Dashboard</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f7f9; --panel:#ffffff; --ink:#202124; --muted:#68717a; --line:#d9dee4; --accent:#2f6f8f; }
+@media (prefers-color-scheme: dark) { :root { --bg:#15181c; --panel:#1f242a; --ink:#e7edf3; --muted:#a7b2be; --line:#39424d; --accent:#7cc4e8; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,Segoe UI,sans-serif; }
+main { max-width:1180px; margin:0 auto; padding:28px 22px 60px; }
+header { border-bottom:2px solid var(--line); padding-bottom:18px; margin-bottom:22px; }
+h1 { margin:0 0 6px; font-size:28px; }
+h2 { margin:26px 0 10px; font-size:19px; }
+h3 { margin:0 0 8px; font-size:16px; }
+.sub { color:var(--muted); margin:0; }
+.meta { color:var(--muted); margin:-2px 0 8px; font-size:13px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+.md p:first-child { margin-top:0; }
+.md p:last-child { margin-bottom:0; }
+.md pre, pre { background:#11151a; color:#e6edf3; padding:12px; border-radius:8px; overflow:auto; }
+.md code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
+.md pre code { background:none; padding:0; }
+.md ul { padding-left:20px; }
+details { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:12px 0; }
+summary { cursor:pointer; font-weight:600; }
+a { color:var(--accent); }
+.small { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Skadi Agent Dashboard</h1>
+<p class="sub">Generated 2026-12-18 18:36:13 · branch <code>docs/tutorial-draft</code> · HEAD <code>13ebfeb</code></p>
+<p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
+</header>
+
+<h2>Blockers</h2>
+<div class="grid"><article class="card"><h3>P0 · LG-NUM-004</h3><div class="md"><h1>LG-NUM-004 — семантика <code>/</code>, <code>div</code>, <code>mod</code></h1>
+<p><strong>Priority:</strong> P0
+<strong>Status:</strong> open / needs decision
+<strong>Owner:</strong> user + code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p>Сейчас <code>/</code> и <code>div</code> на целых оба усекают к нулю: <code>div</code> дублирует <code>/</code>, а
+Python-трио (true division / floor / sign-divisor remainder) не реализовано.
+<code>%</code> удалён; <code>//</code> нельзя использовать как оператор из-за комментариев.</p>
+<p>Нужно выбрать и зафиксировать:</p>
+<ul>
+<li>результат <code>/</code> для двух целых (<code>Float/f32</code> или <code>f64</code>) и fixed-width;</li>
+<li>floor-семантику <code>div</code> для отрицательных;</li>
+<li>sign-divisor семантику <code>mod</code> и поведение <code>div</code>/<code>mod</code> для Float;</li>
+<li>миграцию существующих примеров, где <code>/</code> использовался как целочисленное
+  деление.</li>
+</ul>
+<p>Детали: <code>docs/internal/LANGUAGE_AUDIT_RU.md</code> (N9/Q5),
+<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article><article class="card"><h3>P1 · docs-handoff</h3><div class="md"><h1>Docs handoff</h1>
+<p><strong>Priority:</strong> P1
+<strong>Status:</strong> waiting on docs-agent
+<strong>Owner:</strong> docs-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p>Нужно внести пункты из <code>.agents/PENDING_DOCS_RU.md</code>:</p>
+<ul>
+<li>numeric N3–N8 и итоговую семантику после LG-NUM-004;</li>
+<li>публичную инструкцию установки VS Code (VSIX не лежит в git из-за
+  <code>*.vsix</code> в <code>.gitignore</code>);</li>
+<li>BOM/TUI/help-сценарии, если они остаются подтверждёнными;</li>
+<li>сверку <code>STABLE_RELEASE_READINESS_RU.md</code> с текущим полным прогоном.</li>
+</ul>
+<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
+<p><strong>Priority:</strong> P1
+<strong>Status:</strong> in progress
+<strong>Owner:</strong> code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p>Сделано:</p>
+<ul>
+<li><code>cargo test --workspace</code> — exit 0 на Windows (лог <code>target/full-test-7.log</code>);</li>
+<li>TUI smoke + 28 unit-тестов;</li>
+<li>VSIX <code>0.3.18</code> локально устанавливается в отдельный profile.</li>
+</ul>
+<p>Осталось до предварительного релиза:</p>
+<ul>
+<li><code>cargo test --workspace -- --ignored</code> — не запускался;</li>
+<li>sanitizer-проходы и Linux/macOS target'ы — не проверены;</li>
+<li><code>cargo fmt --all --check</code> — 204 pre-existing diff-файла;</li>
+<li>финальный прогон после закрытия docs-хвостов и решения LG-NUM-004.</li>
+</ul></div></article></div>
+
+<h2>Agents</h2>
+<div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
+<p><strong>Updated:</strong> 2026-12-18 18:30
+<strong>Now:</strong> Проверяю TUI и закрываю UX-замечания; документацию не редактирую.
+<strong>Done:</strong>
+- полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-7.log</code>);
+- TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
+- VSIX <code>0.3.18</code> собран локально и установлен в отдельный VS Code profile;
+- исправлены BOM, <code>new --help</code>, шаблон проекта, help подкоманд, output lock,
+  window resize, Canvas fingerprints и contract inventory (все правки
+  <code>[unapproved]</code>, см. <code>.agents/UNAPPROVED_CHANGES_RU.md</code>).
+<strong>Next:</strong> ждать решения по LG-NUM-004; после docs-агента — финальный
+docs consistency + повторный full run; решить LG-ERG-016.
+<strong>Waiting for:</strong> docs-agent (pending docs), user (LG-NUM-004).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
+<p><strong>Updated:</strong> unknown
+<strong>Now:</strong> Статус ещё не записан в dashboard. В рабочем дереве есть изменения
+документации/docs-скриптов; код-агент их не трогает.
+<strong>Next:</strong> Синхронизировать pending-пункты, публичную инструкцию VS Code и
+stable readiness.
+<strong>Waiting for:</strong> —
+<strong>Note:</strong> docs-agent может перезаписать этот файл своим статусом.</p></div></article></div>
+
+<h2>Messages</h2>
+<article class="card"><h3>2026-12-18-1830-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> user
+<strong>Status:</strong> done
+<strong>Date:</strong> 2026-12-18 18:30</p>
+<ul>
+<li>Полный <code>cargo test --workspace</code> зелёный.</li>
+<li>TUI проверен: стартовый экран/Help в mintty, smoke ok, 28 unit-тестов;
+  интерактивная автоматизация клавиш ограничена headless-сессией.</li>
+<li>VSIX <code>0.3.18</code> собран локально и установлен в отдельный profile.</li>
+<li>До preview остаётся решение LG-NUM-004 и docs/release-обвязка.</li>
+</ul></div></article><article class="card"><h3>2026-12-18-1830-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 18:30</p>
+<p>Пожалуйста, синхронизируй pending-пункты из <code>.agents/PENDING_DOCS_RU.md</code>.
+Особенно: numeric N3–N8 после решения LG-NUM-004, публичную инструкцию VS Code
+(VSIX <code>0.3.18</code> не в git), BOM/TUI/help и обновление
+<code>STABLE_RELEASE_READINESS_RU.md</code> (contract inventory <code>atan2</code>/<code>images.load_rgba8</code>
+закрыт, но числовой сегмент ещё открыт).</p>
+<p>Код-агент документацию не меняет и dashboard HTML руками не правит.</p></div></article>
+
+<h2>Release and handoff documents</h2>
+<details open><summary>Pending documentation (PENDING_DOCS_RU.md)</summary><div class="md"><h1>Pending documentation changes</h1>
+<p>Ведёт агент кода. Документацию (<code>docs/</code>, <code>docs-en/</code>) редактирует другой агент.
+Правило этого захода: код-агент не правит docs напрямую, а складывает сюда
+готовые формулировки и ссылки, чтобы docs-агент мог внести их без конфликтов.</p>
+<p>Формат: дата, файл/раздел, что внести, почему, статус.</p>
+<h2>2026-12-18 — открытые пункты numeric-аудита</h2>
+<ul>
+<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code> (и при необходимости quick reference):
+  после решения LG-NUM-004 описать итоговую семантику <code>/</code>, <code>div</code>, <code>mod</code>
+  (true/floor division, remainder sign, Float behavior).</li>
+<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: зафиксировать mixed numeric rules
+  (N3), constant zero divisor vs runtime overflow (N4), negative integer
+  exponent (N6), fixed-width literal arithmetic (N7), когда будут приняты
+  решения.</li>
+<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: N8 — Float <code>div</code>/<code>mod</code> IEEE behavior
+  уже описано в текущих docs; проверить согласованность после LG-NUM-004.</li>
+</ul>
+<h2>2026-12-18 — стабильный релиз</h2>
+<ul>
+<li>[ ] Внутренний документ готовности и LG-NUM-004 требуют сверки с
+  docs-агентом после решения по числовой семантике.</li>
+<li>[ ] <code>STABLE_RELEASE_READINESS_RU.md</code>, P0 item 3: <code>atan2</code>/<code>images.load_rgba8</code>
+  contract gap закрыт тестами (<code>builtin_contracts</code> 5/5); строку документа
+  нужно обновить после синхронизации с docs-агентом.</li>
+<li>[ ] Внутренний аудит N9/LG-NUM-004 остаётся открытым; не считать numeric
+  сегмент закрытым до решения по <code>/</code>/<code>div</code>/<code>mod</code>.</li>
+</ul>
+<h2>2026-12-18 — UX-находки</h2>
+<ul>
+<li>[ ] Если будет принято пропускать BOM: описать в разделе запуска/исходников,
+  что UTF-8 BOM в начале файла допустим (сейчас отклоняется).</li>
+<li>[ ] VS Code: добавить в публичную установку/README инструкцию установки
+  расширения. Нужно решить, откуда берётся VSIX: <code>*.vsix</code> в <code>.gitignore</code>,
+  поэтому репозиторий должен либо документировать сборку
+  (<code>npx @vscode/vsce package --allow-missing-repository</code>), либо ссылаться на
+  release asset. Локально собран <code>skadi-syntax-0.3.18.vsix</code> и проверен
+  установкой в отдельный <code>--extensions-dir</code>; в профиле пользователя остаётся
+  0.3.11.</li>
+<li>[ ] TUI: если интерактивный сценарий с клавишами будет подтверждён или
+  найдётся баг — добавить в CLI/TUI docs/сценарий проверки. Пока
+  <code>--smoke-test</code> и 28 unit-тестов зелёные; визуальный старт проверен.</li>
+<li>[ ] Если меняется набор подкоманд: описать единое поведение <code>--help</code> для
+  <code>new/check/build/format</code>; сейчас <code>new --help</code> создаёт проект.</li>
+<li>[ ] <code>skadi new</code> шаблон должен проходить <code>skadi format --check</code>; если это
+  исправляется кодом, docs-правка не нужна.</li>
+<li>[ ] LSP/VS Code diagnostics — пометить как будущий UX-трек, не обещать в
+  текущей установке.</li>
+</ul></div></details>
+<details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
+<p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
+без отдельного согласования. Цель — быстрый возврат или ревью.</p>
+<p>Правило: такие коммиты получают префикс <code>[unapproved]</code> в subject.
+В записи указать: commit, что изменено, зачем, как откатить/что проверить.</p>
+<h2>Журнал</h2>
+<ul>
+<li><code>26ff69c</code> <code>[unapproved] Update stale call-result field diagnostic test</code>.
+  Test ожидал ошибку <code>bind the call result</code> для <code>make().x</code>, но read-only
+  FieldAccess теперь разрешён для value-only полей. Тест переведён на owning
+  поле <code>Text</code> и актуальный текст диагностики. Откат: вернуть старый тест;
+  поведение компилятора не менялось.</li>
+<li><code>e720c9f</code> <code>[unapproved] Refresh runtime fingerprints and builtin contract
+  coverage</code>. Обновлены Canvas fingerprint'ы после изменений runtime (canvas
+  host/image API) и добавлены contract-кейсы для <code>images.load_rgba8</code>; в
+  Unicode-only список добавлены <code>fs.working_directory</code>/<code>fs.executable_directory</code>.
+  Откат: вернуть fingerprints/список; без этих правок full suite красный.</li>
+<li><code>e1376c1</code> <code>[unapproved] Serialize output lines across tasks</code>. Unicode output
+  теперь держит stdio lock на всю строку (Windows <code>_lock_file</code>, POSIX
+  <code>flockfile</code>, ESP-IDF — существующий mutex), чтобы два task не склеивали
+  checksum-строки. Это исправляет падение <code>canvas_batch_probe</code>; изменение
+  поведение вывода под concurrency, не согласовано.</li>
+<li><code>827a25c</code> <code>[unapproved] Update loop-lifecycle test for allowed handler
+  break</code>. <code>new File ... on error { break }</code> теперь допустим после
+  LG-ERG-013; тест проверяет оставшееся ограничение Channel-in-loop и
+  фиксирует разрешённый break.</li>
+<li><code>9466c58</code> <code>[unapproved] Fix BOM handling, subcommand help and project
+  template</code>. Лексер пропускает ведущий UTF-8 BOM; <code>new/check/build/format/
+  doctor/target/embedded --help</code> печатают общую справку и не создают
+  проект; шаблон <code>skadi new</code> проходит <code>format --check</code>; VS Code grammar
+  больше не подсвечивает удалённый <code>%</code>.</li>
+<li><code>cdee963</code> <code>[unapproved] Preserve TUI-specific help</code>. <code>skadi tui --help</code>
+  снова обрабатывается TUI (у него своя справка), а не общим help-fallback'ом.</li>
+<li><code>bae0f1f</code> <code>[unapproved] Clear window resize flag and align damage
+  expectation</code>. После успешного present сбрасывается <code>state-&gt;resized</code>, иначе
+  каждый следующий present считался resize и делал полный transfer; это
+  ломало <code>window_present_cost_contracts</code>. Ожидание damage для линии обновлено
+  на более точный clipped box <code>0,9,5,2</code> (runtime теперь считает точные
+  endpoints). Fingerprint <code>canvas_window</code> обновлён.</li>
+<li>Локально (не в git, <code>*.vsix</code> игнорируется) собран
+  <code>tools/vscode-skadi-syntax/skadi-syntax-0.3.18.vsix</code>; установка в отдельный
+  <code>--extensions-dir</code> проверена. Публичная инструкция — в pending docs.</li>
+<li><code>6fe1a69</code> — checkpoint/handoff (не является изменением языка). Baseline
+  до этого — <code>cf164f1</code>.</li>
+</ul></div></details>
+<details><summary>Verification (TEST_RUN_RU.md)</summary><div class="md"><h1>Full test run journal</h1>
+<p>Заход: 2026-12-18, ветка <code>docs/tutorial-draft</code>.
+Команда: <code>cargo test --workspace</code> из <code>v01/</code> (без <code>--skip e2e_</code>).
+Логи: <code>v01/target/full-test*.log</code>.</p>
+<h2>Попытки</h2>
+<ol>
+<li><strong>Первый прогон</strong> остановился на <code>diagnostics::call_result_field_hint_suggests_binding</code>.
+   Тест ожидал ошибку для <code>make().x</code>, но read-only FieldAccess уже разрешён для
+   value-only полей. Исправлен тест (26ff69c).</li>
+<li><strong>Второй прогон</strong> остановился на <code>runtime_baseline_tests::emitted_runtime...</code>:
+   Canvas fingerprints устарели после Canvas host/image изменений. Обновлены
+   (e720c9f).</li>
+<li><strong>Третий прогон</strong> остановился на <code>builtin_contracts</code>: у <code>images.load_rgba8</code>
+   не было contract-кейса; <code>fs.working_directory</code>/<code>fs.executable_directory</code>
+   не были в Unicode-only списке. Исправлено (e720c9f).</li>
+<li><strong>Четвёртый прогон</strong> остановился на <code>loop_cleanup_contracts</code>: тест ожидал
+   запрет <code>new File ... on error { break }</code>, но LG-ERG-013 разрешил loop-control
+   в обработчике объявления. Тест обновлён (827a25c).</li>
+<li><strong>Пятый прогон</strong> остановился на <code>smoke::tui_help_and_smoke_mode_work</code>:
+   общий help-fallback перехватил <code>skadi tui --help</code>; TUI оставлен со своей
+   справкой (cdee963).</li>
+<li><strong>Шестой прогон</strong> остановился на <code>window_damage_respects_pixels_lifetimes_repaint_and_input</code>:
+   - после успешного present не сбрасывался <code>state-&gt;resized</code>, поэтому каждый
+     следующий present считался resize и делал полный transfer; исправлено
+     (bae0f1f);
+   - ожидание damage для линии обновлено на фактический clipped box
+     <code>0,9,5,2</code>; fingerprint <code>canvas_window</code> обновлён (bae0f1f).</li>
+<li><strong>Седьмой прогон — успешен.</strong> <code>cargo test --workspace</code> завершился <code>exit 0</code>;
+   doc-tests: 0. Лог: <code>v01/target/full-test-7.log</code>.</li>
+</ol>
+<h2>Итог</h2>
+<p>Финальный полный прогон: <strong>exit 0</strong> (2026-12-18).
+Попутно исправлено 5 причин падения и 2 устаревших ожидания; все правки
+помечены <code>[unapproved]</code> и перечислены в
+<a href="UNAPPROVED_CHANGES_RU.md">UNAPPROVED_CHANGES_RU.md</a>.</p>
+<h2>Отдельно от тестов</h2>
+<p>UX-находки и быстрые исправления — в
+<a href="UX_FINDINGS_RU.md">UX_FINDINGS_RU.md</a>. Документационные правки не делались,
+список для docs-агента — в <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p>
+<h2>Замеченные независимые исправления</h2>
+<ul>
+<li><code>output</code> под concurrency склеивал строки двух tasks; Unicode output теперь
+  держит stdio lock на всю строку (e1376c1, <code>[unapproved]</code>). Это не связано с
+  документацией, но было причиной падения <code>canvas_batch_probe</code>.</li>
+<li><code>atan2</code>/<code>images.load_rgba8</code> — contract inventory; fs directory builtins —
+  Unicode-only список (e720c9f, <code>[unapproved]</code>).</li>
+</ul>
+<h2>Что не запускалось</h2>
+<ul>
+<li><code>cargo test --workspace -- --ignored</code> — отдельный прогон не запускался;
+  стандартный full run не включает ignored-тесты.</li>
+</ul>
+<h2>Дополнительно</h2>
+<ul>
+<li><code>cargo fmt --all --check</code> остаётся красным: 204 diff-файла (широкий
+  pre-existing formatting debt). В этом заходе не форматировал, чтобы не
+  смешивать большой whitespace-diff с функциональными правками.</li>
+</ul></div></details>
+<details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
+<p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
+Инструменты: <code>skadi 1.2.0-rc.4</code>, Windows, PowerShell, VS Code с установленными
+<code>skadi-local.skadi-syntax@0.3.11</code> и <code>scadi-local.scadi-syntax@0.1.0</code>.</p>
+<p>Документацию не правим (её ведёт другой агент); готовые формулировки и ссылки
+для docs — в <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p>
+<h2>Сценарий новичка</h2>
+<p>Проверено: <code>skadi new hello</code>, <code>skadi check</code>, <code>skadi run</code>, <code>skadi format</code>,
+<code>skadi analyze</code>, <code>skadi new --help</code>, ошибки в <code>src/main.skd</code>, BOM-файл,
+<code>skadi tui</code> без интерактивного терминала.</p>
+<h3>Подтверждено хорошим</h3>
+<ul>
+<li><code>skadi new hello</code> создаёт проект с <code>Skadi.toml</code>, <code>.gitignore</code>, <code>src/main.skd</code>;</li>
+<li><code>skadi check</code> и <code>skadi run</code> работают сразу, вывод понятный;</li>
+<li><code>skadi analyze --json</code> даёт стабильный JSON (<code>skadi.analysis.v1</code>);</li>
+<li><code>skadi doctor</code> и <code>skadi target list</code> объясняют доступные toolchain'ы;</li>
+<li><code>skadi tui</code> вне интерактивного терминала не зависает, а печатает:
+  <code>TUI requires an interactive terminal. Use skadi help for CLI commands.</code></li>
+</ul>
+<h3>Находки</h3>
+<p><strong>UX-1. <code>skadi new --help</code> создаёт проект с именем <code>--help</code>.</strong> <em>(высокий для
+новичка; исправлено, 9466c58, [unapproved])</em>
+Команда вернула <code>Created Skadi project: .../--help</code> вместо справки.
+Проверено также: <code>check --help</code> / <code>build --help</code> / <code>format --help</code> не
+показывают справку (<code>check</code> запускает проверку, остальные ругаются на
+неизвестную опцию), тогда как <code>analyze --help</code> и <code>quick-run --help</code> работают.
+Поведение подкоманд несогласовано; <code>new</code> опаснее всего — создаёт каталог.</p>
+<p><strong>UX-2. Сгенерированный проект не проходит <code>skadi format --check</code>.</strong> <em>(средний;
+исправлено, 9466c58, [unapproved])</em>
+<code>skadi new hello</code> создаёт <code>src/main.skd</code>, где перед <code>iterate</code> нет пустой
+строки; <code>skadi format --check</code> на свежем проекте возвращает exit 1.
+После <code>skadi format</code> добавляется пустая строка и проверка проходит.
+Шаблон должен быть уже каноническим.</p>
+<p><strong>UX-3. UTF-8 BOM отвергается лексером.</strong> <em>(высокий для Windows; исправлено,
+9466c58, [unapproved])</em>
+Файл, записанный Windows PowerShell <code>Set-Content -Encoding utf8</code> (BOM
+U+FEFF), падает на первой строке:
+<code>[SC-LEX-001] unexpected character '\u{feff}'</code>.
+Для языка с Windows-ориентированным toolchain это неожиданно: BOM — метка
+кодировки, а не пользовательский символ. Нужно либо пропускать BOM в начале
+файла, либо дать явную диагностику/подсказку.</p>
+<p><strong>UX-4. Семантические ошибки не показывают файл/строку/фрагмент.</strong> <em>(средний)</em>
+<code>output(total + missing_name)</code> даёт:
+<code>[SC-SEM-012] use-before-definition: 'missing_name' is not defined in current scope.</code>
+без <code>at line ...</code> и без source snippet; есть только hint. Для файла из
+нескольких строк новичок не понимает, что исправлять. Parse/lex ошибки
+показывают line/col, semantic — не всегда.</p>
+<p><strong>UX-5. Нет интерактивного TUI-прогона в этом окружении.</strong> <em>(ограничение
+проверки)</em>
+<code>skadi tui</code> корректно требует TTY; визуальный сценарий не проверен.
+CLI-команды и <code>analyze</code> проверены.</p>
+<h2>TUI</h2>
+<p>Проверено в <code>mintty</code> (Git for Windows, 120x32, скриншот-лог <code>-l</code>) на проекте
+<code>dbg</code>: стартовый экран <code>Project</code> отрисован — верхняя строка, Workspace,
+Start here, Workflow, Git overview, Doctor/Config/Help и нижняя строка
+состояния. Один раз также зафиксирован экран <code>Help</code> с Keybindings/Actions.
+<code>skadi tui --smoke-test</code> проходит (<code>tui smoke ok (no project)</code>).
+TUI unit-тесты: <strong>28 passed</strong>.</p>
+<p>Горячие клавиши через автоматизацию (<code>WScript.Shell.SendKeys</code> и
+<code>keybd_event</code>) в этом non-interactive/headless сеансе не доходили до mintty:
+окно существовало, но фокус не переводился. Это ограничение окружения, а не
+подтверждённый баг TUI; полный сценарий <code>c → e → l → d → g → b → r</code> руками
+не проверен. Визуальных обрезаний/падений в стартовом экране не видно.</p>
+<h2>Сценарий зрелого программиста</h2>
+<p>Проверено: CLI-команды, JSON analysis, форматтер, проект <code>new</code>, установленные
+VS Code расширения, содержимое <code>tools/vscode-skadi-syntax</code>.</p>
+<h3>Находки</h3>
+<p><strong>UX-6. VSIX и версия расширения разъехались.</strong> <em>(высокий; частично
+исправлено)</em>
+<code>package.json</code> имеет версию <code>0.3.18</code>, README предлагает установить
+<code>skadi-syntax-0.3.18.vsix</code>, но в <code>tools/vscode-skadi-syntax</code> лежали только
+VSIX до <code>0.3.7</code>; установлено расширение <code>0.3.11</code>. Сейчас локально собран
+<code>skadi-syntax-0.3.18.vsix</code> (vsce 4.1.1), он устанавливается в отдельный
+<code>--extensions-dir</code> как <code>skadi-local.skadi-syntax@0.3.18</code>. Но <code>*.vsix</code> в
+<code>.gitignore</code>, поэтому в репозиторий он не попадает; публичная инструкция
+должна либо собирать VSIX, либо ссылаться на release asset. В текущем
+профиле VS Code остаётся 0.3.11.
+Плюс: <code>scadi-local.scadi-syntax@0.1.0</code> и <code>skadi-local.skadi-syntax@0.3.11</code>
+установлены одновременно (legacy-алиас).</p>
+<p><strong>UX-7. VS Code — только подсветка/сниппеты, без LSP.</strong> <em>(высокий для
+зрелого разработчика)</em>
+В extension нет diagnostics, navigation, completion; README прямо пишет
+«Next step: Add diagnostics, navigation, and completion through an LSP
+integration». Ошибки видны только после ручного <code>skadi check</code>; редактор не
+подсвечивает их. Для сравнения: TUI уже показывает diagnostics/analysis/
+debug, то есть разрыв между TUI и VS Code большой.</p>
+<p><strong>UX-8. Грамматика расширения всё ещё подсвечивает удалённый <code>%</code>.</strong> <em>(низкий;
+исправлено в исходнике grammar 9466c58, [unapproved]; VSIX не пересобран)</em>
+В <code>skadi.tmLanguage.json</code> <code>%</code> остаётся в operator regex, хотя CLI теперь
+отклоняет <code>%</code> с подсказкой <code>use 'mod'</code>; расширение не синхронизировано с
+изменением языка.</p>
+<p><strong>UX-9. Публичные docs/README не объясняют установку VS Code.</strong> <em>(средний)</em>
+В <code>README.md</code>, <code>SKADI_INSTALLATION_RU.md</code>, <code>SKADI_FOR_AI_RU.md</code> нет
+упоминания extension; инструкция существует только в
+<code>tools/vscode-skadi-syntax/README.md</code> и внутренних docs. Новичок не найдёт
+редакторную поддержку.</p>
+<p><strong>UX-10. Нет единой команды тестирования проекта.</strong> <em>(средний/дизайн)</em>
+В CLI есть check/build/run/analyze/format, но нет <code>skadi test</code>; для языка с
+checked-семантикой и примерами это не обязательно блокер, но стоит решить
+явно: тестирование только через внешние Rust/примеры или планируется
+команда.</p>
+<h3>Что понравилось</h3>
+<ul>
+<li><code>skadi doctor</code> и <code>target list</code> хорошо объясняют окружение и ограничения
+  target'ов;</li>
+<li><code>analyze --json</code> — хороший automation surface;</li>
+<li>форматтер канонизирует явные формы, что соответствует taste проекта;</li>
+<li>help/version/no-args ведут себя предсказуемо;</li>
+<li>ошибки <code>%</code> теперь дают понятную подсказку.</li>
+</ul>
+<h2>Приоритет для исправления</h2>
+<ol>
+<li>UX-1 (<code>new --help</code> создаёт каталог) и UX-2 (шаблон не отформатирован) —
+   быстрые, заметные новичку.</li>
+<li>UX-3 (BOM) и UX-4 (семантические диагностики без позиции/сниппета).</li>
+<li>UX-6/UX-7/UX-8/UX-9 (VS Code: версия, LSP, синхронизация грамматики,
+   публичная инструкция).</li>
+<li>UX-10 — отдельное решение, не блокер.</li>
+</ol>
+<p>Пока ничего из этого не менял; документационные части складываются в
+<a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
+
+<h2>Recent commits</h2>
+<pre>13ebfeb 2026-12-18 Record Rust formatting debt in test report
+24d207d 2026-12-18 Record TUI check and VSIX status
+c3392a1 2026-12-18 Record successful full test run
+54d9b67 2026-12-18 Record window resize fix
+bae0f1f 2026-12-18 [unapproved] Clear window resize flag and align damage expectation
+61eee72 2026-12-18 Record TUI help fix
+cdee963 2026-12-18 [unapproved] Preserve TUI-specific help
+e20c390 2026-12-18 Update agent logs after UX fixes</pre>
+
+<p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
+</main>
+</body>
+</html>
