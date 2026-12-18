@@ -5,7 +5,7 @@ GitHub Actions. It uses only the Python standard library.
 
 ```bash
 python scripts/release/package_release.py verify-version \
-  --version v1.2.0-rc.4
+  --version v1.3.0
 
 python scripts/release/build_canvas_runtime.py \
   --work-dir target/canvas-runtime-build \
@@ -14,7 +14,7 @@ python scripts/release/build_canvas_runtime.py \
 python scripts/release/package_release.py package \
   --binary target/x86_64-unknown-linux-musl/release/skadi \
   --target x86_64-unknown-linux-musl \
-  --version 1.2.0-rc.4 \
+  --version 1.3.0 \
   --output-dir dist \
   --canvas-runtime target/canvas-runtime
 

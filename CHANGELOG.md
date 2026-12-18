@@ -8,6 +8,45 @@ versions.
 
 ## Unreleased
 
+## [1.3.0] - 2026-12-18
+
+Preview release. Skadi remains experimental; this release publishes the checked
+Unicode Text backend as the default and makes the 1.3.0 source and release
+tooling available for preview testing.
+
+### Highlights
+
+- The checked Unicode Text carrier is the default backend; the legacy byte
+  backend remains a test seam.
+- Semantic diagnostics include source positions (`file:line:col`) and hints.
+- `List.pop() on error` works in both assignment and fallible-declaration
+  forms (`new Type value = list.pop() on error`); the handler must terminate
+  and the declared type must match the element type.
+- Numeric model is documented explicitly: `/` is type-directed, `div` is the
+  explicit integer-division spelling, `mod` is the remainder, and `%` is not
+  part of the language.
+- Fallible handling improvements: named `on error` handlers with typed failure
+  details, checked Channel receive declarations, and loop control in fallible
+  declaration handlers.
+- Readable `List` output, exclusive top-level entry modes, `Memory.reset()`,
+  checked whole-file writes, signed range iteration, and applied-unit math are
+  available in the current build.
+- CLI/TUI work includes the `skadi` command, `quick-run`, `analyze --json`,
+  debug probes with source maps, TUI workspaces, and release archive tooling.
+- Documentation is updated to `1.3.0`, including the `Skadi.toml` manifest
+  reference and the standalone tutorial build.
+
+### Preview scope
+
+Memory, Task/Channel, File, Time/Duration, ByteSize, Angle/Vector, Canvas,
+external ABI, local packages, and ESP-IDF remain experimental surfaces. The
+accepted numeric model is unchanged; mixed numeric rules, constant zero-divisor
+handling, negative exponents, and fixed-width literal arithmetic remain open
+audit items. LSP diagnostics/completion are not included; the VS Code syntax
+extension is syntax highlighting only.
+
+[1.3.0]: https://github.com/eoshipnyagov/Skadi-Language/releases/tag/v1.3.0
+
 ## [1.2.0-rc.4] - 2026-09-30
 
 The `v1.2.0-rc.3` tag passed the complete release matrix but remained a draft

@@ -10,7 +10,8 @@ Documentation: [GitHub Pages](https://eoshipnyagov.github.io/Skadi-Language/)
 
 The current implementation is a working prototype: lexer, parser, semantic analysis, formatter, CLI/TUI, documentation tooling, and a practical `Skadi -> C` backend.
 
-The source tree currently uses version `v1.3.0`. Skadi is not production-ready.
+The source tree currently uses version `v1.3.0`. Skadi is not production-ready;
+this is a preview release.
 The current implementation includes experimental Memory and ownership,
 Task/Channel/Interrupt, Time/Duration, ByteSize, Angle, vector, and Canvas MVPs.
 
@@ -529,27 +530,25 @@ cargo run -p skadi-cli --bin skadi -- --version
 Add `target/release/` to PATH or run its `skadi` binary directly (`skadi.exe`
 on Windows). The Rust package name remains `skadi-cli`.
 
-The source tree is at `v1.3.0`, while the installer commands below download the
-latest published `v1.2.0-rc.4` archive. That release has not been updated to
-the new command layout yet; check its actual binary names. The following
-examples use the new source build.
+The installer commands below target the `v1.3.0` archive. This is a preview
+release; use the installer options below once the tag and assets are published.
 
 Windows PowerShell:
 
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.ps1 `
   -OutFile $installer
-& $installer -Version 1.2.0-rc.4
+& $installer -Version 1.3.0
 ```
 
 Linux or macOS:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.2.0-rc.4/install/install.sh \
-  | sh -s -- --version 1.2.0-rc.4
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
+  | sh -s -- --version 1.3.0
 ```
 
 The installer verifies the release SHA-256 and installs the published CLI without
