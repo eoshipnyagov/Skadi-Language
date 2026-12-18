@@ -40,6 +40,9 @@
   ломало `window_present_cost_contracts`. Ожидание damage для линии обновлено
   на более точный clipped box `0,9,5,2` (runtime теперь считает точные
   endpoints). Fingerprint `canvas_window` обновлён.
+- Локально (не в git, `*.vsix` игнорируется) собран
+  `tools/vscode-skadi-syntax/skadi-syntax-0.3.18.vsix`; установка в отдельный
+  `--extensions-dir` проверена. Публичная инструкция — в pending docs.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
