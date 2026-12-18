@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 18:58:40 · branch <code>docs/tutorial-draft</code> · HEAD <code>c0ecc68</code></p>
+<p class="sub">Generated 2026-12-18 19:17:36 · branch <code>docs/tutorial-draft</code> · HEAD <code>de1e515</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -92,7 +92,8 @@ Python-трио (true division / floor / sign-divisor remainder) не реали
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
 <p><strong>Updated:</strong> 2026-12-18 18:50
 <strong>Now:</strong> Семантические ошибки теперь получают file:line:col; workspace
-отформатирован, clippy all-targets зелёный; идёт финальный full run.
+отформатирован, clippy all-targets зелёный; после docs-переписи обновлён
+<code>docs_current_examples</code>; идёт финальный full run (<code>full-test-9.log</code>).
 <strong>Done:</strong>
 - полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-7.log</code>);
 - TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
@@ -252,6 +253,11 @@ docs consistency + повторный full run; решить LG-ERG-016.
 <li><code>c0ecc68</code> <code>[unapproved] Fix workspace clippy warnings</code>. Четыре
   collapsible-if/single-match в CLI/TUI; <code>cargo clippy --workspace
   --all-targets -- -D warnings</code> теперь зелёный.</li>
+<li><code>de1e515</code> <code>[unapproved] Sync docs example snapshot with docs rewrite</code>.
+  Docs-агент переписал RU error/math/time examples; <code>docs_current_examples</code>
+  обновлён на текущие self-contained блоки (убраны <code>label ErrorCode</code> из RU,
+  заменены <code>Vec2 point</code>/<code>Float seconds</code>). Полный suite до этой правки упал
+  на <code>docs_current_examples</code>.</li>
 <li><code>6fe1a69</code> — checkpoint/handoff (не является изменением языка). Baseline
   до этого — <code>cf164f1</code>.</li>
 </ul></div></details>
@@ -317,8 +323,12 @@ docs consistency + повторный full run; решить LG-ERG-016.
   <code>symbol_core</code>, <code>diagnostics</code>, <code>semantic_smoke</code>, <code>error_details</code>,
   <code>memory_clear_effects</code>, <code>nested_index_assignment</code>, <code>unicode_join_symbols</code>,
   <code>unicode_replace_bytes</code>, <code>unicode_scalar_sources</code> — все зелёные.</li>
-<li>Полный suite после <code>ca13bb7</code>/format/clippy запущен отдельно (лог
-  <code>target/full-test-8.log</code>); статус будет дописан.</li>
+<li>Полный suite после <code>ca13bb7</code>/format/clippy запущен отдельно
+  (<code>target/full-test-8.log</code>): упал на <code>docs_current_examples</code> — docs-агент
+  переписал RU error/math/time examples, и тест ожидал удалённые блоки.</li>
+<li><code>de1e515</code> синхронизировал <code>docs_current_examples</code> с текущими
+  self-contained блоками; <code>cargo test --test docs_current_examples</code> зелёный.
+  Финальный полный прогон — <code>target/full-test-9.log</code> (идёт).</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -443,14 +453,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
+<pre>de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
+8315f20 2026-12-18 Update dashboard after formatting and clippy
+c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
 824d77f 2026-12-18 [unapproved] Format Rust workspace
 4c7a3b3 2026-12-18 docs-agent: record pending-docs completion and commit ae42dc4
 b1c19eb 2026-12-18 Note semantic diagnostics in docs handoff
 c1b9924 2026-12-18 Record diagnostics docs handoff
-0fb3613 2026-12-18 Update dashboard with semantic location fix
-ca13bb7 2026-12-18 Report source locations for semantic diagnostics
-ae42dc4 2026-12-18 docs: reference-page rollout, theme and pending items</pre>
+0fb3613 2026-12-18 Update dashboard with semantic location fix</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

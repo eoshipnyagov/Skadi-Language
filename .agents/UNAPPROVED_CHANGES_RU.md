@@ -49,6 +49,11 @@
 - `c0ecc68` `[unapproved] Fix workspace clippy warnings`. Четыре
   collapsible-if/single-match в CLI/TUI; `cargo clippy --workspace
   --all-targets -- -D warnings` теперь зелёный.
+- `de1e515` `[unapproved] Sync docs example snapshot with docs rewrite`.
+  Docs-агент переписал RU error/math/time examples; `docs_current_examples`
+  обновлён на текущие self-contained блоки (убраны `label ErrorCode` из RU,
+  заменены `Vec2 point`/`Float seconds`). Полный suite до этой правки упал
+  на `docs_current_examples`.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 

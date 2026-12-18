@@ -2,7 +2,8 @@
 
 **Updated:** 2026-12-18 18:50
 **Now:** Семантические ошибки теперь получают file:line:col; workspace
-отформатирован, clippy all-targets зелёный; идёт финальный full run.
+отформатирован, clippy all-targets зелёный; после docs-переписи обновлён
+`docs_current_examples`; идёт финальный full run (`full-test-9.log`).
 **Done:**
 - полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-7.log`);
 - TUI: стартовый экран и Help в mintty, `--smoke-test` ok, 28 TUI unit-тестов;

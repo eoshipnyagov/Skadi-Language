@@ -66,5 +66,9 @@ UX-находки и быстрые исправления — в
   `symbol_core`, `diagnostics`, `semantic_smoke`, `error_details`,
   `memory_clear_effects`, `nested_index_assignment`, `unicode_join_symbols`,
   `unicode_replace_bytes`, `unicode_scalar_sources` — все зелёные.
-- Полный suite после `ca13bb7`/format/clippy запущен отдельно (лог
-  `target/full-test-8.log`); статус будет дописан.
+- Полный suite после `ca13bb7`/format/clippy запущен отдельно
+  (`target/full-test-8.log`): упал на `docs_current_examples` — docs-агент
+  переписал RU error/math/time examples, и тест ожидал удалённые блоки.
+- `de1e515` синхронизировал `docs_current_examples` с текущими
+  self-contained блоками; `cargo test --test docs_current_examples` зелёный.
+  Финальный полный прогон — `target/full-test-9.log` (идёт).
