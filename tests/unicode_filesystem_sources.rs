@@ -254,6 +254,10 @@ fn staged_filesystem_types_are_strict_but_default_semantics_remain_legacy() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS APFS rejects invalid UTF-8 path bytes used by this POSIX test"
+)]
 fn posix_non_utf8_directory_names_remain_usable_paths_not_invalid_text() {
     use std::os::unix::ffi::OsStringExt;
     run(

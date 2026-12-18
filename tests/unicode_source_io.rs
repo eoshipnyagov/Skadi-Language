@@ -218,6 +218,10 @@ output(saved == "old.txt")
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS APFS rejects invalid UTF-8 path bytes used by this POSIX test"
+)]
 fn posix_path_bytes_need_not_be_utf8_but_read_contents_must_be() {
     use std::os::unix::ffi::OsStringExt;
     let source = r#"

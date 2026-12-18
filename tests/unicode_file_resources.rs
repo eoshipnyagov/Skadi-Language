@@ -352,6 +352,10 @@ output(len(value))
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS APFS rejects invalid UTF-8 path bytes used by this POSIX test"
+)]
 fn file_open_preserves_posix_opaque_path_bytes() {
     use std::os::unix::ffi::OsStringExt;
     let c = checked(&generate(
