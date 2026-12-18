@@ -67,8 +67,8 @@ fn emitted_runtime_is_preserved_during_module_extraction() {
     }
     for (name, window, expected) in [
         // Optional Win32 damage tracking; headless builds compile out the bookkeeping.
-        ("canvas", false, (17312, 13597799554250150080)),
-        ("canvas_window", true, (27597, 12546334669014510229)),
+        ("canvas", false, (22346, 15612589467880416377)),
+        ("canvas_window", true, (44511, 7816410066004604935)),
     ] {
         let mut out = String::new();
         emit_visual_runtime(&mut out, window);

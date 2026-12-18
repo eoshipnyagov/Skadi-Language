@@ -24,6 +24,9 @@ pub fn requires_unicode_backend(name: &str) -> bool {
             | "lerp_angle"
             | "as_degrees"
             | "duration_from_seconds"
+            | "images.load_rgba8"
+            | "fs.working_directory"
+            | "fs.executable_directory"
     )
 }
 
@@ -237,6 +240,12 @@ pub fn cases() -> Vec<Case> {
         case("color_hex", "new Canvas actual = canvas(1, 1)\nnew Canvas expected = canvas(1, 1)\nactual.clear(color_hex(\"#cc6666\", 255))\nexpected.clear(Color.red)\noutput(actual.checksum() == expected.checksum())\nactual.clear(color_hex(\"1d1f21\", 255))\nexpected.clear(Color.black)\noutput(actual.checksum() == expected.checksum())", "color_hex(1, 0)"),
         case("rect", "new Canvas actual = canvas(2, 3)\nnew Canvas expected = canvas(2, 3)\nactual.fill_rect(rect(0.0, 0.0, 2.0, 3.0), Color.red)\nexpected.clear(Color.red)\noutput(actual.checksum() == expected.checksum())\nactual.fill_rect(rect(0.0, 0.0, 0.0, 0.0), Color.blue)\noutput(actual.checksum() == expected.checksum())", "rect(true, 0, 1, 1)"),
         case("canvas", "new Canvas frame = canvas(2, 3)\nnew Canvas pixel = canvas(1, 1)\noutput(frame.checksum() != pixel.checksum())\nnew Canvas same = canvas(2, 3)\noutput(frame.checksum() == same.checksum())", "canvas(true, 1)"),
+        Case {
+            name: "images.load_rgba8",
+            body: "new Image sprite = images.load_rgba8(\"missing.rgba\", 1, 1) on error {\n    output(true)\n    output(true)\n    return 0\n}\noutput(false)".into(),
+            invalid: Some("images.load_rgba8(\"missing.rgba\", 1, 1)".into()),
+            expected: vec!["true", "true"],
+        },
     ]);
     cases
 }
