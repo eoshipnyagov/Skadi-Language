@@ -14,6 +14,25 @@ fn project() -> support::Workspace {
     workspace
 }
 #[test]
+fn subcommand_help_prints_usage_without_creating_projects() {
+    let workspace = support::Workspace::new();
+    for args in [
+        &["new", "--help"][..],
+        &["check", "--help"],
+        &["build", "--help"],
+        &["format", "--help"],
+    ] {
+        let output = support::execute(cli(), &workspace.0, args, "");
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("skadi <command> [args]"),
+            "{args:?}: {output:?}"
+        );
+    }
+    assert!(!workspace.0.join("--help").exists());
+}
+
+#[test]
 fn list_main_reset_and_ordinary_clear_share_the_official_workflow() {
     let workspace = project();
     fs::write(

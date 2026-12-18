@@ -54,6 +54,15 @@ fn main() {
     };
 
     let result = match cmd {
+        "new" | "init" | "check" | "build" | "run" | "format" | "doctor" | "target" | "embedded"
+        | "tui"
+            if args
+                .get(2)
+                .is_some_and(|arg| matches!(arg.as_str(), "--help" | "-h")) =>
+        {
+            print_help();
+            Ok(())
+        }
         "new" => commands::new_cmd::run(&args[2..]),
         "init" => commands::init_cmd::run(&args[2..]),
         "check" => commands::check_cmd::run(&args[2..]),

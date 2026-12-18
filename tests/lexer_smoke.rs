@@ -1,6 +1,12 @@
 use v01::lexer::lex;
 
 #[test]
+fn leading_utf8_bom_is_ignored() {
+    let tokens = lex("\u{feff}output(1)\n").expect("BOM-prefixed source should lex");
+    assert_eq!((tokens[0].line, tokens[0].col), (1, 1));
+}
+
+#[test]
 fn lex_error_reports_line_and_col_in_unified_style() {
     let src = "new x = 1\n@";
     let err = lex(src).expect_err("lex should fail on unexpected character");

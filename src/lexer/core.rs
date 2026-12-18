@@ -537,6 +537,7 @@ impl<'a> Iterator for Lexer<'a> {
 
 /// Main entry point for lexing: produces a Vec of tokens from source code.
 pub fn lex(source_code: &str) -> Result<Vec<Token>, LexError> {
+    let source_code = source_code.strip_prefix('\u{feff}').unwrap_or(source_code);
     let mut lexer = Lexer::new(source_code);
     let mut tokens = Vec::new();
 

@@ -52,7 +52,7 @@ pub struct ManifestConfig {
     pub embedded: EmbeddedConfig,
 }
 
-const TEMPLATE_MAIN: &str = "new Text greeting = \"Hello from Skadi\"\n\noutput(greeting)\n\nnew Text List steps = [\"check\", \"build\", \"run\"]\niterate steps as step {\n    output(\"Next: \", step)\n}\n";
+const TEMPLATE_MAIN: &str = "new Text greeting = \"Hello from Skadi\"\n\noutput(greeting)\n\nnew Text List steps = [\"check\", \"build\", \"run\"]\n\niterate steps as step {\n    output(\"Next: \", step)\n}\n";
 
 pub fn load_project_at(root: &Path) -> Result<ProjectConfig, String> {
     let manifest = load_manifest_config_at(root)?;

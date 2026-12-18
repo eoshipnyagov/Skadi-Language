@@ -439,6 +439,13 @@ fn new_check_and_optional_build_run_smoke() {
     );
     assert!(stdout_text(&check).contains("check ok:"));
 
+    let format_check = run_cli(&project_dir, &["format", "--check"]);
+    assert!(
+        format_check.status.success(),
+        "fresh project needs formatting: {}",
+        stdout_text(&format_check)
+    );
+
     if host_compiler_ready() {
         let build = run_cli(&project_dir, &["build"]);
         assert!(
