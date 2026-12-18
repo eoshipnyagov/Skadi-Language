@@ -37,9 +37,9 @@ fn reserved_word_hint_is_explicit() {
 fn call_result_field_hint_suggests_binding() {
     let error = check_source(
         "hint_call_field",
-        "struct P { Int x }\nfn make() returns P {\n    return {x = 1}\n}\noutput(make().x)\n",
+        "struct P { Text name }\nfn make() returns P {\n    return {name = \"x\"}\n}\noutput(make().name)\n",
     );
-    assert!(error.contains("bind the call result"), "{error}");
+    assert!(error.contains("bind the result to a named value"), "{error}");
 }
 
 #[test]
