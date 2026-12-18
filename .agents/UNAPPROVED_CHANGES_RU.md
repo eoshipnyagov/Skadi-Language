@@ -34,6 +34,12 @@
   больше не подсвечивает удалённый `%`.
 - `cdee963` `[unapproved] Preserve TUI-specific help`. `skadi tui --help`
   снова обрабатывается TUI (у него своя справка), а не общим help-fallback'ом.
+- `bae0f1f` `[unapproved] Clear window resize flag and align damage
+  expectation`. После успешного present сбрасывается `state->resized`, иначе
+  каждый следующий present считался resize и делал полный transfer; это
+  ломало `window_present_cost_contracts`. Ожидание damage для линии обновлено
+  на более точный clipped box `0,9,5,2` (runtime теперь считает точные
+  endpoints). Fingerprint `canvas_window` обновлён.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
