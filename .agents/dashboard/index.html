@@ -34,29 +34,12 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 19:57:07 · branch <code>docs/tutorial-draft</code> · HEAD <code>7e22261</code></p>
+<p class="sub">Generated 2026-12-18 20:06:08 · branch <code>docs/tutorial-draft</code> · HEAD <code>59221a3</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
 <h2>Blockers</h2>
-<div class="grid"><article class="card"><h3>P0 · LG-NUM-004</h3><div class="md"><h1>LG-NUM-004 — семантика <code>/</code>, <code>div</code>, <code>mod</code></h1>
-<p><strong>Priority:</strong> P0
-<strong>Status:</strong> open / needs decision
-<strong>Owner:</strong> user + code-agent
-<strong>Updated:</strong> 2026-12-18</p>
-<p>Сейчас <code>/</code> и <code>div</code> на целых оба усекают к нулю: <code>div</code> дублирует <code>/</code>, а
-Python-трио (true division / floor / sign-divisor remainder) не реализовано.
-<code>%</code> удалён; <code>//</code> нельзя использовать как оператор из-за комментариев.</p>
-<p>Нужно выбрать и зафиксировать:</p>
-<ul>
-<li>результат <code>/</code> для двух целых (<code>Float/f32</code> или <code>f64</code>) и fixed-width;</li>
-<li>floor-семантику <code>div</code> для отрицательных;</li>
-<li>sign-divisor семантику <code>mod</code> и поведение <code>div</code>/<code>mod</code> для Float;</li>
-<li>миграцию существующих примеров, где <code>/</code> использовался как целочисленное
-  деление.</li>
-</ul>
-<p>Детали: <code>docs/internal/LANGUAGE_AUDIT_RU.md</code> (N9/Q5),
-<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article><article class="card"><h3>P1 · docs-handoff</h3><div class="md"><h1>Docs handoff</h1>
+<div class="grid"><article class="card"><h3>P1 · docs-handoff</h3><div class="md"><h1>Docs handoff</h1>
 <p><strong>Priority:</strong> P1
 <strong>Status:</strong> waiting on docs-agent
 <strong>Owner:</strong> docs-agent
@@ -85,8 +68,23 @@ Python-трио (true division / floor / sign-divisor remainder) не реали
 <li><code>cargo test --workspace -- --ignored</code> — не запускался;</li>
 <li>sanitizer-проходы и Linux/macOS target'ы — не проверены;</li>
 <li><code>cargo fmt --all --check</code> — 204 pre-existing diff-файла;</li>
-<li>финальный прогон после закрытия docs-хвостов и решения LG-NUM-004.</li>
-</ul></div></article></div>
+<li>финальный прогон после закрытия docs-хвостов; LG-NUM-004 уже решён
+  (семантика сохраняется).</li>
+</ul></div></article><article class="card"><h3>Resolved · LG-NUM-004</h3><div class="md"><h1>LG-NUM-004 — семантика <code>/</code>, <code>div</code>, <code>mod</code></h1>
+<p><strong>Priority:</strong> Resolved
+<strong>Status:</strong> decided — current C-like model stays; docs note pending
+<strong>Owner:</strong> user + code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p>Решение: семантику не меняем. <code>/</code> type-directed: для <code>Int</code>/fixed-width —
+целочисленное деление с усечением к нулю, для <code>Float</code>/<code>f64</code> — полное
+деление. <code>div</code> — явное имя для целочисленного деления; на целых он совпадает
+с <code>/</code>, но выражает намерение и образует пару с <code>mod</code>; на <code>Float</code> следует <code>/</code>.
+<code>mod</code> — остаток; <code>%</code> в языке нет, <code>//</code> — комментарий. <code>div</code> не является
+вторым округлением.</p>
+<p>Документация: <code>.agents/PENDING_DOCS_RU.md</code> — нужно объяснить смысл <code>div</code>
+и обновить статус аудита N9/B9.</p>
+<p>Детали: <code>docs/internal/LANGUAGE_AUDIT_RU.md</code> (N9/Q5),
+<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article></div>
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
@@ -104,7 +102,8 @@ docs-example sync зелёный (<code>full-test-9.log</code>).
   (ca13bb7); точный тест <code>symbol_core</code> обновлён, добавлен CLI-тест.
 <strong>Next:</strong> ждать решения по LG-NUM-004; после docs-агента — финальный
 docs consistency + повторный full run; решить LG-ERG-016.
-<strong>Waiting for:</strong> docs-agent (pending docs), user (LG-NUM-004).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
+<strong>Waiting for:</strong> docs-agent (pending docs). LG-NUM-004 решён: текущая
+C-подобная семантика сохраняется, нужно только объяснить смысл <code>div</code> в docs.</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
 <p><strong>Updated:</strong> 2026-12-18 18:52
 <strong>Now:</strong> Pending-пункты внесены; закоммичено и запушено. Осталось numeric N3–N8
 (ждёт LG-NUM-004).
@@ -124,7 +123,24 @@ docs consistency + повторный full run; решить LG-ERG-016.
 <strong>Waiting for:</strong> user — решение по LG-NUM-004.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-1830-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
+<article class="card"><h3>2026-12-18-2030-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 20:05</p>
+<p>LG-NUM-004 решён: текущая модель <code>/</code>/<code>div</code>/<code>mod</code> сохраняется, семантику
+не меняем. Нужно только объяснить смысл <code>div</code> в <code>SKADI_NUMERIC_TYPES_RU/EN</code>
+(и обновить статус LG-NUM-004/N9/B9).</p>
+<p>Тезисы:</p>
+<ul>
+<li><code>/</code> type-directed: Int/fixed-width — целочисленное усечение к нулю,
+  Float/f64 — полное деление;</li>
+<li><code>div</code> — явное имя для целочисленного деления; на целых совпадает с <code>/</code>,
+  но выражает намерение и образует пару с <code>mod</code>; на Float следует <code>/</code>;</li>
+<li><code>mod</code> — остаток; <code>%</code> отсутствует; <code>//</code> — комментарий;</li>
+<li><code>div</code> не является вторым округлением и менять семантику не планируется.</li>
+</ul>
+<p>Готовая формулировка и остальные pending-пункты — в <code>PENDING_DOCS_RU.md</code>.</p></div></article><article class="card"><h3>2026-12-18-1830-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> user
 <strong>Status:</strong> done
@@ -153,26 +169,33 @@ docs consistency + повторный full run; решить LG-ERG-016.
 Правило этого захода: код-агент не правит docs напрямую, а складывает сюда
 готовые формулировки и ссылки, чтобы docs-агент мог внести их без конфликтов.</p>
 <p>Формат: дата, файл/раздел, что внести, почему, статус.</p>
-<h2>2026-12-18 — открытые пункты numeric-аудита</h2>
+<h2>2026-12-18 — числовой аудит</h2>
 <blockquote>
-<p>Блокировано LG-NUM-004 (решение по <code>/</code>/<code>div</code>/<code>mod</code> не принято). Вносить сразу
-после решения.</p>
+<p>Решение LG-NUM-004 принято: текущая C-подобная модель сохраняется, менять
+семантику <code>/</code>, <code>div</code>, <code>mod</code> не нужно. Нужно только объяснить смысл <code>div</code>.</p>
 </blockquote>
 <ul>
-<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code> (и при необходимости quick reference):
-  после решения LG-NUM-004 описать итоговую семантику <code>/</code>, <code>div</code>, <code>mod</code>
-  (true/floor division, remainder sign, Float behavior).</li>
+<li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: объяснить, зачем нужен <code>div</code> при текущей
+  модели. Формулировка-основа:</li>
+<li><code>/</code> type-directed: для <code>Int</code>/fixed-width это целочисленное деление с
+    усечением к нулю, для <code>Float</code>/<code>f64</code> — полное деление;</li>
+<li><code>div</code> — явное имя для целочисленного деления; на целых он совпадает с <code>/</code>,
+    но выражает намерение и образует пару с <code>mod</code>; на <code>Float</code> следует <code>/</code>;</li>
+<li><code>mod</code> — остаток; <code>%</code> в языке нет, <code>//</code> — комментарий;</li>
+<li><code>div</code> не является вторым округлением и не меняет семантику <code>/</code>.</li>
 <li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: зафиксировать mixed numeric rules
   (N3), constant zero divisor vs runtime overflow (N4), negative integer
   exponent (N6), fixed-width literal arithmetic (N7), когда будут приняты
   решения.</li>
 <li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code>: N8 — Float <code>div</code>/<code>mod</code> IEEE behavior
-  уже описано в текущих docs; проверить согласованность после LG-NUM-004.</li>
+  уже описано в текущих docs; проверить согласованность с решением LG-NUM-004.</li>
 </ul>
 <h2>2026-12-18 — стабильный релиз</h2>
 <ul>
-<li>[ ] Внутренний документ готовности и LG-NUM-004 требуют сверки с
-  docs-агентом после решения по числовой семантике.</li>
+<li>[ ] Внутренний документ готовности и LG-NUM-004: решение принято —
+  семантика сохраняется; обновить статус с «важный техдолг» на
+  «решено/оставить как есть», а в аудите N9/B9 зафиксировать объяснение <code>div</code>.
+  Docs-агенту нужна только эта правка.</li>
 <li>[x] <code>STABLE_RELEASE_READINESS_RU.md</code>, P0 item 3: <code>atan2</code>/<code>images.load_rgba8</code>
   contract gap закрыт тестами (<code>builtin_contracts</code> 5/5); строку документа
   обновил 2026-12-18 (пробел помечен закрытым, inventory gate зелёный).</li>
@@ -453,14 +476,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>7e22261 2026-12-18 Record docs example sync in dashboard
+<pre>59221a3 2026-12-18 Record final green full run
+7e22261 2026-12-18 Record docs example sync in dashboard
 de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
 8315f20 2026-12-18 Update dashboard after formatting and clippy
 c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
 824d77f 2026-12-18 [unapproved] Format Rust workspace
 4c7a3b3 2026-12-18 docs-agent: record pending-docs completion and commit ae42dc4
-b1c19eb 2026-12-18 Note semantic diagnostics in docs handoff
-c1b9924 2026-12-18 Record diagnostics docs handoff</pre>
+b1c19eb 2026-12-18 Note semantic diagnostics in docs handoff</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

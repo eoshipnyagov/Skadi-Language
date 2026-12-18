@@ -14,4 +14,5 @@ docs-example sync зелёный (`full-test-9.log`).
   (ca13bb7); точный тест `symbol_core` обновлён, добавлен CLI-тест.
 **Next:** ждать решения по LG-NUM-004; после docs-агента — финальный
 docs consistency + повторный full run; решить LG-ERG-016.
-**Waiting for:** docs-agent (pending docs), user (LG-NUM-004).
+**Waiting for:** docs-agent (pending docs). LG-NUM-004 решён: текущая
+C-подобная семантика сохраняется, нужно только объяснить смысл `div` в docs.

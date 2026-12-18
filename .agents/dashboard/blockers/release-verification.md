@@ -16,4 +16,5 @@
 - `cargo test --workspace -- --ignored` — не запускался;
 - sanitizer-проходы и Linux/macOS target'ы — не проверены;
 - `cargo fmt --all --check` — 204 pre-existing diff-файла;
-- финальный прогон после закрытия docs-хвостов и решения LG-NUM-004.
+- финальный прогон после закрытия docs-хвостов; LG-NUM-004 уже решён
+  (семантика сохраняется).
