@@ -87,3 +87,7 @@ UX-находки и быстрые исправления — в
   `cargo test -p skadi-cli --test showcases` и
   `cargo test --test showcase_builds` — зелёные; все 19 benchmark/showcase
   программ проходят format/check/build/run и native build.
+- 2026-12-18: `d398689` поднял версию исходников до `1.3.0` и обновил
+  README. `cargo check --workspace --all-targets` зелёный;
+  `cargo test -p skadi-cli --bins` — 111+111 тестов зелёные. Полный suite
+  после metadata-bump не перезапускался; `full-test-10` зелёный до него.

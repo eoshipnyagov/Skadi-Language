@@ -45,16 +45,18 @@
 
 ## 2026-12-18 — README review
 
-Критичных несоответствий нет: `v1.2.0-rc.4` совпадает с `Cargo.toml`,
-локальные ссылки README резолвятся, примеры `safe_div`/`sum_positive` и
-Task/Channel запускаются текущим CLI.
+README обновлён в `d398689`; исходники и `README.md` теперь на `v1.3.0`.
 
-- [ ] `README.md`: «What Exists Today» и «Current Status» — два больших
-  пересекающихся списка; свести к одному, чтобы они не расходились.
-- [ ] `README.md`: в списках возможностей всё ещё есть «math/core support for
-  `v1.1`»; решить, историческая ли это строка или обновить до `v1.2`.
-- [ ] `README.md`: при желании добавить текущие факты — checked Unicode
-  backend по умолчанию, семантические ошибки `file:line:col`,
-  declaration-форма `List.pop()`, VS Code syntax extension (без LSP).
-- [ ] Не менять предупреждение о том, что published release может отставать
-  от source build, пока это не проверено по фактическому релизу.
+- [x] `README.md`: «What Exists Today» и «Current Status» сведены к одному
+  списку возможностей.
+- [x] `README.md`: убраны устаревшие привязки к `v1.1`/`v1.2` у текущих
+  возможностей; добавлены checked Unicode backend, диагностики
+  `file:line:col`, `List.pop()` declaration form, numeric note про `/`, `div`,
+  `mod`, VS Code syntax extension.
+- [x] `README.md`: published-release caveat сохранён; installer URLs пока
+  указывают на фактически опубликованный `v1.2.0-rc.4`.
+- [ ] `docs/`, `docs-en/`, `tools/skadi-cli/README.md`, `CHANGELOG.md`,
+  `scripts/release/README.md`: обновить версию `1.2.0-rc.4` -> `1.3.0` там,
+  где речь о текущих исходниках. Installer URLs оставить на опубликованном
+  `v1.2.0-rc.4`, пока тег `v1.3.0` не выпущен; CHANGELOG добавить запись
+  `1.3.0`.

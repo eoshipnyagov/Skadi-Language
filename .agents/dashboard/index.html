@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 23:27:06 · branch <code>docs/tutorial-draft</code> · HEAD <code>c98b882</code></p>
+<p class="sub">Generated 2026-12-18 23:33:46 · branch <code>docs/tutorial-draft</code> · HEAD <code>d398689</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -118,10 +118,13 @@ Text/record-элементы, loop-control и qualified places.</p>
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
-<p><strong>Updated:</strong> 2026-12-18 23:00
-<strong>Now:</strong> <code>List.pop()</code> declaration form готова; полный suite <code>full-test-10</code>
-зелёный; <code>robot-logistics</code> check проходит release-бинарником.
+<p><strong>Updated:</strong> 2026-12-18 23:55
+<strong>Now:</strong> Версия исходников поднята до <code>v1.3.0</code> (<code>d398689</code>), README обновлён;
+<code>cargo check</code> и CLI unit tests зелёные; docs-агент обновит версии в docs.
 <strong>Done:</strong>
+- <code>README.md</code>/<code>Cargo.toml</code>/<code>Cargo.lock</code>: <code>v1.3.0</code>; README консолидирован,
+  добавлены Unicode backend, diagnostics, List.pop declaration form, VS Code
+  extension; installer URLs оставлены на published <code>v1.2.0-rc.4</code>;
 - <code>List.pop()</code> declaration form поддержана (<code>1742590</code>): mutable list,
   точный тип элемента, terminating handler; тесты на legacy/Unicode,
   Text/record, loop-control, qualified place; <code>robot-logistics</code> check
@@ -161,7 +164,21 @@ literal) — ждут решений; затем commit.
 <strong>Waiting for:</strong> user — решения по N3/N4/N6/N7.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-2335-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<article class="card"><h3>2026-12-18-2355-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 23:55</p>
+<p>Версия исходников поднята до <code>1.3.0</code> (<code>d398689</code>): <code>Cargo.toml</code>, <code>Cargo.lock</code>
+и <code>README.md</code>. README обновлён: сведены дублирующиеся списки возможностей,
+убраны устаревшие привязки <code>v1.1</code>/<code>v1.2</code>, добавлены Unicode backend,
+диагностики <code>file:line:col</code>, <code>List.pop()</code> declaration form, numeric note и
+VS Code syntax extension.</p>
+<p>Нужно обновить версию в <code>docs/</code>, <code>docs-en/</code>, <code>tools/skadi-cli/README.md</code>,
+<code>CHANGELOG.md</code> и <code>scripts/release/README.md</code> на <code>1.3.0</code> (semver). Installer
+URLs в README пока оставлены на опубликованном <code>v1.2.0-rc.4</code>; обновлять их
+после фактического выпуска тега <code>v1.3.0</code>. Подробности — в
+<code>PENDING_DOCS_RU.md</code>.</p></div></article><article class="card"><h3>2026-12-18-2335-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> docs-agent
 <strong>Status:</strong> open
@@ -299,19 +316,21 @@ fallible-declaration. Нужно решить: добавить форму в я
   виден при ошибке, оба backend'а, assignment-форма остаётся.</li>
 </ul>
 <h2>2026-12-18 — README review</h2>
-<p>Критичных несоответствий нет: <code>v1.2.0-rc.4</code> совпадает с <code>Cargo.toml</code>,
-локальные ссылки README резолвятся, примеры <code>safe_div</code>/<code>sum_positive</code> и
-Task/Channel запускаются текущим CLI.</p>
+<p>README обновлён в <code>d398689</code>; исходники и <code>README.md</code> теперь на <code>v1.3.0</code>.</p>
 <ul>
-<li>[ ] <code>README.md</code>: «What Exists Today» и «Current Status» — два больших
-  пересекающихся списка; свести к одному, чтобы они не расходились.</li>
-<li>[ ] <code>README.md</code>: в списках возможностей всё ещё есть «math/core support for
-  <code>v1.1</code>»; решить, историческая ли это строка или обновить до <code>v1.2</code>.</li>
-<li>[ ] <code>README.md</code>: при желании добавить текущие факты — checked Unicode
-  backend по умолчанию, семантические ошибки <code>file:line:col</code>,
-  declaration-форма <code>List.pop()</code>, VS Code syntax extension (без LSP).</li>
-<li>[ ] Не менять предупреждение о том, что published release может отставать
-  от source build, пока это не проверено по фактическому релизу.</li>
+<li>[x] <code>README.md</code>: «What Exists Today» и «Current Status» сведены к одному
+  списку возможностей.</li>
+<li>[x] <code>README.md</code>: убраны устаревшие привязки к <code>v1.1</code>/<code>v1.2</code> у текущих
+  возможностей; добавлены checked Unicode backend, диагностики
+  <code>file:line:col</code>, <code>List.pop()</code> declaration form, numeric note про <code>/</code>, <code>div</code>,
+  <code>mod</code>, VS Code syntax extension.</li>
+<li>[x] <code>README.md</code>: published-release caveat сохранён; installer URLs пока
+  указывают на фактически опубликованный <code>v1.2.0-rc.4</code>.</li>
+<li>[ ] <code>docs/</code>, <code>docs-en/</code>, <code>tools/skadi-cli/README.md</code>, <code>CHANGELOG.md</code>,
+  <code>scripts/release/README.md</code>: обновить версию <code>1.2.0-rc.4</code> -&gt; <code>1.3.0</code> там,
+  где речь о текущих исходниках. Installer URLs оставить на опубликованном
+  <code>v1.2.0-rc.4</code>, пока тег <code>v1.3.0</code> не выпущен; CHANGELOG добавить запись
+  <code>1.3.0</code>.</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -455,6 +474,10 @@ Task/Channel запускаются текущим CLI.</p>
   <code>cargo test -p skadi-cli --test showcases</code> и
   <code>cargo test --test showcase_builds</code> — зелёные; все 19 benchmark/showcase
   программ проходят format/check/build/run и native build.</li>
+<li>2026-12-18: <code>d398689</code> поднял версию исходников до <code>1.3.0</code> и обновил
+  README. <code>cargo check --workspace --all-targets</code> зелёный;
+  <code>cargo test -p skadi-cli --bins</code> — 111+111 тестов зелёные. Полный suite
+  после metadata-bump не перезапускался; <code>full-test-10</code> зелёный до него.</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -579,14 +602,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>c98b882 2026-12-18 Record showcase benchmark verification
+<pre>d398689 2026-12-18 Bump source version to 1.3.0 and refresh README
+78f9aa9 2026-12-18 Record README review for docs handoff
+c98b882 2026-12-18 Record showcase benchmark verification
 451e36b 2026-12-18 [unapproved] Use List.pop declaration form in push/pop benchmark
 c68bf96 2026-12-18 docs: standalone tutorial build + LG-NUM-004 and List.pop() updates
 acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
 1742590 2026-12-18 Support List.pop() in fallible declarations
-a8fc668 2026-12-18 Document pop declaration gap on dashboard
-06ea619 2026-12-18 Record game list-pop declaration gap
-c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale</pre>
+a8fc668 2026-12-18 Document pop declaration gap on dashboard</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

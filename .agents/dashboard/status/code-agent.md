@@ -1,9 +1,12 @@
 # code-agent
 
-**Updated:** 2026-12-18 23:00
-**Now:** `List.pop()` declaration form готова; полный suite `full-test-10`
-зелёный; `robot-logistics` check проходит release-бинарником.
+**Updated:** 2026-12-18 23:55
+**Now:** Версия исходников поднята до `v1.3.0` (`d398689`), README обновлён;
+`cargo check` и CLI unit tests зелёные; docs-агент обновит версии в docs.
 **Done:**
+- `README.md`/`Cargo.toml`/`Cargo.lock`: `v1.3.0`; README консолидирован,
+  добавлены Unicode backend, diagnostics, List.pop declaration form, VS Code
+  extension; installer URLs оставлены на published `v1.2.0-rc.4`;
 - `List.pop()` declaration form поддержана (`1742590`): mutable list,
   точный тип элемента, terminating handler; тесты на legacy/Unicode,
   Text/record, loop-control, qualified place; `robot-logistics` check
