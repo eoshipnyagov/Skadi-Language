@@ -109,6 +109,7 @@ fn generated_skadi_batch_matches_sequential_without_a_window() {
             "-DSK_IMAGE_TILE_HEIGHT=128",
         ],
     ] {
+        eprintln!("canvas batch probe flags: {flags:?}");
         let exe = support::build(&cc, &c, &workspace.0, &flags).unwrap();
         support::assert_lines(&support::execute(&exe, &workspace.0, &[], ""), &expected);
     }
