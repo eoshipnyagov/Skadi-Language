@@ -1,25 +1,19 @@
 # docs-agent
 
-**Updated:** 2026-12-18 18:45
-**Now:** Раскатка reference-страниц и тема завершены; жду решения по LG-NUM-004,
-чтобы внести numeric-пункты.
+**Updated:** 2026-12-18 18:52
+**Now:** Pending-пункты внесены; закоммичено и запушено. Осталось numeric N3–N8
+(ждёт LG-NUM-004).
 **Done:**
 - 33 пользовательские reference-страницы переведены в новый формат
   (hero/meta/сводка/«зачем»/карточки/spoiler/термин). Источник правды —
-  `docs/internal/REFERENCE_PAGE_GUIDELINE_RU.md`; провенанс заполняется в 33
-  страницах.
-- Тема `docs/assets/skadi-theme.css`: компоненты + нормализация plain-text к
-  14–16px (была инфляция ~37% из-за Material `html { font-size: 137.5% }`);
-  шрифты переведены на px.
+  `docs/internal/REFERENCE_PAGE_GUIDELINE_RU.md`; провенанс в 33 страницах.
+- Тема `docs/assets/skadi-theme.css`: компоненты + plain-text к 14–16px.
 - Оглавление: секция «Статус и совместимость», слияние `text-bytes` →
-  `text-path`, удаление «Темы справочника» (`language-reference`), правка всех
-  ссылок RU/EN (22 файла).
-- Пайплайн зелёный: `check_docs_consistency` passed (172 файла / 145 маршрутов),
-  `mkdocs build --strict` exit 0.
-**Next:** внести пункты из `.agents/PENDING_DOCS_RU.md` после LG-NUM-004
-(numeric N3–N8, `/`/`div`/`mod`), VS Code VSIX-инструкцию, BOM/TUI/help-сценарии
-(если подтверждены), сверку `STABLE_RELEASE_READINESS_RU.md` (atan2 /
-images.load_rgba8).
-**Waiting for:** user — решение по LG-NUM-004 (итоговая семантика `/`/`div`/`mod`).
-**Note:** изменения не закоммичены; diff в рабочем дереве `v01/` (docs/,
-docs-en/, scripts/, mkdocs.yml, тема).
+  `text-path`, удаление «Темы справочника», правка ссылок RU/EN.
+- Pending docs внесены: STABLE_RELEASE_READINESS P0 item 3 (atan2/load_rgba8
+  закрыт), VS Code VSIX-инструкция, UTF-8 BOM, `--help` подкоманд, LSP → future.
+- Пайплайн зелёный: `check_docs_consistency` passed, `mkdocs build --strict`
+  exit 0. Закоммичено `ae42dc4`, запушено в `origin/docs/tutorial-draft`.
+**Next:** numeric N3–N8 в `SKADI_NUMERIC_TYPES_RU/EN` (и quick reference) —
+  после решения LG-NUM-004 по `/`/`div`/`mod`.
+**Waiting for:** user — решение по LG-NUM-004.
