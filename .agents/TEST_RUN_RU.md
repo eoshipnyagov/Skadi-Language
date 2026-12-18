@@ -71,4 +71,5 @@ UX-находки и быстрые исправления — в
   переписал RU error/math/time examples, и тест ожидал удалённые блоки.
 - `de1e515` синхронизировал `docs_current_examples` с текущими
   self-contained блоками; `cargo test --test docs_current_examples` зелёный.
-  Финальный полный прогон — `target/full-test-9.log` (идёт).
+- Финальный полный прогон после `de1e515`/format/clippy:
+  **exit 0** (`target/full-test-9.log`, doc-tests 0).
