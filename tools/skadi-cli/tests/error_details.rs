@@ -10,7 +10,7 @@ fn cli() -> &'static Path {
 fn named_error_handlers_use_the_official_project_and_single_file_workflow() {
     let work = support::Workspace::new();
     fs::write(
-        work.0.join("skadi.toml"),
+        work.0.join("Skadi.toml"),
         "[package]\nname = \"errors\"\n[build]\nentry = \"main.skd\"\n",
     )
     .unwrap();

@@ -9,7 +9,7 @@ fn check_source(name: &str, source: &str) -> String {
         Path::new(option_env!("CARGO_BIN_EXE_skadi").unwrap_or(env!("CARGO_BIN_EXE_skadi-cli")));
     let work = support::Workspace::new();
     fs::write(
-        work.0.join("skadi.toml"),
+        work.0.join("Skadi.toml"),
         format!("[package]\nname = \"{name}\"\n[build]\nentry = \"main.skd\"\n"),
     )
     .unwrap();

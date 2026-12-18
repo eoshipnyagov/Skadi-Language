@@ -8,7 +8,7 @@ fn checked_receive_declarations_work_in_projects_single_files_and_imports() {
         Path::new(option_env!("CARGO_BIN_EXE_skadi").unwrap_or(env!("CARGO_BIN_EXE_skadi-cli")));
     let work = support::Workspace::new();
     fs::write(
-        work.0.join("skadi.toml"),
+        work.0.join("Skadi.toml"),
         "[package]\nname = \"checked_channel\"\n[build]\nentry = \"main.skd\"\n",
     )
     .unwrap();
