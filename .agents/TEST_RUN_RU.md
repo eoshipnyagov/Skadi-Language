@@ -73,3 +73,13 @@ UX-находки и быстрые исправления — в
   self-contained блоками; `cargo test --test docs_current_examples` зелёный.
 - Финальный полный прогон после `de1e515`/format/clippy:
   **exit 0** (`target/full-test-9.log`, doc-tests 0).
+- 2026-12-18: реализована declaration-форма `List.pop() on error`
+  (`1742590`). Прогнаны `list_pop_declaration`, `composition_contracts`,
+  `qualified_places`, `unicode_aggregate_lists`,
+  `list_reclamation_contracts`, `list_lifetime_contracts` — зелёные.
+- Полный suite после `1742590`: **exit 0** (`target/full-test-10.log`,
+  doc-tests 0). `cargo fmt --all --check` и
+  `cargo clippy --workspace --all-targets -- -D warnings` зелёные.
+- `skadi check` на `robot-logistics` release-бинарником: `check ok`.
+  Debug-бинарник на этом большом проекте падает stack overflow — отдельный
+  blocker `game-check-debug-stack-overflow`.

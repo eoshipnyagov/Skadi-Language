@@ -1,7 +1,7 @@
 # robot-logistics: `new Type = list.pop() on error`
 
-**Priority:** P1
-**Status:** open / needs decision
+**Priority:** Resolved
+**Status:** resolved — implemented in `1742590`; docs handoff pending
 **Owner:** user + code-agent
 **Updated:** 2026-12-18
 
@@ -13,17 +13,14 @@ new Trail removed = trails.pop() on error {
 }
 ```
 
-Текущий язык поддерживает `List.pop()` в fallible-присваивании
-(`removed = trails.pop() on error`), но не в fallible-декларации:
-`skadi check` на игре падает с
-`SC-SEM-030 unknown function 'trails.pop' in fallible declaration`.
+Реализовано в `1742590`: declaration-форма поддержана для изменяемых list
+places, handler обязан завершать путь, тип должен точно совпадать с типом
+элемента; binding недоступен при ошибке. Покрыты legacy и Unicode backend,
+Text/record-элементы, loop-control и qualified places.
 
-Решение нужно выбрать:
+Проверки: `list_pop_declaration` и связанные тесты; полный
+`cargo test --workspace` — `full-test-10` exit 0; `robot-logistics`
+`skadi check` проходит release-бинарником.
 
-- добавить declaration-форму `new Type x = list.pop() on error` в язык
-  (parser/semantic/codegen, tests, docs); или
-- переписать строку игры на `new Trail removed = ...` + assignment
-  (это изменение game-репозитория, не языка).
-
-Код-агент пока ничего не менял: игра — отдельный репозиторий, а форма
-объявления — новый языковой surface.
+Docs: `PENDING_DOCS_RU.md`, сообщение `code → docs` от 22:55. Игра и
+`robot-logistics` не изменялись.

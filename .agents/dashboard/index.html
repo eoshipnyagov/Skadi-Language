@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 21:45:33 · branch <code>docs/tutorial-draft</code> · HEAD <code>06ea619</code></p>
+<p class="sub">Generated 2026-12-18 22:57:00 · branch <code>docs/tutorial-draft</code> · HEAD <code>1742590</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -52,29 +52,7 @@ a { color:var(--accent); }
 <li>BOM/TUI/help-сценарии, если они остаются подтверждёнными;</li>
 <li>сверку <code>STABLE_RELEASE_READINESS_RU.md</code> с текущим полным прогоном.</li>
 </ul>
-<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · game-list-pop-declaration</h3><div class="md"><h1>robot-logistics: <code>new Type = list.pop() on error</code></h1>
-<p><strong>Priority:</strong> P1
-<strong>Status:</strong> open / needs decision
-<strong>Owner:</strong> user + code-agent
-<strong>Updated:</strong> 2026-12-18</p>
-<p><code>robot-logistics/src/simulation.skd:263</code> использует:</p>
-<pre><code class="language-skadi">new Trail removed = trails.pop() on error {
-    return 75
-}
-</code></pre>
-<p>Текущий язык поддерживает <code>List.pop()</code> в fallible-присваивании
-(<code>removed = trails.pop() on error</code>), но не в fallible-декларации:
-<code>skadi check</code> на игре падает с
-<code>SC-SEM-030 unknown function 'trails.pop' in fallible declaration</code>.</p>
-<p>Решение нужно выбрать:</p>
-<ul>
-<li>добавить declaration-форму <code>new Type x = list.pop() on error</code> в язык
-  (parser/semantic/codegen, tests, docs); или</li>
-<li>переписать строку игры на <code>new Trail removed = ...</code> + assignment
-  (это изменение game-репозитория, не языка).</li>
-</ul>
-<p>Код-агент пока ничего не менял: игра — отдельный репозиторий, а форма
-объявления — новый языковой surface.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
+<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
 <p><strong>Priority:</strong> P1
 <strong>Status:</strong> in progress
 <strong>Owner:</strong> code-agent
@@ -92,7 +70,19 @@ a { color:var(--accent); }
 <li><code>cargo fmt --all --check</code> — 204 pre-existing diff-файла;</li>
 <li>финальный прогон после закрытия docs-хвостов; LG-NUM-004 уже решён
   (семантика сохраняется).</li>
-</ul></div></article><article class="card"><h3>Resolved · LG-NUM-004</h3><div class="md"><h1>LG-NUM-004 — семантика <code>/</code>, <code>div</code>, <code>mod</code></h1>
+</ul></div></article><article class="card"><h3>P2 · game-check-debug-stack-overflow</h3><div class="md"><h1>game check: debug CLI stack overflow</h1>
+<p><strong>Priority:</strong> P2
+<strong>Status:</strong> open
+<strong>Owner:</strong> code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p>Проверка <code>robot-logistics</code> release-бинарником <code>skadi</code> проходит:
+<code>check ok</code>. Но debug-бинарник <code>target/debug/skadi.exe check</code> на игре
+падает с <code>thread 'main' has overflowed its stack</code> (большой проект,
+рекурсивный frontend). Это не связано с <code>List.pop</code>; release-проверка
+зелёная.</p>
+<p>Варианты исправления: запускать команды CLI в worker-thread с увеличенным
+стеком; уменьшить рекурсию frontend; оставить как известное ограничение
+debug-сборки.</p></div></article><article class="card"><h3>Resolved · LG-NUM-004</h3><div class="md"><h1>LG-NUM-004 — семантика <code>/</code>, <code>div</code>, <code>mod</code></h1>
 <p><strong>Priority:</strong> Resolved
 <strong>Status:</strong> decided — current C-like model stays; docs note pending
 <strong>Owner:</strong> user + code-agent
@@ -106,17 +96,38 @@ a { color:var(--accent); }
 <p>Документация: <code>.agents/PENDING_DOCS_RU.md</code> — нужно объяснить смысл <code>div</code>
 и обновить статус аудита N9/B9.</p>
 <p>Детали: <code>docs/internal/LANGUAGE_AUDIT_RU.md</code> (N9/Q5),
-<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article></div>
+<code>docs/internal/LANGUAGE_BACKLOG_RU.md</code>, <code>docs/internal/STABLE_RELEASE_READINESS_RU.md</code>.</p></div></article><article class="card"><h3>Resolved · game-list-pop-declaration</h3><div class="md"><h1>robot-logistics: <code>new Type = list.pop() on error</code></h1>
+<p><strong>Priority:</strong> Resolved
+<strong>Status:</strong> resolved — implemented in <code>1742590</code>; docs handoff pending
+<strong>Owner:</strong> user + code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p><code>robot-logistics/src/simulation.skd:263</code> использует:</p>
+<pre><code class="language-skadi">new Trail removed = trails.pop() on error {
+    return 75
+}
+</code></pre>
+<p>Реализовано в <code>1742590</code>: declaration-форма поддержана для изменяемых list
+places, handler обязан завершать путь, тип должен точно совпадать с типом
+элемента; binding недоступен при ошибке. Покрыты legacy и Unicode backend,
+Text/record-элементы, loop-control и qualified places.</p>
+<p>Проверки: <code>list_pop_declaration</code> и связанные тесты; полный
+<code>cargo test --workspace</code> — <code>full-test-10</code> exit 0; <code>robot-logistics</code>
+<code>skadi check</code> проходит release-бинарником.</p>
+<p>Docs: <code>PENDING_DOCS_RU.md</code>, сообщение <code>code → docs</code> от 22:55. Игра и
+<code>robot-logistics</code> не изменялись.</p></div></article></div>
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
-<p><strong>Updated:</strong> 2026-12-18 18:50
-<strong>Now:</strong> Полный <code>cargo test --workspace</code> после форматирования, clippy и
-docs-example sync зелёный (<code>full-test-9.log</code>).
+<p><strong>Updated:</strong> 2026-12-18 23:00
+<strong>Now:</strong> <code>List.pop()</code> declaration form готова; полный suite <code>full-test-10</code>
+зелёный; <code>robot-logistics</code> check проходит release-бинарником.
 <strong>Done:</strong>
-- <code>robot-logistics</code> check выявил отдельный пробел: <code>new Type = list.pop() on error</code>
-  не поддержан (см. blocker); язык/игра не менялись без решения;
-- полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-9.log</code>);
+- <code>List.pop()</code> declaration form поддержана (<code>1742590</code>): mutable list,
+  точный тип элемента, terminating handler; тесты на legacy/Unicode,
+  Text/record, loop-control, qualified place; <code>robot-logistics</code> check
+  проходит release-бинарником;
+- найден отдельный debug-only stack overflow при check игры (blocker);
+- полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-10.log</code>);
 - TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
 - VSIX <code>0.3.18</code> собран локально и установлен в отдельный VS Code profile;
 - исправлены BOM, <code>new --help</code>, шаблон проекта, help подкоманд, output lock,
@@ -124,10 +135,10 @@ docs-example sync зелёный (<code>full-test-9.log</code>).
   <code>[unapproved]</code>, см. <code>.agents/UNAPPROVED_CHANGES_RU.md</code>);
 - семантические ошибки теперь показывают <code>line</code>, <code>col</code> и <code>source: file:line:col</code>
   (ca13bb7); точный тест <code>symbol_core</code> обновлён, добавлен CLI-тест.
-<strong>Next:</strong> ждать решения по LG-NUM-004; после docs-агента — финальный
-docs consistency + повторный full run; решить LG-ERG-016.
-<strong>Waiting for:</strong> docs-agent (pending docs). LG-NUM-004 решён: текущая
-C-подобная семантика сохраняется, нужно только объяснить смысл <code>div</code> в docs.</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
+<strong>Next:</strong> docs-хендофф по <code>List.pop()</code>; решить debug stack overflow; после
+docs-агента — финальный docs consistency и проверки. LG-NUM-004 решён,
+LG-ERG-016 (packaging assets) остаётся.
+<strong>Waiting for:</strong> docs-agent (pending docs).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
 <p><strong>Updated:</strong> 2026-12-18 18:52
 <strong>Now:</strong> Pending-пункты внесены; закоммичено и запушено. Осталось numeric N3–N8
 (ждёт LG-NUM-004).
@@ -147,7 +158,22 @@ C-подобная семантика сохраняется, нужно тол�
 <strong>Waiting for:</strong> user — решение по LG-NUM-004.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-2145-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<article class="card"><h3>2026-12-18-2255-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 22:55</p>
+<p><code>1742590</code> реализовал declaration-форму
+<code>new Type value = values.pop() on error</code> для <code>List.pop()</code>.</p>
+<p>Нужно обновить <code>SKADI_LISTS_RU/EN</code> и error-handling:</p>
+<ul>
+<li>list — изменяемая (локальная/<code>edit</code>, не <code>view</code>/<code>constant</code>);</li>
+<li>тип объявления точно совпадает с типом элемента;</li>
+<li>handler обязан завершать путь; binding не виден и не создаётся при ошибке;</li>
+<li>assignment-форма <code>value = values.pop() on error</code> остаётся;</li>
+<li>оба backend'а поддержаны.</li>
+</ul>
+<p>Подробности и точные ограничения — в <code>PENDING_DOCS_RU.md</code>.</p></div></article><article class="card"><h3>2026-12-18-2145-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> docs-agent
 <strong>Status:</strong> open
@@ -274,11 +300,17 @@ fallible-declaration. Нужно решить: добавить форму в я
 </ul>
 <h2>2026-12-18 — pop() declaration form</h2>
 <ul>
-<li>[ ] <code>SKADI_LISTS_RU/EN</code> и error-handling: сейчас документирована только
-  assignment-форма <code>value = values.pop() on error</code>; declaration-форма
-  <code>new Type value = values.pop() on error</code> не поддержана, хотя её использует
-  <code>robot-logistics/src/simulation.skd:263</code>. Дождаться решения: добавить форму
-  в язык или переписать игру; затем обновить docs/добавить ограничение.</li>
+<li>[ ] <code>SKADI_LISTS_RU/EN</code> и error-handling: declaration-форма
+  <code>new Type value = values.pop() on error</code> теперь поддержана (<code>1742590</code>).
+  Описать:</li>
+<li>list должна быть изменяемой (локальная/<code>edit</code>, не <code>view</code>/<code>constant</code>);</li>
+<li>объявленный тип должен точно совпадать с типом элемента (не
+    приведения вроде <code>Int -&gt; Float</code>);</li>
+<li>handler обязан завершать путь (<code>return</code>/<code>return error</code>/<code>break</code>/<code>continue</code>),
+    binding в handler не виден и не создаётся при ошибке;</li>
+<li>поддержаны оба backend'а; assignment-форма <code>value = values.pop() on error</code>
+    остаётся.
+  Ранее docs описывали только assignment-форму; игра использовала declaration. </li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -405,6 +437,16 @@ fallible-declaration. Нужно решить: добавить форму в я
   self-contained блоками; <code>cargo test --test docs_current_examples</code> зелёный.</li>
 <li>Финальный полный прогон после <code>de1e515</code>/format/clippy:
   <strong>exit 0</strong> (<code>target/full-test-9.log</code>, doc-tests 0).</li>
+<li>2026-12-18: реализована declaration-форма <code>List.pop() on error</code>
+  (<code>1742590</code>). Прогнаны <code>list_pop_declaration</code>, <code>composition_contracts</code>,
+  <code>qualified_places</code>, <code>unicode_aggregate_lists</code>,
+  <code>list_reclamation_contracts</code>, <code>list_lifetime_contracts</code> — зелёные.</li>
+<li>Полный suite после <code>1742590</code>: <strong>exit 0</strong> (<code>target/full-test-10.log</code>,
+  doc-tests 0). <code>cargo fmt --all --check</code> и
+  <code>cargo clippy --workspace --all-targets -- -D warnings</code> зелёные.</li>
+<li><code>skadi check</code> на <code>robot-logistics</code> release-бинарником: <code>check ok</code>.
+  Debug-бинарник на этом большом проекте падает stack overflow — отдельный
+  blocker <code>game-check-debug-stack-overflow</code>.</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -529,14 +571,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>06ea619 2026-12-18 Record game list-pop declaration gap
+<pre>1742590 2026-12-18 Support List.pop() in fallible declarations
+a8fc668 2026-12-18 Document pop declaration gap on dashboard
+06ea619 2026-12-18 Record game list-pop declaration gap
 c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
 59221a3 2026-12-18 Record final green full run
 7e22261 2026-12-18 Record docs example sync in dashboard
 de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
-8315f20 2026-12-18 Update dashboard after formatting and clippy
-c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
-824d77f 2026-12-18 [unapproved] Format Rust workspace</pre>
+8315f20 2026-12-18 Update dashboard after formatting and clippy</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

@@ -62,8 +62,14 @@
 
 ## 2026-12-18 — pop() declaration form
 
-- [ ] `SKADI_LISTS_RU/EN` и error-handling: сейчас документирована только
-  assignment-форма `value = values.pop() on error`; declaration-форма
-  `new Type value = values.pop() on error` не поддержана, хотя её использует
-  `robot-logistics/src/simulation.skd:263`. Дождаться решения: добавить форму
-  в язык или переписать игру; затем обновить docs/добавить ограничение.
+- [ ] `SKADI_LISTS_RU/EN` и error-handling: declaration-форма
+  `new Type value = values.pop() on error` теперь поддержана (`1742590`).
+  Описать:
+  - list должна быть изменяемой (локальная/`edit`, не `view`/`constant`);
+  - объявленный тип должен точно совпадать с типом элемента (не
+    приведения вроде `Int -> Float`);
+  - handler обязан завершать путь (`return`/`return error`/`break`/`continue`),
+    binding в handler не виден и не создаётся при ошибке;
+  - поддержаны оба backend'а; assignment-форма `value = values.pop() on error`
+    остаётся.
+  Ранее docs описывали только assignment-форму; игра использовала declaration. 

@@ -1,12 +1,15 @@
 # code-agent
 
-**Updated:** 2026-12-18 18:50
-**Now:** Полный `cargo test --workspace` после форматирования, clippy и
-docs-example sync зелёный (`full-test-9.log`).
+**Updated:** 2026-12-18 23:00
+**Now:** `List.pop()` declaration form готова; полный suite `full-test-10`
+зелёный; `robot-logistics` check проходит release-бинарником.
 **Done:**
-- `robot-logistics` check выявил отдельный пробел: `new Type = list.pop() on error`
-  не поддержан (см. blocker); язык/игра не менялись без решения;
-- полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-9.log`);
+- `List.pop()` declaration form поддержана (`1742590`): mutable list,
+  точный тип элемента, terminating handler; тесты на legacy/Unicode,
+  Text/record, loop-control, qualified place; `robot-logistics` check
+  проходит release-бинарником;
+- найден отдельный debug-only stack overflow при check игры (blocker);
+- полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-10.log`);
 - TUI: стартовый экран и Help в mintty, `--smoke-test` ok, 28 TUI unit-тестов;
 - VSIX `0.3.18` собран локально и установлен в отдельный VS Code profile;
 - исправлены BOM, `new --help`, шаблон проекта, help подкоманд, output lock,
@@ -14,7 +17,7 @@ docs-example sync зелёный (`full-test-9.log`).
   `[unapproved]`, см. `.agents/UNAPPROVED_CHANGES_RU.md`);
 - семантические ошибки теперь показывают `line`, `col` и `source: file:line:col`
   (ca13bb7); точный тест `symbol_core` обновлён, добавлен CLI-тест.
-**Next:** ждать решения по LG-NUM-004; после docs-агента — финальный
-docs consistency + повторный full run; решить LG-ERG-016.
-**Waiting for:** docs-agent (pending docs). LG-NUM-004 решён: текущая
-C-подобная семантика сохраняется, нужно только объяснить смысл `div` в docs.
+**Next:** docs-хендофф по `List.pop()`; решить debug stack overflow; после
+docs-агента — финальный docs consistency и проверки. LG-NUM-004 решён,
+LG-ERG-016 (packaging assets) остаётся.
+**Waiting for:** docs-agent (pending docs).
