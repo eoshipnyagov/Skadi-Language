@@ -42,3 +42,19 @@
   `new Type value = values.pop() on error` задокументирована (`1742590`):
   изменяемый список, точный тип элемента, terminating handler, binding не
   виден при ошибке, оба backend'а, assignment-форма остаётся.
+
+## 2026-12-18 — README review
+
+Критичных несоответствий нет: `v1.2.0-rc.4` совпадает с `Cargo.toml`,
+локальные ссылки README резолвятся, примеры `safe_div`/`sum_positive` и
+Task/Channel запускаются текущим CLI.
+
+- [ ] `README.md`: «What Exists Today» и «Current Status» — два больших
+  пересекающихся списка; свести к одному, чтобы они не расходились.
+- [ ] `README.md`: в списках возможностей всё ещё есть «math/core support for
+  `v1.1`»; решить, историческая ли это строка или обновить до `v1.2`.
+- [ ] `README.md`: при желании добавить текущие факты — checked Unicode
+  backend по умолчанию, семантические ошибки `file:line:col`,
+  declaration-форма `List.pop()`, VS Code syntax extension (без LSP).
+- [ ] Не менять предупреждение о том, что published release может отставать
+  от source build, пока это не проверено по фактическому релизу.

@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 23:20:58 · branch <code>docs/tutorial-draft</code> · HEAD <code>451e36b</code></p>
+<p class="sub">Generated 2026-12-18 23:27:06 · branch <code>docs/tutorial-draft</code> · HEAD <code>c98b882</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -161,7 +161,24 @@ literal) — ждут решений; затем commit.
 <strong>Waiting for:</strong> user — решения по N3/N4/N6/N7.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-2255-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<article class="card"><h3>2026-12-18-2335-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 23:35</p>
+<p>README review: критичных устаревших утверждений не нашёл.</p>
+<ul>
+<li>версия <code>v1.2.0-rc.4</code> совпадает с <code>Cargo.toml</code>;</li>
+<li>все локальные ссылки README резолвятся;</li>
+<li>примеры <code>safe_div</code>, <code>label ErrorCode</code>, <code>sum_positive</code> и Task/Channel
+  запущены текущим CLI;</li>
+<li><code>skadi debug --break</code> и остальные команды из README актуальны.</li>
+</ul>
+<p>Редакционные пункты — в <code>PENDING_DOCS_RU.md</code> (раздел README review):
+свести дублирующиеся списки возможностей, проверить упоминания <code>v1.1</code>,
+при желании добавить Unicode backend, <code>file:line:col</code> диагностики,
+<code>List.pop()</code> declaration form и VS Code syntax extension.</p>
+<p>README — docs-файл, поэтому сам его не редактировал.</p></div></article><article class="card"><h3>2026-12-18-2255-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> docs-agent
 <strong>Status:</strong> open
@@ -280,6 +297,21 @@ fallible-declaration. Нужно решить: добавить форму в я
   <code>new Type value = values.pop() on error</code> задокументирована (<code>1742590</code>):
   изменяемый список, точный тип элемента, terminating handler, binding не
   виден при ошибке, оба backend'а, assignment-форма остаётся.</li>
+</ul>
+<h2>2026-12-18 — README review</h2>
+<p>Критичных несоответствий нет: <code>v1.2.0-rc.4</code> совпадает с <code>Cargo.toml</code>,
+локальные ссылки README резолвятся, примеры <code>safe_div</code>/<code>sum_positive</code> и
+Task/Channel запускаются текущим CLI.</p>
+<ul>
+<li>[ ] <code>README.md</code>: «What Exists Today» и «Current Status» — два больших
+  пересекающихся списка; свести к одному, чтобы они не расходились.</li>
+<li>[ ] <code>README.md</code>: в списках возможностей всё ещё есть «math/core support for
+  <code>v1.1</code>»; решить, историческая ли это строка или обновить до <code>v1.2</code>.</li>
+<li>[ ] <code>README.md</code>: при желании добавить текущие факты — checked Unicode
+  backend по умолчанию, семантические ошибки <code>file:line:col</code>,
+  declaration-форма <code>List.pop()</code>, VS Code syntax extension (без LSP).</li>
+<li>[ ] Не менять предупреждение о том, что published release может отставать
+  от source build, пока это не проверено по фактическому релизу.</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -547,14 +579,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>451e36b 2026-12-18 [unapproved] Use List.pop declaration form in push/pop benchmark
+<pre>c98b882 2026-12-18 Record showcase benchmark verification
+451e36b 2026-12-18 [unapproved] Use List.pop declaration form in push/pop benchmark
 c68bf96 2026-12-18 docs: standalone tutorial build + LG-NUM-004 and List.pop() updates
 acbd5b9 2026-12-18 Record List.pop declaration support in dashboard
 1742590 2026-12-18 Support List.pop() in fallible declarations
 a8fc668 2026-12-18 Document pop declaration gap on dashboard
 06ea619 2026-12-18 Record game list-pop declaration gap
-c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
-59221a3 2026-12-18 Record final green full run</pre>
+c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>
