@@ -61,3 +61,8 @@ UX-находки и быстрые исправления — в
 - `cargo fmt --all --check` остаётся красным: 204 diff-файла (широкий
   pre-existing formatting debt). В этом заходе не форматировал, чтобы не
   смешивать большой whitespace-diff с функциональными правками.
+- 2026-12-18: после изменения семантических позиций (`ca13bb7`) прогнаны
+  `symbol_core`, `diagnostics`, `semantic_smoke`, `error_details`,
+  `memory_clear_effects`, `nested_index_assignment`, `unicode_join_symbols`,
+  `unicode_replace_bytes`, `unicode_scalar_sources` — все зелёные.
+  Полный suite после этого изменения не перезапускался.

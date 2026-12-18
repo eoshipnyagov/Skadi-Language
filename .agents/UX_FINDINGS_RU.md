@@ -48,12 +48,12 @@ U+FEFF), падает на первой строке:
 кодировки, а не пользовательский символ. Нужно либо пропускать BOM в начале
 файла, либо дать явную диагностику/подсказку.
 
-**UX-4. Семантические ошибки не показывают файл/строку/фрагмент.** *(средний)*
-`output(total + missing_name)` даёт:
-`[SC-SEM-012] use-before-definition: 'missing_name' is not defined in current scope.`
-без `at line ...` и без source snippet; есть только hint. Для файла из
-нескольких строк новичок не понимает, что исправлять. Parse/lex ошибки
-показывают line/col, semantic — не всегда.
+**UX-4. Семантические ошибки не показывают файл/строку/фрагмент.** *(средний;
+исправлено ca13bb7)*
+`output(total + missing_name)` ранее давал только код и hint. Теперь
+`skadi check` печатает `Semantic error at line 2, col 1: ...` и
+`source: .../main.skd:2:1`. Точный тест `symbol_core` обновлён, добавлен
+CLI-тест `semantic_errors_report_line_column_and_source_file`.
 
 **UX-5. Нет интерактивного TUI-прогона в этом окружении.** *(ограничение
 проверки)*

@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 18:45:08 · branch <code>docs/tutorial-draft</code> · HEAD <code>ed7963d</code></p>
+<p class="sub">Generated 2026-12-18 18:51:16 · branch <code>docs/tutorial-draft</code> · HEAD <code>ca13bb7</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -90,15 +90,17 @@ Python-трио (true division / floor / sign-divisor remainder) не реали
 
 <h2>Agents</h2>
 <div class="grid"><article class="card"><h3>code-agent</h3><div class="md"><h1>code-agent</h1>
-<p><strong>Updated:</strong> 2026-12-18 18:30
-<strong>Now:</strong> Проверяю TUI и закрываю UX-замечания; документацию не редактирую.
+<p><strong>Updated:</strong> 2026-12-18 18:50
+<strong>Now:</strong> Семантические ошибки теперь получают file:line:col; проверяю остальные UX-хвосты.
 <strong>Done:</strong>
 - полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-7.log</code>);
 - TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
 - VSIX <code>0.3.18</code> собран локально и установлен в отдельный VS Code profile;
 - исправлены BOM, <code>new --help</code>, шаблон проекта, help подкоманд, output lock,
   window resize, Canvas fingerprints и contract inventory (все правки
-  <code>[unapproved]</code>, см. <code>.agents/UNAPPROVED_CHANGES_RU.md</code>).
+  <code>[unapproved]</code>, см. <code>.agents/UNAPPROVED_CHANGES_RU.md</code>);
+- семантические ошибки теперь показывают <code>line</code>, <code>col</code> и <code>source: file:line:col</code>
+  (ca13bb7); точный тест <code>symbol_core</code> обновлён, добавлен CLI-тест.
 <strong>Next:</strong> ждать решения по LG-NUM-004; после docs-агента — финальный
 docs consistency + повторный full run; решить LG-ERG-016.
 <strong>Waiting for:</strong> docs-agent (pending docs), user (LG-NUM-004).</p></div></article><article class="card"><h3>docs-agent</h3><div class="md"><h1>docs-agent</h1>
@@ -157,6 +159,10 @@ docs-en/, scripts/, mkdocs.yml, тема).</p></div></article></div>
 готовые формулировки и ссылки, чтобы docs-агент мог внести их без конфликтов.</p>
 <p>Формат: дата, файл/раздел, что внести, почему, статус.</p>
 <h2>2026-12-18 — открытые пункты numeric-аудита</h2>
+<blockquote>
+<p>Блокировано LG-NUM-004 (решение по <code>/</code>/<code>div</code>/<code>mod</code> не принято). Вносить сразу
+после решения.</p>
+</blockquote>
 <ul>
 <li>[ ] <code>SKADI_NUMERIC_TYPES_RU/EN</code> (и при необходимости quick reference):
   после решения LG-NUM-004 описать итоговую семантику <code>/</code>, <code>div</code>, <code>mod</code>
@@ -172,32 +178,28 @@ docs-en/, scripts/, mkdocs.yml, тема).</p></div></article></div>
 <ul>
 <li>[ ] Внутренний документ готовности и LG-NUM-004 требуют сверки с
   docs-агентом после решения по числовой семантике.</li>
-<li>[ ] <code>STABLE_RELEASE_READINESS_RU.md</code>, P0 item 3: <code>atan2</code>/<code>images.load_rgba8</code>
+<li>[x] <code>STABLE_RELEASE_READINESS_RU.md</code>, P0 item 3: <code>atan2</code>/<code>images.load_rgba8</code>
   contract gap закрыт тестами (<code>builtin_contracts</code> 5/5); строку документа
-  нужно обновить после синхронизации с docs-агентом.</li>
+  обновил 2026-12-18 (пробел помечен закрытым, inventory gate зелёный).</li>
 <li>[ ] Внутренний аудит N9/LG-NUM-004 остаётся открытым; не считать numeric
   сегмент закрытым до решения по <code>/</code>/<code>div</code>/<code>mod</code>.</li>
 </ul>
 <h2>2026-12-18 — UX-находки</h2>
 <ul>
-<li>[ ] Если будет принято пропускать BOM: описать в разделе запуска/исходников,
-  что UTF-8 BOM в начале файла допустим (сейчас отклоняется).</li>
-<li>[ ] VS Code: добавить в публичную установку/README инструкцию установки
-  расширения. Нужно решить, откуда берётся VSIX: <code>*.vsix</code> в <code>.gitignore</code>,
-  поэтому репозиторий должен либо документировать сборку
-  (<code>npx @vscode/vsce package --allow-missing-repository</code>), либо ссылаться на
-  release asset. Локально собран <code>skadi-syntax-0.3.18.vsix</code> и проверен
-  установкой в отдельный <code>--extensions-dir</code>; в профиле пользователя остаётся
-  0.3.11.</li>
-<li>[ ] TUI: если интерактивный сценарий с клавишами будет подтверждён или
-  найдётся баг — добавить в CLI/TUI docs/сценарий проверки. Пока
-  <code>--smoke-test</code> и 28 unit-тестов зелёные; визуальный старт проверен.</li>
-<li>[ ] Если меняется набор подкоманд: описать единое поведение <code>--help</code> для
-  <code>new/check/build/format</code>; сейчас <code>new --help</code> создаёт проект.</li>
-<li>[ ] <code>skadi new</code> шаблон должен проходить <code>skadi format --check</code>; если это
-  исправляется кодом, docs-правка не нужна.</li>
-<li>[ ] LSP/VS Code diagnostics — пометить как будущий UX-трек, не обещать в
-  текущей установке.</li>
+<li>[x] BOM: внесено в <code>SKADI_LANGUAGE_BASICS_RU.md</code> (раздел «Исходный файл и
+  выполнение»): ведущий UTF-8 BOM в начале файла допустим.</li>
+<li>[x] VS Code: внесено в <code>SKADI_INSTALLATION_RU.md</code> (раздел «Редактор VS Code»):
+  сборка VSIX через <code>npx @vscode/vsce package --allow-missing-repository</code> и
+  установка <code>code --install-extension</code>.</li>
+<li>[x] TUI: интерактивный сценарий уже покрыт разделом TUI в
+  <code>SKADI_CLI_REFERENCE_RU.md</code>; новых багов не выявлено — отдельная правка не
+  нужна.</li>
+<li>[x] <code>--help</code>: внесено в <code>SKADI_CLI_REFERENCE_RU.md</code> (после таблицы команд):
+  <code>--help</code> у подкоманд печатает общую справку и не выполняет действие команды.</li>
+<li>[x] <code>skadi new</code> шаблон проходит <code>format --check</code> (исправлено кодом <code>9466c58</code>);
+  docs-правка не нужна.</li>
+<li>[x] LSP/VS Code diagnostics — помечено как будущий этап (раздел «Редактор
+  VS Code»; в <code>SKADI_CLI_REFERENCE_RU.md</code> уже есть «Что запланировано»).</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -301,6 +303,11 @@ docs-en/, scripts/, mkdocs.yml, тема).</p></div></article></div>
 <li><code>cargo fmt --all --check</code> остаётся красным: 204 diff-файла (широкий
   pre-existing formatting debt). В этом заходе не форматировал, чтобы не
   смешивать большой whitespace-diff с функциональными правками.</li>
+<li>2026-12-18: после изменения семантических позиций (<code>ca13bb7</code>) прогнаны
+  <code>symbol_core</code>, <code>diagnostics</code>, <code>semantic_smoke</code>, <code>error_details</code>,
+  <code>memory_clear_effects</code>, <code>nested_index_assignment</code>, <code>unicode_join_symbols</code>,
+  <code>unicode_replace_bytes</code>, <code>unicode_scalar_sources</code> — все зелёные.
+  Полный suite после этого изменения не перезапускался.</li>
 </ul></div></details>
 <details><summary>UX findings (UX_FINDINGS_RU.md)</summary><div class="md"><h1>UX-аудит Skadi</h1>
 <p>Дата: 2026-12-18. Ветка: <code>docs/tutorial-draft</code>, baseline <code>6fe1a69</code>.
@@ -343,12 +350,12 @@ U+FEFF), падает на первой строке:
 Для языка с Windows-ориентированным toolchain это неожиданно: BOM — метка
 кодировки, а не пользовательский символ. Нужно либо пропускать BOM в начале
 файла, либо дать явную диагностику/подсказку.</p>
-<p><strong>UX-4. Семантические ошибки не показывают файл/строку/фрагмент.</strong> <em>(средний)</em>
-<code>output(total + missing_name)</code> даёт:
-<code>[SC-SEM-012] use-before-definition: 'missing_name' is not defined in current scope.</code>
-без <code>at line ...</code> и без source snippet; есть только hint. Для файла из
-нескольких строк новичок не понимает, что исправлять. Parse/lex ошибки
-показывают line/col, semantic — не всегда.</p>
+<p><strong>UX-4. Семантические ошибки не показывают файл/строку/фрагмент.</strong> <em>(средний;
+исправлено ca13bb7)</em>
+<code>output(total + missing_name)</code> ранее давал только код и hint. Теперь
+<code>skadi check</code> печатает <code>Semantic error at line 2, col 1: ...</code> и
+<code>source: .../main.skd:2:1</code>. Точный тест <code>symbol_core</code> обновлён, добавлен
+CLI-тест <code>semantic_errors_report_line_column_and_source_file</code>.</p>
 <p><strong>UX-5. Нет интерактивного TUI-прогона в этом окружении.</strong> <em>(ограничение
 проверки)</em>
 <code>skadi tui</code> корректно требует TTY; визуальный сценарий не проверен.
@@ -425,14 +432,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>ed7963d 2026-12-18 Add agent status dashboard MVP
+<pre>ca13bb7 2026-12-18 Report source locations for semantic diagnostics
+ae42dc4 2026-12-18 docs: reference-page rollout, theme and pending items
+ed7963d 2026-12-18 Add agent status dashboard MVP
 13ebfeb 2026-12-18 Record Rust formatting debt in test report
 24d207d 2026-12-18 Record TUI check and VSIX status
 c3392a1 2026-12-18 Record successful full test run
 54d9b67 2026-12-18 Record window resize fix
-bae0f1f 2026-12-18 [unapproved] Clear window resize flag and align damage expectation
-61eee72 2026-12-18 Record TUI help fix
-cdee963 2026-12-18 [unapproved] Preserve TUI-specific help</pre>
+bae0f1f 2026-12-18 [unapproved] Clear window resize flag and align damage expectation</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>
