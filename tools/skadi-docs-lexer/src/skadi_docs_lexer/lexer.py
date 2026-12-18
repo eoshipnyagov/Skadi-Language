@@ -135,7 +135,7 @@ class SkadiLexer(RegexLexer):
                 Name.Builtin,
             ),
             (r"\bmy\b", Name.Variable.Instance),
-            (r"==|!=|<=|>=|&&|\|\||->|\+=|-=|\*=|/=|\+\+|--|=|<|>|\+|\-|\*|\/|\^|%|!|&|\||\b(?:and|or|xor|not|div|mod)\b", Operator),
+            (r"==|!=|<=|>=|&&|\|\||->|\+=|-=|\*=|/=|\+\+|--|=|<|>|\+|\-|\*|\/|\^|!|&|\||\b(?:and|or|xor|not|div|mod)\b", Operator),
             (r"[{}()[\],.:;]", Punctuation),
             (r"\b[A-Za-z_][A-Za-z0-9_]*\b", Name),
             (r".", Text),

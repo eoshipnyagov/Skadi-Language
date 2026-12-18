@@ -67,9 +67,10 @@ class SyntaxHighlightingTests(unittest.TestCase):
         self.assertIsNotNone(re.search(grammar_pattern("imports"), 'import "./math.skd"'))
 
         operators = grammar_pattern("operators")
-        for symbol in ("%", "&&", "||", "!", "&", "|", "xor", "div", "mod"):
+        for symbol in ("&&", "||", "!", "&", "|", "xor", "div", "mod"):
             with self.subTest(symbol=symbol):
                 self.assertIsNotNone(re.fullmatch(operators, symbol))
+        self.assertIsNone(re.fullmatch(operators, "%"))
 
         self.assertIsNone(re.fullmatch(grammar_pattern("constants"), "null"))
 
@@ -78,8 +79,8 @@ class SyntaxHighlightingTests(unittest.TestCase):
         self.assertIn((Keyword, "import"), tokens)
         self.assertIn((String.Char, r"'\n'"), tokens)
 
-        tokens = docs_tokens("a += b % c && !d || e xor f\n")
-        for symbol in ("+=", "%", "&&", "!", "||", "xor"):
+        tokens = docs_tokens("a += b + c && !d || e xor f\n")
+        for symbol in ("+=", "&&", "!", "||", "xor"):
             with self.subTest(symbol=symbol):
                 self.assertIn((Operator, symbol), tokens)
 
