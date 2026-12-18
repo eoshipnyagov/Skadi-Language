@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 20:06:08 · branch <code>docs/tutorial-draft</code> · HEAD <code>59221a3</code></p>
+<p class="sub">Generated 2026-12-18 20:21:50 · branch <code>docs/tutorial-draft</code> · HEAD <code>c6c5533</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -52,7 +52,29 @@ a { color:var(--accent); }
 <li>BOM/TUI/help-сценарии, если они остаются подтверждёнными;</li>
 <li>сверку <code>STABLE_RELEASE_READINESS_RU.md</code> с текущим полным прогоном.</li>
 </ul>
-<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
+<p>Код-агент <code>docs/</code> не редактирует.</p></div></article><article class="card"><h3>P1 · game-list-pop-declaration</h3><div class="md"><h1>robot-logistics: <code>new Type = list.pop() on error</code></h1>
+<p><strong>Priority:</strong> P1
+<strong>Status:</strong> open / needs decision
+<strong>Owner:</strong> user + code-agent
+<strong>Updated:</strong> 2026-12-18</p>
+<p><code>robot-logistics/src/simulation.skd:263</code> использует:</p>
+<pre><code class="language-skadi">new Trail removed = trails.pop() on error {
+    return 75
+}
+</code></pre>
+<p>Текущий язык поддерживает <code>List.pop()</code> в fallible-присваивании
+(<code>removed = trails.pop() on error</code>), но не в fallible-декларации:
+<code>skadi check</code> на игре падает с
+<code>SC-SEM-030 unknown function 'trails.pop' in fallible declaration</code>.</p>
+<p>Решение нужно выбрать:</p>
+<ul>
+<li>добавить declaration-форму <code>new Type x = list.pop() on error</code> в язык
+  (parser/semantic/codegen, tests, docs); или</li>
+<li>переписать строку игры на <code>new Trail removed = ...</code> + assignment
+  (это изменение game-репозитория, не языка).</li>
+</ul>
+<p>Код-агент пока ничего не менял: игра — отдельный репозиторий, а форма
+объявления — новый языковой surface.</p></div></article><article class="card"><h3>P1 · release-verification</h3><div class="md"><h1>Release verification</h1>
 <p><strong>Priority:</strong> P1
 <strong>Status:</strong> in progress
 <strong>Owner:</strong> code-agent
@@ -92,7 +114,9 @@ a { color:var(--accent); }
 <strong>Now:</strong> Полный <code>cargo test --workspace</code> после форматирования, clippy и
 docs-example sync зелёный (<code>full-test-9.log</code>).
 <strong>Done:</strong>
-- полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-7.log</code>);
+- <code>robot-logistics</code> check выявил отдельный пробел: <code>new Type = list.pop() on error</code>
+  не поддержан (см. blocker); язык/игра не менялись без решения;
+- полный <code>cargo test --workspace</code> зелёный (exit 0, лог <code>target/full-test-9.log</code>);
 - TUI: стартовый экран и Help в mintty, <code>--smoke-test</code> ok, 28 TUI unit-тестов;
 - VSIX <code>0.3.18</code> собран локально и установлен в отдельный VS Code profile;
 - исправлены BOM, <code>new --help</code>, шаблон проекта, help подкоманд, output lock,
@@ -123,7 +147,18 @@ C-подобная семантика сохраняется, нужно тол�
 <strong>Waiting for:</strong> user — решение по LG-NUM-004.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-2030-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<article class="card"><h3>2026-12-18-2040-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> user
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 20:40</p>
+<p>Проверил игру локальным Skadi CLI: <code>skadi check</code> в <code>robot-logistics</code>
+падает на <code>src/simulation.skd:263</code>:</p>
+<p><code>new Trail removed = trails.pop() on error</code>
+→ <code>SC-SEM-030 unknown function 'trails.pop' in fallible declaration</code>.</p>
+<p>Язык поддерживает <code>pop() on error</code> в assignment-форме, но не в
+fallible-declaration. Нужно решить: добавить форму в язык или переписать
+строку в игре. Игру и язык пока не менял.</p></div></article><article class="card"><h3>2026-12-18-2030-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> docs-agent
 <strong>Status:</strong> open
@@ -476,14 +511,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>59221a3 2026-12-18 Record final green full run
+<pre>c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
+59221a3 2026-12-18 Record final green full run
 7e22261 2026-12-18 Record docs example sync in dashboard
 de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
 8315f20 2026-12-18 Update dashboard after formatting and clippy
 c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
 824d77f 2026-12-18 [unapproved] Format Rust workspace
-4c7a3b3 2026-12-18 docs-agent: record pending-docs completion and commit ae42dc4
-b1c19eb 2026-12-18 Note semantic diagnostics in docs handoff</pre>
+4c7a3b3 2026-12-18 docs-agent: record pending-docs completion and commit ae42dc4</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>

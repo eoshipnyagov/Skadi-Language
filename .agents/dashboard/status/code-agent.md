@@ -4,7 +4,9 @@
 **Now:** Полный `cargo test --workspace` после форматирования, clippy и
 docs-example sync зелёный (`full-test-9.log`).
 **Done:**
-- полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-7.log`);
+- `robot-logistics` check выявил отдельный пробел: `new Type = list.pop() on error`
+  не поддержан (см. blocker); язык/игра не менялись без решения;
+- полный `cargo test --workspace` зелёный (exit 0, лог `target/full-test-9.log`);
 - TUI: стартовый экран и Help в mintty, `--smoke-test` ok, 28 TUI unit-тестов;
 - VSIX `0.3.18` собран локально и установлен в отдельный VS Code profile;
 - исправлены BOM, `new --help`, шаблон проекта, help подкоманд, output lock,
