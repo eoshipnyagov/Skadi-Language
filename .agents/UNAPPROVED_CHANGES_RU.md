@@ -29,9 +29,11 @@
   фиксирует разрешённый break.
 - `9466c58` `[unapproved] Fix BOM handling, subcommand help and project
   template`. Лексер пропускает ведущий UTF-8 BOM; `new/check/build/format/
-  doctor/target/embedded/tui --help` печатают общую справку и не создают
+  doctor/target/embedded --help` печатают общую справку и не создают
   проект; шаблон `skadi new` проходит `format --check`; VS Code grammar
   больше не подсвечивает удалённый `%`.
+- `cdee963` `[unapproved] Preserve TUI-specific help`. `skadi tui --help`
+  снова обрабатывается TUI (у него своя справка), а не общим help-fallback'ом.
 - `6fe1a69` — checkpoint/handoff (не является изменением языка). Baseline
   до этого — `cf164f1`.
 
