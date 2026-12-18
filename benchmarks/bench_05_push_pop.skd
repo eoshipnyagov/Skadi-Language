@@ -35,18 +35,14 @@ while i < n {
 
 new Int popped = 0
 
-new Int value = 0
-
 new Int j = 0
 
 while j < n {
-    value = stack.pop() on error {
-        j = n
+    new Int value = stack.pop() on error {
+        break
     }
-    if j < n {
-        popped = popped + 1
-        j = j + 1
-    }
+    popped = popped + 1
+    j = j + 1
 }
 
 output("n:")
