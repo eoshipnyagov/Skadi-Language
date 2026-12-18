@@ -10,7 +10,7 @@ Documentation: [GitHub Pages](https://eoshipnyagov.github.io/Skadi-Language/)
 
 The current implementation is a working prototype: lexer, parser, semantic analysis, formatter, CLI/TUI, documentation tooling, and a practical `Skadi -> C` backend.
 
-The source tree currently uses version `v1.2.0-rc.4`. Skadi is not production-ready.
+The source tree currently uses version `v1.3.0`. Skadi is not production-ready.
 The current implementation includes experimental Memory and ownership,
 Task/Channel/Interrupt, Time/Duration, ByteSize, Angle, vector, and Canvas MVPs.
 
@@ -38,7 +38,12 @@ The repository includes:
 - `skadi` as the main user interface,
 - full-screen `skadi tui`,
 - formatter,
-- math/core support for `v1.1`,
+- checked Unicode Text backend by default; the legacy byte backend remains a
+  test seam,
+- semantic diagnostics with source `file:line:col` and hints,
+- checked list operations, including fallible `List.pop()` in assignment and
+  declaration forms,
+- math/core support,
 - relative path imports, `local`/`hide`, and qualified `module.symbol` access,
 - local package dependencies through `[dependencies]` and confined
   `import "package/path/file.skd"`,
@@ -46,13 +51,13 @@ The repository includes:
   `external struct`, typed buffers, fallible typed declarations, opaque owning
   `external resource` handles,
   and project-level `[native]` C inputs,
-- experimental fixed/growing/child/root-static Memory runtime for `v1.2`,
+- experimental fixed/growing/child/root-static Memory runtime,
 - explicit `view`/`edit` borrows and `move` ownership transfer for current
   linear resources,
 - an owning synchronous `File` resource with nominal modes, explicit fallible
   open/read/write/close, early close, and automatic scope cleanup,
-- experimental native Task/Channel runtime and periodic host Interrupts for
-  `v1.2`, including cancellation-aware Channel operations and Duration-bounded
+- experimental native Task/Channel runtime and periodic host Interrupts,
+  including cancellation-aware Channel operations and Duration-bounded
   Channel/Task waits,
 - an experimental `esp32-idf` backend with direct FreeRTOS Task/Channel,
   hardware GPTimer interrupts, ISR-safe `try_send`, project staging, and
@@ -133,6 +138,11 @@ danger fn safe_div(Int a, Int b) returns Int {
 
 The point is not to make code verbose.
 The point is to avoid meaningless compression when a short word carries the meaning better.
+
+For current numeric semantics, `/` on `Int`/fixed-width operands truncates toward
+zero, as does `div`; `div` is the explicit integer-division spelling and pairs
+with `mod`. On `Float`/`f64`, `/` is full floating division. `%` is not part of
+the language.
 
 Examples of the current intended style:
 
@@ -266,7 +276,7 @@ They are not a claim that every feature below is implemented today.
 
 ### 1. Memory
 
-**Status: experimental `v1.2` frontend and native runtime MVP.**
+**Status: experimental Memory frontend and native runtime MVP.**
 
 Skadi makes memory an explicit architectural resource in the current experimental track.
 
@@ -309,7 +319,7 @@ Why this matters:
 
 ### 2. Task / Channel
 
-**Status: experimental `v1.2` runtime MVP.**
+**Status: experimental Task/Channel runtime MVP.**
 
 Skadi uses tasks for independent work and bounded channels for message passing.
 
@@ -362,7 +372,7 @@ Cyrillic: `frame.text(position, caption, color[, scale])` and
 `frame.measure_text(caption[, scale])`. The font uses a 6x8 cell with integer
 scaling and works headless. See the [text example](examples/canvas-text/README.md).
 
-**Status: experimental `v1.2` software Canvas and Win32 presenter MVP.**
+**Status: experimental software Canvas and Win32 presenter MVP.**
 
 Skadi treats visual output as a core systems capability in the current
 experimental track.
@@ -496,6 +506,8 @@ A focused language has to know what it is not.
 - `skadi check`, `skadi build`, `skadi run` — the regular CLI.
 - `skadi tui` — the primary interactive interface.
 - `skadi-cli` — a compatibility entry point for older scripts.
+- a VS Code syntax extension in `tools/vscode-skadi-syntax` (syntax only;
+  LSP diagnostics and completion are still future work).
 
 This applies to the new build from current sources. The published release has
 not been updated yet; its commands and archive contents may differ from this guide.
@@ -517,9 +529,10 @@ cargo run -p skadi-cli --bin skadi -- --version
 Add `target/release/` to PATH or run its `skadi` binary directly (`skadi.exe`
 on Windows). The Rust package name remains `skadi-cli`.
 
-The installer commands below download the published `v1.2.0-rc.4` archive.
-That release has not been updated to the new command layout yet; check its
-actual binary names. The following examples use the new source build.
+The source tree is at `v1.3.0`, while the installer commands below download the
+latest published `v1.2.0-rc.4` archive. That release has not been updated to
+the new command layout yet; check its actual binary names. The following
+examples use the new source build.
 
 Windows PowerShell:
 
@@ -678,37 +691,9 @@ tests/            unit, integration, and smoke tests
 
 ## Current Status
 
-The repository already includes:
-
-- lexer,
-- parser,
-- semantic analysis,
-- C code generation,
-- `skadi` as the main user interface,
-- full-screen `skadi tui`,
-- formatter,
-- math/core support for `v1.1`,
-- relative path imports, `local`/`hide`, and qualified `module.symbol` access,
-- experimental fixed/growing/child/root-static Memory regions and explicit
-  resource ownership for `v1.2`,
-- experimental native Task/Channel runtime and periodic host Interrupts for
-  `v1.2`, including blocking Channel cancellation and timed Channel/Task waits,
-- structured compiler analysis facts surfaced by `analyze --json` and the TUI
-  Lifecycle workspace,
-- experimental nominal Time/Duration runtime for `v1.2`,
-- experimental nominal ByteSize and dynamic Memory capacity for `v1.2`,
-- experimental nominal Angle and `deg/rad` math integration for `v1.2`,
-- experimental Vec2/Vec3/Vec4 values and vector math for `v1.2`,
-- experimental software Canvas and Win32 window presenter,
-- release archives and installers for Windows, Linux, and macOS,
-- showcase programs,
-- regression tests,
-- RU/EN documentation scaffolding,
-- HTML docs site structure.
-
-Skadi is still experimental.
-
-The implemented language, the design documents, and the long-term vision are not the same thing yet.
+The current source tree is `v1.3.0`. Skadi is still experimental.
+The implemented surface is listed once under [What Exists Today](#what-exists-today);
+the design documents and the long-term vision are not the same thing yet.
 The README intentionally separates:
 
 ```text
