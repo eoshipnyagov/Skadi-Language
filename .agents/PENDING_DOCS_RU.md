@@ -59,3 +59,11 @@
   docs-правка не нужна.
 - [x] LSP/VS Code diagnostics — помечено как будущий этап (раздел «Редактор
   VS Code»; в `SKADI_CLI_REFERENCE_RU.md` уже есть «Что запланировано»).
+
+## 2026-12-18 — pop() declaration form
+
+- [ ] `SKADI_LISTS_RU/EN` и error-handling: сейчас документирована только
+  assignment-форма `value = values.pop() on error`; declaration-форма
+  `new Type value = values.pop() on error` не поддержана, хотя её использует
+  `robot-logistics/src/simulation.skd:263`. Дождаться решения: добавить форму
+  в язык или переписать игру; затем обновить docs/добавить ограничение.

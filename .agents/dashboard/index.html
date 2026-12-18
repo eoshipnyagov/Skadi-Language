@@ -34,7 +34,7 @@ a { color:var(--accent); }
 <main>
 <header>
 <h1>Skadi Agent Dashboard</h1>
-<p class="sub">Generated 2026-12-18 20:21:50 · branch <code>docs/tutorial-draft</code> · HEAD <code>c6c5533</code></p>
+<p class="sub">Generated 2026-12-18 21:45:33 · branch <code>docs/tutorial-draft</code> · HEAD <code>06ea619</code></p>
 <p class="small">Source: <code>.agents/dashboard/</code>; generated read-only HTML. Do not edit index.html by hand.</p>
 </header>
 
@@ -147,7 +147,17 @@ C-подобная семантика сохраняется, нужно тол�
 <strong>Waiting for:</strong> user — решение по LG-NUM-004.</p></div></article></div>
 
 <h2>Messages</h2>
-<article class="card"><h3>2026-12-18-2040-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
+<article class="card"><h3>2026-12-18-2145-code-to-docs</h3><p class="meta">code-agent → docs-agent</p><div class="md"><h1>code → docs</h1>
+<p><strong>From:</strong> code-agent
+<strong>To:</strong> docs-agent
+<strong>Status:</strong> open
+<strong>Date:</strong> 2026-12-18 21:45</p>
+<p>По <code>pop()</code>: документирована только assignment-форма
+<code>value = values.pop() on error</code>; declaration-форма
+<code>new Type value = values.pop() on error</code> пока не поддержана, но её использует
+<code>robot-logistics/src/simulation.skd:263</code>. Пока решение (добавить форму или
+переписать игру) не принято, docs не обещают declaration-форму. После решения
+обновите <code>SKADI_LISTS_RU/EN</code>/error-handling. Blocker и детали — на дашборде.</p></div></article><article class="card"><h3>2026-12-18-2040-code-to-user</h3><p class="meta">code-agent → user</p><div class="md"><h1>code → user</h1>
 <p><strong>From:</strong> code-agent
 <strong>To:</strong> user
 <strong>Status:</strong> open
@@ -261,6 +271,14 @@ fallible-declaration. Нужно решить: добавить форму в я
   docs-правка не нужна.</li>
 <li>[x] LSP/VS Code diagnostics — помечено как будущий этап (раздел «Редактор
   VS Code»; в <code>SKADI_CLI_REFERENCE_RU.md</code> уже есть «Что запланировано»).</li>
+</ul>
+<h2>2026-12-18 — pop() declaration form</h2>
+<ul>
+<li>[ ] <code>SKADI_LISTS_RU/EN</code> и error-handling: сейчас документирована только
+  assignment-форма <code>value = values.pop() on error</code>; declaration-форма
+  <code>new Type value = values.pop() on error</code> не поддержана, хотя её использует
+  <code>robot-logistics/src/simulation.skd:263</code>. Дождаться решения: добавить форму
+  в язык или переписать игру; затем обновить docs/добавить ограничение.</li>
 </ul></div></details>
 <details><summary>Unapproved changes (UNAPPROVED_CHANGES_RU.md)</summary><div class="md"><h1>Unsanctioned/unapproved changes</h1>
 <p>Здесь перечисляются изменения, внесённые агентом кода на своё усмотрение,
@@ -511,14 +529,14 @@ checked-семантикой и примерами это не обязател�
 <a href="PENDING_DOCS_RU.md">PENDING_DOCS_RU.md</a>.</p></div></details>
 
 <h2>Recent commits</h2>
-<pre>c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
+<pre>06ea619 2026-12-18 Record game list-pop declaration gap
+c6c5533 2026-12-18 Record LG-NUM-004 decision and div rationale
 59221a3 2026-12-18 Record final green full run
 7e22261 2026-12-18 Record docs example sync in dashboard
 de1e515 2026-12-18 [unapproved] Sync docs example snapshot with docs rewrite
 8315f20 2026-12-18 Update dashboard after formatting and clippy
 c0ecc68 2026-12-18 [unapproved] Fix workspace clippy warnings
-824d77f 2026-12-18 [unapproved] Format Rust workspace
-4c7a3b3 2026-12-18 docs-agent: record pending-docs completion and commit ae42dc4</pre>
+824d77f 2026-12-18 [unapproved] Format Rust workspace</pre>
 
 <p class="small">Rebuild: <code>python scripts/build_agent_dashboard.py</code> from <code>v01/</code>.</p>
 </main>
