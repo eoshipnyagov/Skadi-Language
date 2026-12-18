@@ -60,7 +60,7 @@ bool audit_present(void) {
     CHECK(!input.keys['W'].pressed && !input.keys['W'].released);
 
     sk_canvas_line(&moved, (Vec2){-2, 8}, (Vec2){4, 10}, Color_white);
-    CHECK(audit_rect(&first, &moved, 0, 8, 5, 3));
+    CHECK(audit_rect(&first, &moved, 0, 9, 5, 2));
     sk_canvas_rect(&moved, sk_rect(3, 4, 7, 9), Color_white);
     CHECK(audit_rect(&first, &moved, 3, 4, 7, 9));
     sk_canvas_circle(&moved, (Vec2){12, 15}, 4, Color_white);

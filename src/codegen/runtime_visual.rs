@@ -822,6 +822,7 @@ static int64_t sk_window_present(SkWindow *window, SkCanvas *canvas) {
         if (lines > 0) {
             state->presented_pixels = pixels_id;
             state->needs_repaint = false;
+            state->resized = false;
             canvas->presented_window = window_id;
             canvas->damage = (SkCanvasDamage){0};
         }
