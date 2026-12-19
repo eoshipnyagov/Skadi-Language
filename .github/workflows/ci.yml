@@ -25,6 +25,7 @@ jobs:
 
       - name: Install MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           update: true
@@ -35,12 +36,12 @@ jobs:
       - name: Add MSYS2 GCC to PATH
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+        run: echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
 
       - name: Select MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+        run: echo "CC=${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
 
       - name: Root tests (non-e2e)
         run: cargo test -q -- --skip e2e_
@@ -188,6 +189,7 @@ jobs:
 
       - name: Install MSYS2 GCC
         if: matrix.msys2
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           update: true
@@ -198,12 +200,12 @@ jobs:
       - name: Add MSYS2 GCC to PATH
         if: matrix.msys2
         shell: pwsh
-        run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+        run: echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
 
       - name: Select MSYS2 GCC
         if: matrix.msys2
         shell: pwsh
-        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+        run: echo "CC=${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
 
       - name: Enable MSVC developer environment
         if: matrix.msvc
@@ -276,6 +278,7 @@ jobs:
 
       - name: Install MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           update: true
@@ -286,12 +289,12 @@ jobs:
       - name: Add MSYS2 GCC to PATH
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+        run: echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
 
       - name: Select MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+        run: echo "CC=${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
 
       - name: Run tests except codegen_e2e
         run: cargo test --workspace -q -- --skip e2e_
@@ -330,6 +333,7 @@ jobs:
 
       - name: Install MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           update: true
@@ -340,12 +344,12 @@ jobs:
       - name: Add MSYS2 GCC to PATH
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+        run: echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
 
       - name: Select MSYS2 GCC
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
-        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+        run: echo "CC=${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
 
       - name: Run dedicated codegen e2e suite
         run: cargo test -q --test codegen_e2e
