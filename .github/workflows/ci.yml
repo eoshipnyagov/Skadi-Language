@@ -37,6 +37,11 @@ jobs:
         shell: pwsh
         run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
 
+      - name: Select MSYS2 GCC
+        if: matrix.os == 'windows-2025-vs2026'
+        shell: pwsh
+        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+
       - name: Root tests (non-e2e)
         run: cargo test -q -- --skip e2e_
 
@@ -195,6 +200,11 @@ jobs:
         shell: pwsh
         run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
 
+      - name: Select MSYS2 GCC
+        if: matrix.msys2
+        shell: pwsh
+        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+
       - name: Enable MSVC developer environment
         if: matrix.msvc
         uses: ilammy/msvc-dev-cmd@v1
@@ -278,6 +288,11 @@ jobs:
         shell: pwsh
         run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
 
+      - name: Select MSYS2 GCC
+        if: matrix.os == 'windows-2025-vs2026'
+        shell: pwsh
+        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
+
       - name: Run tests except codegen_e2e
         run: cargo test --workspace -q -- --skip e2e_
 
@@ -326,6 +341,11 @@ jobs:
         if: matrix.os == 'windows-2025-vs2026'
         shell: pwsh
         run: echo "C:\msys64\ucrt64\bin" >> $env:GITHUB_PATH
+
+      - name: Select MSYS2 GCC
+        if: matrix.os == 'windows-2025-vs2026'
+        shell: pwsh
+        run: echo "CC=C:\msys64\ucrt64\bin\gcc.exe" >> $env:GITHUB_ENV
 
       - name: Run dedicated codegen e2e suite
         run: cargo test -q --test codegen_e2e
