@@ -29,7 +29,8 @@ impl Drop for Workspace {
     }
 }
 fn cli(cwd: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_skadi-cli"))
+    let binary = option_env!("CARGO_BIN_EXE_skadi").unwrap_or(env!("CARGO_BIN_EXE_skadi-cli"));
+    Command::new(binary)
         .current_dir(cwd)
         .args(args)
         .output()
@@ -227,7 +228,7 @@ fn default_check_uses_unicode_semantics_and_never_falls_back() {
         "new Text value = read(\"data\")\noutput(value)",
     );
     let output = cli(&workspace.0, &["check"]);
-    assert!(!output.status.success());
+    assert!(!output.status.success(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("stage=semantic") && stderr.contains("on error"),
