@@ -270,6 +270,10 @@ fn e2e_missing_compiler_does_not_run_previous_executable() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "MinGW GCC converts non-ASCII output paths through the ANSI code page; MSVC path is tracked separately"
+)]
 fn e2e_unicode_project_directory_build_and_run() {
     let workspace = support::Workspace::new();
     let root = workspace
