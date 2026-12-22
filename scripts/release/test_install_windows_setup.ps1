@@ -69,8 +69,15 @@ try {
         throw "Windows uninstaller left skadi.exe in place."
     }
     $restoredPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if ($restoredPath -ne $originalUserPath) {
-        throw "Windows uninstaller did not restore the user PATH."
+    $normalizePath = {
+        param([string]$Value)
+        (@($Value.Split(';') | Where-Object { $_.Trim().Length -gt 0 }) -join ';')
+    }
+    if ((& $normalizePath $restoredPath) -ne (& $normalizePath $originalUserPath)) {
+        throw "Windows uninstaller did not restore the user PATH. Original='$originalUserPath' Restored='$restoredPath'"
+    }
+    if ($restoredPath -like "*$installDir*") {
+        throw "Windows uninstaller left the setup directory in the user PATH."
     }
 } finally {
     if ([Environment]::GetEnvironmentVariable("Path", "User") -ne $originalUserPath) {
