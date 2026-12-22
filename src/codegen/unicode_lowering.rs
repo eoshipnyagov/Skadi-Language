@@ -463,6 +463,7 @@ struct Lowerer {
     needs_channels: bool,
     needs_canvas_text: bool,
     needs_canvas_image: bool,
+    needs_png_decoder: bool,
     needs_time: bool,
     needs_math: bool,
     needs_applied: bool,
@@ -2111,6 +2112,25 @@ impl Lowerer {
                     literal: false,
                 })
             }
+            Expression::Call { name, args } if name == "images.load_png" && args.len() == 1 => {
+                self.needs_canvas_image = true;
+                self.needs_png_decoder = true;
+                let path = self.expression(&args[0])?;
+                let path = self.os_path(&path)?;
+                let result = self.temporary_type(Type::Image, "NULL");
+                let error = self.id();
+                self.write(format!("SkUnicodeTextError {error} = {{0}};"));
+                self.require_source(
+                    format!("sk_unicode_image_load_png({path},&{result},&{error})"),
+                    &error,
+                );
+                Ok(Value {
+                    ty: Type::Image,
+                    code: result,
+                    owned: true,
+                    literal: false,
+                })
+            }
             Expression::Call { name, args } if name == "fs.open" && args.len() == 2 => {
                 let path = self.expression(&args[0])?;
                 let path = self.os_path(&path)?;
@@ -3641,6 +3661,7 @@ pub(super) fn transpile_unicode_with_canvas_probe(
         needs_channels: false,
         needs_canvas_text: false,
         needs_canvas_image: false,
+        needs_png_decoder: false,
         needs_time: false,
         needs_math: false,
         needs_applied: false,
@@ -4069,6 +4090,12 @@ pub(super) fn transpile_unicode_with_canvas_probe(
     if lower.needs_canvas_image {
         prelude.push_str(include_str!("canvas_image.c"));
         prelude.push_str(include_str!("unicode_image.c"));
+    }
+    if lower.needs_png_decoder {
+        prelude.push_str("#define STB_IMAGE_IMPLEMENTATION\n#define STBI_ONLY_PNG\n");
+        prelude.push_str(include_str!("stb_image.h"));
+        prelude.push_str("\n#undef STB_IMAGE_IMPLEMENTATION\n#undef STBI_ONLY_PNG\n");
+        prelude.push_str(include_str!("unicode_image_png.c"));
     }
     if let Some(probe) = canvas_probe {
         if !lower.needs_canvas_image {

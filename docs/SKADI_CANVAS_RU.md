@@ -101,16 +101,20 @@ while canvas_window.is_open() {
 ## Изображения {#images}
 
 ```skadi
-new Image ship = images.load_rgba8("assets/ship.rgba", 19, 13) on error {
+new Image ship = images.load_png("assets/ship.png") on error {
     return 1
 }
 Canvas frame = canvas(320, 180)
 frame.draw_image(view ship, rect(20.0, 30.0, 76.0, 52.0))
 ```
 
-Файл — ровно `width × height × 4` байт RGBA без заголовка. `ImageFilter.Nearest`
-по умолчанию, `ImageFilter.Linear` — сглаживание. Изображение читается через
-`view`; копирование ресурса не допускается.
+`images.load_png(path)` декодирует PNG, включая альфа-канал, и берёт размеры
+из заголовка файла. Для низкоуровневого варианта без декодирования остаётся
+`images.load_rgba8(path, width, height)`: файл должен содержать ровно
+`width × height × 4` байт RGBA без заголовка.
+
+`ImageFilter.Nearest` по умолчанию, `ImageFilter.Linear` — сглаживание.
+Изображение читается через `view`; копирование ресурса не допускается.
 
 ## Цвета {#colors}
 

@@ -271,6 +271,7 @@ requiring on error; fractional nanoseconds round halfway away from zero.
 | `canvas.circle(center, radius, color)`, `canvas.fill_circle(center, radius, color)` | Outline or filled circle |
 | `canvas.text(position, text, color[, scale])` | Bitmap text: ASCII/Russian Cyrillic; scalar fallback |
 | `canvas.measure_text(text[, scale])` | Text block dimensions as Vec2, without drawing |
+| `images.load_png(path)` | Load PNG; dimensions come from the file, the result is an RGBA8 `Image`; errors use `on error` |
 | `windows.open(title, width, height)` | Owning Win32 window; other presenters are not implemented yet |
 | `window.present(edit canvas)` | Present the framebuffer |
 | `window.is_open()`, `window.close()` | Window lifecycle |
@@ -292,7 +293,7 @@ See the [Canvas guide](canvas.en.md) for the full key set and frame contract.
 
 Standalone `on error { ... }`, channel
 `select`, `try_receive`, async/await, Matrix2D, ordered Canvas events,
-text input/images, and non-Windows window presenters are not implemented.
+text input, and non-Windows window presenters are not implemented.
 
 See the [topic reference](language-quick-reference.en.md) and
 [syntax status](syntax-status.en.md).

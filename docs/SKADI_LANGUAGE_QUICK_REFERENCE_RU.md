@@ -350,6 +350,7 @@ Constants без imports: `PI`, `TAU`, `E`, `EPSILON` (`Float`).
 | `canvas.text(position, text, color[, scale])` | Bitmap-текст: ASCII/русская кириллица, Unicode scalars с fallback |
 | `canvas.measure_text(text[, scale])` | Размер текстового блока как `Vec2`; не рисует |
 | `canvas.checksum()` | Детерминированная проверка кадра как `Int`; зависит от настроенной ширины `Int` |
+| `images.load_png(path)` | Загрузить PNG; размеры берутся из файла, результат — RGBA8 `Image`; ошибка через `on error` |
 | `windows.open(title, width, height)` | Создать Win32 `Window` |
 | `window.present(edit canvas)` | Показать Canvas с явным borrow |
 | `window.is_open()` / `window.close()` | Lifecycle окна |

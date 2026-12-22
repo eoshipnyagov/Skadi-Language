@@ -33,6 +33,10 @@ tooling available for preview testing.
   available in the current build.
 - CLI/TUI work includes the `skadi` command, `quick-run`, `analyze --json`,
   debug probes with source maps, TUI workspaces, and release archive tooling.
+- `images.load_png(path)` decodes PNG files with alpha support and infers the
+  image dimensions from the file header. The raw
+  `images.load_rgba8(path, width, height)` loader remains available for
+  pre-decoded RGBA8 buffers.
 - Documentation is updated to `1.3.0`, including the `Skadi.toml` manifest
   reference and the standalone tutorial build.
 

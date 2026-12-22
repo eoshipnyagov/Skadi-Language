@@ -212,14 +212,17 @@ output(c.r, " ", brightness)
 
 ## Images
 
-`Image` owns loaded pixels. `images.load_rgba8(path, width, height)` takes a
-`Text` or `Path` and positive `Int` dimensions. The file must contain exactly
-`width × height × 4` bytes, in R, G, B, A order with straight alpha, no header
-and no row padding. Handle load errors with `on error`. The owning binding
-releases the pixels at scope exit and can transfer ownership with `move`.
+`Image` owns loaded pixels. `images.load_png(path)` decodes a PNG, including
+its alpha channel, and takes the dimensions from the file header. The
+low-level `images.load_rgba8(path, width, height)` remains available for raw
+files: it takes a `Text` or `Path` and positive `Int` dimensions, and the file
+must contain exactly `width × height × 4` bytes, in R, G, B, A order with
+straight alpha, no header and no row padding. Handle load errors with
+`on error`. The owning binding releases the pixels at scope exit and can
+transfer ownership with `move`.
 
 ```skadi
-new Image ship = images.load_rgba8("assets/ship.rgba", 19, 13) on error {
+new Image ship = images.load_png("assets/ship.png") on error {
     return 1
 }
 Canvas frame = canvas(320, 180)

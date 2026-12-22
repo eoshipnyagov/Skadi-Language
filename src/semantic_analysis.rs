@@ -3941,6 +3941,30 @@ fn analyze_statement(
                         structs,
                         fn_ctx.as_ref(),
                     )?)
+                } else if call_name == "images.load_png" {
+                    if args.len() != 1 {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_ARG_COUNT,
+                            "images.load_png expects a path.".to_string(),
+                        ));
+                    }
+                    let ty = infer_expression_type(
+                        &args[0],
+                        scope,
+                        memory_state,
+                        functions,
+                        structs,
+                        fn_ctx.as_ref(),
+                    )?;
+                    if !matches!(ty, ValueType::Path | ValueType::Text) {
+                        return Err(err_at_code(
+                            stmt,
+                            SEM_ARG_TYPE,
+                            format!("images.load_png argument 1 expects Path or Text, got {ty:?}."),
+                        ));
+                    }
+                    Some(ValueType::Image)
                 } else if call_name == "images.load_rgba8" {
                     if args.len() != 3 {
                         return Err(err_at_code(
@@ -8070,11 +8094,10 @@ fn infer_expression_type(
                     return Ok(ValueType::ButtonState);
                 }
             }
-            if name == "images.load_rgba8" {
+            if name == "images.load_rgba8" || name == "images.load_png" {
                 return Err(sem_err(
                     SEM_INVALID_CONTEXT,
-                    "images.load_rgba8 requires a typed Image declaration with 'on error'."
-                        .to_string(),
+                    format!("{name} requires a typed Image declaration with 'on error'."),
                 ));
             }
             if name == "fs.open" {
@@ -9727,6 +9750,8 @@ fn infer_expression_type(
                     Builtin::Canvas => Ok(ValueType::Canvas),
                     Builtin::ImageLoadRgba8 => Err(sem_err(SEM_INVALID_CONTEXT,
                         "images.load_rgba8 requires a typed Image declaration with 'on error'.".to_string())),
+                    Builtin::ImageLoadPng => Err(sem_err(SEM_INVALID_CONTEXT,
+                        "images.load_png requires a typed Image declaration with 'on error'.".to_string())),
                 };
             }
             if let Some((base, method)) = name.rsplit_once('.') {

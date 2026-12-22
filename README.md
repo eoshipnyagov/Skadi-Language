@@ -381,6 +381,9 @@ experimental track.
 `Canvas` is not intended to be a full UI framework or a game engine. The
 current MVP is a small deterministic software drawing surface with colors,
 rectangles, pixels, lines, circles, alpha blending, and a frame checksum.
+Sprites can be loaded from PNG with `images.load_png("path.png")`; dimensions
+are inferred from the file. The raw `images.load_rgba8("path.rgba", width,
+height)` form remains available for pre-decoded pixel buffers.
 
 Current syntax:
 

@@ -25,6 +25,7 @@ pub fn requires_unicode_backend(name: &str) -> bool {
             | "as_degrees"
             | "duration_from_seconds"
             | "images.load_rgba8"
+            | "images.load_png"
             | "fs.working_directory"
             | "fs.executable_directory"
     )
@@ -244,6 +245,12 @@ pub fn cases() -> Vec<Case> {
             name: "images.load_rgba8",
             body: "new Image sprite = images.load_rgba8(\"missing.rgba\", 1, 1) on error {\n    output(true)\n    output(true)\n    return 0\n}\noutput(false)".into(),
             invalid: Some("images.load_rgba8(\"missing.rgba\", 1, 1)".into()),
+            expected: vec!["true", "true"],
+        },
+        Case {
+            name: "images.load_png",
+            body: "new Image sprite = images.load_png(\"missing.png\") on error {\n    output(true)\n    output(true)\n    return 0\n}\noutput(false)".into(),
+            invalid: Some("images.load_png()".into()),
             expected: vec!["true", "true"],
         },
     ]);

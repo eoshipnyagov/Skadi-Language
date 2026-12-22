@@ -1534,7 +1534,9 @@ pub(super) fn ensure_codegen_supported_for_backend(
     if !recursive_lists
         && program.statements.iter().any(|statement| {
             stmt_uses_expression(statement, |expr| {
-                expression_contains_call(expr, |name| name == "images.load_rgba8")
+                expression_contains_call(expr, |name| {
+                    matches!(name, "images.load_rgba8" | "images.load_png")
+                })
             })
         })
     {
@@ -3531,7 +3533,14 @@ pub(super) fn program_uses_visual_runtime(program: &Program) -> bool {
                         Expression::Call { name, .. }
                             if matches!(
                                 name.as_str(),
-                                "color" | "color_hex" | "rect" | "canvas" | "windows.open" | "window.open" | "images.load_rgba8"
+                                "color"
+                                    | "color_hex"
+                                    | "rect"
+                                    | "canvas"
+                                    | "windows.open"
+                                    | "window.open"
+                                    | "images.load_rgba8"
+                                    | "images.load_png"
                             )
                     )
                     || on_error

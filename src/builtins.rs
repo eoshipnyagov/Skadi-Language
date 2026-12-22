@@ -107,6 +107,7 @@ pub enum Builtin {
     Rect,
     Canvas,
     ImageLoadRgba8,
+    ImageLoadPng,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -876,6 +877,13 @@ const BUILTIN_SPECS: &[BuiltinSpec] = &[
         builtin: Builtin::ImageLoadRgba8,
         name: "images.load_rgba8",
         arity: 3,
+        category: BuiltinCategory::Visual,
+        enabled: true,
+    },
+    BuiltinSpec {
+        builtin: Builtin::ImageLoadPng,
+        name: "images.load_png",
+        arity: 1,
         category: BuiltinCategory::Visual,
         enabled: true,
     },
