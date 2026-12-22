@@ -19,9 +19,30 @@ function Get-LatestReleaseTag {
         "Accept" = "application/vnd.github+json"
         "User-Agent" = "skadi-installer"
     }
-    $release = Invoke-RestMethod `
-        -Uri "https://api.github.com/repos/$Repo/releases/latest" `
-        -Headers $headers
+    try {
+        $release = Invoke-RestMethod `
+            -Uri "https://api.github.com/repos/$Repo/releases/latest" `
+            -Headers $headers
+    } catch {
+        # GitHub excludes prereleases from /releases/latest. A preview-only
+        # repository therefore needs an explicit fallback to the newest
+        # published release.
+        $releaseList = Invoke-RestMethod `
+            -Uri "https://api.github.com/repos/$Repo/releases?per_page=20" `
+            -Headers $headers
+        $releases = @($releaseList)
+        $release = $releases |
+            Where-Object { -not $_.draft -and -not $_.prerelease } |
+            Select-Object -First 1
+        if (-not $release) {
+            $release = $releases |
+                Where-Object { -not $_.draft } |
+                Select-Object -First 1
+        }
+    }
+    if (-not $release) {
+        throw "No published Skadi release was found for '$Repo'."
+    }
     if (-not $release.tag_name) {
         throw "GitHub latest release response does not contain tag_name."
     }
@@ -124,9 +145,7 @@ function Install-BinaryAtomically {
     }
 }
 
-if (-not [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
-    [System.Runtime.InteropServices.OSPlatform]::Windows
-)) {
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "install.ps1 supports Windows only. Use install/install.sh on Unix."
 }
 
@@ -151,9 +170,22 @@ if (Test-Path -LiteralPath $ManifestPath) {
     }
 }
 
-$architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-if ($architecture -ne "X64") {
-    throw "Unsupported Windows architecture '$architecture'. v1.2 RC provides x86-64 binaries."
+# Prefer the environment variables over RuntimeInformation: Windows PowerShell
+# 5.1 can run on .NET Framework builds where the latter type is unavailable,
+# and a 32-bit PowerShell process must still recognize a 64-bit OS.
+$architecture = if ($env:PROCESSOR_ARCHITEW6432) {
+    $env:PROCESSOR_ARCHITEW6432
+} else {
+    $env:PROCESSOR_ARCHITECTURE
+}
+$architecture = if ($architecture) { $architecture.ToUpperInvariant() } else { "" }
+$x64Compatible = $architecture -in @("AMD64", "X64")
+if (-not $x64Compatible) {
+    if ($architecture -eq "ARM64" -and [Environment]::OSVersion.Version.Build -ge 22000) {
+        Write-Warning "ARM64 Windows detected; installing the x86-64 preview for Windows 11 x64 emulation."
+    } else {
+        throw "Unsupported Windows architecture '$architecture'. This preview provides x86-64 Windows binaries for x64 and Windows 11 on Arm."
+    }
 }
 
 $resolvedVersion = if ($Version -eq "latest") {

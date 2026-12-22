@@ -149,9 +149,14 @@ fetch() {
 
 latest_tag() {
     temp_json=$1
-    fetch "https://api.github.com/repos/$repository/releases/latest" "$temp_json"
-    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$temp_json" |
-        head -n 1
+    if ! fetch "https://api.github.com/repos/$repository/releases/latest" "$temp_json"; then
+        # GitHub excludes prereleases from /releases/latest. Preview-only
+        # repositories need a fallback to the newest published release.
+        fetch "https://api.github.com/repos/$repository/releases?per_page=20" "$temp_json"
+    fi
+    grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' "$temp_json" |
+        head -n 1 |
+        sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
 normalize_version() {

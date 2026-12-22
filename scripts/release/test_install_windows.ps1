@@ -66,8 +66,9 @@ try {
         -ManifestPath $manifestPath `
         -NoModifyPath
 
-    # Reinstalling the same release exercises the atomic upgrade path.
-    & (Join-Path $repoRoot "install\install.ps1") `
+    # Reinstall through the batch launcher; this also exercises the
+    # process-scoped execution-policy bypass.
+    & (Join-Path $repoRoot "install\install.bat") `
         -Version $ExpectedVersion `
         -ArchivePath $ArchivePath `
         -ChecksumPath $ChecksumPath `

@@ -15,7 +15,7 @@ use std::env;
 fn help_text() -> String {
     [
         concat!("skadi v", env!("CARGO_PKG_VERSION")),
-        "Canonical CLI workflow for Skadi v1.2.",
+        concat!("Canonical CLI workflow for Skadi v", env!("CARGO_PKG_VERSION"), "."),
         "Default backend: Unicode Text carrier; target restrictions are coded errors (no fallback).",
         "Usage:",
         "  skadi <command> [args]",
@@ -105,7 +105,11 @@ mod tests {
     fn help_text_mentions_release_identity_and_format_status() {
         let help = help_text();
         assert!(help.contains(concat!("skadi v", env!("CARGO_PKG_VERSION"))));
-        assert!(help.contains("Canonical CLI workflow for Skadi v1.2."));
+        assert!(help.contains(concat!(
+            "Canonical CLI workflow for Skadi v",
+            env!("CARGO_PKG_VERSION"),
+            "."
+        )));
         assert!(help.contains("target restrictions are coded errors (no fallback)"));
         assert!(!help.contains("partial rollout"));
         assert!(help.contains("skadi <command> [args]"));

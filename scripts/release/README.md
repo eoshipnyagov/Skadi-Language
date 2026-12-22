@@ -40,3 +40,27 @@ alongside the CLI. Installed Canvas programs link SDL3 statically and receive
 an adjacent `.licenses.txt` file for redistribution. A C compiler is still
 required on the user's machine. A source-built CLI can use system SDL3 through
 pkg-config when no bundled runtime is present.
+
+## Windows setup executable
+
+The portable Windows zip does not embed an installer. A separate per-user
+`SkadiSetup-v<version>-x64.exe` is built from `install/SkadiSetup.iss` with Inno
+Setup 6:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File scripts/release/build_windows_installer.ps1 `
+  -Binary target/release/skadi.exe `
+  -Version 1.3.0 `
+  -OutputDir dist
+```
+
+The script locates `ISCC.exe` on `PATH` or under the per-user/program-files
+Inno Setup 6/7 directories. It installs `skadi.exe` and `skadi-cli.exe` under
+`%LOCALAPPDATA%\Programs\Skadi\bin`, registers a user PATH entry and an
+uninstaller, and includes the README, CHANGELOG and LICENSE. The release
+workflow runs a silent install/uninstall smoke test for the generated setup.
+
+The Windows zip and the setup are separate release assets. The scripted
+fallback is `install.bat` + `install.ps1`; `install.bat` only bypasses
+PowerShell execution policy for its PowerShell child process.

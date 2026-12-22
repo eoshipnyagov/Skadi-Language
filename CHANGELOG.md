@@ -36,6 +36,18 @@ tooling available for preview testing.
 - Documentation is updated to `1.3.0`, including the `Skadi.toml` manifest
   reference and the standalone tutorial build.
 
+### Distribution
+
+- Added the per-user `SkadiSetup-v1.3.0-x64.exe` installer for Windows. It
+  installs into `%LOCALAPPDATA%\Programs\Skadi\bin`, adds
+  that directory to the user `PATH`, and registers an uninstaller. The zip
+  remains the portable distribution.
+- Added Windows `install.bat`/`uninstall.bat` launchers that invoke the
+  PowerShell installers with a process-scoped execution-policy bypass.
+  The prerelease-aware latest-release fallback makes the launchers work for
+  preview-only repositories.
+- CLI help and diagnostics no longer contain stale `v1.2` labels.
+
 ### Preview scope
 
 Memory, Task/Channel, File, Time/Duration, ByteSize, Angle/Vector, Canvas,

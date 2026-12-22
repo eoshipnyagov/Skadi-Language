@@ -5056,7 +5056,7 @@ fn analyze_statement(
                 return Err(err_at_code(
                     stmt,
                     SEM_INVALID_CONTEXT,
-                    "unsupported context: legacy 'for (init; condition; update)' is parse/format compatibility syntax only in v1.2; use 'iterate collection as item' or 'for item in collection'."
+                    "unsupported context: legacy 'for (init; condition; update)' is parse/format compatibility syntax only; use 'iterate collection as item' or 'for item in collection'."
                         .to_string(),
                 ));
             }
@@ -9895,7 +9895,7 @@ fn infer_expression_type(
                 return Err(sem_err(
                     SEM_TASK_RULE,
                     format!(
-                        "danger fn '{}' cannot be used as task entry in the v1.2 runtime MVP.",
+                        "danger fn '{}' cannot be used as task entry in the current runtime MVP.",
                         call_name
                     ),
                 ));

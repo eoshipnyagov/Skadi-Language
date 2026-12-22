@@ -73,6 +73,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn(f"{expected_root}/LICENSE", names)
                 self.assertIn(f"{expected_root}/README.md", names)
                 self.assertIn(f"{expected_root}/CHANGELOG.md", names)
+                self.assertIn(f"{expected_root}/INSTALL.txt", names)
 
             expected_root = f"skadi-v{version}-x86_64-unknown-linux-musl"
             with tarfile.open(linux_one, "r:gz") as archive:
@@ -104,10 +105,12 @@ class PackageReleaseTests(unittest.TestCase):
             root = Path(temp)
             (root / "b.zip").write_bytes(b"b")
             (root / "a.tar.gz").write_bytes(b"a")
+            (root / "SkadiSetup-1.3.0-x64.exe").write_bytes(b"setup")
             output = write_checksums(root, root / "SHA256SUMS")
             lines = output.read_text(encoding="ascii").splitlines()
             self.assertTrue(lines[0].endswith("  a.tar.gz"))
             self.assertTrue(lines[1].endswith("  b.zip"))
+            self.assertTrue(lines[2].endswith("  SkadiSetup-1.3.0-x64.exe"))
 
     def test_package_rejects_version_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

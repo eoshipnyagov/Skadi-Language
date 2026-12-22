@@ -138,11 +138,43 @@ jobs:
             --version '${{ needs.validate.outputs.version }}' \
             --output-dir dist "${canvas_args[@]}"
 
+      - name: Install Inno Setup
+        if: contains(matrix.target, 'windows')
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:TEMP "innosetup-6.7.3.exe"
+          Invoke-WebRequest `
+            -Uri "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe" `
+            -OutFile $installer -UseBasicParsing
+          $expected = "9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732"
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Inno Setup installer checksum mismatch."
+          }
+          $target = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6"
+          $process = Start-Process -FilePath $installer `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER", "/DIR=$target") `
+            -Wait -PassThru -NoNewWindow
+          if ($process.ExitCode -ne 0) {
+            throw "Inno Setup installation failed with exit code $($process.ExitCode)."
+          }
+
+      - name: Build Windows installer
+        if: contains(matrix.target, 'windows')
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release\build_windows_installer.ps1 `
+            -Binary '${{ matrix.binary }}' `
+            -Version '${{ needs.validate.outputs.version }}' `
+            -OutputDir dist
+
       - name: Upload target archive
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: dist/skadi-*
+          path: |
+            dist/skadi-*
+            dist/SkadiSetup-*
           if-no-files-found: error
           retention-days: 14
 
@@ -200,11 +232,21 @@ jobs:
         run: |
           $archive = Get-ChildItem -LiteralPath dist -Filter "*.zip" | Select-Object -First 1
           if (-not $archive) { throw "Release archive was not downloaded." }
-          ./scripts/release/test_install_windows.ps1 `
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release\test_install_windows.ps1 `
             -ArchivePath $archive.FullName `
             -ChecksumPath (Resolve-Path "dist/SHA256SUMS").Path `
             -ExpectedVersion '${{ needs.validate.outputs.version }}' `
             -Compiler '${{ matrix.compiler }}'
+
+      - name: Run Windows setup smoke
+        if: matrix.windows
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -LiteralPath dist -Filter "SkadiSetup-*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Windows setup executable was not downloaded." }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release\test_install_windows_setup.ps1 `
+            -InstallerPath $setup.FullName `
+            -ExpectedVersion '${{ needs.validate.outputs.version }}'
 
       - name: Run POSIX installation smoke
         if: ${{ !matrix.windows }}
@@ -246,7 +288,7 @@ jobs:
 
       - name: Add installer scripts
         shell: bash
-        run: cp install/install.ps1 install/uninstall.ps1 install/install.sh install/uninstall.sh dist/
+        run: cp install/install.ps1 install/install.bat install/uninstall.ps1 install/uninstall.bat install/install.sh install/uninstall.sh dist/
 
       - name: Verify release payload
         shell: bash
@@ -262,16 +304,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create draft GitHub prerelease
+      - name: Create or update GitHub prerelease
         if: github.event_name == 'push' || inputs.publish == true
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
         shell: bash
         run: |
-          gh release create "v$VERSION" dist/* \
-            --verify-tag \
-            --draft \
-            --prerelease \
-            --title "Skadi v$VERSION" \
-            --notes-file CHANGELOG.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/* --clobber
+            gh release edit "v$VERSION" --notes-file CHANGELOG.md
+          else
+            gh release create "v$VERSION" dist/* \
+              --verify-tag \
+              --draft \
+              --prerelease \
+              --title "Skadi v$VERSION" \
+              --notes-file CHANGELOG.md
+          fi

@@ -8,12 +8,8 @@ Source version: `v1.3.0`. Skadi is not production-ready yet.
 - `skadi tui` — the primary interactive interface.
 - `skadi-cli` — a compatibility entry point for older scripts.
 
-This applies to the new build from current sources. The published release has
-not been updated yet; its commands and archive contents may differ from this guide.
-
-Use the source build below for the new interface. The Windows, Linux, and macOS
-installers download the published archive; the new command is not yet guaranteed
-there. Building from source requires Rust and Cargo.
+This applies to the published `v1.3.0` preview and to the build from current
+sources. Rust and Cargo are required only for building from source.
 
 !!! note "Before your first build"
     Skadi generates C, so `build` and `run` require an external C compiler.
@@ -33,12 +29,26 @@ cargo run -p skadi-cli --bin skadi -- --version
 on Windows). Add that folder to PATH or run the binary by its path. The Rust
 package name `skadi-cli` does not change the main user command `skadi`.
 
-The following sections describe the published RC. It has not been updated to
-the new build yet; check the actual binary names in the installed archive.
+The following sections describe installation of the published `v1.3.0` preview.
 
 ## Windows
 
-Open PowerShell:
+The recommended path is to download and run
+`SkadiSetup-v1.3.0-x64.exe` from the release page. The setup installs
+`skadi.exe` and the compatible `skadi-cli.exe` into
+`%LOCALAPPDATA%\Programs\Skadi\bin`, adds that directory to the user `PATH`,
+and registers an uninstaller.
+
+The Windows zip is the portable distribution and does not contain an installer.
+For the scripted installation, download `install.bat` and `install.ps1` into
+the same directory and run:
+
+```bat
+install.bat -Version 1.3.0
+```
+
+The launcher invokes PowerShell with `-ExecutionPolicy Bypass` for that process
+only. Direct PowerShell invocation is also supported:
 
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
@@ -159,6 +169,15 @@ The local archive name must match its version and the current platform.
 
 Windows:
 
+If you used `SkadiSetup-v1.3.0-x64.exe`, uninstall Skadi from Settings → Apps
+(or run `unins000.exe` in the install directory). For the scripted fallback:
+
+```bat
+uninstall.bat
+```
+
+Direct PowerShell invocation:
+
 ```powershell
 $uninstaller = Join-Path $env:TEMP "skadi-uninstall.ps1"
 Invoke-WebRequest `
@@ -175,6 +194,5 @@ curl -fsSL \
   | sh
 ```
 
-Uninstalling uses the manifest and removes only the managed binary and the
-installer-owned PATH block. Projects, source files, and user configuration are
-preserved.
+Uninstalling removes only the managed binaries and the user PATH entry. Projects,
+source files, and user configuration are preserved.

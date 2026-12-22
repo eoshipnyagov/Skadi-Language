@@ -530,10 +530,25 @@ cargo run -p skadi-cli --bin skadi -- --version
 Add `target/release/` to PATH or run its `skadi` binary directly (`skadi.exe`
 on Windows). The Rust package name remains `skadi-cli`.
 
-The installer commands below target the `v1.3.0` archive. This is a preview
-release; use the installer options below once the tag and assets are published.
+The installer assets target the `v1.3.0` preview release. The archive is
+portable; use the setup executable for a normal Windows installation.
 
-Windows PowerShell:
+Windows (recommended):
+
+Download and run `SkadiSetup-v1.3.0-x64.exe` from the release assets. It
+installs `skadi.exe` and the compatibility `skadi-cli.exe` under
+`%LOCALAPPDATA%\Programs\Skadi\bin`, adds that directory to your user `PATH`,
+and registers an uninstaller. No PowerShell execution-policy change is needed.
+
+Script fallback: download both `install.bat` and `install.ps1` into the same
+directory and run:
+
+```bat
+install.bat -Version 1.3.0
+```
+
+The launcher invokes PowerShell with `-ExecutionPolicy Bypass` for that process
+only. Direct PowerShell invocation is also supported:
 
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
@@ -542,6 +557,10 @@ Invoke-WebRequest `
   -OutFile $installer
 & $installer -Version 1.3.0
 ```
+
+The platform zip is the portable distribution: it contains the binaries but
+not an installer. The standalone `install.bat`/`install.ps1` and the Windows
+setup executable are separate release assets.
 
 Linux or macOS:
 

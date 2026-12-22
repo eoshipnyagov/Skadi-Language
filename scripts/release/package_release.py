@@ -83,6 +83,14 @@ def release_entries(binary: Path, version: str, target: str, canvas_runtime: Pat
         if not source.is_file():
             raise FileNotFoundError(f"required release file does not exist: {source}")
         entries.append((f"{root_name}/{archive_name}", source.read_bytes(), 0o644))
+    installer_note = (
+        "This archive is the portable Skadi distribution.\n"
+        "Run skadi.exe (Windows) or skadi (Unix) from the extracted directory.\n"
+        "For a normal Windows installation, use SkadiSetup-v"
+        f"{version}-x64.exe from the GitHub release assets.\n"
+        "The scripted fallback is install.bat plus install.ps1; Unix systems can use install.sh.\n"
+    )
+    entries.append((f"{root_name}/INSTALL.txt", installer_note.encode("utf-8"), 0o644))
     if target.endswith("-linux-musl"):
         if canvas_runtime is None:
             raise ValueError("Linux releases require --canvas-runtime with SDL3 headers and static library")
@@ -159,7 +167,12 @@ def write_checksums(dist_dir: Path, output: Path) -> Path:
     archives = sorted(
         path
         for path in dist_dir.iterdir()
-        if path.is_file() and (path.suffix == ".zip" or path.name.endswith(".tar.gz"))
+        if path.is_file()
+        and (
+            path.suffix == ".zip"
+            or path.name.endswith(".tar.gz")
+            or (path.suffix == ".exe" and path.name.startswith("SkadiSetup-"))
+        )
     )
     if not archives:
         raise ValueError(f"no release archives found in {dist_dir}")
