@@ -165,14 +165,17 @@ def sha256(path: Path) -> str:
 
 def write_checksums(dist_dir: Path, output: Path) -> Path:
     archives = sorted(
-        path
-        for path in dist_dir.iterdir()
-        if path.is_file()
-        and (
-            path.suffix == ".zip"
-            or path.name.endswith(".tar.gz")
-            or (path.suffix == ".exe" and path.name.startswith("SkadiSetup-"))
-        )
+        (
+            path
+            for path in dist_dir.iterdir()
+            if path.is_file()
+            and (
+                path.suffix == ".zip"
+                or path.name.endswith(".tar.gz")
+                or (path.suffix == ".exe" and path.name.startswith("SkadiSetup-"))
+            )
+        ),
+        key=lambda path: path.name,
     )
     if not archives:
         raise ValueError(f"no release archives found in {dist_dir}")
