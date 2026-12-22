@@ -108,9 +108,9 @@ class PackageReleaseTests(unittest.TestCase):
             (root / "SkadiSetup-1.3.0-x64.exe").write_bytes(b"setup")
             output = write_checksums(root, root / "SHA256SUMS")
             lines = output.read_text(encoding="ascii").splitlines()
-            self.assertTrue(lines[0].endswith("  a.tar.gz"))
-            self.assertTrue(lines[1].endswith("  b.zip"))
-            self.assertTrue(lines[2].endswith("  SkadiSetup-1.3.0-x64.exe"))
+            self.assertTrue(lines[0].endswith("  SkadiSetup-1.3.0-x64.exe"))
+            self.assertTrue(lines[1].endswith("  a.tar.gz"))
+            self.assertTrue(lines[2].endswith("  b.zip"))
 
     def test_package_rejects_version_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
