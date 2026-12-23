@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version (with or without v prefix)
-        required: true
-        default: 1.3.0
+        description: Release version (with or without v prefix; empty uses Cargo workspace version)
+        required: false
+        default: ""
       publish:
         description: Create a draft GitHub prerelease (the matching tag must exist)
         required: true
@@ -40,6 +40,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
+          elif [[ -z "$INPUT_VERSION" ]]; then
+            version="$(python scripts/release/package_release.py version)"
           else
             version="${INPUT_VERSION#v}"
           fi
@@ -69,6 +71,7 @@ jobs:
           cargo test --workspace --locked -- --skip e2e_
           python -m unittest scripts/release/test_package_release.py -v
           python -m unittest scripts/test_syntax_highlighting.py -v
+          python scripts/check_version_consistency.py
           python scripts/check_docs_consistency.py
           python scripts/sync_docs_site.py
           python -m mkdocs build --strict

@@ -20,16 +20,6 @@ def skadi_blocks(text: str) -> list[str]:
 
 def main() -> int:
     errors: list[str] = []
-    cargo_toml = read(ROOT / "Cargo.toml")
-    version_match = re.search(
-        r"(?ms)^\[workspace\.package\]\s+.*?^version\s*=\s*\"([^\"]+)\"",
-        cargo_toml,
-    )
-    if version_match is None:
-        errors.append("Cargo.toml does not define [workspace.package] version")
-        release_version = ""
-    else:
-        release_version = version_match.group(1)
 
     markdown_files = [ROOT / "README.md"]
     markdown_files.extend((ROOT / "docs").glob("*.md"))
@@ -120,20 +110,6 @@ def main() -> int:
     actual_routes = {route for route, _ in ROUTE_MAP}
     for route in sorted(required_user_routes - actual_routes):
         errors.append(f"missing required release documentation route '{route}'")
-
-    current_version_docs = [
-        ROOT / "README.md",
-        ROOT / "tools" / "skadi-cli" / "README.md",
-        ROOT / "docs" / "SKADI_INSTALLATION_RU.md",
-        ROOT / "docs-en" / "SKADI_INSTALLATION_EN.md",
-    ]
-    if release_version:
-        for path in current_version_docs:
-            if release_version not in read(path):
-                errors.append(
-                    f"{path.relative_to(ROOT)} does not mention current release "
-                    f"version '{release_version}'"
-                )
 
     required_release_files = [
         ROOT / "install" / "install.ps1",

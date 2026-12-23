@@ -3,9 +3,13 @@
 `package_release.py` is the canonical archive builder used locally and in
 GitHub Actions. It uses only the Python standard library.
 
+The single version source is `[workspace.package] version` in `Cargo.toml`.
+Print it with `python scripts/release/package_release.py version`; release
+workflows and archives use that same value.
+
 ```bash
 python scripts/release/package_release.py verify-version \
-  --version v1.3.0
+  --version v1.2.3
 
 python scripts/release/build_canvas_runtime.py \
   --work-dir target/canvas-runtime-build \
@@ -14,7 +18,7 @@ python scripts/release/build_canvas_runtime.py \
 python scripts/release/package_release.py package \
   --binary target/x86_64-unknown-linux-musl/release/skadi \
   --target x86_64-unknown-linux-musl \
-  --version 1.3.0 \
+  --version 1.2.3 \
   --output-dir dist \
   --canvas-runtime target/canvas-runtime
 
@@ -51,7 +55,7 @@ Setup 6:
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File scripts/release/build_windows_installer.ps1 `
   -Binary target/release/skadi.exe `
-  -Version 1.3.0 `
+  -Version 1.2.3 `
   -OutputDir dist
 ```
 

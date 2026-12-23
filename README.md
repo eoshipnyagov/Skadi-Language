@@ -10,8 +10,10 @@ Documentation: [GitHub Pages](https://eoshipnyagov.github.io/Skadi-Language/)
 
 The current implementation is a working prototype: lexer, parser, semantic analysis, formatter, CLI/TUI, documentation tooling, and a practical `Skadi -> C` backend.
 
-The source tree currently uses version `v1.3.0`. Skadi is not production-ready;
-this is a preview release.
+The source tree version is reported by `skadi --version`. Skadi is not
+production-ready; this is a preview release.
+The canonical source for that value is `[workspace.package] version` in
+`Cargo.toml`; release tooling reads the same field.
 The current implementation includes experimental Memory and ownership,
 Task/Channel/Interrupt, Time/Duration, ByteSize, Angle, vector, and Canvas MVPs.
 
@@ -513,8 +515,7 @@ A focused language has to know what it is not.
 - a VS Code syntax extension in `tools/vscode-skadi-syntax` (syntax only;
   LSP diagnostics and completion are still future work).
 
-This applies to the new build from current sources. The published release has
-not been updated yet; its commands and archive contents may differ from this guide.
+This applies to the current sources and the published preview release.
 
 Skadi currently uses a practical `Skadi -> C` backend for portability.
 
@@ -533,12 +534,12 @@ cargo run -p skadi-cli --bin skadi -- --version
 Add `target/release/` to PATH or run its `skadi` binary directly (`skadi.exe`
 on Windows). The Rust package name remains `skadi-cli`.
 
-The installer assets target the `v1.3.0` preview release. The archive is
-portable; use the setup executable for a normal Windows installation.
+The installer assets are published with the current preview release. The
+archive is portable; use the setup executable for a normal Windows installation.
 
 Windows (recommended):
 
-Download and run `SkadiSetup-v1.3.0-x64.exe` from the release assets. It
+Download and run `SkadiSetup-v<version>-x64.exe` from the release assets. It
 installs `skadi.exe` and the compatibility `skadi-cli.exe` under
 `%LOCALAPPDATA%\Programs\Skadi\bin`, adds that directory to your user `PATH`,
 and registers an uninstaller. No PowerShell execution-policy change is needed.
@@ -547,7 +548,7 @@ Script fallback: download both `install.bat` and `install.ps1` into the same
 directory and run:
 
 ```bat
-install.bat -Version 1.3.0
+install.bat
 ```
 
 The launcher invokes PowerShell with `-ExecutionPolicy Bypass` for that process
@@ -556,9 +557,9 @@ only. Direct PowerShell invocation is also supported:
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/install.ps1 `
   -OutFile $installer
-& $installer -Version 1.3.0
+& $installer
 ```
 
 The platform zip is the portable distribution: it contains the binaries but
@@ -569,8 +570,8 @@ Linux or macOS:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
-  | sh -s -- --version 1.3.0
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/install.sh \
+  | sh
 ```
 
 The installer verifies the release SHA-256 and installs the published CLI without
@@ -712,7 +713,8 @@ tests/            unit, integration, and smoke tests
 
 ## Current Status
 
-The current source tree is `v1.3.0`. Skadi is still experimental.
+The current source version is reported by `skadi --version`. Skadi is still
+experimental.
 The implemented surface is listed once under [What Exists Today](#what-exists-today);
 the design documents and the long-term vision are not the same thing yet.
 The README intentionally separates:

@@ -1,5 +1,5 @@
 ; Build with:
-;   ISCC.exe /DAppVersion=1.3.0 /DBinaryPath=...\skadi.exe ^
+;   ISCC.exe /DAppVersion=<version> /DBinaryPath=...\skadi.exe ^
 ;     /DSourceRoot=...\v01 /DOutputDir=...\dist install\SkadiSetup.iss
 
 #ifndef AppVersion

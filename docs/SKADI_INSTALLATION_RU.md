@@ -1,6 +1,7 @@
 # Установка Skadi CLI
 
-Версия исходников: `v1.3.0`. Skadi пока не готов к production-использованию.
+Версия исходников доступна через `skadi --version`. Skadi пока не готов к
+production-использованию.
 
 **Основная команда новой сборки — `skadi`:**
 
@@ -8,8 +9,8 @@
 - `skadi tui` — основной интерактивный интерфейс.
 - `skadi-cli` — совместимый вход для старых скриптов.
 
-Это относится к опубликованной preview-сборке `v1.3.0` и к сборке из текущих
-исходников. Rust и Cargo нужны только для сборки из исходников.
+Это относится к опубликованной preview-сборке и к сборке из текущих исходников.
+Rust и Cargo нужны только для сборки из исходников.
 
 !!! note "Перед первой сборкой"
     Skadi генерирует C-код, поэтому для `build` и `run` нужен внешний C-компилятор.
@@ -29,12 +30,12 @@ cargo run -p skadi-cli --bin skadi -- --version
 с расширением `.exe`). Добавьте эту папку в PATH или запускайте бинарник по пути.
 Имя Rust-пакета `skadi-cli` не меняет основную пользовательскую команду `skadi`.
 
-Ниже приведены способы установить опубликованную preview-сборку `v1.3.0`.
+Ниже приведены способы установить опубликованную preview-сборку.
 
 ## Windows
 
 Рекомендуемый способ — скачать и запустить
-`SkadiSetup-v1.3.0-x64.exe` со страницы релиза. Установщик кладёт `skadi.exe`
+`SkadiSetup-v<version>-x64.exe` со страницы релиза. Установщик кладёт `skadi.exe`
 и совместимый `skadi-cli.exe` в `%LOCALAPPDATA%\Programs\Skadi\bin`, добавляет
 эту директорию в пользовательский `PATH` и регистрирует деинсталлятор.
 
@@ -42,7 +43,7 @@ Windows-zip — это portable-дистрибутив: в нём нет уст�
 скриптов скачайте `install.bat` и `install.ps1` в один каталог и запустите:
 
 ```bat
-install.bat -Version 1.3.0
+install.bat
 ```
 
 `.bat` запускает PowerShell с `-ExecutionPolicy Bypass` только для этого
@@ -51,9 +52,9 @@ install.bat -Version 1.3.0
 ```powershell
 $installer = Join-Path $env:TEMP "skadi-install.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/install.ps1 `
   -OutFile $installer
-& $installer -Version 1.3.0
+& $installer
 ```
 
 По умолчанию бинарник устанавливается в:
@@ -79,8 +80,8 @@ skadi doctor
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
-  | sh -s -- --version 1.3.0
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/install.sh \
+  | sh
 ```
 
 По умолчанию устанавливается статически собранный musl-бинарник:
@@ -92,7 +93,7 @@ curl -fsSL \
 Поддерживаемые архитектуры: `x86_64` и `aarch64`. Для системной установки:
 
 ```bash
-sh install.sh --version 1.3.0 --system
+sh install.sh --version <version> --system
 ```
 
 Установщик использует `sudo` только при явном `--system`. Для пользовательской
@@ -120,8 +121,8 @@ sudo apk add build-base
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/install.sh \
-  | sh -s -- --version 1.3.0
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/install.sh \
+  | sh
 ```
 
 Доступны отдельные архивы для Intel (`x86_64`) и Apple Silicon (`aarch64`).
@@ -166,8 +167,8 @@ LSP и в текущую установку не входят.
 бинарник и обновляет манифест. Пользовательские проекты и `Skadi.toml` не
 затрагиваются.
 
-Без `--version` установщик запрашивает последний опубликованный GitHub Release.
-Для prerelease/RC всегда указывайте версию явно.
+Без `--version` установщик запрашивает последний опубликованный GitHub Release,
+а если стабильных релизов ещё нет — самый свежий опубликованный prerelease.
 
 ## Офлайн-установка
 
@@ -178,8 +179,8 @@ Windows:
 
 ```powershell
 .\install.ps1 `
-  -Version 1.3.0 `
-  -ArchivePath .\skadi-v1.3.0-x86_64-pc-windows-msvc.zip `
+  -Version <version> `
+  -ArchivePath .\skadi-v<version>-x86_64-pc-windows-msvc.zip `
   -ChecksumPath .\SHA256SUMS
 ```
 
@@ -187,8 +188,8 @@ Linux/macOS:
 
 ```bash
 sh install.sh \
-  --version 1.3.0 \
-  --archive ./skadi-v1.3.0-x86_64-unknown-linux-musl.tar.gz \
+  --version <version> \
+  --archive ./skadi-v<version>-x86_64-unknown-linux-musl.tar.gz \
   --checksum-file ./SHA256SUMS
 ```
 
@@ -198,7 +199,7 @@ sh install.sh \
 
 Windows:
 
-Если использовался `SkadiSetup-v1.3.0-x64.exe`, удалите Skadi через «Параметры →
+Если использовался `SkadiSetup-v<version>-x64.exe`, удалите Skadi через «Параметры →
 Приложения» (или запустите `unins000.exe` в каталоге установки). Скриптовый
 вариант удаления:
 
@@ -211,7 +212,7 @@ uninstall.bat
 ```powershell
 $uninstaller = Join-Path $env:TEMP "skadi-uninstall.ps1"
 Invoke-WebRequest `
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.ps1 `
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/uninstall.ps1 `
   -OutFile $uninstaller
 & $uninstaller
 ```
@@ -220,7 +221,7 @@ Linux/macOS:
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/v1.3.0/install/uninstall.sh \
+  https://raw.githubusercontent.com/eoshipnyagov/Skadi-Language/master/install/uninstall.sh \
   | sh
 ```
 

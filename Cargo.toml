@@ -11,6 +11,7 @@ members = ["tools/skadi-cli"]
 resolver = "3"
 
 [workspace.package]
+# Canonical Skadi version; release tooling and --version read this value.
 version = "1.3.0"
 edition = "2024"
 license = "MIT"

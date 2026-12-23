@@ -8,6 +8,10 @@ versions.
 
 ## Unreleased
 
+- Release identity now has one source: the `Cargo.toml` workspace version.
+  `--version`, help, release workflows, archives, and documentation-visible
+  version references derive from it instead of repeating the current number.
+
 ## [1.3.0] - 2026-12-18
 
 Preview release. Skadi remains experimental; this release publishes the checked

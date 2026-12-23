@@ -202,6 +202,8 @@ def parser() -> argparse.ArgumentParser:
     checksums_cmd = commands.add_parser("checksums")
     checksums_cmd.add_argument("--dist-dir", type=Path, required=True)
     checksums_cmd.add_argument("--output", type=Path, required=True)
+
+    commands.add_parser("version")
     return root
 
 
@@ -217,8 +219,10 @@ def main() -> int:
         result = version
     elif args.command == "package":
         result = package(args.binary, args.target, args.version, args.output_dir, args.canvas_runtime)
-    else:
+    elif args.command == "checksums":
         result = write_checksums(args.dist_dir, args.output)
+    else:
+        result = workspace_version()
     print(result)
     return 0
 
