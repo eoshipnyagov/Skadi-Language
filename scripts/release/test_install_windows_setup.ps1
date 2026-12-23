@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$InstallerPath,
     [Parameter(Mandatory = $true)]
-    [string]$ExpectedVersion
+    [string]$ExpectedVersion,
+    [switch]$WithoutLegacyPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,11 +30,15 @@ $expectedAfterUninstall = @($originalEntries | Where-Object {
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 
 try {
-    # Simulate an upgrade from the 1.2 installer, whose bin directory can
-    # remain in the user PATH ahead of the current install directory.
+    # Simulate an upgrade from the 1.2 installer, or a clean PATH without
+    # that legacy entry for the fresh-install case.
     [Environment]::SetEnvironmentVariable(
         "Path",
-        ((@($legacyPath) + $originalEntries) -join ';'),
+        $(if ($WithoutLegacyPath) {
+            $expectedAfterUninstall
+        } else {
+            (@($legacyPath) + $originalEntries) -join ';'
+        }),
         "User"
     )
 
