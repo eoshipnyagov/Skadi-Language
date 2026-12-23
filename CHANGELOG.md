@@ -11,6 +11,9 @@ versions.
 - Release identity now has one source: the `Cargo.toml` workspace version.
   `--version`, help, release workflows, archives, and documentation-visible
   version references derive from it instead of repeating the current number.
+- Windows setup and the PowerShell installer remove the legacy
+  `%LOCALAPPDATA%\Skadi\bin` user PATH entry when upgrading from an older
+  installation, so it cannot shadow the current `Programs\Skadi\bin` binary.
 
 ## [1.3.0] - 2026-12-18
 

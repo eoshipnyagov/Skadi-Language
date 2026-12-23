@@ -39,6 +39,9 @@ The recommended path is to download and run
 `skadi.exe` and the compatible `skadi-cli.exe` into
 `%LOCALAPPDATA%\Programs\Skadi\bin`, adds that directory to the user `PATH`,
 and registers an uninstaller.
+When upgrading from an older 1.2 installation, the setup removes the legacy
+`%LOCALAPPDATA%\Skadi\bin` entry from the user `PATH`. If that legacy path is
+defined in the system `PATH`, remove it manually.
 
 The Windows zip is the portable distribution and does not contain an installer.
 For the scripted installation, download `install.bat` and `install.ps1` into

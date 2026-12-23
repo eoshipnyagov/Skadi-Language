@@ -543,6 +543,9 @@ Download and run `SkadiSetup-v<version>-x64.exe` from the release assets. It
 installs `skadi.exe` and the compatibility `skadi-cli.exe` under
 `%LOCALAPPDATA%\Programs\Skadi\bin`, adds that directory to your user `PATH`,
 and registers an uninstaller. No PowerShell execution-policy change is needed.
+When upgrading from an older 1.2 installation, the setup removes the legacy
+`%LOCALAPPDATA%\Skadi\bin` entry from the user `PATH`. If that legacy path is
+defined in the system `PATH`, remove it manually.
 
 Script fallback: download both `install.bat` and `install.ps1` into the same
 directory and run:

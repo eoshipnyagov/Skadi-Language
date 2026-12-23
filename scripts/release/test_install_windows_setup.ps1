@@ -14,9 +14,29 @@ $tempRoot = Join-Path ([IO.Path]::GetTempPath()) "skadi-setup-smoke-$PID-$([guid
 $installDir = Join-Path $tempRoot "bin"
 $installLog = Join-Path $tempRoot "install.log"
 $originalUserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$legacyPath = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Skadi\bin"
+$normalizePathValue = {
+    param([string]$Value)
+    return ($Value -replace '\\\\+', '\').TrimEnd('\').ToUpperInvariant()
+}
+$originalEntries = @()
+if ($originalUserPath) {
+    $originalEntries = @($originalUserPath.Split(';') | Where-Object { $_.Trim().Length -gt 0 })
+}
+$expectedAfterUninstall = @($originalEntries | Where-Object {
+    (& $normalizePathValue $_) -ne (& $normalizePathValue $legacyPath)
+}) -join ';'
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 
 try {
+    # Simulate an upgrade from the 1.2 installer, whose bin directory can
+    # remain in the user PATH ahead of the current install directory.
+    [Environment]::SetEnvironmentVariable(
+        "Path",
+        ((@($legacyPath) + $originalEntries) -join ';'),
+        "User"
+    )
+
     $installerArgs = @(
         "/VERYSILENT",
         "/SUPPRESSMSGBOXES",
@@ -54,6 +74,11 @@ try {
     if (-not ($entries | Where-Object { $_.TrimEnd('\') -ieq $installDir.TrimEnd('\') })) {
         throw "Windows setup did not add '$installDir' to the user PATH."
     }
+    if ($entries | Where-Object {
+        (& $normalizePathValue $_) -eq (& $normalizePathValue $legacyPath)
+    }) {
+        throw "Windows setup did not remove the legacy '$legacyPath' PATH entry."
+    }
 
     $uninstaller = Join-Path $installDir "unins000.exe"
     if (-not (Test-Path -LiteralPath $uninstaller)) {
@@ -73,8 +98,8 @@ try {
         param([string]$Value)
         (@($Value.Split(';') | Where-Object { $_.Trim().Length -gt 0 }) -join ';')
     }
-    if ((& $normalizePath $restoredPath) -ne (& $normalizePath $originalUserPath)) {
-        throw "Windows uninstaller did not restore the user PATH. Original='$originalUserPath' Restored='$restoredPath'"
+    if ((& $normalizePath $restoredPath) -ne (& $normalizePath $expectedAfterUninstall)) {
+        throw "Windows uninstaller did not restore the user PATH. Expected='$expectedAfterUninstall' Restored='$restoredPath'"
     }
     if ($restoredPath -like "*$installDir*") {
         throw "Windows uninstaller left the setup directory in the user PATH."

@@ -38,6 +38,9 @@ cargo run -p skadi-cli --bin skadi -- --version
 `SkadiSetup-v<version>-x64.exe` со страницы релиза. Установщик кладёт `skadi.exe`
 и совместимый `skadi-cli.exe` в `%LOCALAPPDATA%\Programs\Skadi\bin`, добавляет
 эту директорию в пользовательский `PATH` и регистрирует деинсталлятор.
+При обновлении со старой установки 1.2 setup удаляет устаревшую запись
+`%LOCALAPPDATA%\Skadi\bin` из пользовательского `PATH`. Если старый путь
+записан в системном `PATH`, удалите его вручную.
 
 Windows-zip — это portable-дистрибутив: в нём нет установщика. Для установки из
 скриптов скачайте `install.bat` и `install.ps1` в один каталог и запустите:

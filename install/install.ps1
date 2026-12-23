@@ -94,6 +94,12 @@ function Assert-Checksum {
     }
 }
 
+function Normalize-PathEntry {
+    param([string]$Value)
+
+    return ($Value -replace '\\\\+', '\').TrimEnd('\').ToUpperInvariant()
+}
+
 function Add-UserPathEntry {
     param([string]$Directory)
 
@@ -103,7 +109,7 @@ function Add-UserPathEntry {
         $entries = @($current.Split(';') | Where-Object { $_.Trim().Length -gt 0 })
     }
     $alreadyPresent = $entries | Where-Object {
-        $_.TrimEnd('\') -ieq $Directory.TrimEnd('\')
+        (Normalize-PathEntry $_) -eq (Normalize-PathEntry $Directory)
     }
     if ($alreadyPresent) {
         return $false
@@ -111,10 +117,33 @@ function Add-UserPathEntry {
     $updated = (@($entries) + $Directory) -join ';'
     [Environment]::SetEnvironmentVariable("Path", $updated, "User")
     if (-not (($env:Path -split ';') | Where-Object {
-        $_.TrimEnd('\') -ieq $Directory.TrimEnd('\')
+        (Normalize-PathEntry $_) -eq (Normalize-PathEntry $Directory)
     })) {
         $env:Path = "$Directory;$env:Path"
     }
+    return $true
+}
+
+function Remove-UserPathEntry {
+    param([string]$Directory)
+
+    $current = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $current) {
+        return $false
+    }
+    $entries = @($current.Split(';') | Where-Object {
+        $_.Trim().Length -gt 0
+    })
+    $updated = @($entries | Where-Object {
+        (Normalize-PathEntry $_) -ne (Normalize-PathEntry $Directory)
+    }) -join ';'
+    if ($updated -eq $current) {
+        return $false
+    }
+    [Environment]::SetEnvironmentVariable("Path", $updated, "User")
+    $env:Path = (@($env:Path.Split(';') | Where-Object {
+        $_.Trim().Length -gt 0 -and (Normalize-PathEntry $_) -ne (Normalize-PathEntry $Directory)
+    }) -join ';')
     return $true
 }
 
@@ -161,12 +190,20 @@ if (-not $ManifestPath) {
     $ManifestPath = Join-Path $localAppData "Skadi\install-manifest.json"
 }
 
+$localAppData = [Environment]::GetFolderPath("LocalApplicationData")
+$legacyInstallDir = Join-Path $localAppData "Skadi\bin"
+$defaultInstallDir = Join-Path $localAppData "Programs\Skadi\bin"
 $previousManifest = $null
 if (Test-Path -LiteralPath $ManifestPath) {
     $previousManifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
     $previousInstallDir = [string]$previousManifest.install_dir
-    if ($previousInstallDir -and $previousInstallDir.TrimEnd('\') -ine $InstallDir.TrimEnd('\')) {
-        throw "Skadi is already managed at '$previousInstallDir'. Uninstall it before changing -InstallDir."
+    if ($previousInstallDir -and (Normalize-PathEntry $previousInstallDir) -ne (Normalize-PathEntry $InstallDir)) {
+        $legacyMigration = (Normalize-PathEntry $previousInstallDir) -eq (Normalize-PathEntry $legacyInstallDir) -and
+            (Normalize-PathEntry $InstallDir) -eq (Normalize-PathEntry $defaultInstallDir)
+        if (-not $legacyMigration) {
+            throw "Skadi is already managed at '$previousInstallDir'. Uninstall it before changing -InstallDir."
+        }
+        $previousManifest = $null
     }
 }
 
@@ -257,6 +294,10 @@ try {
     $aliasStagedPath = Join-Path $InstallDir ".skadi-alias.installing.$PID.exe"
     Copy-Item -LiteralPath $binaryPath -Destination $aliasStagedPath -Force
     Install-BinaryAtomically $aliasStagedPath $aliasPath $InstallDir
+
+    if (-not $NoModifyPath -and (Normalize-PathEntry $InstallDir) -ne (Normalize-PathEntry $legacyInstallDir)) {
+        Remove-UserPathEntry $legacyInstallDir | Out-Null
+    }
 
     $pathAdded = $previousManifest -and [bool]$previousManifest.path_added
     if (-not $NoModifyPath -and -not $pathAdded) {

@@ -65,6 +65,14 @@ begin
     ';' + Uppercase(OriginalPath) + ';') = 0;
 end;
 
+function NormalizePath(Value: string): string;
+begin
+  Result := Uppercase(Value);
+  StringChangeEx(Result, '\\', '\', True);
+  while (Length(Result) > 1) and (Result[Length(Result)] = '\') do
+    Delete(Result, Length(Result), 1);
+end;
+
 procedure RemovePathEntry(Param: string);
 var
   OriginalPath: string;
@@ -89,7 +97,7 @@ begin
       Entry := Copy(OriginalPath, 1, P - 1);
       OriginalPath := Copy(OriginalPath, P + 1, Length(OriginalPath) - P);
     end;
-    if (Entry <> '') and (Uppercase(Entry) <> Uppercase(Param)) then
+    if (Entry <> '') and (NormalizePath(Entry) <> NormalizePath(Param)) then
     begin
       if UpdatedPath <> '' then
         UpdatedPath := UpdatedPath + ';';
@@ -98,6 +106,21 @@ begin
   end;
 
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', UpdatedPath);
+end;
+
+procedure RemoveLegacyPath;
+begin
+  RemovePathEntry(ExpandConstant('{localappdata}\Skadi\bin'));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    if NormalizePath(ExpandConstant('{app}')) <>
+       NormalizePath(ExpandConstant('{localappdata}\Skadi\bin')) then
+      RemoveLegacyPath;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
