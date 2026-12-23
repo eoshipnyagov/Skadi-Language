@@ -8,13 +8,17 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
   NO_MKDOCS_2_WARNING: "1"
 
+# macOS packaging and install smoke tests live in release.yml. GitHub-hosted
+# macOS runners are not reliably available for push-triggered CI, so the
+# required CI matrix uses the Linux and Windows runners that are always offered.
+
 jobs:
   showcase-builds:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025-vs2026, ubuntu-latest, macos-15-intel]
+        os: [windows-2025-vs2026, ubuntu-latest]
 
     steps:
       - name: Checkout
@@ -267,8 +271,6 @@ jobs:
         include:
           - os: windows-2025-vs2026
             cc: gcc
-          - os: macos-15-intel
-            cc: clang
           - os: ubuntu-latest
             cc: gcc
 
@@ -325,7 +327,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025-vs2026, ubuntu-latest, macos-15-intel]
+        os: [windows-2025-vs2026, ubuntu-latest]
 
     steps:
       - name: Checkout
